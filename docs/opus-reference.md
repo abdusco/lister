@@ -104,24 +104,81 @@ archives; they are high-entropy blobs of unknown purpose. They are most likely
 encrypted auxiliary data for the built-in language. Nothing in the clone depends
 on them.
 
-## Where the command reference is *not*
+## The internal command set
 
-The internal command set (`Go`, `Copy`, `Move`, `Delete`, `Rename`, `Set`,
-`Select`, …) is not present as plaintext anywhere in the binaries. A raw search
-for command tokens such as `DRIVEBUTTONS`, `ADDTOOLBAR`, `OpenInDest` or
-`CreateFolder` finds zero hits in `dopus.exe`, `dopuslib.dll`, `dopushlp.dll`
-and `english.dll`. `dopus.exe` has 76,648 extractable strings and none of them
-are command names, so the command table is either obfuscated or assembled at
-runtime.
+The command set *is* in `dopus.exe` after all.
 
-Two consequences for the clone:
+An earlier pass concluded it was not, because a search for command tokens such
+as `DRIVEBUTTONS` and `CreateFolder` found nothing. That search was ASCII-only,
+and Opus is a Delphi/C++ program whose strings are **UTF-16**: `DRIVEBUTTONS`
+appears three times, `OPENINDEST` three times, `NEWTAB` eighteen times. Search
+`data.count(token.encode("utf-16-le"))`, not `strings`.
 
-* Command *names and argument syntax* have to come from the published Opus
-  command reference and from the `.dop` sample toolbars, which do spell out
-  commands in the real language (`Go DRIVEBUTTONS=fixed`,
-  `Go /mydocuments`, `Set LABEL`, `@async:... %1`).
-* Command *wording as the user sees it* comes from the string table, which is
-  authoritative.
+`scripts/extract-opus-commands.py` recovers the whole command language:
+
+| output | contents |
+| --- | --- |
+| `modules.txt` | the 29 command modules, one per internal command |
+| `grammars.tsv` | each command's argument grammar, with offsets |
+| `option-tables.txt` | 29 groups mapping an argument value to its bitmask |
+| `command-ids.tsv` | 98 records mapping a menu command id to an internal name |
+
+The 29 modules are `cli`, `clipboard`, `close`, `contextmenu`, `copy`,
+`createfolder`, `delete`, `favorites`, `filetype`, `find`, `getsizes`, `go`,
+`help`, `image`, `join`, `marker`, `play`, `prefs`, `print`, `properties`,
+`recent`, `rename`, `select`, `set`, `setattr`, `show`, `split`, `toolbar` and
+`undo` — note `split` alongside `join`, which the sample toolbars never showed.
+
+The argument grammars are the most useful part. Opus writes them compactly:
+
+```
+PATH,BACK/S,FORWARD/S,UP/S,ROOT/O[<normal>,collapse],NEW/O[<position>,max,min,...]
+```
+
+| notation | meaning |
+| --- | --- |
+| `NAME` | a positional value |
+| `NAME/S` | a switch, no value |
+| `NAME/K` | a keyword argument taking a value |
+| `NAME/O[a,b,c]` | an option list; an entry in `<angle brackets>` is the default |
+| `NAME/M` | accepts multiple values |
+| `NAME/F`, `/D` | a file list, a directory |
+| `NAME=ALIAS` | the argument has a second accepted spelling |
+| `/N`, `/R`, `/P`, `/Z` | numeric, raw remainder, accepts a path, zero-able |
+| `[!list]` | the values come from a named source, e.g. `[!filetypes]` |
+
+There is no pointer table to the grammars and no table of command names: each
+grammar is reached only from code, so the binding of grammar to command has to
+be resolved by finding the function that loads it. `scripts/ghidra/OpusCommands.java`
+does that, listing the other strings each such function loads — the command name
+is among them.
+
+Everything else about the language still holds: command *wording* comes from
+`analysis/english/strings.tsv`, and the `.dop` sample toolbars show real usage
+(`Go DRIVEBUTTONS=fixed`, `Go /mydocuments`, `Set LABEL`, `@async:... %1`).
+
+### Default toolbars
+
+`dopus.exe` also embeds its default toolbar and menu definitions as UTF-16
+strings, around file offset `0x1843000`. They are written in the command
+language and are the best evidence for how the commands are actually used:
+
+```
+Go DRIVEBUTTONS=lettersbeforelabels HEADING
+Go /desktop USEQUALKEYS
+Go /quickaccess FOLDERCONTENT=norecurse,nofiles,sortnone HEADING
+Favorites SMART SHOWICONS USEQUALKEYS NOOPENINTABS HEADING
+Set UTILITY=Undo,Toggle
+```
+
+### Path aliases
+
+The aliases are *not* in a table. `/desktop`, `/mydocuments`, `/mycomputer`,
+`/network`, `/programfiles` and `/trash` each appear only in the default toolbar
+definitions and in one or two isolated places, so Opus resolves them somewhere
+else. The mapping the clone uses in `OpusAlias` is therefore a macOS-flavoured
+reconstruction from the alias *names* the reference proves exist, not a
+transcription of an Opus table. Treat it as a design choice, not a finding.
 
 ## What to treat as authoritative
 
@@ -132,8 +189,11 @@ Two consequences for the clone:
 * **Icon names** — `analysis/icons-buttons.txt` for toolbar buttons,
   `analysis/icons-default.txt` for the full vocabulary. Using Opus's own names
   keeps `.dop`-style definitions readable.
-* **Command language** — `.dop` files for syntax, string table for the `@`
-  modifier and Evaluator references.
+* **Command set and argument syntax** — `analysis/commands/`. This is the
+  authoritative source: it is Opus's own grammar table, not documentation.
+* **Command modifiers and Evaluator functions** — the string table.
+* **Default toolbars and menus** — the embedded definitions in `dopus.exe`,
+  which show the commands in real use.
 * **Behaviour** — `dopus.exe` / `dopuslib.dll` under Ghidra when the observable
   behaviour is not documented.
 

@@ -1,0 +1,253 @@
+# Argument option tables: value name -> bitmask.
+# 29 groups.
+
+default                      0x0
+largeicons                   0x1
+smallicons                   0x2
+list                         0x3
+details                      0x4
+power                        0x5
+thumbnails                   0x6
+tiles                        0x7
+cycle                        0x9
+
+normal                       0x1
+never                        0x2
+other                        0x3
+
+ascending                    0x1
+descending                   0x2
+membercount                  0x3
+cycle                        0x10
+
+toggle                       0x1
+allmodes                     0x2
+details                      0x4
+icons                        0x8
+off                          0x10
+allfolders                   0x20
+network                      0x40
+local                        0x80
+fixed                        0x100
+
+auto                         0x1
+widest                       0x2
+thinnest                     0x4
+source                       0x8
+dest                         0x12
+left                         0x20
+right                        0x40
+both                         0x80
+
+On                           0x1
+Off                          0x2
+Toggle                       0x4
+ToggleOff                    0x40
+Grouped                      0x8
+Mixed                        0x10
+MixedNoFolders               0x20
+KeepFormat                   0x80
+
+On                           0x1
+Off                          0x0
+Toggle                       0x2
+Reset                        0x3
+
+source                       0xffffffffffffffff
+dest                         0xfffffffffffffffe
+left                         0x0
+right                        0x1
+both                         0x2
+focus                        0x3
+widest                       0x5
+
+on                           0x1
+off                          0x2
+toggle                       0x4
+reset                        0x8
+solid                        0x10
+alternate                    0x20
+dashdotdot                   0x40
+dashdot                      0x80
+dash                         0x100
+dot                          0x200
+fill                         0x400
+sourceonly                   0x800
+
+Remember                     0x0
+Restore                      0x1
+Filmstrip                    0x2
+
+showfiles                    0x1
+showdirs                     0x2
+hidefiles                    0x4
+hidedirs                     0x8
+disable                      0x10
+flatviewon                   0x20
+flatviewoff                  0x40
+regexpon                     0x80
+regexpoff                    0x100
+ignorediacriticson           0x200
+ignorediacriticsoff          0x400
+ignoreextensionson           0x20000
+ignoreextensionsoff          0x40000
+anywordon                    0x800
+anywordoff                   0x1000
+partialon                    0x2000
+partialoff                   0x4000
+evalon                       0x8000
+evaloff                      0x10000
+set                          0x20000000
+clear                        0x40000000
+
+above                        0x1
+below                        0x2
+left                         0x4
+right                        0x8
+normal                       0x10
+together                     0x20
+apart                        0x40
+reset                        0x80
+save                         0x100
+
+On                           0x1
+Off                          0x0
+Toggle                       0x2
+Horiz                        0x4
+Vert                         0x8
+ToggleLayout                 0x10
+Source                       0x20
+Dest                         0x40
+Right                        0x100
+Left                         0x200
+Remember                     0x800
+
+Folders                      0x2
+Files                        0x1
+Mixed                        0x0
+Cycle                        0xffffffffffffffff
+
+ASCII                        0x1
+Binary                       0x0
+Auto                         0x2
+
+On                           0x1
+Off                          0x0
+Toggle                       0x2
+Left                         0x4
+Right                        0x8
+Dual                         0x10
+Source                       0x20
+Dest                         0x40
+
+On                           0x1
+Off                          0x0
+Toggle                       0x2
+Undo                         0x100
+Log                          0x200
+FTP1                         0x400
+FTP2                         0x500
+Script                       0x600
+Email                        0x700
+Diagnostic                   0x800
+
+Minimize                     0x0
+Restore                      0x1
+Show                         0x2
+Pause                        0x3
+Resume                       0x4
+Abort                        0x5
+
+Hide                         0x0
+Show                         0x1
+Minimize                     0x2
+Maximize                     0x3
+Restore                      0x4
+ShowAll                      0x5
+MinimizeAll                  0x6
+TileH                        0x7
+TileV                        0x8
+Cascade                      0x9
+ToggleMinimizeAll            0xa
+ToggleMaximize               0xb
+ToFront                      0xc
+UndoTileCascade              0xd
+
+Left                         0x0
+Right                        0x1
+Source                       0x2
+Dest                         0x3
+Tree                         0x4
+LeftTree                     0x5
+RightTree                    0x6
+Toggle                       0x7
+PathField                    0x8
+LeftPathField                0x9
+RightPathField               0xa
+FileDisplay                  0xb
+MetaPane                     0xc
+ViewPane                     0xd
+UtilityPane                  0xe
+
+On                           0x1
+Off                          0x0
+Toggle                       0x2
+ToggleSmart                  0x3
+
+On                           0x2
+Off                          0x1
+Toggle                       0x4
+ToggleSmart                  0x8
+Reset                        0x10
+NoReset                      0x20
+
+On                           0x1
+Off                          0x0
+Toggle                       0x2
+
+On                           0x1
+Off                          0x0
+Toggle                       0x2
+Power                        0x4
+Details                      0x8
+Display                      0x10
+Select                       0x20
+NameCol                      0x40
+
+Left                         0x0
+Right                        0x1
+Focus                        0x2
+Toggle                       0x3
+
+Source                       0x4000
+Dest                         0x8000
+Off                          0x0
+LockOff                      0x100000
+
+On                           0x1
+Off                          0x2
+Toggle                       0x4
+Find                         0x400
+FindSimple                   0x10000
+FindAdvanced                 0x20000
+Sync                         0x30000
+Dupe                         0x40000
+Undo                         0x80000
+Log                          0x50000
+FileLog                      0x50000
+FTP                          0x60000
+FTPLog                       0x60000
+Script                       0x70000
+OtherLog                     0x70000
+ScriptLog                    0x70000
+DiagnosticLog                0xa0000
+Email                        0x90000
+Focus                        0x20
+Expand                       0x80
+NoExpand                     0x100
+Float                        0x800
+
+usedpercent                  0x120
+
+usedspace                    0x81
+

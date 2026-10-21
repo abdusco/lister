@@ -1,0 +1,32 @@
+# Directory Opus command modules, one per internal command.
+# 29 modules, in table order.
+
+cmd_cli
+cmd_clipboard
+cmd_close
+cmd_contextmenu
+cmd_copy
+cmd_createfolder
+cmd_delete
+cmd_favorites
+cmd_filetype
+cmd_find
+cmd_getsizes
+cmd_go
+cmd_help
+cmd_image
+cmd_join
+cmd_marker
+cmd_play
+cmd_prefs
+cmd_print
+cmd_properties
+cmd_recent
+cmd_rename
+cmd_select
+cmd_set
+cmd_setattr
+cmd_show
+cmd_split
+cmd_toolbar
+cmd_undo

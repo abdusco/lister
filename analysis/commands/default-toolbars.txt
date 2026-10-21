@@ -1,0 +1,565 @@
+0x01842000	olders
+0x01842010	foldertabgrouplist
+0x01842038	Set FLATVIEW=On,Grouped
+0x01842068	folderexpander
+0x01842090	@enableif:enabled Set EXPANDABLEFOLDERS=Toggle
+0x018420f0	@toggle:disable
+0x01842112	Set EXPANDABLEFOLDERS=On
+0x01842146	Go * EXPANDBRANCH=wild,toggleall,top
+0x01842190	Set FLATVIEW=Off
+0x018421c0	Set EXPANDABLEFOLDERS=Toggle CONFIRM
+0x01842210	Go TABUNDOCLOSE
+0x01842230	undoclosetab
+0x01842250	Go OPENCONTAINER NEWTAB=findexisting,nofocus
+0x018422b0	Go TABCLOSE
+0x018422c8	Go TABGROUPSAVE !both
+0x01842300	Go TABGROUPLIST=icons USEQUALKEYS HEADING
+0x01842358	Prefs PAGE=tabgroups
+0x01842388	Go TABGROUPSAVE
+0x018423a8	Set DUAL=Toggle,Remember
+0x018423e0	Set VIEWPANE=Toggle
+0x01842408	Set NAVLOCK=Toggle
+0x01842430	@toggle:if Set FLATVIEW=Toggle
+0x0184246e	@icon:flatviewmixed,Set FLATVIEW=Mixed
+0x018424bc	@icon:flatviewmixednofolders,Set FLATVIEW=MixedNoFolders
+0x01842530	@if:Set FLATVIEW=Mixed
+0x0184255e	Set FLATVIEW=Off
+0x01842580	@if:Set FLATVIEW=Grouped
+0x018425b2	Set FLATVIEW=On,Mixed
+0x018425de	@if:else
+0x018425f0	Set FLATVIEW=On,Grouped
+0x01842620	Set METAPANE=Toggle
+0x01842648	Set STATUSBAR=Toggle
+0x01842678	Set TREE=Toggle
+0x01842698	Set TREE=Toggle,Right
+0x018426c8	Set FRIENDLYDATES=off
+0x01842700	Set CHECKBOXMODE=Toggle CONFIRM
+0x01842740	Set FRIENDLYDATES=normal
+0x01842778	Set FRIENDLYDATES=today
+0x018427a8	Set GRIDLINESH=toggle CONFIRM
+0x018427f0	@label:=key=LanguageStr("key:fayt_filterbar"); return (Len(key)>0) ? (original_label+Chr(9)+key) : original_label;
+0x018428d8	Set QUICKFILTER
+0x01842900	Set FULLROWSELECT=Toggle,NameCol
+0x01842948	fullrowselection
+0x01842970	Copy DUPLICATE
+0x01842990	Copy DUPLICATE PATTERN * AS "* - {date|D#yyyy-MM-dd} {time|T#HH-mm-ss}" IGNOREEXT
+0x01842a40	@icon:recursivefilter,Set COPYFILTER=Toggle
+0x01842a9a	@keydown:none
+0x01842ab8	Copy
+0x01842ac4	@keydown:shift
+0x01842ae4	Copy AS
+0x01842af8	Copy AS
+0x01842b08	Copy MAKELINK
+0x01842b28	Copy MAKELINK=auto
+0x01842b50	Copy UPDATEALL
+0x01842b70	Copy UPDATEEXISTING
+0x01842ba0	Prefs STYLELIST HEADING SHOWICONS
+0x01842bf0	Set DUAL=Toggle,Horiz,Remember,ToggleLayout
+0x01842c50	Toolbar NAME="Favorites Bar" STATE=top LOCAL=no TOGGLE
+0x01842cc0	favoritesbar
+0x01842ce0	Show LISTERLINK USEEXISTING=yes,avoid
+0x01842d30	viewerlink
+0x01842d48	dualhorizontal
+0x01842d70	Set DUAL=Toggle,Vert,Remember,ToggleLayout
+0x01842dd0	Copy MOVE HERE CREATEFOLDER="{date|yyyy-MM-dd} {time|HH-mm-ss}"
+0x01842e50	@disablenosel
+0x01842e6e	@nodeselect
+0x01842e88	=return("Rename " + ($glob:dopus_Rename_Simple ? "SIMPLE" : "ADVANCED"))
+0x01842f20	@keydown:none
+0x01842f3e	Copy MOVE
+0x01842f54	@keydown:shift
+0x01842f74	Copy MOVE AS
+0x01842f90	Copy MOVE AS
+0x01842fb0	rename2
+0x01842fc0	Rename PRESET=!list,nofaves HEADING
+0x0184300a	@nodeselect
+0x01843030	@toggle:=$glob:dopus_Rename_Simple
+0x01843078	=$glob!:dopus_Rename_Simple = !$glob:dopus_Rename_Simple
+0x018430f0	Rename PRESET=!list,favesonly HEADING
+0x0184313e	@nodeselect
+0x01843158	Copy MAKELINK=relsoftlink
+0x01843190	Copy MAKELINK=softlink
+0x018431c0	Copy MAKELINK=autonosoft
+0x018431f8	Copy MAKELINK=junction
+0x01843228	Set COPYFILTER=Toggle
+0x01843258	Prefs PAGE=copyopts
+0x01843280	Copy MAKELINK=hardlink
+0x018432b0	FileType SENDTOMENU
+0x018432d8	Delete EMPTYRECYCLE
+0x01843300	deletepermanent
+0x01843320	Delete REMOVECOLLECTION
+0x01843350	Go /trash USEQUALKEYS
+0x01843380	recycleenable
+0x018433a0	Set DELRECYCLECONFIRM=Toggle
+0x018433e0	Delete EMPTYRECYCLE SECURE=1
+0x01843420	Set DELRECYCLEBIN=Toggle
+0x01843458	FileType NEW=.txt
+0x01843480	newtextfile
+0x01843498	CreateFolder ARCHIVE
+0x018434c8	Copy MOVE HERE CREATEFOLDER
+0x01843500	@icon:deletefilter,Set DELFILTER=Toggle
+0x01843552	Delete SHIFT
+0x01843570	Delete SECURE
+0x01843590	FileType NEWMENU
+0x018435c0	CreateFolder NAME="{date|yyyy-MM-dd} {time|HH-mm-ss}"
+0x01843630	Copy EXTRACT=sub HERE
+0x01843660	Copy EXTRACT
+0x01843680	Copy ADDTOARCHIVE
+0x018436a8	Copy ARCHIVE SENDMAIL
+0x018436d8	SetAttr META
+0x018436f8	editmeta
+0x01843710	Copy EXTRACT=sub
+0x01843738	SetAttr DESCRIPTION
+0x01843760	deletefilter
+0x01843780	Prefs PAGE=deleting
+0x018437a8	recycleconfirm
+0x018437c8	Set DELFILTER=Toggle
+0x018437f8	Copy ADDTOARCHIVE HERE
+0x01843828	Copy ARCHIVE=single HERE
+0x01843860	Set ADMIN=Toggle
+0x01843888	adminmode
+0x018438a0	https://{gps-redirect}?page=resource
+0x018438f0	https://{gps-redirect}?page=news
+0x01843938	weblinks
+0x01843950	https://{gps-redirect}?page=home
+0x018439a0	https://{gps-redirect}?page=youtube
+0x018439f0	https://{gps-redirect}?page=intro
+0x01843a40	https://{gps-redirect}?page=faq
+0x01843a80	https://{gps-redirect}?page=support
+0x01843ac8	Show AUTOFILELIST
+0x01843af0	Help RELEASENOTES
+0x01843b18	SetAttr MODIFIED=now
+0x01843b50	Show SLIDESHOW AUTOFILELIST FULLSCREEN
+0x01843ba0	Set UTILITY=Email,Toggle
+0x01843be0	Set UTILITY=DiagnosticLog,Toggle
+0x01843c28	releasenotes
+0x01843c48	Set UTILITY=Undo,Toggle
+0x01843c80	Go DRIVEBUTTONS=lettersbeforelabels HEADING
+0x01843cd8	Go /desktop USEQUALKEYS
+0x01843d10	Favorites SMART SHOWICONS USEQUALKEYS NOOPENINTABS HEADING
+0x01843d90	Go /quickaccess FOLDERCONTENT=norecurse,nofiles,sortnone HEADING
+0x01843e18	Go lib:// USEQUALKEYS
+0x01843e48	golibraries
+0x01843e60	Go /downloads USEQUALKEYS
+0x01843e98	Go /mydocuments USEQUALKEYS
+0x01843ed0	screenshot
+0x01843ee8	Clipboard SCREENSHOT=secure
+0x01843f20	checkforupdates
+0x01843f40	Help TASKMANAGER
+0x01843f68	Help ABOUT
+0x01843f80	Favorites ADDDIALOG
+0x01843fb0	Clipboard SCREENSHOT=secure,all
+0x01843ff0	Help LICENCEMANAGER
+0x01844018	goupnewlister
+0x01844038	Go ROOT USEQUALKEYS
+0x01844060	Go UP BACK USEQUALKEYS
+0x01844090	Go UP NEW
+0x018440b0	@hideblock:begin
+0x018440d4	@hideif:Toolbar NAME="Favorites Bar" TOGGLE
+0x01844130	Favorites SHOWICONS USEQUALKEYS NOOPENINTABS HEADING
+0x018441a0	Go REFRESH=source
+0x018441c8	Go HOMEDIR USEQUALKEYS
+0x018441f8	Go ftp:// USEQUALKEYS
+0x01844228	Go coll:// USEQUALKEYS
+0x01844258	Go /mycomputer USEQUALKEYS
+0x01844290	Go /network USEQUALKEYS
+0x018442c0	Recent SHOWICONS USEQUALKEYS
+0x01844300	Go FORWARD USEQUALKEYS
+0x01844330	Go BACK USEQUALKEYS
+0x01844358	Recent CLEAR
+0x01844378	Set SORTBY=+modified
+0x018443a8	sort_date
+0x018443c0	Properties SETWALLPAPER=menu
+0x018443fa	@nodeselect
+0x01844418	Set SORTBY=name
+0x01844438	Show THUMBNAILSIZE list
+0x01844468	Prefs LAYOUTLIST
+0x01844490	Set SORTBY=+datetaken
+0x018444c0	sort_shooting
+0x018444e0	Image ROTATE=90 HERE REPLACE PRESERVEDATE
+0x01844534	@nodeselect
+0x01844550	Image HERE CONVERT=png
+0x0184457e	@nodeselect
+0x01844598	@hideblock:end
+0x018445c0	Image ROTATE=270 HERE REPLACE PRESERVEDATE
+0x01844616	@nodeselect
+0x01844630	Image HERE CONVERT=bmp
+0x0184465e	@nodeselect
+0x01844678	Show AUTOFILELIST
+0x0184469c	@nodeselect
+0x018446c0	Image HERE CONVERT=jpg QUALITY=100
+0x01844706	@nodeselect
+0x01844720	Image HERE CONVERT=gif
+0x0184474e	@nodeselect
+0x01844768	CLI QUICKFTPCMD
+0x01844790	@label:=format(original_label, %headername%)
+0x018447ea	@hideif:=%headerindex% == -1
+0x01844824	SET COLUMNSREMOVE=%header%
+0x01844860	SET FTPMODE=Binary
+0x01844888	SET FTPMODE=AUTO
+0x018448b0	@hideif:=Left(headerkey,5) != "eval:"
+0x018448fc	@label:Format(original_label, %headername%)
+0x01844954	Prefs PAGE="evalcolumns:%headerkey%"
+0x018449a0	@hideif:=%headerindex% == -1 || (viewmode != "details" && viewmode != "power") 
+0x01844a40	@toggle:=ischecked("Set COLUMNSFREEZE=" + (%headerindex% + 1))
+0x01844abe	SET COLUMNSFREEZE={=return %headerindex% + 1;=}
+0x01844b20	@label:=format(original_label, %headername%)
+0x01844b7a	@hideif:=%headerindex% == -1
+0x01844bb4	SET GROUPBY=%header%,toggle GROUPSCHEME
+0x01844c10	@hideif:=(%group% == -1)
+0x01844c42	SET GROUPBY=off
+0x01844c68	Undo LISTMENU
+0x01844c90	FileType CONTEXTMENU=Directory\Background
+0x01844ce8	Close PROGRAM
+0x01844d08	Clipboard PASTELINK
+0x01844d30	Set VIEW=Details
+0x01844d58	SET FTPMODE=ASCII
+0x01844d80	Properties LISTER
+0x01844db0	FileType CONTEXTMENU=OpusZip\Background
+0x01844e00	CreateFolder COLLQUERY
+0x01844e30	Show VIEWERCMD=open
+0x01844e60	Set COLUMNSTOGGLE=columnlist,insert
+0x01844ea8	Find SAVEQUERY
+0x01844ec8	Show VIEWERCMD=listerlink
+0x01844f00	Show VIEWERCMD=selectfile
+0x01844f38	Show VIEWERCMD=next
+0x01844f60	Show VIEWERCMD=prev
+0x01844f90	SET COLUMNSTOGGLE=any,sizeauto(%headerinsert%)
+0x01844ff0	SET COLUMNSTOGGLE=type(%headerinsert%)
+0x01845040	@hideif:=(%frozenfields% == 0) || (%frozenfields% == (%headerindex% + 1)) || (viewmode != "details" && viewmode != "power")
+0x01845138	SET COLUMNSFREEZE=off
+0x01845170	SET COLUMNSTOGGLE=name(%headerinsert%)
+0x018451c0	SET COLUMNSTOGGLE=created(%headerinsert%)
+0x01845220	SET COLUMNSTOGGLE=desc(%headerinsert%)
+0x01845270	SET COLUMNSTOGGLE=attr(%headerinsert%)
+0x018452c0	SET COLUMNSTOGGLE=modified(%headerinsert%)
+0x01845318	Show VIEWERCMD=wallpaper,tile
+0x01845360	Show VIEWERCMD=wallpaper,stretch
+0x018453a8	Show VIEWERCMD=pluginabout
+0x018453e0	Show VIEWERCMD=wallpaper,center
+0x01845420	Show VIEWERCMD=wallpaper,span
+0x01845460	Show VIEWERCMD=close
+0x01845490	Show VIEWERCMD=wallpaper,fit
+0x018454d0	Show VIEWERCMD=wallpaper,fill
+0x01845510	Show VIEWERCMD=saveas
+0x01845540	Show VIEWERCMD=print
+0x01845570	Show VIEWERCMD=refresh
+0x018455a0	Show VIEWERCMD=save
+0x018455c8	Show VIEWERCMD=plugincmds
+0x01845600	Show VIEWERCMD=plugincfg
+0x01845638	@useimagedata
+0x01845656	Image CONVERT
+0x01845678	Image LOCATE=menu,nohide
+0x018456b0	Prefs PAGE=viewer
+0x018456d8	Show VIEWERCMD=toolbar
+0x01845708	Show VIEWERCMD=restore
+0x01845738	Show VIEWERCMD=meta
+0x01845760	Show VIEWERCMD=acceleration
+0x018457a0	Show VIEWERCMD=scalemethod,zoomin,nearest
+0x018457f8	Show VIEWERCMD=statusbar
+0x01845830	Show VIEWERCMD=shortcutbar
+0x01845868	Rename SIMPLE
+0x01845888	Show VIEWERCMD=cut
+0x018458b0	Show VIEWERCMD=copyto
+0x018458e0	Show VIEWERCMD=moveto
+0x01845910	Show VIEWERCMD=reselect
+0x01845940	Show VIEWERCMD=crop
+0x01845968	Show VIEWERCMD=delete
+0x01845998	Show VIEWERCMD=selectall
+0x018459d0	Show VIEWERCMD=scalemethod,zoomout,highquality
+0x01845a30	Show VIEWERCMD=zoom,reset
+0x01845a70	Show VIEWERCMD=scalemethod,zoomout,multisample
+0x01845ad0	Show VIEWERCMD=scalemethod,zoomout,anisotropic
+0x01845b30	50% 
+0x01845b40	Show VIEWERCMD=zoom,50
+0x01845b70	25% 
+0x01845b80	Show VIEWERCMD=zoom,25
+0x01845bb0	Show VIEWERCMD=scalemethod,zoomin,multisample
+0x01845c10	Show VIEWERCMD=scalemethod,zoomin,anisotropic
+0x01845c70	Show VIEWERCMD=scalemethod,zoomin,linear
+0x01845cd0	Show VIEWERCMD=scalemethod,zoomin,cubic
+0x01845d20	Show VIEWERCMD=scalemethod,zoomout,linear
+0x01845d80	Show VIEWERCMD=scalemethod,zoomout,cubic
+0x01845de0	Show VIEWERCMD=scalemethod,zoomin,highquality
+0x01845e40	Show VIEWERCMD=scalemethod,zoomout,nearest
+0x01845e98	350% 
+0x01845ea8	Show VIEWERCMD=zoom,350
+0x01845ed8	300% 
+0x01845ee8	Show VIEWERCMD=zoom,300
+0x01845f18	600% 
+0x01845f28	Show VIEWERCMD=zoom,600
+0x01845f58	400% 
+0x01845f68	Show VIEWERCMD=zoom,400
+0x01845f98	150% 
+0x01845fa8	Show VIEWERCMD=zoom,150
+0x01845fd8	75% 
+0x01845fe8	Show VIEWERCMD=zoom,75
+0x01846018	250% 
+0x01846028	Show VIEWERCMD=zoom,250
+0x01846058	200% 
+0x01846068	Show VIEWERCMD=zoom,200
+0x01846098	Show VIEWERCMD=rotate,270
+0x018460d0	Show VIEWERCMD=flip,horiz
+0x01846108	Show VIEWERCMD=rotate,90
+0x01846140	Show VIEWERCMD=rotate,180
+0x01846178	Show VIEWERCMD=gamma,-10
+0x018461b0	Show VIEWERCMD=gamma,reset
+0x018461e8	Show VIEWERCMD=flip,vert
+0x01846220	Show VIEWERCMD=gamma,+10
+0x01846258	Show VIEWERCMD=zoom,fit
+0x01846288	Show VIEWERCMD=zoom,grow
+0x018462c0	800% 
+0x018462d0	Show VIEWERCMD=zoom,800
+0x01846300	Show VIEWERCMD=rotate,+90
+0x01846338	Show VIEWERCMD=rotate,reset
+0x01846370	Show VIEWERCMD=zoom,tile
+0x018463a8	Show VIEWERCMD=rotate,-90
+0x018463e0	Show VIEWERCMD=minwidth
+0x01846410	Show VIEWERCMD=slideshow
+0x01846448	Show VIEWERCMD=hex
+0x01846470	Show VIEWERCMD=info
+0x01846498	Show VIEWERCMD=fullscreen
+0x018464d0	@keydown:ctrl
+0x018464ec	Show VIEWERCMD=prev,markfirst
+0x01846528	@keydown:else
+0x01846544	Show VIEWERCMD=prev
+0x01846570	Show VIEWERCMD=monitorprev
+0x018465a8	Show VIEWERCMD=monitornext
+0x018465e0	SHOW VIEWERCMD=channelall
+0x01846618	SHOW VIEWERCMD=channelred
+0x01846650	Show VIEWERCMD=backcol
+0x01846680	Show VIEWERCMD=frame
+0x018466b0	SHOW VIEWERCMD=channelalpha
+0x018466e8	Show VIEWERCMD=alpha
+0x01846718	SHOW VIEWERCMD=channelgreen
+0x01846750	SHOW VIEWERCMD=channelblue
+0x01846788	viewerzoomout
+0x018467a8	viewerzoomorig
+0x018467c8	viewerzoomin
+0x018467e8	Show VIEWERCMD=zoom,-
+0x01846818	viewerfullscreen
+0x01846840	Show VIEWERCMD=mark,toggle,nohighlight
+0x01846890	viewerzoomfit
+0x018468b0	viewerzoomgrow
+0x018468d0	@keydown:ctrl
+0x018468ec	Show VIEWERCMD=next,markfirst
+0x01846928	@keydown:else
+0x01846944	Show VIEWERCMD=next
+0x01846970	viewernext
+0x01846988	viewerprev
+0x018469a0	Show VIEWERCMD=prevlist
+0x018469d0	viewerrotateright
+0x018469f8	Show VIEWERCMD=zoom,+
+0x01846a28	Show VIEWERCMD=nextlist
+0x01846a58	viewerrotateleft
+0x01846a80	exchangemarkedpicture
+0x01846ab0	showmarkedpictures
+0x01846ad8	Show VIEWERCMD=mark,browse
+0x01846b10	Show VIEWERCMD=mark,clear
+0x01846b50	@showif:=fullscreen
+0x01846b7a	Show VIEWERCMD=monitornext
+0x01846bb0	@showif:=fullscreen
+0x01846bda	Show VIEWERCMD=close
+0x01846c08	Show VIEWERCMD=help
+0x01846c30	@showif:=fullscreen
+0x01846c5a	Show VIEWERCMD=monitorprev
+0x01846c90	Show VIEWERCMD=mark,first
+0x01846cc8	Show VIEWERCMD=mark,prev
+0x01846d00	markpicture
+0x01846d18	Show VIEWERCMD=mark,exchange
+0x01846d58	Show VIEWERCMD=mark,return
+0x01846d90	Show VIEWERCMD=mark,view
+0x01846dc8	Show VIEWERCMD=mark,next
+0x01846e00	Show VIEWERCMD=mark,last
+0x01846e40	Go CURRENT NEW
+0x01846e60	@keydown:shift
+0x01846e80	Go TABCLOSE
+0x01846e98	Go TABMOVE split PATH %tab_id%
+0x01846ee0	Go TABDUPLICATE=dual PATH %tab_id%
+0x01846f28	Go TABMOVE PATH %tab_id%
+0x01846f60	Go TABCOLOR edit PATH %tab_id%
+0x01846fa0	Go TABLOCK menu
+0x01846fc0	Go TABMOVE splitlister PATH %tab_id%
+0x01847010	Go TABNAME !edit PATH %tab_id%
+0x01847050	Clipboard COPYNAMES COPYCOLUMNS
+0x01847090	Clipboard COPYCOLUMNS=headings
+0x018470d0	Show VIEWERCMD=mark,toggle
+0x01847108	Clipboard COPYCOLUMNS
+0x01847138	Go NEWTAB=default
+0x01847160	Go TABDUPLICATE PATH %tab_id%
+0x018471a0	Clipboard COPYNAMES COPYCOLUMNS=headings
+0x018471f8	Select HIGHLIGHTCLEAR
+0x01847228	Prefs PAGE=foldertabbars
+0x01847260	Go DRIVEBUTTONS=lettersbeforelabels
+0x018472a8	Set TABPOSITION=left,save
+0x018472e0	Set TABPOSITION=right,save
+0x01847318	Go REFRESH=all
+0x01847338	Go REFRESH=both
+0x01847358	Go DRIVEDROPDOWN:curdir
+0x01847390	Set VIEW=Cycle
+0x018473ae	@icon:largeicons,Set VIEW=LargeIcons
+0x018473f8	@icon:smallicons,Set VIEW=SmallIcons
+0x01847442	@icon:listmode,Set VIEW=List
+0x0184747c	@icon:powermode,Set VIEW=Power
+0x018474ba	@icon:thumbnails,Set VIEW=Thumbnails
+0x01847504	@icon:tile,Set VIEW=Tiles
+0x01847538	@icon:detailsmode,Set VIEW=Details
+0x01847580	Go TABCLOSEALL left PATH %tab_id%
+0x018475d0	Go TABCLOSEALL right PATH %tab_id%
+0x01847618	Go TABLINK menu
+0x01847638	Go TABCLOSEALL expand
+0x01847668	Set TABPOSITION=above,save
+0x018476a0	Set TABPOSITION=below,save
+0x018476d8	Go TABCLOSEALL PATH %tab_id%
+0x01847718	Go TABCLOSE PATH %tab_id%
+0x01847750	Delete ERASEEMPTYSPACE
+0x01847780	Select NONE
+0x01847798	Marker MENU=File
+0x018477c0	Image CONVERT PRESET=!menu
+0x01847800	@script vbscript
+0x01847824	Option Explicit
+0x01847846	Dim StartingNumber
+0x0184786c	Dim PadTo
+0x01847882	' First number to try. Usually 1.
+0x018478c6	StartingNumber = 1
+0x018478ee	' Number of digits to pad the number to. For example, if PadTo
+0x0184796c	' is 3 then the script will generate 001, 002, 003, 004, etc..
+0x018479ea	PadTo = 3
+0x01847a00	Dim fs
+0x01847a0e	Set fs = CreateObject("Scripting.FileSystemObject")
+0x01847a78	Function OnGetNewName(ByRef GetNewNameData)
+0x01847ad2		Dim bAbsolutePath
+0x01847af8		Dim strNum
+0x01847b10		Dim strNewName
+0x01847b30		Dim strTryNewName
+0x01847b56		Dim strTryNewFullPath
+0x01847b84		Dim bNeedLoop
+0x01847ba2		Dim num
+0x01847bb4		Dim i
+0x01847bc4		If PadTo < 1 Then
+0x01847bea			PadTo = 1
+0x01847c02		End If
+0x01847c14		num = StartingNumber
+0x01847c40		StartingNumber = StartingNumber + 1 ' increase for next time
+0x01847cbc		strNewName = GetNewNameData.newname
+0x01847d08		' Work out if the new path is relative to the original path or if it's an absolute path.
+0x01847dbc		' For example, a rename from * to C:\* would move files to the root of C:\
+0x01847e54		If strNewName = fs.GetAbsolutePathName(strNewName) Then
+0x01847ec6			bAbsolutePath = True
+0x01847ef4		Else
+0x01847f00			bAbsolutePath = False
+0x01847f30		End If
+0x01847f42		bNeedLoop = True
+0x01847f6a		While bNeedLoop
+0x01847f8c			' Remove any existing number and insert the new number at the beginning
+0x01848020			strNum = CStr(num)
+0x0184804a			If Len(strNum) < PadTo Then
+0x01848086				strNum = String(PadTo - Len(strNum), "0") & strNum
+0x018480f2			End If
+0x01848106			for i = 1 to Len(strNum)
+0x0184813c				if Mid(strNewName, i, 1) < "0" or Mid(strNewName, i, 1) > "9" Then
+0x018481c8					Exit for
+0x018481e2				end if
+0x018481f6			Next
+0x01848204			if i <= Len(strNum) + 1 And Mid(strNewName, i, 1) = " " Then
+0x01848282				OnGetNewName = Right(strNewName, Len(strNewName) - i)
+0x018482f4			end if
+0x01848308			strTryNewName = strNum & " " & strNewName
+0x01848362			' If new name is the same as the old name, we don't need to do anything
+0x018483f6			if strTryNewName = GetNewNameData.item.name Then
+0x0184845c				bNeedLoop = False
+0x01848486			else
+0x01848494				' Work out the full path to the new filename.
+0x018484f6				If bAbsolutePath Then	
+0x0184852a					strTryNewFullPath = strTryNewName
+0x01848576				Else
+0x01848586					strTryNewFullPath = fs.BuildPath(GetNewNameData.item.path, strTryNewName)
+0x01848622				End If
+0x0184863a				' Check if the new filename already exists.
+0x01848698				If fs.FileExists(strTryNewFullPath) Or fs.FolderExists(strTryNewFullPath) Then
+0x0184873c					'DOpus.OutputString "Already exists: " & strTryNewFullPath
+0x018487ba					num = num + 1
+0x018487de				Else
+0x018487ee					strNewName = strTryNewName
+0x0184882c					'DOpus.OutputString "Generated name: " & strNewName
+0x0184889c					bNeedLoop = False
+0x018488c8				End If
+0x018488dc			end if
+0x018488ee		Wend
+0x018488fc	  OnGetNewName = strNewName
+0x01848936	End Function
+0x01848960	@script vbscript
+0x01848982	Function OnClick(ByRef clickData)
+0x018489c8		sizeIdx = -1
+0x018489e4		sizeKbIdx = -1
+0x01848a04		sizeAutoIdx = -1
+0x01848a28		disksizeIdx = -1
+0x01848a4c		disksizeKbIdx = -1
+0x01848a74		disksizeAutoIdx = -1
+0x01848aa0		idx = 0
+0x01848ab4		For Each colItem in clickData.func.sourcetab.format.columns
+0x01848b2e			If (colItem.name = "size") Then sizeIdx = idx
+0x01848b8e			If (colItem.name = "sizekb") Then sizeKbIdx = idx
+0x01848bf6			If (colItem.name = "sizeauto") Then sizeAutoIdx = idx
+0x01848c66			If (colItem.name = "disksize") Then disksizeIdx = idx
+0x01848cd6			If (colItem.name = "disksizekb") Then disksizeKbIdx = idx
+0x01848d4e			If (colItem.name = "disksizeauto") Then disksizeAutoIdx = idx
+0x01848dce			idx = idx + 1
+0x01848dee		Next
+0x01848dfc		Set cmd = clickData.func.command
+0x01848e42		sort_cmd = ""
+0x01848e60		If (cmd.IsSet("SORTBY=size SORTREVERSE=off")) Then
+0x01848ec8			sort_cmd = "Set SORTBY=size SORTREVERSE=off"
+0x01848f26		ElseIf (cmd.IsSet("SORTBY=size SORTREVERSE=on")) Then
+0x01848f94			sort_cmd = "Set SORTBY=size SORTREVERSE=on"
+0x01848ff0		ElseIf (cmd.IsSet("SORTBY=disksize SORTREVERSE=off")) Then
+0x01849068			sort_cmd = "Set SORTBY=disksize SORTREVERSE=off"
+0x018490ce		ElseIf (cmd.IsSet("SORTBY=disksize SORTREVERSE=on")) Then
+0x01849144			sort_cmd = "Set SORTBY=disksize SORTREVERSE=on"
+0x018491a8		End If
+0x018491bc		If (sizeIdx <> -1 And sizeAutoIdx = -1 And sizeKbIdx = -1) Then
+0x0184923e			cmd.RunCommand "Set COLUMNSREMOVE=size COLUMNSADD=sizeauto(" & sizeIdx & ")"
+0x018492dc		ElseIf (sizeIdx = -1 And sizeAutoIdx <> -1 And SizeKbIdx = -1) Then
+0x01849366			cmd.RunCommand "Set COLUMNSREMOVE=sizeauto COLUMNSADD=size(" & sizeAutoIdx & ")"
+0x0184940c		ElseIf (sizeIdx = -1 And sizeAutoIdx = -1 And SizeKbIdx <> -1) Then
+0x01849496			cmd.RunCommand "Set COLUMNSREMOVE=sizekb COLUMNSADD=size(" & sizeKbIdx & ")"
+0x01849534		End If
+0x01849548		If (disksizeIdx <> -1 And disksizeAutoIdx = -1 And disksizeKbIdx = -1) Then
+0x018495e2			cmd.RunCommand "Set COLUMNSREMOVE=disksize COLUMNSADD=disksizeauto(" & disksizeIdx & ")"
+0x01849698		ElseIf (disksizeIdx = -1 And disksizeAutoIdx <> -1 And disksizeKbIdx = -1) Then
+0x0184973a			cmd.RunCommand "Set COLUMNSREMOVE=disksizeauto COLUMNSADD=disksize(" & disksizeAutoIdx & ")"
+0x018497f8		ElseIf (disksizeIdx = -1 And disksizeAutoIdx = -1 And disksizeKbIdx <> -1) Then
+0x0184989a			cmd.RunCommand "Set COLUMNSREMOVE=disksizekb COLUMNSADD=disksize(" & disksizeKbIdx & ")"
+0x01849950		End If
+0x01849962		If (sort_cmd <> "") Then
+0x01849996			cmd.RunCommand sort_cmd
+0x018499ca		End If
+0x018499dc	End Function
+0x018499f8	Show VIEWERCMD=alwaysontop
+0x01849a30	Set SPACER:=lister_title
+0x01849a68	compatibilityfiles
+0x01849a90	Print DEFAULTLIST HEADING
+0x01849ac8	Go REFRESH=tree
+0x01849af0	Go COMPATIBILITYFILES USEQUALKEYS
+0x01849b38	Set READONLY=Toggle
+0x01849b60	Prefs STYLELIST
+0x01849b80	Copy SENDMAIL
+0x01849ba0	Set SOUNDS=Toggle
+0x01849d90	.ohk
+0x01849da0	Prefs PAGE=quickshow
+0x01849dd0	Prefs PAGE=quickkeys
+0x01849e00	Prefs PAGE=faves
+0x01849e28	FTPMenu
+0x01849e38	ZipMenu
+0x01849e48	TrayMenu
+0x01849e60	MyComputerBackground
+0x01849e90	LibraryMenu
+0x01849ea8	CollectionMenu
+0x01849ec8	HeaderMenu
+0x01849ee0	Prefs PAGE=opuscolors?caf:locationbar
+0x01849f30	fdbcols
+0x01849f40	<a id="filetypes"><b>
+0x01849f70	FolderTabMenu
+0x01849f90	CopyColumnsMenu
+0x01849fb0	ViewerContextMenu
+0x01849fe8	</b></a>
