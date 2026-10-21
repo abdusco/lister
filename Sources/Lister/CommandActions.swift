@@ -52,6 +52,7 @@ import ListerCore
     func refresh(_ sender: Any?)
     func toggleSidebar(_ sender: Any?)
     func focusFilter(_ sender: Any?)
+    func findFiles(_ sender: Any?)
 
     func goBack(_ sender: Any?)
     func goForward(_ sender: Any?)
@@ -223,6 +224,11 @@ extension MainWindowController: FileCommandActions {
     @objc func refresh(_ sender: Any?) { activePaneRef.reload() }
     @objc func toggleSidebar(_ sender: Any?) { toggleSidebar() }
     @objc func focusFilter(_ sender: Any?) { activePaneRef.focusFilter() }
+    @objc func findFiles(_ sender: Any?) {
+        let panel = findPanel ?? FindPanelController(targetPane: { [unowned self] in self.activePaneRef })
+        findPanel = panel
+        panel.present(location: activePaneRef.currentURL)
+    }
 
     // MARK: Navigation
 
@@ -338,6 +344,7 @@ final class CommandFallback: NSResponder, FileCommandActions {
     @objc func refresh(_ sender: Any?) {}
     @objc func toggleSidebar(_ sender: Any?) {}
     @objc func focusFilter(_ sender: Any?) {}
+    @objc func findFiles(_ sender: Any?) {}
     @objc func goBack(_ sender: Any?) {}
     @objc func goForward(_ sender: Any?) {}
     @objc func goUp(_ sender: Any?) {}

@@ -293,6 +293,14 @@ check "back restores selection" $'ok\tBack restores the selection the folder had
 check "forward and back keep it" $'ok\tthe selection survives going forward and back again'
 check "up from a folder reached another way" $'ok\tgoing up from a folder reached another way selects it too'
 
+output="$("$BIN" --function "Go $fixture" --verify-find-files --settle 0.6 2>/dev/null)"
+echo "$output"
+check "find files opens its panel" $'ok\tFind Files opens its panel'
+check "find files recurses" $'ok\tthe search finds files in subfolders'
+check "find results shown" $'ok\tthe results replace the folder listing'
+check "find results listed" $'ok\tthe pane lists the results'
+check "find results leave" $'ok\tnavigating away leaves the results'
+
 output="$("$BIN" --function "Go $fixture" --verify-find --settle 0.6 2>/dev/null)"
 echo "$output"
 check "a colon opens the bar" $'ok\ta colon opens the bar'

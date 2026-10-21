@@ -59,6 +59,21 @@ final class PaneView: NSViewController {
     private var loadGeneration = 0
     private(set) var flatView: FlatView = .off
     private var pendingSelection: Set<URL>?
+    /// Find results shown in place of a folder listing (Opus's results
+    /// collection). They stay until the pane navigates elsewhere.
+    private var collection: [FileItem]?
+    private var collectionBase: URL?
+    var isShowingCollection: Bool { collection != nil && collectionBase == currentURL }
+
+    func showCollection(_ items: [FileItem], base: URL) {
+        collection = items
+        collectionBase = PathUtil.normalize(base)
+        if currentURL != collectionBase {
+            navigate(to: base)
+            return
+        }
+        reload()
+    }
     /// The selection each folder had when it was last left, so Back, Forward
     /// and Up return to it, as the Opus manual says its history does.
     private var selectionByFolder: [URL: Set<URL>] = [:]
@@ -396,6 +411,17 @@ final class PaneView: NSViewController {
     }
 
     func reload() {
+        if let collection, collectionBase == currentURL {
+            sizingJob?.cancel()
+            sizingJob = nil
+            let sorted = FileSorter.sort(collection, by: sortOrder, folderSizes: folderSizes)
+            listing = DirectoryListing(url: currentURL, allItems: sorted,
+                                       visibleItems: filter.apply(to: sorted, flat: true),
+                                       skipped: 0, duration: 0, error: nil)
+            applyListing()
+            return
+        }
+        collection = nil
         // An explicit reload (Refresh, or toggling sizes) recalculates totals.
         // A walk still running would refill the cache behind the fresh listing,
         // which arrives sorted without totals and would then never be re-sorted.
@@ -519,7 +545,7 @@ final class PaneView: NSViewController {
         guard let listing else { return }
         pathBar.update(url: currentURL)
 
-        detailsView.setLocationVisible(flatView != .off)
+        detailsView.setLocationVisible(flatView != .off || isShowingCollection)
         let items = listing.visibleItems
         startFolderSizing(for: items)
         detailsView.update(items: items, baseURL: currentURL, sortOrder: sortOrder)

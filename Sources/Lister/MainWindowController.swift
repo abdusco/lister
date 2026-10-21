@@ -10,6 +10,7 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
     static let sidebarWidthRange: ClosedRange<CGFloat> = 120...320
 
     private let splitView = NSSplitView()
+    var findPanel: FindPanelController?
     /// Outermost split: sidebar | panes.
     private var horizontalSplit: NSSplitView?
     private let sidebarController = SidebarController()

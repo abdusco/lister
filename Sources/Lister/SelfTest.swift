@@ -57,6 +57,7 @@ enum SelfTest {
         case verifyQuickLook
         case verifyFind
         case verifyNavigation
+        case verifyFindFiles
         case verifySwap
         case verifySidebar
         case verifyBatchRename
@@ -126,6 +127,8 @@ enum SelfTest {
                 requested = true
             case "--verify-navigation":
                 options.steps.append(.verifyNavigation)
+            case "--verify-find-files":
+                options.steps.append(.verifyFindFiles)
             case "--verify-find":
                 options.steps.append(.verifyFind)
             case "--verify-quicklook":
@@ -198,6 +201,8 @@ enum SelfTest {
                 verifyCloseTab(controller)
             case .verifyFolderSizes:
                 verifyFolderSizes(controller)
+            case .verifyFindFiles:
+                verifyFindFiles(controller)
             case .verifyNavigation:
                 verifyNavigation(controller)
             case .verifyFind:
@@ -462,6 +467,34 @@ enum SelfTest {
 
     /// Runs `Set FRIENDLYDATES` and reads back what the listing would print for a
     /// file modified just now, then restores the person's real preference.
+    private static func verifyFindFiles(_ controller: MainWindowController) {
+        let pane = controller.activePaneRef
+        let start = pane.currentURL
+        func settle(_ seconds: TimeInterval = 0.5) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)) }
+        var failed = false
+        func check(_ condition: Bool, _ message: String) {
+            print("\(condition ? "ok" : "FAIL")\t\(message)")
+            if !condition { failed = true }
+        }
+
+        controller.findFiles(nil)
+        guard let panel = controller.findPanel else { print("FAIL\tFind Files opens its panel"); exit(1) }
+        check(panel.window?.isVisible == true, "Find Files opens its panel")
+
+        var criteria = FindCriteria()
+        criteria.name = "*.txt"
+        let found = panel.runForTest(criteria, in: start)
+        settle()
+        check(found.map(\.name).sorted() == ["inner.txt", "one.txt", "two.txt"], "the search finds files in subfolders")
+        check(pane.isShowingCollection, "the results replace the folder listing")
+        check(pane.allItems.map(\.name).sorted() == ["inner.txt", "one.txt", "two.txt"], "the pane lists the results")
+
+        pane.navigate(to: start.appendingPathComponent("Beta"))
+        settle()
+        check(!pane.isShowingCollection, "navigating away leaves the results")
+        if failed { exit(1) }
+    }
+
     private static func verifyNavigation(_ controller: MainWindowController) {
         let pane = controller.activePaneRef
         let start = pane.currentURL
@@ -771,7 +804,7 @@ enum SelfTest {
     private static func capture(_ controller: MainWindowController, to path: String, frame: Bool) {
         // The content view stops at the title bar; the frame view is the window
         // as a whole, which is what shows whether the toolbar fits.
-        let window = controller.window
+        let window = controller.findPanel?.window?.isVisible == true ? controller.findPanel?.window : controller.window
         guard let view = frame ? window?.contentView?.superview : window?.contentView else {
             FileHandle.standardError.write(Data("capture: no window\n".utf8))
             return
