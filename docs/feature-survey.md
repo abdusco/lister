@@ -72,7 +72,7 @@ other pane).
 | Feature | Status | Notes |
 |---|---|---|
 | Quick filter | done | |
-| Show Everything | todo | `show_everything` |
+| Show Everything | done | `show_everything` |
 | Toolbar filter fields | todo | |
 | Find Files (simple and advanced) | todo | `find_files`, `find_files__advanced_find`; the next one planned. Spotlight (`NSMetadataQuery`) is the Mac counterpart of "Windows search" and "Everything" |
 | Duplicate file finder | part | selects duplicates in the pane; the real one searches folders and reports (`additional_functionality__duplicate_file_finder`) |

@@ -225,6 +225,7 @@ final class PaneView: NSViewController {
         filterCountLabel.textColor = .secondaryLabelColor
         filterCountLabel.lineBreakMode = .byClipping
         filterCountLabel.translatesAutoresizingMaskIntoConstraints = false
+        filterCountLabel.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(countLabelClicked)))
         filterCountLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         header.addSubview(filterOptionsButton)
         header.addSubview(filterCountLabel)
@@ -592,6 +593,12 @@ final class PaneView: NSViewController {
         let active = filter.hasQuickFilter
         filterOptionsButton.contentTintColor = active ? .controlAccentColor : .secondaryLabelColor
         filterField.textColor = filter.hasInvalidPattern ? .systemRed : .labelColor
+        if filter.showEverything {
+            filterCountLabel.stringValue = "Everything"
+            filterCountLabel.toolTip = "Show Everything is on. Click to turn it off."
+            return
+        }
+        filterCountLabel.toolTip = "Click to show the hidden items"
         guard active, let listing else {
             filterCountLabel.stringValue = ""
             return
@@ -619,6 +626,8 @@ final class PaneView: NSViewController {
             item.representedObject = FilterOption(keyPath: keyPath)
             menu.addItem(item)
         }
+        option("Show Everything", \.showEverything)
+        menu.addItem(.separator())
         option("Ignore Diacritics", \.ignoreDiacritics)
         option("Match Any Word", \.matchAnyWord)
         option("Partial Matching", \.partialMatching)
@@ -695,7 +704,7 @@ final class PaneView: NSViewController {
             selectedItems: selectedItems,
             viewMode: viewMode,
             isSource: isActivePane,
-            showEverything: filter.showHidden,
+            showEverything: filter.showEverything,
             formatLock: false,
             volume: volume,
             folderSizes: folderSizes)
@@ -1092,6 +1101,17 @@ final class PaneView: NSViewController {
     }
 
     var showsHidden: Bool { filter.showHidden }
+
+    var showsEverything: Bool { filter.showEverything }
+
+    func toggleShowEverything() {
+        filter.showEverything.toggle()
+        reFilterLocally()
+    }
+
+    @objc private func countLabelClicked() {
+        if filter.showEverything || filterCountLabel.stringValue.hasSuffix("hidden") { toggleShowEverything() }
+    }
 
     func syncPreferences() {
         filter.showHidden = Preferences.shared.showHidden

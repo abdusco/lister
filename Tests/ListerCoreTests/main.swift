@@ -870,6 +870,11 @@ do {
     narrowed.filterFoldersInFlatView = true
     checkEqual(narrowed.apply(to: flatItems, flat: true).map(\.name).sorted(), ["deep.txt", "mid.txt", "top.txt"],
                "flat view filter can apply to folders too")
+    narrowed.hideFolders = true
+    narrowed.showEverything = true
+    checkEqual(narrowed.apply(to: flatItems, flat: true).count, flatItems.count, "Show Everything ignores every filter without clearing them")
+    narrowed.showEverything = false
+    checkEqual(narrowed.hideFolders && narrowed.pattern == "*.txt", true, "turning Show Everything off restores the filters")
 }
 
 // MARK: - Find as you type

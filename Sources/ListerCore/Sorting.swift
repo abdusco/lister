@@ -65,6 +65,10 @@ public struct FileFilter: Equatable, Sendable {
     /// strings. Empty shows everything.
     public var types: Set<String> = []
 
+    /// Opus's Show Everything: every filter is ignored, hidden files included,
+    /// without clearing them.
+    public var showEverything = false
+
     public static let none = FileFilter(pattern: "", showHidden: false)
 
     public init(pattern: String = "", showHidden: Bool = false) {
@@ -92,6 +96,7 @@ public struct FileFilter: Equatable, Sendable {
     /// `filterFoldersInFlatView` is on, because a folder filtered out would take
     /// every file inside it along.
     public func apply(to items: [FileItem], flat: Bool = false) -> [FileItem] {
+        if showEverything { return items }
         let matcher = matcher()
         let exemptFolders = flat && !filterFoldersInFlatView
         return items.filter { item in
