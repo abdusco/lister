@@ -1192,6 +1192,46 @@ final class PaneView: NSViewController {
         reFilterLocally()
     }
 
+    // MARK: - Archives
+
+    /// Runs archive work off the main thread; a failure shows its reason.
+    func runArchiveJob(_ work: @escaping @Sendable () throws -> Void, then finish: @escaping () -> Void) {
+        statusBar.update(message: "Working…")
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            var failure: Error?
+            do { try work() } catch { failure = error }
+            let outcome = failure
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    if let outcome {
+                        self?.archiveFailure = outcome.localizedDescription
+                        if Interaction.automaticAnswer == nil {
+                            let alert = NSAlert()
+                            alert.messageText = "The archive operation failed"
+                            alert.informativeText = outcome.localizedDescription
+                            alert.runModal()
+                        }
+                    }
+                    finish()
+                }
+            }
+        }
+    }
+
+    /// Adds files to a new archive beside them, named after the first one.
+    func createArchive(_ sources: [URL], format: ArchiveSupport.Format) {
+        guard let first = sources.first else { return }
+        guard ArchiveSupport.owner(of: currentURL) == nil else {
+            archiveFailure = "Archives are read-only."
+            return
+        }
+        let base = sources.count == 1 ? first.deletingPathExtension().lastPathComponent : currentURL.lastPathComponent
+        let destination = ArchiveSupport.newArchiveURL(named: base, format: format, in: currentURL)
+        pendingSelection = [destination]
+        runArchiveJob({ try ArchiveSupport.create(sources, at: destination, format: format) },
+                      then: { [weak self] in self?.reload() })
+    }
+
     // MARK: - Expandable folders
 
     /// Opus's expandable folders: folders open inline in the Details view, their
@@ -1379,6 +1419,30 @@ final class PaneView: NSViewController {
             for target in targets {
                 if let volume = VolumeEjector.ejectableVolume(target.url) { VolumeEjector.eject(volume) }
             }
+        case .archive(let format):
+            createArchive(targets.map(\.url), format: format)
+        case .extractHere:
+            let folder = currentURL
+            let archives = targets.map(\.url).filter { ArchiveSupport.isArchive($0) }
+            runArchiveJob({
+                for archive in archives {
+                    let base = ArchiveSupport.baseName(of: archive)
+                    var destination = folder.appendingPathComponent(base, isDirectory: true)
+                    var number = 2
+                    while FileManager.default.fileExists(atPath: destination.path) {
+                        destination = folder.appendingPathComponent("\(base) \(number)", isDirectory: true)
+                        number += 1
+                    }
+                    try ArchiveSupport.extract(archive, into: destination)
+                }
+            }, then: { [weak self] in self?.reload() })
+        case .extractToOtherPane:
+            guard let other = otherPaneProvider?() else { break }
+            let archives = targets.map(\.url).filter { ArchiveSupport.isArchive($0) }
+            let destination = other.currentURL
+            runArchiveJob({
+                for archive in archives { try ArchiveSupport.extract(archive, into: destination) }
+            }, then: { [weak other] in other?.reload() })
         case .getInfo:
             showInfo(for: targets)
         case .rename:

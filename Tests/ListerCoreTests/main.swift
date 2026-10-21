@@ -1103,6 +1103,15 @@ do {
         checkEqual(ArchiveSupport.parentOutOfArchive(of: contents)?.path, root.standardizedFileURL.path, "the archive's top sits in its folder")
     }
     checkEqual(ArchiveSupport.split(archive.appendingPathComponent("sub"))?.relative, "sub", "a path through an archive is split")
+    for format in ArchiveSupport.Format.allCases {
+        let out = ArchiveSupport.newArchiveURL(named: "made", format: format, in: root)
+        try? ArchiveSupport.create([root.appendingPathComponent("in/sub")], at: out, format: format)
+        let into = root.appendingPathComponent("out-\(format.rawValue)")
+        try? ArchiveSupport.extract(out, into: into)
+        check(FileManager.default.fileExists(atPath: into.appendingPathComponent("sub/f.txt").path), "\(format.displayName) archive round-trips")
+    }
+    checkEqual(ArchiveSupport.baseName(of: URL(fileURLWithPath: "/x/a.tar.gz")), "a", "base name drops a compound extension")
+    checkEqual(ArchiveSupport.newArchiveURL(named: "a.tar", format: .tarGzip, in: root).lastPathComponent, "a.tar.tar.gz", "new archive name")
     try? FileManager.default.removeItem(at: root)
 }
 

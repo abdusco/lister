@@ -27,6 +27,9 @@ enum PaneAction: Equatable {
     case changeView(ViewMode)
     case openInTerminal
     case eject
+    case archive(ArchiveSupport.Format)
+    case extractHere
+    case extractToOtherPane
 }
 
 import ListerCore
@@ -34,7 +37,9 @@ import ListerCore
 /// Builds the item context menu. Kept in one place so details, list, icon and
 /// empty-area menus all offer the same verbs.
 enum ContextMenuBuilder {
-    static func build(hasSelection: Bool, canEject: Bool = false, handler: @escaping (PaneAction) -> Void) -> NSMenu {
+    static func build(hasSelection: Bool, items: [FileItem] = [], handler: @escaping (PaneAction) -> Void) -> NSMenu {
+        let canEject = items.contains { VolumeEjector.ejectableVolume($0.url) != nil }
+        let canExtract = items.contains { !$0.isDirectory && ArchiveSupport.isArchive($0.url) }
         let menu = NSMenu()
         menu.autoenablesItems = false
 
@@ -63,6 +68,21 @@ enum ContextMenuBuilder {
             add("Move to Folder…", .moveToFolder)
             add("Copy to Other Pane", .copyToOtherPane)
             add("Move to Other Pane", .moveToOtherPane)
+            menu.addItem(.separator())
+            if canExtract {
+                add("Extract Here", .extractHere)
+                add("Extract to Other Pane", .extractToOtherPane)
+            }
+            let archive = NSMenuItem(title: "Add to Archive", action: nil, keyEquivalent: "")
+            let archiveMenu = NSMenu()
+            for format in ArchiveSupport.Format.allCases {
+                let entry = NSMenuItem(title: format.displayName, action: #selector(MenuTarget.fire(_:)), keyEquivalent: "")
+                entry.target = MenuTarget.shared
+                entry.representedObject = ActionBox(action: .archive(format), handler: handler)
+                archiveMenu.addItem(entry)
+            }
+            archive.submenu = archiveMenu
+            menu.addItem(archive)
             menu.addItem(.separator())
             if canEject {
                 add("Eject", .eject)

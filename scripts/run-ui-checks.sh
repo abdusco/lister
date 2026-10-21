@@ -317,6 +317,9 @@ check "archive path" $'ok\tthe path shown is the archive\'s own'
 check "archive folder" $'ok\ta folder inside the archive opens'
 check "archive up" $'ok\tgoing up from an archive\'s top returns to its folder with the archive selected'
 check "archive resolve" $'ok\ta path through the archive resolves'
+check "archive extract" $'ok\tExtract Here unpacks into a folder named after the archive'
+check "archive add" $'ok\tAdd to Archive creates the archive beside the files'
+check "archive add opens" $'ok\tthe new archive opens and holds the folder'
 check "archive broken" $'ok\ta broken archive reports why and stays put'
 
 grpfix="$(mktemp -d)"

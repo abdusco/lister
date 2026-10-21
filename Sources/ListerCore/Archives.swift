@@ -119,4 +119,94 @@ public enum ArchiveSupport {
         guard let (archive, relative) = owner(of: real), relative.isEmpty else { return nil }
         return archive.deletingLastPathComponent()
     }
+
+    // MARK: Creating and extracting
+
+    public enum Format: String, CaseIterable, Sendable {
+        case zip, tarGzip, tarBzip2, sevenZip
+
+        public var displayName: String {
+            switch self {
+            case .zip: return "Zip"
+            case .tarGzip: return "Tar + Gzip"
+            case .tarBzip2: return "Tar + Bzip2"
+            case .sevenZip: return "7-Zip"
+            }
+        }
+
+        public var fileExtension: String {
+            switch self {
+            case .zip: return "zip"
+            case .tarGzip: return "tar.gz"
+            case .tarBzip2: return "tar.bz2"
+            case .sevenZip: return "7z"
+            }
+        }
+
+        var arguments: [String] {
+            switch self {
+            case .zip: return ["--format", "zip"]
+            case .tarGzip: return ["-z"]
+            case .tarBzip2: return ["-j"]
+            case .sevenZip: return ["--format", "7zip"]
+            }
+        }
+    }
+
+    /// A name for a new archive that does not clash with anything in `folder`.
+    public static func newArchiveURL(named base: String, format: Format, in folder: URL) -> URL {
+        let manager = FileManager.default
+        var candidate = folder.appendingPathComponent("\(base).\(format.fileExtension)")
+        var number = 2
+        while manager.fileExists(atPath: candidate.path) {
+            candidate = folder.appendingPathComponent("\(base) \(number).\(format.fileExtension)")
+            number += 1
+        }
+        return candidate
+    }
+
+    private static func run(_ arguments: [String]) throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/bsdtar")
+        process.arguments = arguments
+        let errors = Pipe()
+        process.standardError = errors
+        process.standardOutput = FileHandle.nullDevice
+        try process.run()
+        let message = errors.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else {
+            let text = String(data: message, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            throw ExtractionError(message: text.isEmpty ? "bsdtar failed." : text)
+        }
+    }
+
+    /// Packs `items` into a new archive at `destination`.
+    public static func create(_ items: [URL], at destination: URL, format: Format) throws {
+        var arguments = ["--no-mac-metadata"] + format.arguments + ["-cf", destination.path]
+        for item in items {
+            arguments += ["-C", item.deletingLastPathComponent().path, item.lastPathComponent]
+        }
+        do {
+            try run(arguments)
+        } catch {
+            try? FileManager.default.removeItem(at: destination)
+            throw error
+        }
+    }
+
+    /// Unpacks `archive` into `folder` (created if needed).
+    public static func extract(_ archive: URL, into folder: URL) throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try run(["-xf", archive.path, "-C", folder.path])
+    }
+
+    /// The name of an archive without its archive extension (`a.tar.gz` → `a`).
+    public static func baseName(of archive: URL) -> String {
+        let name = archive.lastPathComponent
+        for suffix in compoundSuffixes where name.lowercased().hasSuffix(suffix) {
+            return String(name.dropLast(suffix.count))
+        }
+        return archive.deletingPathExtension().lastPathComponent
+    }
 }
