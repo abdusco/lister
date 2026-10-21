@@ -59,7 +59,7 @@ class ActivatingView: NSView, PaneActivating {
     var onContextAction: ((PaneAction) -> Void)?
 }
 
-final class ActivatingTableView: NSTableView, PaneActivating {
+class ActivatingTableView: NSTableView, PaneActivating {
     var onPaneActivate: (() -> Void)?
 
     @objc func copy(_ sender: Any?) { PaneClipboardCommands.run(.copy, from: self) }

@@ -38,6 +38,7 @@ final class PaneView: NSViewController {
     private(set) var detailsView: FileDetailsView!
     private var listView: FileListView!
     private var iconsView: FileIconsView!
+    private(set) var columnsView: FileColumnsView!
 
     private let model = DirectoryModel()
     private let operations = FileOperations()
@@ -267,11 +268,13 @@ final class PaneView: NSViewController {
         detailsView = FileDetailsView()
         listView = FileListView()
         iconsView = FileIconsView()
+        columnsView = FileColumnsView()
         wire(view: detailsView)
         wire(view: listView)
         wire(view: iconsView)
+        wire(columns: columnsView)
 
-        for child in [detailsView!, listView!, iconsView!] as [NSView] {
+        for child in [detailsView!, listView!, iconsView!, columnsView!] as [NSView] {
             contentHost.addSubview(child)
             let bottom = child.bottomAnchor.constraint(equalTo: contentHost.bottomAnchor)
             contentBottoms.append(bottom)
@@ -366,6 +369,7 @@ final class PaneView: NSViewController {
                 self?.detailsView.refreshAppearance()
                 self?.listView.refreshAppearance()
                 self?.iconsView.refreshAppearance()
+                self?.columnsView.refreshAppearance()
             }
         }
     }
@@ -405,6 +409,21 @@ final class PaneView: NSViewController {
         view.onContextAction = { [weak self] action, item in
             self?.activate()
             self?.perform(action, on: item)
+        }
+    }
+
+    private func wire(columns view: FileColumnsView) {
+        view.onPaneActivate = { [weak self] in self?.activate() }
+        view.onOpen = { [weak self] item in self?.open(item) }
+        view.onContextAction = { [weak self] action, item in
+            self?.activate()
+            self?.perform(action, on: item)
+        }
+        view.loader = { [weak self] url in
+            guard let self else { return [] }
+            var filter = self.filter
+            filter.pattern = ""
+            return DirectoryModel.read(url: url, order: self.sortOrder, filter: filter, flat: .off).visibleItems
         }
     }
 
@@ -575,6 +594,7 @@ final class PaneView: NSViewController {
         detailsView.update(items: items, baseURL: currentURL, sortOrder: sortOrder)
         listView.update(items: items, baseURL: currentURL)
         iconsView.update(items: items, baseURL: currentURL)
+        columnsView.update(items: items, baseURL: currentURL)
         if let selection = pendingSelection {
             pendingSelection = nil
             // Compared by path: a folder's URL has a trailing slash when it came
@@ -788,6 +808,7 @@ final class PaneView: NSViewController {
         case .details: return detailsView.selectedItems
         case .list: return listView.selectedItems
         case .icons: return iconsView.selectedItems
+        case .columns: return columnsView.selectedItems
         }
     }
 
@@ -796,6 +817,7 @@ final class PaneView: NSViewController {
         case .details: return detailsView.selectionCount
         case .list: return listView.selectionCount
         case .icons: return iconsView.selectionCount
+        case .columns: return columnsView.selectionCount
         }
     }
 
@@ -804,6 +826,7 @@ final class PaneView: NSViewController {
         case .details: return detailsView.allItems
         case .list: return listView.allItems
         case .icons: return iconsView.allItems
+        case .columns: return columnsView.allItems
         }
     }
 
@@ -834,6 +857,7 @@ final class PaneView: NSViewController {
         case .details: detailsView.selectAll()
         case .list: listView.selectAll()
         case .icons: iconsView.selectAll()
+        case .columns: columnsView.selectAll()
         }
     }
 
@@ -850,6 +874,7 @@ final class PaneView: NSViewController {
         case .details: detailsView.selectRows(indexes)
         case .list: listView.selectRows(indexes)
         case .icons: iconsView.selectRows(indexes)
+        case .columns: columnsView.selectRows(indexes)
         }
     }
 
@@ -943,6 +968,7 @@ final class PaneView: NSViewController {
         case .details: detailsView.focusTable()
         case .list: listView.focusTable()
         case .icons: iconsView.focusCollection()
+        case .columns: columnsView.focusTable()
         }
     }
 
@@ -1073,6 +1099,7 @@ final class PaneView: NSViewController {
         detailsView?.isHidden = viewMode != .details
         listView?.isHidden = viewMode != .list
         iconsView?.isHidden = viewMode != .icons
+        columnsView?.isHidden = viewMode != .columns
         focusContent()
     }
 
@@ -1258,8 +1285,11 @@ final class PaneView: NSViewController {
     /// Edits `item`'s name in place, in whichever view mode is showing.
     @discardableResult
     func beginInlineRename(_ item: FileItem) -> Bool {
-        guard let index = allItems.firstIndex(where: { $0.url.standardizedFileURL == item.url.standardizedFileURL }) else { return false }
-        selectRows(IndexSet(integer: index))
+        let index = allItems.firstIndex(where: { $0.url.standardizedFileURL == item.url.standardizedFileURL })
+        if viewMode != .columns {
+            guard let index else { return false }
+            selectRows(IndexSet(integer: index))
+        }
         let commit: (String) -> Void = { [weak self] text in
             self?.focusContent()
             let name = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1284,9 +1314,10 @@ final class PaneView: NSViewController {
         }
         let cancel: () -> Void = { [weak self] in self?.focusContent() }
         switch viewMode {
-        case .details: return detailsView.beginRename(at: index, commit: commit, cancel: cancel)
-        case .list: return listView.beginRename(at: index, commit: commit, cancel: cancel)
-        case .icons: return iconsView.beginRename(at: index, commit: commit, cancel: cancel)
+        case .details: return index.map { detailsView.beginRename(at: $0, commit: commit, cancel: cancel) } ?? false
+        case .list: return index.map { listView.beginRename(at: $0, commit: commit, cancel: cancel) } ?? false
+        case .icons: return index.map { iconsView.beginRename(at: $0, commit: commit, cancel: cancel) } ?? false
+        case .columns: return columnsView.beginRename(item: item, commit: commit, cancel: cancel)
         }
     }
 

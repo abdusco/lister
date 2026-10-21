@@ -684,6 +684,7 @@ extension MainWindowController: NSToolbarDelegate {
         case .details: return "list.bullet"
         case .list: return "list.dash"
         case .icons: return "square.grid.2x2"
+        case .columns: return "rectangle.split.3x1"
         }
     }
 

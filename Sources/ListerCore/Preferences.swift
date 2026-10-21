@@ -6,12 +6,14 @@ public enum ViewMode: String, Codable, CaseIterable, Sendable {
     case details
     case list
     case icons
+    case columns
 
     public var displayName: String {
         switch self {
         case .details: return "Details"
         case .list: return "List"
         case .icons: return "Icons"
+        case .columns: return "Columns"
         }
     }
 }

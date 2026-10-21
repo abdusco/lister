@@ -42,6 +42,7 @@ import ListerCore
     func viewDetails(_ sender: Any?)
     func viewList(_ sender: Any?)
     func viewIcons(_ sender: Any?)
+    func viewColumns(_ sender: Any?)
     func sortByName(_ sender: Any?)
     func sortByExtension(_ sender: Any?)
     func sortBySize(_ sender: Any?)
@@ -194,6 +195,7 @@ extension MainWindowController: FileCommandActions {
     @objc func viewDetails(_ sender: Any?) { activePaneRef.setViewMode(.details) }
     @objc func viewList(_ sender: Any?) { activePaneRef.setViewMode(.list) }
     @objc func viewIcons(_ sender: Any?) { activePaneRef.setViewMode(.icons) }
+    @objc func viewColumns(_ sender: Any?) { activePaneRef.setViewMode(.columns) }
 
     @objc func sortByName(_ sender: Any?) { sort(.name) }
     @objc func sortByExtension(_ sender: Any?) { sort(.extensionName) }
@@ -337,6 +339,7 @@ final class CommandFallback: NSResponder, FileCommandActions {
     @objc func viewDetails(_ sender: Any?) {}
     @objc func viewList(_ sender: Any?) {}
     @objc func viewIcons(_ sender: Any?) {}
+    @objc func viewColumns(_ sender: Any?) {}
     @objc func sortByName(_ sender: Any?) {}
     @objc func sortByExtension(_ sender: Any?) {}
     @objc func sortBySize(_ sender: Any?) {}

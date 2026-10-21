@@ -540,6 +540,18 @@ enum SelfTest {
         pane.toggleShowEverything()
         check(pane.selectedItems.count == selected, "turning Show Everything off keeps the selection")
         let home = pane.currentURL
+        pane.setViewMode(.columns)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
+        let columns = pane.columnsView!
+        check(columns.columnCount == 1, "column view starts with one column")
+        columns.selectItem(named: "Alpha", inColumn: 0)
+        check(columns.columnCount == 2 && pane.selectedItems.map(\.name) == ["Alpha"], "selecting a folder opens its column")
+        columns.selectItem(named: "inner.txt", inColumn: 1)
+        check(columns.columnCount == 2 && columns.hasPreview && pane.selectedItems.map(\.name) == ["inner.txt"], "selecting a file shows a preview")
+        columns.selectItem(named: "Beta", inColumn: 0)
+        check(columns.columnCount == 2 && !columns.hasPreview, "selecting another folder replaces the columns after it")
+        pane.setViewMode(.details)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
         func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.8)) }
         for mode in [ViewMode.details, .icons] {
             pane.setViewMode(mode)

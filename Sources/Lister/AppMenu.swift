@@ -121,6 +121,7 @@ enum AppMenu {
         menu.addItem(entry("Details", #selector(FileCommandActions.viewDetails(_:)), "1"))
         menu.addItem(entry("List", #selector(FileCommandActions.viewList(_:)), "2"))
         menu.addItem(entry("Icons", #selector(FileCommandActions.viewIcons(_:)), "3"))
+        menu.addItem(entry("Columns", #selector(FileCommandActions.viewColumns(_:)), "4"))
         menu.addItem(.separator())
 
         menu.addItem(entry("Sort by Name", #selector(FileCommandActions.sortByName(_:)), "1", [.command, .option]))
