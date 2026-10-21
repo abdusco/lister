@@ -48,6 +48,7 @@ enum SelfTest {
         case verifyLister
         case verifyFilter
         case verifyCloseTab
+        case verifyFolderSizes
         case cycleTab
     }
 
@@ -106,6 +107,9 @@ enum SelfTest {
             case "--verify-close-tab":
                 options.steps.append(.verifyCloseTab)
                 requested = true
+            case "--verify-folder-sizes":
+                options.steps.append(.verifyFolderSizes)
+                requested = true
             case "--cycle-tab":
                 options.steps.append(.cycleTab)
                 requested = true
@@ -147,6 +151,8 @@ enum SelfTest {
                 verifyFilter(controller)
             case .verifyCloseTab:
                 verifyCloseTab(controller)
+            case .verifyFolderSizes:
+                verifyFolderSizes(controller)
             case .cycleTab:
                 controller.cycleTab()
             }
@@ -291,6 +297,39 @@ enum SelfTest {
               "Shift-Command-W is Close Window")
         // With one tab left in the active pane there is nothing to close, and
         // the key must not take the window (and so the app) with it.
+    }
+
+    /// Turns on "Show folder sizes", lets the background walk finish, and checks
+    /// the totals, then puts the person's real preference back.
+    private static func verifyFolderSizes(_ controller: MainWindowController) {
+        let preferences = Preferences.shared
+        let original = preferences.calculateFolderSizes
+        preferences.calculateFolderSizes = true
+
+        let pane = controller.leftPane!
+        pane.reload()
+        settle(1.0)
+
+        // Looked up by the listing's own URLs, which may be resolved (/private/var)
+        // where the path that was navigated to is not.
+        func url(_ name: String) -> URL? { pane.allItems.first { $0.name == name }?.url }
+        let alpha = url("Alpha").flatMap { pane.calculatedFolderSize(for: $0) }
+        let beta = url("Beta").flatMap { pane.calculatedFolderSize(for: $0) }
+        preferences.calculateFolderSizes = false
+        pane.reload()
+        settle(0.3)
+        let cleared = url("Alpha").flatMap { pane.calculatedFolderSize(for: $0) }
+        preferences.calculateFolderSizes = original
+
+        var failed = false
+        func check(_ condition: Bool, _ message: String) {
+            print("\(condition ? "ok" : "FAIL")\t\(message)")
+            if !condition { failed = true }
+        }
+        check(alpha == 5, "a folder's total is the sum of the files inside it, nested ones included")
+        check(beta == 0, "an empty folder totals zero")
+        check(cleared == nil, "turning the option off drops the totals")
+        if failed { exit(1) }
     }
 
     /// Destructive, so it runs on its own: closes tabs down to one, then sends

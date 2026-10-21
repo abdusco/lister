@@ -37,6 +37,9 @@ final class PaneView: NSViewController {
     private var sortOrder: ListingSort = Preferences.shared.sortOrder
     private var filter = FileFilter(pattern: "", showHidden: Preferences.shared.showHidden)
     private var isActivePane = false
+    private var folderSizes: [URL: Int64] = [:]
+    private var sizedFolder: URL?
+    private var sizingJob: FolderSizingJob?
     private var historyCursorInvoked = false
     private var loadGeneration = 0
     private var pendingSelection: Set<URL>?
@@ -295,6 +298,8 @@ final class PaneView: NSViewController {
     }
 
     func reload() {
+        // An explicit reload (Refresh, or toggling sizes) recalculates totals.
+        folderSizes = [:]
         let url = currentURL
         let order = sortOrder
         let filter = self.filter
@@ -334,11 +339,50 @@ final class PaneView: NSViewController {
         applyListing()
     }
 
+    /// The total calculated for a folder in this listing, once it is ready.
+    func calculatedFolderSize(for url: URL) -> Int64? { folderSizes[url] }
+    /// Calculates folder totals off the main thread, one folder at a time.
+    ///
+    /// Totals are kept across filtering and re-sorting of the same folder, and
+    /// dropped by `reload()` so Refresh recalculates them. A new job cancels the
+    /// previous one, so leaving a folder stops the walk.
+    private func startFolderSizing(for items: [FileItem]) {
+        sizingJob?.cancel()
+        sizingJob = nil
+        guard Preferences.shared.calculateFolderSizes else {
+            folderSizes = [:]
+            detailsView.setFolderSizes([:])
+            return
+        }
+        if sizedFolder != currentURL {
+            folderSizes = [:]
+            sizedFolder = currentURL
+        }
+        detailsView.setFolderSizes(folderSizes)
+
+        let pending = items.filter { $0.isDirectory && folderSizes[$0.url] == nil }.map(\.url)
+        guard !pending.isEmpty else { return }
+        let job = FolderSizingJob()
+        sizingJob = job
+        let folder = currentURL
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            for url in pending {
+                guard let total = FolderSize.compute(url, isCancelled: { job.isCancelled }) else { return }
+                DispatchQueue.main.async {
+                    guard let self, !job.isCancelled, self.currentURL == folder else { return }
+                    self.folderSizes[url] = total.bytes
+                    self.detailsView.setFolderSize(total.bytes, for: url)
+                }
+            }
+        }
+    }
+
     private func applyListing() {
         guard let listing else { return }
         pathBar.update(url: currentURL)
 
         let items = listing.visibleItems
+        startFolderSizing(for: items)
         detailsView.update(items: items, baseURL: currentURL, sortOrder: sortOrder)
         listView.update(items: items, baseURL: currentURL)
         iconsView.update(items: items, baseURL: currentURL)

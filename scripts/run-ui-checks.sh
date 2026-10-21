@@ -226,6 +226,19 @@ echo "$output"
 check "Command-W closes tabs but never the last tab or window" \
       $'ok\tClose Tab on the last tab keeps the window'
 
+# Its own tree, so the folders with contents here do not disturb the counts the
+# earlier checks assert on.
+sized="$(mktemp -d)"
+mkdir -p "$sized/Alpha/inner" "$sized/Beta"
+printf 'xx'  > "$sized/Alpha/a.txt"
+printf 'xxx' > "$sized/Alpha/inner/b.txt"
+output="$("$BIN" --function "Go $sized" --verify-folder-sizes --settle 0.6 2>/dev/null)"
+rm -rf "$sized"
+echo "$output"
+check "folder totals sum nested files" $'ok\ta folder\'s total is the sum of the files inside it, nested ones included'
+check "an empty folder totals zero" $'ok\tan empty folder totals zero'
+check "folder totals can be turned off" $'ok\tturning the option off drops the totals'
+
 output="$("$BIN" --function "Go $fixture" --verify-filter --settle 0.6 2>/dev/null)"
 echo "$output"
 check "filter accepts native clipboard shortcuts" $'ok\tCommand-V pastes and updates the filter'

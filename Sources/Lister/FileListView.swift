@@ -148,6 +148,27 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
 
     // MARK: Data
 
+    /// Folder totals as they are calculated; folders without one show "—".
+    private(set) var folderSizes: [URL: Int64] = [:]
+
+    /// Replaces every folder total at once, e.g. when sizing is switched off.
+    func setFolderSizes(_ sizes: [URL: Int64]) {
+        folderSizes = sizes
+        reloadSizeColumn()
+    }
+
+    func setFolderSize(_ bytes: Int64, for url: URL) {
+        folderSizes[url] = bytes
+        reloadSizeColumn(rows: items.indices.filter { items[$0].url == url })
+    }
+
+    private func reloadSizeColumn(rows: [Int]? = nil) {
+        let column = tableView.column(withIdentifier: NSUserInterfaceItemIdentifier(DetailsColumn.size.rawValue))
+        guard column >= 0 else { return }
+        tableView.reloadData(forRowIndexes: IndexSet(rows ?? Array(items.indices)),
+                             columnIndexes: IndexSet(integer: column))
+    }
+
     func update(items: [FileItem], baseURL: URL, sortOrder: ListingSort) {
         self.items = items
         self.baseURL = baseURL
@@ -299,7 +320,12 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         case .ext:
             text = item.extensionKey; alignment = .left
         case .size:
-            text = item.isDirectory ? "—" : Format.bytesShort(item.size); alignment = .right
+            if item.isDirectory {
+                text = folderSizes[item.url].map(Format.bytesShort) ?? "—"
+            } else {
+                text = Format.bytesShort(item.size)
+            }
+            alignment = .right
         case .modified:
             text = Format.date(item.modified); alignment = .left
         case .created:
