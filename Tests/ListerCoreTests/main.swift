@@ -345,6 +345,146 @@ do {
           "terms are case-insensitive")
 }
 
+// MARK: - Status bar definitions
+//
+// The definitions are Opus's own, taken from the language pack, so these double
+// as a check that the engine reads the reference program's syntax.
+
+do {
+    // The status bar is evaluated against a real listing, so the test builds a
+    // real folder rather than synthesised items: hidden-ness and sizes then come
+    // from the same code path the app uses.
+    let root = URL(fileURLWithPath: NSTemporaryDirectory())
+        .appendingPathComponent("lister-statusbar-\(UUID().uuidString)")
+    let manager = FileManager.default
+    try? manager.createDirectory(at: root.appendingPathComponent("Alpha"), withIntermediateDirectories: true)
+    try? manager.createDirectory(at: root.appendingPathComponent("Beta"), withIntermediateDirectories: true)
+    try? Data(count: 1_000).write(to: root.appendingPathComponent("one.txt"))
+    try? Data(count: 2_000).write(to: root.appendingPathComponent("two.txt"))
+    try? Data(count: 3_000).write(to: root.appendingPathComponent("three.pdf"))
+    try? Data(count: 10).write(to: root.appendingPathComponent(".hidden"))
+    defer { try? manager.removeItem(at: root) }
+
+    let listing = DirectoryModel.read(url: root, order: .default,
+                                      filter: FileFilter(pattern: "", showHidden: false))
+    let files = listing.visibleItems.filter { !$0.isDirectory }
+    let folders = listing.visibleItems.filter(\.isDirectory)
+    checkEqual(folders.count, 2, "status bar fixture: two folders")
+    checkEqual(files.count, 3, "status bar fixture: three files")
+    checkEqual(listing.allItems.count, 6, "status bar fixture: the hidden file is listed")
+
+    let volume = VolumeInfo(name: "Macintosh HD", fileSystem: "APFS",
+                            total: 1_000_000_000_000, free: 400_000_000_000)
+
+    func context(selected: [FileItem] = [],
+                 source: Bool = true,
+                 disk: VolumeInfo? = volume) -> StatusBarContext {
+        StatusBarContext(allItems: listing.allItems,
+                         visibleItems: listing.visibleItems,
+                         selectedItems: selected,
+                         viewMode: .details,
+                         isSource: source,
+                         volume: disk)
+    }
+
+    // Counts, the core of every shipped definition.
+    checkEqual(StatusBarDefinition("{sd}/{td} folders, {sf}/{tf} files").text(context()),
+               "0/2 folders, 0/3 files",
+               "status bar: selected/total folder and file counts")
+    checkEqual(StatusBarDefinition("{sd}/{td} folders").text(context(selected: [files[0], folders[0]])),
+               "1/2 folders",
+               "status bar: a selection is counted")
+
+    // {h!} hides its block when a value inside is zero. {hi} counts hidden
+    // items whether or not they are being displayed, so a context with nothing
+    // hidden is built from the visible listing alone.
+    let hidden = StatusBarDefinition("{h!} ({hi} hidden) {h!}")
+    let nothingHidden = StatusBarContext(allItems: listing.visibleItems,
+                                         visibleItems: listing.visibleItems,
+                                         volume: nil)
+    checkEqual(hidden.text(nothingHidden), "",
+               "status bar: {h!} drops a block whose value is zero")
+    checkEqual(hidden.text(context()), "(1 hidden)",
+               "status bar: {h!} keeps the block once the value is non-zero")
+
+    // {h?} hides its block when every value inside is zero.
+    let selection = StatusBarDefinition("{h?{si}} {si} selected {h!}")
+    checkEqual(selection.text(context()), "", "status bar: {h?} drops a block with no selection")
+    checkEqual(selection.text(context(selected: files)), "3 selected",
+               "status bar: {h?} keeps the block once something is selected")
+
+    // {h!{code}} tests one named code rather than the block's contents.
+    let disk = StatusBarDefinition("{h!{dt}} {df} free {h!}")
+    check(disk.text(context()).contains("free"), "status bar: {h!{dt}} shows when there is a volume")
+    checkEqual(disk.text(context(disk: nil)), "",
+               "status bar: {h!{dt}} drops when the folder has no volume behind it")
+
+    // A definition with a leading empty value must not leave a stray separator.
+    checkEqual(StatusBarDefinition("{fl}{||}{ls}").text(context()), "Source",
+               "status bar: an empty value does not leave a leading separator")
+    checkEqual(StatusBarDefinition("{ls}{||}{fl}").text(context()), "Source",
+               "status bar: an empty value does not leave a trailing separator")
+
+    // The source/destination distinction is what makes a dual display readable.
+    checkEqual(StatusBarDefinition("{ls}").text(context(source: false)), "Dest",
+               "status bar: {ls} reports the destination pane")
+
+    // Layout: {rpad} survives as a gap, {i:dir} as an icon.
+    let layout = StatusBarDefinition("{i:dir} {td} {rpad} {df}").resolve(context())
+    check(layout.contains { if case .icon("dir") = $0.kind { return true }; return false },
+          "status bar: {i:dir} resolves to a folder icon")
+    check(layout.contains { if case .gap(let gap) = $0.kind { return gap.kind == .rightPad }; return false },
+          "status bar: {rpad} resolves to a right-padding gap")
+
+    // The space between an icon and its value is layout, not an empty value.
+    check(layout.contains { element in
+        guard case .text(let value) = element.kind else { return false }
+        return !value.isEmpty && value.trimmingCharacters(in: .whitespaces).isEmpty
+    }, "status bar: the space between an icon and its value survives")
+
+    // {pad30} carries its percentage.
+    let padded = StatusBarDefinition("{ls}{pad30}{df}").resolve(context())
+    check(padded.contains { if case .gap(let gap) = $0.kind { return gap.kind == .pad && gap.value == 30 }; return false },
+          "status bar: {pad30} resolves to a 30% pad")
+
+    // The dual-display definitions suffix codes with L and R.
+    checkEqual(StatusBarDefinition("{tdL}/{tdR}").text(context()), "2/2",
+               "status bar: the L and R suffixes are accepted")
+
+    // {bg} is a bar graph, not text.
+    let graph = StatusBarDefinition("{bg+w=50,f=2}").resolve(context())
+    check(graph.contains { if case .barGraph(let width) = $0.kind { return width == 50 }; return false },
+          "status bar: {bg+w=50} resolves to a 50pt bar graph")
+
+    // Bytes and volume codes.
+    checkEqual(StatusBarDefinition("{ti}").text(context()), "5", "status bar: {ti} is the total item count")
+    check(StatusBarDefinition("{df}").text(context()).contains("GB"),
+          "status bar: {df} reports free space")
+    check(StatusBarDefinition("{tba}").text(context()).contains("KB"),
+          "status bar: {tba} reports the total size")
+    checkEqual(StatusBarDefinition("{pu}").text(context()), "60",
+               "status bar: {pu} is the percentage of the volume used")
+    checkEqual(StatusBarDefinition("{pf}").text(context()), "40",
+               "status bar: {pf} is the percentage free")
+
+    // The shipped default must parse and produce something sensible, with its
+    // unimplemented parts (media duration) quietly dropping out.
+    let standard = StatusBarDefinition(StatusBarPresets.standard)
+    let standardText = standard.text(context(selected: [files[0]]))
+    check(standardText.contains("0 / 2"), "status bar: the default definition shows folder counts")
+    check(standardText.contains("1 / 3"), "status bar: the default definition shows file counts")
+    check(standardText.contains("Source"), "status bar: the default definition shows the lister state")
+    check(!standardText.contains("smp3") && !standardText.contains("//"),
+          "status bar: comments and unimplemented codes do not leak into the output")
+
+    // Every shipped preset must at least parse without producing stray braces.
+    for (name, definition) in StatusBarPresets.all {
+        let text = StatusBarDefinition(definition).text(context())
+        check(!text.contains("{") && !text.contains("}"),
+              "status bar: preset \"\(name)\" resolves without leaving braces")
+    }
+}
+
 // MARK: - Summary
 
 print("\(checks - failures)/\(checks) checks passed")
