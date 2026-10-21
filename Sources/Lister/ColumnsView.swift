@@ -86,7 +86,8 @@ final class FileColumnsView: NSView, PaneActivating {
             if row >= 0, !tableView.selectedRowIndexes.contains(row) {
                 tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
             }
-            return ContextMenuBuilder.build(hasSelection: !tableView.selectedRowIndexes.isEmpty) { [weak self] action in
+            return ContextMenuBuilder.build(hasSelection: !tableView.selectedRowIndexes.isEmpty,
+                                            canEject: selectedItems.contains { VolumeEjector.ejectableVolume($0.url) != nil }) { [weak self] action in
                 guard let self else { return }
                 if action == .newFolder || action == .paste || action == .selectAll || action == .refresh {
                     self.owner.onContextAction?(action, FileItem(url: self.url, values: URLResourceValues()))

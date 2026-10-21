@@ -26,6 +26,7 @@ enum PaneAction: Equatable {
     case sortBy(SortKey)
     case changeView(ViewMode)
     case openInTerminal
+    case eject
 }
 
 import ListerCore
@@ -33,7 +34,7 @@ import ListerCore
 /// Builds the item context menu. Kept in one place so details, list, icon and
 /// empty-area menus all offer the same verbs.
 enum ContextMenuBuilder {
-    static func build(hasSelection: Bool, handler: @escaping (PaneAction) -> Void) -> NSMenu {
+    static func build(hasSelection: Bool, canEject: Bool = false, handler: @escaping (PaneAction) -> Void) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
 
@@ -63,6 +64,10 @@ enum ContextMenuBuilder {
             add("Copy to Other Pane", .copyToOtherPane)
             add("Move to Other Pane", .moveToOtherPane)
             menu.addItem(.separator())
+            if canEject {
+                add("Eject", .eject)
+                menu.addItem(.separator())
+            }
             add("Move to Trash", .trash)
             add("Delete Immediately…", .delete)
         } else {

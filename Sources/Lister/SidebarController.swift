@@ -5,7 +5,7 @@ import ListerCore
 ///
 /// Implemented as an `NSOutlineView` with three top-level groups so the user can
 /// collapse "Volumes" independently, and so the hierarchy matches Finder's.
-final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutlineViewDelegate {
+final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMenuDelegate {
     private let outline = NSOutlineView()
     private let scroll = NSScrollView()
     private var sections: [SidebarSection] = []
@@ -63,6 +63,16 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     override func viewDidLoad() {
         super.viewDidLoad()
         reload()
+        let menu = NSMenu()
+        menu.delegate = self
+        outline.menu = menu
+        let center = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification,
+                     NSWorkspace.didRenameVolumeNotification] {
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.reload() }
+            }
+        }
     }
 
     func reload() {
@@ -177,14 +187,29 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
             cell.addSubview(label)
             cell.textField = label
 
+            let eject = EjectButton()
+            eject.translatesAutoresizingMaskIntoConstraints = false
+            eject.isBordered = false
+            eject.imagePosition = .imageOnly
+            eject.image = Symbol.image("eject.fill", size: 11)
+            eject.contentTintColor = .secondaryLabelColor
+            eject.toolTip = "Eject"
+            eject.target = self
+            eject.action = #selector(ejectClicked(_:))
+            cell.addSubview(eject)
+
             NSLayoutConstraint.activate([
+                eject.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -2),
+                eject.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+                eject.widthAnchor.constraint(equalToConstant: 18),
+                eject.heightAnchor.constraint(equalToConstant: 18),
                 image.leadingAnchor.constraint(equalTo: cell.leadingAnchor),
                 image.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
                 image.widthAnchor.constraint(equalToConstant: 16),
                 image.heightAnchor.constraint(equalToConstant: 16),
 
                 label.leadingAnchor.constraint(equalTo: image.trailingAnchor, constant: 6),
-                label.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -4),
+                label.trailingAnchor.constraint(equalTo: eject.leadingAnchor, constant: -2),
                 label.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
             ])
         }
@@ -192,7 +217,41 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         cell.textField?.stringValue = entry.title
         cell.imageView?.image = Symbol.image(entry.symbolName, size: 13)
         cell.imageView?.contentTintColor = .controlAccentColor
+        if let button = cell.subviews.compactMap({ $0 as? EjectButton }).first {
+            let volume = entry.kind == .volume ? VolumeEjector.ejectableVolume(entry.url) : nil
+            button.volume = volume
+            button.isHidden = volume == nil
+        }
         return cell
+    }
+
+    @objc private func ejectClicked(_ sender: EjectButton) {
+        guard let volume = sender.volume else { return }
+        VolumeEjector.eject(volume)
+    }
+
+    func menu(forRow row: Int) -> NSMenu? {
+        guard row >= 0, let entry = outline.item(atRow: row) as? SidebarEntry,
+              entry.kind == .volume, let volume = VolumeEjector.ejectableVolume(entry.url) else { return nil }
+        let menu = NSMenu()
+        let item = NSMenuItem(title: "Eject “\(entry.title)”", action: #selector(ejectFromMenu(_:)), keyEquivalent: "")
+        item.target = self
+        item.representedObject = volume
+        menu.addItem(item)
+        return menu
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        guard let built = self.menu(forRow: outline.clickedRow) else { return }
+        for item in built.items {
+            built.removeItem(item)
+            menu.addItem(item)
+        }
+    }
+
+    @objc private func ejectFromMenu(_ sender: NSMenuItem) {
+        if let volume = sender.representedObject as? URL { VolumeEjector.eject(volume) }
     }
 
     func outlineViewSelectionDidChange(_ notification: Notification) {

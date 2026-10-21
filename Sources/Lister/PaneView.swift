@@ -1210,6 +1210,10 @@ final class PaneView: NSViewController {
             NSWorkspace.shared.activateFileViewerSelecting(targets.map(\.url))
         case .openInTerminal:
             openInTerminal()
+        case .eject:
+            for target in targets {
+                if let volume = VolumeEjector.ejectableVolume(target.url) { VolumeEjector.eject(volume) }
+            }
         case .getInfo:
             showInfo(for: targets)
         case .rename:

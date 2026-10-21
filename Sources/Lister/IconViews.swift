@@ -172,7 +172,8 @@ final class FileListView: NSView, NSTableViewDataSource, NSTableViewDelegate, Pa
         if row >= 0, !tableView.selectedRowIndexes.contains(row) {
             tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
         }
-        return ContextMenuBuilder.build(hasSelection: tableView.selectedRowIndexes.count > 0) { [weak self] action in
+        return ContextMenuBuilder.build(hasSelection: tableView.selectedRowIndexes.count > 0,
+                                        canEject: selectedItems.contains { VolumeEjector.ejectableVolume($0.url) != nil }) { [weak self] action in
             guard let self else { return }
             let item = row >= 0 && row < self.items.count ? self.items[row] : nil
             if action == .newFolder || action == .paste || action == .selectAll || action == .refresh {
@@ -351,7 +352,8 @@ final class FileIconsView: NSView, NSCollectionViewDataSource, NSCollectionViewD
             collectionView.selectItems(at: [indexPath], scrollPosition: [])
         }
         let target: FileItem? = indexPath.flatMap { $0.item < items.count ? items[$0.item] : nil }
-        return ContextMenuBuilder.build(hasSelection: !collectionView.selectionIndexPaths.isEmpty) { [weak self] action in
+        return ContextMenuBuilder.build(hasSelection: !collectionView.selectionIndexPaths.isEmpty,
+                                        canEject: selectedItems.contains { VolumeEjector.ejectableVolume($0.url) != nil }) { [weak self] action in
             guard let self else { return }
             if action == .newFolder || action == .paste || action == .selectAll || action == .refresh {
                 self.onContextAction?(action, FileItem(url: self.baseURL, values: URLResourceValues()))
