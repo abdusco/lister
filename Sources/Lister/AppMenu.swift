@@ -100,6 +100,10 @@ enum AppMenu {
         menu.addItem(entry("Select by Pattern…", #selector(FileCommandActions.selectByPattern(_:)), "=", [.command]))
         menu.addItem(entry("Deselect by Pattern…", #selector(FileCommandActions.deselectByPattern(_:)), "-", [.command]))
         menu.addItem(.separator())
+        menu.addItem(entry("Select Items Missing from Other Pane", #selector(FileCommandActions.selectUnmatched(_:)), ""))
+        menu.addItem(entry("Select Items Newer than Other Pane", #selector(FileCommandActions.selectNewer(_:)), ""))
+        menu.addItem(entry("Select Items Different from Other Pane", #selector(FileCommandActions.selectDifferent(_:)), ""))
+        menu.addItem(.separator())
         menu.addItem(entry("Copy Path", #selector(FileCommandActions.copyPath(_:)), "c", [.command, .option]))
         menu.addItem(entry("Move to Folder…", #selector(FileCommandActions.moveToFolder(_:)), "m", [.command, .shift]))
 

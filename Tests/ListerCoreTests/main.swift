@@ -742,6 +742,30 @@ do {
     checkEqual(Array(SelectionPattern.apply(.select, matched: [3], to: current)), [3], "selection pattern: select replaces")
 }
 
+// MARK: - Folder compare
+
+do {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("compare-\(UUID().uuidString)")
+    try! FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    func make(_ dir: String, _ name: String, bytes: Int, age: TimeInterval) -> FileItem {
+        let folder = root.appendingPathComponent(dir)
+        try! FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent(name)
+        try! Data(count: bytes).write(to: url)
+        try! FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -age)], ofItemAtPath: url.path)
+        let values = try! url.resourceValues(forKeys: Set(FileItem.resourceKeys))
+        return FileItem(url: url, values: values)
+    }
+    let left = [make("l", "same.txt", bytes: 5, age: 100), make("l", "new.txt", bytes: 5, age: 10),
+                make("l", "only.txt", bytes: 1, age: 10), make("l", "Size.txt", bytes: 9, age: 100)]
+    let right = [make("r", "SAME.txt", bytes: 5, age: 100), make("r", "new.txt", bytes: 5, age: 500),
+                 make("r", "size.txt", bytes: 3, age: 100)]
+    checkEqual(Array(FolderCompare.select(.unmatched, in: left, against: right)), [2], "compare: unmatched finds names the other side lacks")
+    checkEqual(Array(FolderCompare.select(.newer, in: left, against: right)), [1, 2], "compare: newer includes items the other side lacks")
+    checkEqual(Array(FolderCompare.select(.different, in: left, against: right)), [1, 3], "compare: different finds size or date changes, names ignoring case")
+}
+
 // MARK: - Summary
 
 print("\(checks - failures)/\(checks) checks passed")

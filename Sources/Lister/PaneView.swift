@@ -604,6 +604,12 @@ final class PaneView: NSViewController {
         selectRows(SelectionPattern.apply(action, matched: matched, to: current))
     }
 
+    /// Selects what differs from the other pane, so a copy can follow.
+    func selectComparing(_ criterion: FolderCompare.Criterion) {
+        guard let other = otherPaneProvider?() else { return }
+        selectRows(FolderCompare.select(criterion, in: allItems, against: other.allItems))
+    }
+
     func promptSelectPattern(_ action: SelectionPattern.Action) {
         if Interaction.automaticAnswer != nil { return }
         let alert = NSAlert()

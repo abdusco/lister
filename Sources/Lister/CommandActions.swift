@@ -30,6 +30,9 @@ import ListerCore
     func invertSelection(_ sender: Any?)
     func selectByPattern(_ sender: Any?)
     func deselectByPattern(_ sender: Any?)
+    func selectUnmatched(_ sender: Any?)
+    func selectNewer(_ sender: Any?)
+    func selectDifferent(_ sender: Any?)
     func copyPath(_ sender: Any?)
     func moveToFolder(_ sender: Any?)
 
@@ -156,6 +159,9 @@ extension MainWindowController: FileCommandActions {
     @objc func invertSelection(_ sender: Any?) { activePaneRef.invertSelection() }
     @objc func selectByPattern(_ sender: Any?) { activePaneRef.promptSelectPattern(.add) }
     @objc func deselectByPattern(_ sender: Any?) { activePaneRef.promptSelectPattern(.remove) }
+    @objc func selectUnmatched(_ sender: Any?) { activePaneRef.selectComparing(.unmatched) }
+    @objc func selectNewer(_ sender: Any?) { activePaneRef.selectComparing(.newer) }
+    @objc func selectDifferent(_ sender: Any?) { activePaneRef.selectComparing(.different) }
     @objc func copyPath(_ sender: Any?) { activePaneRef.perform(.copyPath, on: nil) }
     @objc func moveToFolder(_ sender: Any?) { activePaneRef.perform(.moveToFolder, on: nil) }
 
@@ -290,6 +296,9 @@ final class CommandFallback: NSResponder, FileCommandActions {
     @objc func invertSelection(_ sender: Any?) {}
     @objc func selectByPattern(_ sender: Any?) {}
     @objc func deselectByPattern(_ sender: Any?) {}
+    @objc func selectUnmatched(_ sender: Any?) {}
+    @objc func selectNewer(_ sender: Any?) {}
+    @objc func selectDifferent(_ sender: Any?) {}
     @objc func copyPath(_ sender: Any?) {}
     @objc func moveToFolder(_ sender: Any?) {}
     @objc func viewDetails(_ sender: Any?) {}
