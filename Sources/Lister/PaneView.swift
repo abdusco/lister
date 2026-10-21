@@ -245,6 +245,7 @@ final class PaneView: NSViewController {
     }
 
     private func wire(view: FileDetailsView) {
+        view.onPaneActivate = { [weak self] in self?.activate() }
         view.onOpen = { [weak self] item in self?.open(item) }
         view.onSortRequested = { [weak self] order in self?.setSortOrder(order) }
         view.onContextAction = { [weak self] action, item in
@@ -254,6 +255,7 @@ final class PaneView: NSViewController {
     }
 
     private func wire(view: FileListView) {
+        view.onPaneActivate = { [weak self] in self?.activate() }
         view.onOpen = { [weak self] item in self?.open(item) }
         view.onContextAction = { [weak self] action, item in
             self?.activate()
@@ -262,6 +264,7 @@ final class PaneView: NSViewController {
     }
 
     private func wire(view: FileIconsView) {
+        view.onPaneActivate = { [weak self] in self?.activate() }
         view.onOpen = { [weak self] item in self?.open(item) }
         view.onContextAction = { [weak self] action, item in
             self?.activate()

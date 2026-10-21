@@ -272,6 +272,19 @@ enum SelfTest {
             }
             return search(NSApp.mainMenu)
         }
+        // A click in a listing must make its pane the active one, or Command-T
+        // and the other pane-relative commands act on the pane left behind.
+        let originallyActive = controller.activePaneRef
+        for pane in controller.allPanes() {
+            let listings = descendants(pane.view).filter { $0 is ActivatingTableView || $0 is ActivatingCollectionView }
+            check(!listings.isEmpty && listings.allSatisfy { ($0 as? PaneActivating)?.onPaneActivate != nil },
+                  "every listing in a pane reports clicks to its pane")
+            controller.makeSource(controller.otherPane(besides: pane))
+            (descendants(pane.view).first { $0 is ActivatingTableView } as? PaneActivating)?.onPaneActivate?()
+            check(controller.activePaneRef === pane, "a click in a listing makes its pane the source")
+        }
+        controller.makeSource(originallyActive)
+
         let closeItem = menuItem(key: "w", modifiers: .command)
         check(closeItem?.action == #selector(FileCommandActions.closeTab(_:)), "Command-W is Close Tab")
         check(menuItem(key: "w", modifiers: [.command, .shift])?.action == #selector(NSWindow.performClose(_:)),
