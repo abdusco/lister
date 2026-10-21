@@ -307,6 +307,18 @@ output="$(select_state --function "Select one.txt" --function "Select SIMILAR")"
 output="$(select_state --function "Select one.txt" --function "Select SAVE" --function "Select NONE" --function "Select RESTORE")"; check "Select SAVE and RESTORE" "selected=1"
 output="$(select_state --function "Select FIRST" --function "Select NEXT")"; check "Select FIRST then NEXT" "selected=1"
 
+arcfix="$(mktemp -d)"
+mkdir -p "$arcfix/src/sub"; echo a > "$arcfix/src/inside.txt"; echo b > "$arcfix/src/sub/deep.txt"
+(cd "$arcfix/src" && bsdtar -a -cf ../test.zip inside.txt sub); rm -rf "$arcfix/src"
+output="$("$BIN" --function "Go $arcfix" --verify-archives --settle 0.6 2>/dev/null)"
+echo "$output"
+check "archive lists" $'ok\tan archive lists its contents like a folder'
+check "archive path" $'ok\tthe path shown is the archive\'s own'
+check "archive folder" $'ok\ta folder inside the archive opens'
+check "archive up" $'ok\tgoing up from an archive\'s top returns to its folder with the archive selected'
+check "archive resolve" $'ok\ta path through the archive resolves'
+check "archive broken" $'ok\ta broken archive reports why and stays put'
+
 grpfix="$(mktemp -d)"
 mkdir -p "$grpfix/Alpha" "$grpfix/Beta"; echo x > "$grpfix/Alpha/inner.txt"; echo x > "$grpfix/one.txt"; echo x > "$grpfix/two.txt"; echo x > "$grpfix/a.md"
 output="$("$BIN" --function "Go $grpfix" --verify-grouping --settle 0.6 2>/dev/null)"

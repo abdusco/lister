@@ -61,6 +61,7 @@ enum SelfTest {
         case verifyColumns
         case verifyClipboard
         case verifyGrouping
+        case verifyArchives
         case verifySwap
         case verifySidebar
         case verifyBatchRename
@@ -130,6 +131,8 @@ enum SelfTest {
                 requested = true
             case "--verify-navigation":
                 options.steps.append(.verifyNavigation)
+            case "--verify-archives":
+                options.steps.append(.verifyArchives)
             case "--verify-grouping":
                 options.steps.append(.verifyGrouping)
             case "--verify-clipboard":
@@ -210,6 +213,8 @@ enum SelfTest {
                 verifyCloseTab(controller)
             case .verifyFolderSizes:
                 verifyFolderSizes(controller)
+            case .verifyArchives:
+                verifyArchives(controller)
             case .verifyGrouping:
                 verifyGrouping(controller)
             case .verifyClipboard:
@@ -525,6 +530,47 @@ enum SelfTest {
         } else {
             check(false, "fixture has an Alpha folder")
         }
+        if failed { exit(1) }
+    }
+
+    private static func verifyArchives(_ controller: MainWindowController) {
+        let pane = controller.activePaneRef
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
+        var failed = false
+        func check(_ condition: Bool, _ message: String) {
+            print("\(condition ? "ok" : "FAIL")\t\(message)")
+            if !condition { failed = true }
+        }
+        func settle(_ seconds: Double = 1.5) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)) }
+        let home = pane.currentURL
+        let zip = home.appendingPathComponent("test.zip")
+        let bad = home.appendingPathComponent("broken.zip")
+        try? "not an archive".write(to: bad, atomically: true, encoding: .utf8)
+
+        pane.navigate(to: zip)
+        settle()
+        check(pane.allItems.map(\.name).contains("inside.txt"), "an archive lists its contents like a folder")
+        check(pane.displayURL == zip.standardizedFileURL, "the path shown is the archive's own")
+        pane.selectRows(IndexSet(integer: pane.allItems.firstIndex { $0.name == "sub" } ?? 0))
+        pane.openSelection()
+        settle()
+        check(pane.allItems.map(\.name) == ["deep.txt"], "a folder inside the archive opens")
+        check(pane.displayURL.path.hasSuffix("test.zip/sub"), "the path shown follows into the archive")
+        pane.goUp()
+        settle()
+        pane.goUp()
+        settle()
+        check(pane.currentURL == home && pane.selectedItems.map(\.name) == ["test.zip"],
+              "going up from an archive's top returns to its folder with the archive selected")
+        pane.navigate(to: zip.appendingPathComponent("sub"))
+        settle()
+        check(pane.allItems.map(\.name) == ["deep.txt"], "a path through the archive resolves")
+        pane.navigate(to: home)
+        settle()
+        pane.navigate(to: bad)
+        settle()
+        check(pane.currentURL == home && pane.archiveFailure != nil, "a broken archive reports why and stays put")
+        try? FileManager.default.removeItem(at: bad)
         if failed { exit(1) }
     }
 

@@ -1079,6 +1079,33 @@ do {
     checkEqual(recent.groups.map(\.title), ["Today"], "files changed today are grouped as Today")
 }
 
+// MARK: - Archives
+
+do {
+    check(ArchiveSupport.isArchive(URL(fileURLWithPath: "/x/a.zip")), "zip is an archive")
+    check(ArchiveSupport.isArchive(URL(fileURLWithPath: "/x/a.TAR.GZ")), "tar.gz is an archive")
+    check(ArchiveSupport.isArchive(URL(fileURLWithPath: "/x/a.7z")), "7z is an archive")
+    check(!ArchiveSupport.isArchive(URL(fileURLWithPath: "/x/a.txt")), "text is not an archive")
+    check(!ArchiveSupport.isArchive(URL(fileURLWithPath: "/x/a.gz")), "a bare gz is not browsed")
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("arch-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: root.appendingPathComponent("in/sub"), withIntermediateDirectories: true)
+    try? "x".write(to: root.appendingPathComponent("in/sub/f.txt"), atomically: true, encoding: .utf8)
+    let tar = Process()
+    tar.executableURL = URL(fileURLWithPath: "/usr/bin/bsdtar")
+    tar.arguments = ["-cf", root.appendingPathComponent("a.tar").path, "-C", root.appendingPathComponent("in").path, "sub"]
+    try? tar.run(); tar.waitUntilExit()
+    let archive = root.appendingPathComponent("a.tar")
+    let contents = try? ArchiveSupport.unpack(archive)
+    check(contents != nil && FileManager.default.fileExists(atPath: contents!.appendingPathComponent("sub/f.txt").path), "unpacking creates the contents")
+    check(ArchiveSupport.isUnpacked(archive), "an unpacked archive is cached")
+    if let contents {
+        checkEqual(ArchiveSupport.displayURL(for: contents.appendingPathComponent("sub")).path, archive.standardizedFileURL.appendingPathComponent("sub").path, "contents show under the archive's path")
+        checkEqual(ArchiveSupport.parentOutOfArchive(of: contents)?.path, root.standardizedFileURL.path, "the archive's top sits in its folder")
+    }
+    checkEqual(ArchiveSupport.split(archive.appendingPathComponent("sub"))?.relative, "sub", "a path through an archive is split")
+    try? FileManager.default.removeItem(at: root)
+}
+
 // MARK: - Summary
 
 print("\(checks - failures)/\(checks) checks passed")

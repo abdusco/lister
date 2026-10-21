@@ -73,7 +73,7 @@ final class PaneView: NSViewController {
                 name: "Find Results",
                 detail: "\(collection.count) item\(collection.count == 1 ? "" : "s") found in \(currentURL.path)")
         } else {
-            pathBar.update(url: currentURL)
+            pathBar.update(url: ArchiveSupport.displayURL(for: currentURL))
         }
     }
 
@@ -439,7 +439,15 @@ final class PaneView: NSViewController {
     // MARK: - Navigation
 
     func navigate(to url: URL, recordHistory: Bool = true) {
-        let target = PathUtil.normalize(url)
+        var target = PathUtil.normalize(url)
+        if let (archive, relative) = ArchiveSupport.split(target) {
+            guard ArchiveSupport.isUnpacked(archive) else {
+                unpackArchive(archive) { [weak self] in self?.navigate(to: url, recordHistory: recordHistory) }
+                return
+            }
+            let contents = ArchiveSupport.contentsFolder(for: archive)
+            target = relative.isEmpty ? contents : PathUtil.normalize(contents.appendingPathComponent(relative))
+        }
         guard target != currentURL || listing == nil else { return }
 
         rememberSelection()
@@ -456,6 +464,41 @@ final class PaneView: NSViewController {
         NotificationCenter.default.post(name: .paneDidNavigate, object: self)
         reload()
     }
+
+    private var unpacking: Set<URL> = []
+
+    /// Unpacks an archive off the main thread, then continues. A failure shows
+    /// the reason and leaves the pane where it was.
+    private func unpackArchive(_ archive: URL, then proceed: @escaping () -> Void) {
+        guard unpacking.insert(archive).inserted else { return }
+        statusBar.update(message: "Opening \(archive.lastPathComponent)…")
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            var failure: Error?
+            do { try ArchiveSupport.unpack(archive) } catch { failure = error }
+            let outcome = failure
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.unpacking.remove(archive)
+                    if let outcome {
+                        self.refreshStatusBar()
+                        if Interaction.automaticAnswer == nil {
+                            let alert = NSAlert()
+                            alert.messageText = "“\(archive.lastPathComponent)” could not be opened"
+                            alert.informativeText = outcome.localizedDescription
+                            alert.runModal()
+                        }
+                        self.archiveFailure = outcome.localizedDescription
+                    } else {
+                        proceed()
+                    }
+                }
+            }
+        }
+    }
+
+    /// Test hook: the last reason an archive could not be opened.
+    private(set) var archiveFailure: String?
 
     func reload() {
         if let collection, collectionBase == currentURL {
@@ -510,6 +553,9 @@ final class PaneView: NSViewController {
                                         error: listing.error)
         applyListing()
     }
+
+    /// Where the pane is, as shown: inside an archive this is the archive's path.
+    var displayURL: URL { ArchiveSupport.displayURL(for: currentURL) }
 
     /// Test hook: rows the Details view shows, group headers included.
     var detailsRowCount: Int { detailsView.rowCount }
@@ -813,6 +859,11 @@ final class PaneView: NSViewController {
     /// the parent, going up is going back, which keeps the parent's old
     /// selection. Otherwise the folder just left is selected in the parent.
     func goUp() {
+        if let outside = ArchiveSupport.parentOutOfArchive(of: currentURL), let (archive, _) = ArchiveSupport.owner(of: currentURL) {
+            navigate(to: outside)
+            pendingSelection = [archive]
+            return
+        }
         guard let parent = PathUtil.parent(of: currentURL) else { return }
         let child = currentURL
         if backStack.last == parent {
@@ -854,7 +905,7 @@ final class PaneView: NSViewController {
     }
 
     private func open(_ item: FileItem) {
-        if item.isBrowsable {
+        if item.isBrowsable || ArchiveSupport.isArchive(item.url) && !item.isDirectory {
             navigate(to: item.url)
         } else {
             NSWorkspace.shared.open(item.url)
@@ -866,11 +917,12 @@ final class PaneView: NSViewController {
         guard !selection.isEmpty else { return }
         // Opening many items at once mirrors Finder: folders navigate nowhere,
         // documents open in their default app.
-        if selection.count == 1, selection[0].isBrowsable {
+        let enterable: (FileItem) -> Bool = { $0.isBrowsable || (!$0.isDirectory && ArchiveSupport.isArchive($0.url)) }
+        if selection.count == 1, enterable(selection[0]) {
             navigate(to: selection[0].url)
             return
         }
-        for item in selection where !item.isBrowsable {
+        for item in selection where !enterable(item) {
             NSWorkspace.shared.open(item.url)
         }
     }
