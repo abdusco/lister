@@ -299,6 +299,10 @@ final class PaneView: NSViewController {
         let generation = loadGeneration
         model.load(url: url, order: order, filter: filter) { [weak self] result in
             guard let self, self.currentURL == result.url, self.loadGeneration == generation else { return }
+            guard self.filter == filter, self.sortOrder == order else {
+                self.reload()
+                return
+            }
             self.listing = result
             self.applyListing()
         }
@@ -307,7 +311,7 @@ final class PaneView: NSViewController {
     /// Re-applies an already-loaded listing without touching the filesystem,
     /// used when only sorting or filtering changed.
     private func reFilterLocally() {
-        guard let listing else {
+        guard let listing, listing.url == currentURL else {
             reload()
             return
         }

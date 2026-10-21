@@ -249,12 +249,14 @@ enum SelfTest {
     }
 
     private static func verifyFilter(_ controller: MainWindowController) {
+        var failed = false
         func check(_ condition: Bool, _ message: String) {
-            guard condition else {
+            if condition {
+                print("ok\t\(message)")
+            } else {
+                failed = true
                 print("FAIL\t\(message)")
-                exit(1)
             }
-            print("ok\t\(message)")
         }
         // Exercise the real field editor and clipboard, restoring clipboard
         // data when finished so a test does not replace the user's clipboard.
@@ -270,6 +272,7 @@ enum SelfTest {
                 return item
             }
             board.writeObjects(items)
+            if failed { exit(1) }
         }
         let pane = controller.rightPane!
         controller.makeSource(controller.leftPane)
