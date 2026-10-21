@@ -766,6 +766,25 @@ do {
     checkEqual(Array(FolderCompare.select(.different, in: left, against: right)), [1, 3], "compare: different finds size or date changes, names ignoring case")
 }
 
+// MARK: - Duplicates
+
+do {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("dupes-\(UUID().uuidString)")
+    try! FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    func make(_ name: String, _ text: String) -> FileItem {
+        let url = root.appendingPathComponent(name)
+        try! text.write(to: url, atomically: true, encoding: .utf8)
+        return FileItem(url: url, values: try! url.resourceValues(forKeys: Set(FileItem.resourceKeys)))
+    }
+    let items = [make("a.txt", "hello"), make("b.txt", "world"), make("c.txt", "hello"),
+                 make("d.txt", "hello"), make("e.txt", "hullo"), make("empty1", ""), make("empty2", "")]
+    checkEqual(Duplicates.groups(in: items).map { $0.map(\.name) }, [["a.txt", "c.txt", "d.txt"]],
+               "duplicates: same contents group together, same size alone does not")
+    checkEqual(Duplicates.extraCopies(in: items).map(\.name), ["c.txt", "d.txt"],
+               "duplicates: extra copies leave one of each")
+}
+
 // MARK: - Summary
 
 print("\(checks - failures)/\(checks) checks passed")

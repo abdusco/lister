@@ -610,6 +610,13 @@ final class PaneView: NSViewController {
         selectRows(FolderCompare.select(criterion, in: allItems, against: other.allItems))
     }
 
+    /// Selects every file whose contents repeat an earlier file in the listing.
+    func selectDuplicates() {
+        let items = allItems
+        let extras = Set(Duplicates.extraCopies(in: items).map(\.url))
+        selectRows(IndexSet(items.enumerated().compactMap { extras.contains($0.element.url) ? $0.offset : nil }))
+    }
+
     func promptSelectPattern(_ action: SelectionPattern.Action) {
         if Interaction.automaticAnswer != nil { return }
         let alert = NSAlert()

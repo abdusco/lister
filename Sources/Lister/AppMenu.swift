@@ -102,6 +102,7 @@ enum AppMenu {
         menu.addItem(.separator())
         menu.addItem(entry("Select Items Missing from Other Pane", #selector(FileCommandActions.selectUnmatched(_:)), ""))
         menu.addItem(entry("Select Items Newer than Other Pane", #selector(FileCommandActions.selectNewer(_:)), ""))
+        menu.addItem(entry("Select Duplicate Files", #selector(FileCommandActions.selectDuplicates(_:)), ""))
         menu.addItem(entry("Select Items Different from Other Pane", #selector(FileCommandActions.selectDifferent(_:)), ""))
         menu.addItem(.separator())
         menu.addItem(entry("Copy Path", #selector(FileCommandActions.copyPath(_:)), "c", [.command, .option]))
