@@ -191,8 +191,15 @@ final class OpusRunner {
         case "go":
             executeGo(command, pane: pane, into: &report)
 
+        case "copy" where command.has("DUPLICATE"):
+            pane.perform(.duplicate, on: nil)
+            report.performed.append("Copy DUPLICATE")
+
         case "copy", "move":
             executeTransfer(command, pane: pane, into: &report)
+
+        case "clipboard":
+            executeClipboard(command, pane: pane, into: &report)
 
         case "delete":
             // Opus deletes to the recycle bin unless told otherwise.
@@ -304,6 +311,43 @@ final class OpusRunner {
                                                destination: destination,
                                                policy: .keepBoth))
         report.performed.append("\(command.name) to \(destination.lastPathComponent)")
+    }
+
+    /// `Clipboard COPY | CUT | PASTE | COPYNAMES[=full,noexts,nopaths,quote]`.
+    /// The grammar is from the binary; the `COPYNAMES` modifiers handled here are
+    /// the ones with an obvious macOS meaning.
+    private func executeClipboard(_ command: OpusCommandLanguage.Command,
+                                  pane: PaneView,
+                                  into report: inout Report) {
+        if command.has("COPY") {
+            pane.perform(.copy, on: nil)
+        } else if command.has("CUT") {
+            pane.perform(.cut, on: nil)
+        } else if command.has("PASTE") {
+            pane.perform(.paste, on: nil)
+        } else if command.has("COPYNAMES") {
+            let items = pane.selectedItems
+            guard !items.isEmpty else {
+                report.skipped.append("Clipboard: nothing selected")
+                return
+            }
+            let options = (command.value(of: "COPYNAMES") ?? "")
+                .lowercased().split(separator: ",").map(String.init)
+            let lines = items.map { item -> String in
+                var text = options.contains("full") ? item.url.path : item.name
+                if options.contains("noexts") {
+                    text = (text as NSString).deletingPathExtension
+                }
+                return options.contains("quote") ? "\"\(text)\"" : text
+            }
+            let board = NSPasteboard.general
+            board.clearContents()
+            board.setString(lines.joined(separator: "\n"), forType: .string)
+        } else {
+            report.unsupported.append("Clipboard with no recognised argument")
+            return
+        }
+        report.performed.append("Clipboard")
     }
 
     private func executeSelect(_ command: OpusCommandLanguage.Command,
