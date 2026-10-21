@@ -12,7 +12,7 @@ final class PaneView: NSViewController {
 
     private let pathBar = PathBar()
     let tabBar = FolderTabBar()
-    private let filterField = NSSearchField()
+    private let filterField = FilterField()
     private let statusBar = StatusBarView()
     private let statusSeparator = Separator.horizontal()
     private let statusArea = NSView()
@@ -107,6 +107,8 @@ final class PaneView: NSViewController {
         }
 
         filterField.placeholderString = "Filter"
+        filterField.onActivate = { [weak self] in self?.activate() }
+        filterField.onChange = { [weak self] in self?.filterChanged() }
         filterField.translatesAutoresizingMaskIntoConstraints = false
         filterField.target = self
         filterField.action = #selector(filterChanged)
@@ -505,6 +507,10 @@ final class PaneView: NSViewController {
         view.window?.makeFirstResponder(filterField)
     }
 
+    func handleFilterShortcut(_ event: NSEvent) -> Bool { filterField.handleShortcut(event) }
+
+    func clearEditingFilter() -> Bool { filterField.clearText() }
+
     // MARK: - Activation
 
     func activate() {
@@ -549,6 +555,7 @@ final class PaneView: NSViewController {
     var currentSortOrder: ListingSort { sortOrder }
 
     @objc private func filterChanged() {
+        guard filter.pattern != filterField.stringValue else { return }
         filter.pattern = filterField.stringValue
         reFilterLocally()
     }

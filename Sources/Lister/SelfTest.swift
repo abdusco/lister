@@ -46,6 +46,7 @@ enum SelfTest {
         /// under a real click, so this is how that gets caught.
         case click(String)
         case verifyLister
+        case verifyFilter
         case cycleTab
     }
 
@@ -98,6 +99,9 @@ enum SelfTest {
             case "--verify-lister":
                 options.steps.append(.verifyLister)
                 requested = true
+            case "--verify-filter":
+                options.steps.append(.verifyFilter)
+                requested = true
             case "--cycle-tab":
                 options.steps.append(.cycleTab)
                 requested = true
@@ -135,6 +139,8 @@ enum SelfTest {
                 print("click\t\(label)\t\(click(label, in: controller))")
             case .verifyLister:
                 verifyLister(controller)
+            case .verifyFilter:
+                verifyFilter(controller)
             case .cycleTab:
                 controller.cycleTab()
             }
@@ -240,6 +246,70 @@ enum SelfTest {
             }, "no duplicate \(label) button in a pane")
         }
         check(views.filter { $0 is FolderTabBar }.count == 2, "independent folder tab strips")
+    }
+
+    private static func verifyFilter(_ controller: MainWindowController) {
+        func check(_ condition: Bool, _ message: String) {
+            guard condition else {
+                print("FAIL\t\(message)")
+                exit(1)
+            }
+            print("ok\t\(message)")
+        }
+        // Exercise the real field editor and clipboard, restoring clipboard
+        // data when finished so a test does not replace the user's clipboard.
+        let board = NSPasteboard.general
+        let saved = (board.pasteboardItems ?? []).map { item in
+            item.types.compactMap { type in item.data(forType: type).map { (type, $0) } }
+        }
+        defer {
+            board.clearContents()
+            let items = saved.map { values in
+                let item = NSPasteboardItem()
+                for (type, data) in values { item.setData(data, forType: type) }
+                return item
+            }
+            board.writeObjects(items)
+        }
+        let pane = controller.rightPane!
+        controller.makeSource(controller.leftPane)
+        pane.focusFilter()
+        settle(0.1)
+        check(controller.activePaneRef === pane, "focusing a filter activates its own pane")
+        guard let window = controller.window, let editor = window.firstResponder as? NSTextView else {
+            check(false, "filter has a native text editor")
+            return
+        }
+        editor.insertText("alpha beta", replacementRange: NSRange(location: 0, length: (editor.string as NSString).length))
+        settle(0.1)
+        check(pane.filterText == "alpha beta", "typing updates the filter immediately")
+        func key(_ character: String, code: UInt16, modifiers: NSEvent.ModifierFlags = .command) {
+            let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers,
+                                         timestamp: 0, windowNumber: window.windowNumber,
+                                         context: nil, characters: character, charactersIgnoringModifiers: character,
+                                         isARepeat: false, keyCode: code)!
+            check(window.performKeyEquivalent(with: event), "filter handles \(character.debugDescription) with \(modifiers.rawValue)")
+            settle(0.1)
+        }
+        key("a", code: 0)
+        check(editor.selectedRange().length == 10, "Command-A selects filter text")
+        key("c", code: 8)
+        check(board.string(forType: .string) == "alpha beta", "Command-C copies filter text")
+        key("x", code: 7)
+        check(pane.filterText.isEmpty, "Command-X cuts filter text")
+        key("v", code: 9)
+        check(pane.filterText == "alpha beta", "Command-V pastes and updates the filter")
+        editor.setSelectedRange(NSRange(location: 3, length: 0))
+        key("\u{8}", code: 51)
+        check(pane.filterText.isEmpty, "Command-Delete clears the entire filter from mid-text")
+        key("z", code: 6)
+        check(pane.filterText == "alpha beta", "Command-Z undoes clearing the filter")
+        key("z", code: 6, modifiers: [.command, .shift])
+        check(pane.filterText.isEmpty, "Command-Shift-Z redoes clearing the filter")
+        editor.insertText("keep files", replacementRange: editor.selectedRange())
+        controller.trashSelection(nil)
+        check(pane.filterText.isEmpty, "the trash menu shortcut edits the filter instead of files")
+        check(controller.allPanes().allSatisfy { !$0.allItems.isEmpty }, "text operations leave the listings intact")
     }
 
     /// Renders the window's content view into a PNG.

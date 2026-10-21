@@ -214,6 +214,13 @@ check_last "cycling a single left tab leaves the right pane alone" \
 check_last "closing an inactive tab preserves the active one" "tabs=1,2 activeTabs=1,2"
 refute "all close and select buttons were found" "not found"
 
+output="$("$BIN" --function "Go $fixture" --verify-filter --settle 0.6 2>/dev/null)"
+echo "$output"
+check "filter accepts native clipboard shortcuts" $'ok\tCommand-V pastes and updates the filter'
+check "Command-Delete clears the filter" $'ok\tCommand-Delete clears the entire filter from mid-text'
+check "clearing can be undone" $'ok\tCommand-Z undoes clearing the filter'
+check "file shortcuts do not consume text edits" $'ok\tthe trash menu shortcut edits the filter instead of files'
+
 echo
 if (( failures > 0 )); then
     echo "$failures check(s) failed"

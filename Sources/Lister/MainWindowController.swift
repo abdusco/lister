@@ -34,7 +34,7 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
     ///   session left. A self-test run passes `false` so it is reproducible
     ///   rather than depending on whatever the last interactive session did.
     init(restoringSavedPaths: Bool = true) {
-        let window = NSWindow(
+        let window = ListerWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1040, height: 680),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
@@ -49,6 +49,10 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         window.delegate = self
 
         buildContent(restoringSavedPaths: restoringSavedPaths)
+        window.onFilterShortcut = { [weak self] event in
+            guard let self else { return false }
+            return self.allPanes().contains { $0.handleFilterShortcut(event) }
+        }
         buildToolbar()
         buildTabs()
         restorePaths()

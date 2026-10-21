@@ -116,8 +116,25 @@ extension MainWindowController: FileCommandActions {
 
     @objc func renameSelection(_ sender: Any?) { activePaneRef.perform(.rename, on: nil) }
     @objc func duplicateSelection(_ sender: Any?) { activePaneRef.perform(.duplicate, on: nil) }
-    @objc func trashSelection(_ sender: Any?) { activePaneRef.perform(.trash, on: nil) }
-    @objc func deleteSelection(_ sender: Any?) { activePaneRef.perform(.delete, on: nil) }
+    @objc func trashSelection(_ sender: Any?) {
+        // The menu may claim Command-Delete before the field's key handler.
+        // Editing text must never dispatch a file operation.
+        if let editor = window?.firstResponder as? NSTextView, editor.isEditable {
+            if !allPanes().contains(where: { $0.clearEditingFilter() }) {
+                editor.deleteToBeginningOfLine(sender)
+            }
+            return
+        }
+        activePaneRef.perform(.trash, on: nil)
+    }
+
+    @objc func deleteSelection(_ sender: Any?) {
+        if let editor = window?.firstResponder as? NSTextView, editor.isEditable {
+            editor.deleteWordBackward(sender)
+            return
+        }
+        activePaneRef.perform(.delete, on: nil)
+    }
     @objc func getInfo(_ sender: Any?) { activePaneRef.perform(.getInfo, on: nil) }
     @objc func revealInFinder(_ sender: Any?) { activePaneRef.perform(.revealInFinder, on: nil) }
 
@@ -126,7 +143,7 @@ extension MainWindowController: FileCommandActions {
     // Overrides NSResponder.selectAll so Cmd-A reaches the pane's listing.
     override func selectAll(_ sender: Any?) {
         // When a text field has focus, Cmd-A must select text, not files.
-        if let responder = NSApp.keyWindow?.firstResponder,
+        if let responder = window?.firstResponder,
            responder is NSTextView || responder is NSTextField {
             responder.tryToPerform(#selector(NSText.selectAll(_:)), with: sender)
             return
