@@ -336,11 +336,13 @@ final class OpusRunner {
         switch request.view {
         case .mode(let mode):
             pane.setViewMode(mode)
+            controller.syncToolbarViewMode()
             applied.append("VIEW=\(mode.displayName)")
         case .cycle:
             let modes = ViewMode.allCases
             let next = modes[(modes.firstIndex(of: pane.viewMode).map { $0 + 1 } ?? 0) % modes.count]
             pane.setViewMode(next)
+            controller.syncToolbarViewMode()
             applied.append("VIEW=Cycle")
         case nil:
             break
@@ -412,10 +414,21 @@ final class OpusRunner {
             applied.append("HIDESYSTEMFILES=\(hide.rawValue)")
         }
 
-        if request.statusBar != nil {
-            // The window has no status-bar toggle yet, so this is recognised but
-            // not applied.
-            report.unsupported.append("Set STATUSBAR")
+        if let state = request.state {
+            switch state {
+            case .source:
+                controller.makeSource(pane)
+                applied.append("STATE=Source")
+            case .dest:
+                controller.makeSource(controller.otherPane(besides: pane))
+                applied.append("STATE=Dest")
+            }
+        }
+
+        if let statusBar = request.statusBar {
+            let visible = statusBar.resolve(current: pane.isStatusBarVisible)
+            pane.setStatusBarVisible(visible)
+            applied.append("STATUSBAR=\(statusBar.rawValue)")
         }
 
         report.unsupported.append(contentsOf: request.unhandled.map { "Set \($0)" })

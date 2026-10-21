@@ -12,8 +12,10 @@ final class PaneView: NSViewController {
 
     private let pathBar = PathBar()
     private let filterField = NSSearchField()
-    private let statusLabel = NSTextField(labelWithString: "")
-    private let modeControl = NSSegmentedControl()
+    private let statusBar = StatusBarView()
+    private let statusSeparator = Separator.horizontal()
+    private let statusArea = NSView()
+    private var statusAreaHeight: NSLayoutConstraint!
     private let contentHost = ActivatingView()
     private let dropOverlay = DropOverlayView()
 
@@ -35,6 +37,11 @@ final class PaneView: NSViewController {
     private var filter = FileFilter(pattern: "", showHidden: Preferences.shared.showHidden)
     private var isActivePane = false
     private var historyCursorInvoked = false
+    /// The current folder's volume, read once per folder for the status bar.
+    private var volume: VolumeInfo?
+    /// The parsed status bar definition, re-read when the preference changes so
+    /// the bar is not re-parsed on every selection change.
+    private var statusBarDefinition = StatusBarDefinition(Preferences.shared.statusBarDefinition)
 
     /// Set by the window: resolves where "other pane" points.
     var otherPaneProvider: (() -> PaneView?)?
@@ -60,7 +67,25 @@ final class PaneView: NSViewController {
         container.wantsLayer = true
         container.onPaneActivate = { [weak self] in self?.activate() }
 
-        pathBar.onNavigate = { [weak self] url in self?.navigate(to: url) }
+        pathBar.onNavigate = { [weak self] url in
+            self?.activate()
+            self?.navigate(to: url)
+        }
+        // Navigation buttons belong to their own pane, so a click always moves
+        // the pane it is in — and makes that pane the source, since clicking in
+        // a pane is what selects it everywhere else.
+        pathBar.onBack = { [weak self] in
+            self?.activate()
+            self?.goBack()
+        }
+        pathBar.onForward = { [weak self] in
+            self?.activate()
+            self?.goForward()
+        }
+        pathBar.onUp = { [weak self] in
+            self?.activate()
+            self?.goUp()
+        }
 
         filterField.placeholderString = "Filter"
         filterField.translatesAutoresizingMaskIntoConstraints = false
@@ -69,25 +94,25 @@ final class PaneView: NSViewController {
         filterField.sendsSearchStringImmediately = true
         filterField.sendsWholeSearchString = false
         filterField.widthAnchor.constraint(greaterThanOrEqualToConstant: 120).isActive = true
+        filterField.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+        filterField.setContentCompressionResistancePriority(.required, for: .horizontal)
 
-        modeControl.segmentCount = ViewMode.allCases.count
-        for (index, mode) in ViewMode.allCases.enumerated() {
-            modeControl.setImage(Symbol.image(mode == .details ? "list.bullet"
-                                             : mode == .list ? "list.dash" : "square.grid.2x2") ?? NSImage(),
-                                 forSegment: index)
-            modeControl.setToolTip(mode.displayName, forSegment: index)
-        }
-        modeControl.selectedSegment = ViewMode.allCases.firstIndex(of: viewMode) ?? 0
-        modeControl.segmentStyle = .texturedRounded
-        modeControl.trackingMode = .selectOne
-        modeControl.target = self
-        modeControl.action = #selector(modeChanged)
-        modeControl.translatesAutoresizingMaskIntoConstraints = false
-
-        statusLabel.translatesAutoresizingMaskIntoConstraints = false
-        statusLabel.font = .systemFont(ofSize: 11)
-        statusLabel.textColor = .secondaryLabelColor
-        statusLabel.lineBreakMode = .byTruncatingMiddle
+        // The filter sits above the file display, as Opus's filter bar does, with
+        // the tab bar to come on its left. Explicit constraints rather than a
+        // stack view, so the field keeps its width instead of being stretched.
+        let header = NSView()
+        header.translatesAutoresizingMaskIntoConstraints = false
+        header.addSubview(filterField)
+        let preferredFilterWidth = filterField.widthAnchor.constraint(equalToConstant: 200)
+        preferredFilterWidth.priority = .defaultHigh
+        NSLayoutConstraint.activate([
+            header.heightAnchor.constraint(equalToConstant: 26),
+            filterField.centerYAnchor.constraint(equalTo: header.centerYAnchor),
+            filterField.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -8),
+            filterField.leadingAnchor.constraint(greaterThanOrEqualTo: header.leadingAnchor, constant: 8),
+            filterField.widthAnchor.constraint(greaterThanOrEqualToConstant: 120),
+            preferredFilterWidth,
+        ])
 
         contentHost.translatesAutoresizingMaskIntoConstraints = false
         contentHost.onPaneActivate = { [weak self] in self?.activate() }
@@ -134,43 +159,65 @@ final class PaneView: NSViewController {
             dropOverlay.trailingAnchor.constraint(equalTo: contentHost.trailingAnchor),
         ])
 
-        let bottomBar = NSStackView(views: [statusLabel, NSView(), filterField, modeControl])
-        bottomBar.orientation = .horizontal
-        bottomBar.alignment = .centerY
-        bottomBar.spacing = 8
-        bottomBar.edgeInsets = NSEdgeInsets(top: 2, left: 8, bottom: 2, right: 8)
-        bottomBar.translatesAutoresizingMaskIntoConstraints = false
+        statusBar.translatesAutoresizingMaskIntoConstraints = false
+
+        // The status bar and its separator live in a container whose height can
+        // collapse, which is what `Set STATUSBAR=Off` needs. Hiding the views
+        // alone would leave the space behind.
+        statusArea.translatesAutoresizingMaskIntoConstraints = false
+        statusArea.addSubview(statusSeparator)
+        statusArea.addSubview(statusBar)
+        NSLayoutConstraint.activate([
+            statusSeparator.topAnchor.constraint(equalTo: statusArea.topAnchor),
+            statusSeparator.leadingAnchor.constraint(equalTo: statusArea.leadingAnchor),
+            statusSeparator.trailingAnchor.constraint(equalTo: statusArea.trailingAnchor),
+
+            statusBar.topAnchor.constraint(equalTo: statusSeparator.bottomAnchor),
+            statusBar.leadingAnchor.constraint(equalTo: statusArea.leadingAnchor),
+            statusBar.trailingAnchor.constraint(equalTo: statusArea.trailingAnchor),
+            statusBar.bottomAnchor.constraint(equalTo: statusArea.bottomAnchor),
+            statusBar.heightAnchor.constraint(equalToConstant: 22),
+        ])
+        statusAreaHeight = statusArea.heightAnchor.constraint(equalToConstant: 23)
 
         container.addSubview(pathBar)
+        container.addSubview(header)
         container.addSubview(contentHost)
-        container.addSubview(Separator.horizontal())
-        container.addSubview(bottomBar)
+        container.addSubview(statusArea)
 
         NSLayoutConstraint.activate([
             pathBar.topAnchor.constraint(equalTo: container.topAnchor),
             pathBar.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             pathBar.trailingAnchor.constraint(equalTo: container.trailingAnchor),
 
-            contentHost.topAnchor.constraint(equalTo: pathBar.bottomAnchor),
+            header.topAnchor.constraint(equalTo: pathBar.bottomAnchor),
+            header.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            header.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+
+            contentHost.topAnchor.constraint(equalTo: header.bottomAnchor),
             contentHost.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             contentHost.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            contentHost.bottomAnchor.constraint(equalTo: statusArea.topAnchor),
 
-            bottomBar.topAnchor.constraint(equalTo: contentHost.bottomAnchor, constant: 1),
-            bottomBar.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            bottomBar.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            bottomBar.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-            bottomBar.heightAnchor.constraint(equalToConstant: 26),
+            statusArea.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            statusArea.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            statusArea.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            statusAreaHeight,
         ])
 
         self.view = container
         applyViewMode()
 
-        NotificationCenter.default.addObserver(self, selector: #selector(handleBack),
-                                               name: .goBack, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(handleForward),
-                                               name: .goForward, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(handleUp),
-                                               name: .goUp, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(selectionChanged(_:)),
+                                               name: .paneSelectionChanged, object: nil)
+    }
+
+    /// The selection changed in one of the file displays, which the status bar
+    /// reports. The notification is global, so only the view that posted it and
+    /// belongs to this pane is acted on.
+    @objc private func selectionChanged(_ note: Notification) {
+        guard let view = note.object as? NSView, view.isDescendant(of: self.view) else { return }
+        refreshStatusBar()
     }
 
     private func wire(view: FileDetailsView) {
@@ -263,29 +310,55 @@ final class PaneView: NSViewController {
         listView.update(items: items, baseURL: currentURL)
         iconsView.update(items: items, baseURL: currentURL)
 
+        // Reading the volume is a filesystem call, so it is done once per folder
+        // rather than on every selection change.
+        volume = VolumeInfo.read(for: currentURL)
+
         if let error = listing.error {
-            statusLabel.stringValue = "⚠️ \(error)"
+            statusBar.update(message: "⚠︎ \(error)")
         } else {
-            statusLabel.stringValue = itemSummary(items, total: listing.allItems.count)
+            refreshStatusBar()
         }
 
         NotificationCenter.default.post(name: .paneDidNavigate, object: self)
     }
 
-    private func itemSummary(_ visible: [FileItem], total: Int) -> String {
-        var parts: [String] = []
-        let folders = visible.filter(\.isDirectory).count
-        let files = visible.count - folders
-        if folders > 0 { parts.append("\(folders) folder\(folders == 1 ? "" : "s")") }
-        if files > 0 { parts.append("\(files) file\(files == 1 ? "" : "s")") }
+    /// Evaluates the pane's status bar definition against the current state.
+    ///
+    /// The definition comes from preferences and is Opus's own syntax, so the bar
+    /// changes with `Set STATUSBAR` or a different preset without this changing.
+    private func refreshStatusBar() {
+        guard let listing else { return }
+        let context = StatusBarContext(
+            allItems: listing.allItems,
+            visibleItems: listing.visibleItems,
+            selectedItems: selectedItems,
+            viewMode: viewMode,
+            isSource: isActivePane,
+            showEverything: filter.showHidden,
+            formatLock: false,
+            volume: volume)
+        statusBar.update(definition: statusBarDefinition, context: context)
+    }
 
-        let bytes = visible.filter { !$0.isDirectory }.reduce(Int64(0)) { $0 + $1.size }
-        if bytes > 0 { parts.append(Format.bytes(bytes)) }
+    /// Re-reads the status bar definition. Called when the preference changes,
+    /// which is Opus's `Set STATUSBAR`.
+    func reloadStatusBarDefinition() {
+        statusBarDefinition = StatusBarDefinition(Preferences.shared.statusBarDefinition)
+        refreshStatusBar()
+    }
 
-        if visible.count != total {
-            parts.append("\(visible.count) of \(total) shown")
-        }
-        return parts.isEmpty ? "Empty folder" : parts.joined(separator: " · ")
+    /// The status bar's text as one string. Used by the UI checks, which cannot
+    /// measure a drawn bar. Empty when the bar is hidden.
+    var statusBarText: String { isStatusBarVisible ? statusBar.accessibilityText : "" }
+
+    /// Whether the status bar is showing. Opus's `Set STATUSBAR`.
+    var isStatusBarVisible: Bool { statusAreaHeight.constant > 0 }
+
+    func setStatusBarVisible(_ visible: Bool) {
+        guard isStatusBarVisible != visible else { return }
+        statusAreaHeight.constant = visible ? 23 : 0
+        statusArea.isHidden = !visible
     }
 
     // MARK: - History
@@ -308,10 +381,6 @@ final class PaneView: NSViewController {
         guard let parent = PathUtil.parent(of: currentURL) else { return }
         navigate(to: parent)
     }
-
-    @objc private func handleBack() { if isActivePane { goBack() } }
-    @objc private func handleForward() { if isActivePane { goForward() } }
-    @objc private func handleUp() { if isActivePane { goUp() } }
 
     // MARK: - Selection & opening
 
@@ -415,25 +484,19 @@ final class PaneView: NSViewController {
         isActivePane = active
         view.layer?.borderWidth = active ? 2 : 0
         view.layer?.borderColor = active ? NSColor.controlAccentColor.withAlphaComponent(0.55).cgColor : nil
+        // {ls} reports which pane is the source, so the bar follows focus.
+        refreshStatusBar()
     }
 
     var isSource: Bool { isActivePane }
 
     // MARK: - View mode / sorting / filtering
 
-    @objc private func modeChanged() {
-        let modes = ViewMode.allCases
-        guard modeControl.selectedSegment >= 0, modeControl.selectedSegment < modes.count else { return }
-        viewMode = modes[modeControl.selectedSegment]
-        Preferences.shared.viewMode = viewMode
-        applyViewMode()
-    }
-
     func setViewMode(_ mode: ViewMode) {
         viewMode = mode
-        modeControl.selectedSegment = ViewMode.allCases.firstIndex(of: mode) ?? 0
         Preferences.shared.viewMode = mode
         applyViewMode()
+        refreshStatusBar()
     }
 
     private func applyViewMode() {
@@ -477,7 +540,6 @@ final class PaneView: NSViewController {
         filter.showHidden = Preferences.shared.showHidden
         sortOrder = Preferences.shared.sortOrder
         viewMode = Preferences.shared.viewMode
-        modeControl.selectedSegment = ViewMode.allCases.firstIndex(of: viewMode) ?? 0
         reFilterLocally()
     }
 

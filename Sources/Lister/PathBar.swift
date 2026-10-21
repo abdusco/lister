@@ -6,13 +6,19 @@ import ListerCore
 /// This is Opus's "Path Bar" toolbar mode — always visible, click any segment to
 /// jump, and the trailing empty area doubles as the place to drop a folder.
 final class PathBar: ActivatingView {
-    private let backButton = Symbol.button("chevron.backward", accessibility: "Back", target: nil, action: #selector(FileCommandActions.goBack(_:)))
-    private let forwardButton = Symbol.button("chevron.forward", accessibility: "Forward", target: nil, action: #selector(FileCommandActions.goForward(_:)))
-    private let upButton = Symbol.button("arrow.up", accessibility: "Enclosing Folder", target: nil, action: #selector(FileCommandActions.goUp(_:)))
+    private let backButton = Symbol.button("chevron.backward", accessibility: "Back", target: nil, action: nil)
+    private let forwardButton = Symbol.button("chevron.forward", accessibility: "Forward", target: nil, action: nil)
+    private let upButton = Symbol.button("arrow.up", accessibility: "Enclosing Folder", target: nil, action: nil)
     private let crumbStack = NSStackView()
     private let trailing = NSView()
 
     var onNavigate: ((URL) -> Void)?
+    /// Navigation for the pane this bar belongs to. These are callbacks rather
+    /// than the responder chain or a notification because the path bar is
+    /// per-pane: a click on this pane's Up must never move the other one.
+    var onBack: (() -> Void)?
+    var onForward: (() -> Void)?
+    var onUp: (() -> Void)?
 
     private var currentURL: URL = PathUtil.normalize(URL(fileURLWithPath: NSHomeDirectory()))
 
@@ -30,8 +36,8 @@ final class PathBar: ActivatingView {
         translatesAutoresizingMaskIntoConstraints = false
         heightAnchor.constraint(equalToConstant: 30).isActive = true
 
-        // Buttons default to the responder chain; give them our callbacks instead
-        // so they act on this pane rather than whichever pane has focus.
+        // The buttons act on this bar's own pane, not on whichever pane happens
+        // to hold focus.
         for button in [backButton, forwardButton, upButton] {
             button.target = self
             button.bezelStyle = .texturedRounded
@@ -141,13 +147,7 @@ final class PathBar: ActivatingView {
         onNavigate?(PathUtil.normalize(path: path))
     }
 
-    @objc private func back() { NotificationCenter.default.post(name: .goBack, object: nil) }
-    @objc private func forward() { NotificationCenter.default.post(name: .goForward, object: nil) }
-    @objc private func up() { NotificationCenter.default.post(name: .goUp, object: nil) }
-}
-
-extension Notification.Name {
-    static let goBack = Notification.Name("lister.goBack")
-    static let goForward = Notification.Name("lister.goForward")
-    static let goUp = Notification.Name("lister.goUp")
+    @objc private func back() { onBack?() }
+    @objc private func forward() { onForward?() }
+    @objc private func up() { onUp?() }
 }

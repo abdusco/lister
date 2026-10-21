@@ -30,7 +30,10 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         var activePane: PaneView { controller.activePaneRef }
     }
 
-    init() {
+    /// - Parameter restoringSavedPaths: Whether to start in the folders the last
+    ///   session left. A self-test run passes `false` so it is reproducible
+    ///   rather than depending on whatever the last interactive session did.
+    init(restoringSavedPaths: Bool = true) {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1040, height: 680),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
@@ -45,7 +48,7 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         super.init(window: window)
         window.delegate = self
 
-        buildContent()
+        buildContent(restoringSavedPaths: restoringSavedPaths)
         buildToolbar()
         buildTabs()
         restorePaths()
@@ -80,12 +83,14 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
 
     // MARK: - Construction
 
-    private func buildContent() {
+    private func buildContent(restoringSavedPaths: Bool) {
         guard let window else { return }
 
-        let startLeft = Preferences.shared.lastLeftPath.map { PathUtil.normalize(path: $0) }
+        let savedLeft = restoringSavedPaths ? Preferences.shared.lastLeftPath : nil
+        let savedRight = restoringSavedPaths ? Preferences.shared.lastRightPath : nil
+        let startLeft = savedLeft.map { PathUtil.normalize(path: $0) }
             ?? PathUtil.normalize(URL(fileURLWithPath: NSHomeDirectory()))
-        let startRight = Preferences.shared.lastRightPath.map { PathUtil.normalize(path: $0) }
+        let startRight = savedRight.map { PathUtil.normalize(path: $0) }
             ?? URL(fileURLWithPath: "/Applications")
 
         leftPane = PaneView(startURL: startLeft)
@@ -140,8 +145,14 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
 
         let content = NSView()
         content.addSubview(horizontal)
+        // The window uses a full-size content view so the sidebar's material can
+        // run to the top edge, which means the content view spans the title bar
+        // too. Scroll views inset themselves for that automatically, but the
+        // panes' path bar and header are plain views and would otherwise be laid
+        // out underneath the toolbar. The safe area is exactly the title bar and
+        // toolbar, so everything below it starts where it should.
         NSLayoutConstraint.activate([
-            horizontal.topAnchor.constraint(equalTo: content.topAnchor),
+            horizontal.topAnchor.constraint(equalTo: content.safeAreaLayoutGuide.topAnchor),
             horizontal.bottomAnchor.constraint(equalTo: content.bottomAnchor),
             horizontal.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             horizontal.trailingAnchor.constraint(equalTo: content.trailingAnchor),
@@ -289,6 +300,7 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         window?.title = name.isEmpty ? pane.directoryURL.path : name
         window?.subtitle = Format.abbreviatedPath(pane.directoryURL)
         sidebarController.select(url: pane.directoryURL)
+        syncToolbarViewMode()
     }
 
     private func updateStatusForActivePane() {
@@ -344,6 +356,18 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
 
     func perform(_ action: PaneAction) {
         activePaneRef.perform(action, on: nil)
+    }
+
+    func otherPane(besides pane: PaneView) -> PaneView {
+        pane === leftPane ? rightPane : leftPane
+    }
+
+    /// Makes `pane` the source, which is Opus's `Set STATE=Source` and the same
+    /// thing clicking in the pane does. The other pane becomes the destination.
+    func makeSource(_ pane: PaneView) {
+        pane.activate()
+        pane.focusContent()
+        updateTitle()
     }
 
     func swapPanes() {
@@ -414,6 +438,49 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
     func didShowWindow() {
         leftPane.setActive(true)
         leftPane.focusContent()
+        if ProcessInfo.processInfo.environment["LISTER_DIAGNOSTICS"] != nil {
+            logWindowGeometry()
+        }
+    }
+
+    /// Reports the window, titlebar and content geometry. The toolbar shares the
+    /// title bar row, so its usable height is the gap between the window frame
+    /// and the content layout rect — which is what has to be tall enough for the
+    /// toolbar items.
+    private func logWindowGeometry() {
+        guard let window else { return }
+        let titlebar = window.frame.height - window.contentLayoutRect.height
+        let closeButton = window.standardWindowButton(.closeButton)
+        NSLog("%@", "[lister] window=\(window.frame) visible=\(String(describing: window.screen?.visibleFrame)) " +
+              "contentLayout=\(window.contentLayoutRect) contentView=\(String(describing: window.contentView?.frame)) " +
+              "titlebarHeight=\(titlebar) closeButton=\(String(describing: closeButton?.frame)) " +
+              "toolbarStyle=\(window.toolbarStyle.rawValue) items=\(window.toolbar?.items.count ?? -1)")
+
+        func describe(_ name: String, _ view: NSView?) {
+            guard let view else { return }
+            NSLog("%@", "[lister]   \(name) \(type(of: view)) windowFrame=\(view.convert(view.bounds, to: nil))")
+        }
+        describe("horizontal", horizontalSplit)
+        describe("leftPane", leftPane?.view)
+        describe("rightPane", rightPane?.view)
+        if let pane = leftPane?.view {
+            for (index, sub) in pane.subviews.enumerated() {
+                describe("left[\(index)]", sub)
+            }
+        }
+        for item in window.toolbar?.items ?? [] {
+            describe("toolbar.\(item.itemIdentifier.rawValue)", item.view)
+        }
+
+        func dump(_ view: NSView, _ depth: Int) {
+            guard depth < 5 else { return }
+            NSLog("%@", "[lister] " + String(repeating: "  ", count: depth) +
+                  "\(type(of: view)) frame=\(view.frame) hidden=\(view.isHidden)")
+            for sub in view.subviews { dump(sub, depth + 1) }
+        }
+        if let frameView = window.contentView?.superview {
+            dump(frameView, 0)
+        }
     }
 }
 
@@ -450,17 +517,17 @@ extension MainWindowController: NSToolbarDelegate {
                  willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
         let item = NSToolbarItem(itemIdentifier: itemIdentifier)
 
+        // Standard toolbar items rather than custom button views, so AppKit
+        // styles them: hover highlights, correct metrics and the overflow menu
+        // all come from the toolbar itself.
         func configure(_ symbol: String, _ label: String, _ action: Selector, tooltip: String) {
-            let button = NSButton(image: Symbol.image(symbol, size: 15) ?? NSImage(),
-                                  target: self,
-                                  action: action)
-            button.bezelStyle = .texturedRounded
-            button.isBordered = false
-            button.imageScaling = .scaleProportionallyDown
-            item.view = button
+            item.image = Symbol.image(symbol, size: 15)
+            item.isBordered = false
             item.label = label
             item.paletteLabel = label
             item.toolTip = tooltip
+            item.target = self
+            item.action = action
         }
 
         switch itemIdentifier {
@@ -475,26 +542,41 @@ extension MainWindowController: NSToolbarDelegate {
         case ItemID.swap: configure("arrow.left.arrow.right", "Swap", #selector(tbSwap), tooltip: "Swap Panes")
 
         case ItemID.viewMode:
-            let control = NSSegmentedControl()
-            control.segmentCount = ViewMode.allCases.count
-            for (index, mode) in ViewMode.allCases.enumerated() {
-                control.setImage(Symbol.image(mode == .details ? "list.bullet"
-                                               : mode == .list ? "list.dash" : "square.grid.2x2") ?? NSImage(),
-                                 forSegment: index)
+            // A group rather than an embedded NSSegmentedControl: the toolbar
+            // styles its own item groups, and a custom view inside an item does
+            // not get that treatment.
+            let modes = ViewMode.allCases
+            let group = NSToolbarItemGroup(itemIdentifier: itemIdentifier)
+            group.subitems = modes.map { mode in
+                let subitem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("viewMode.\(mode.rawValue)"))
+                subitem.image = Symbol.image(Self.symbolName(for: mode), size: 15)
+                subitem.label = mode.displayName
+                subitem.paletteLabel = mode.displayName
+                subitem.toolTip = mode.displayName
+                return subitem
             }
-            control.trackingMode = .selectOne
-            control.selectedSegment = ViewMode.allCases.firstIndex(of: Preferences.shared.viewMode) ?? 0
-            control.target = self
-            control.action = #selector(tbViewMode(_:))
-            item.view = control
-            item.label = "View"
-            item.paletteLabel = "View"
-            item.toolTip = "View Mode"
+            group.controlRepresentation = .expanded
+            group.selectionMode = .selectOne
+            group.selectedIndex = modes.firstIndex(of: Preferences.shared.viewMode) ?? 0
+            group.label = "View"
+            group.paletteLabel = "View"
+            group.target = self
+            group.action = #selector(tbViewMode(_:))
+            return group
 
         default:
             return nil
         }
         return item
+    }
+
+    /// The symbol for a view mode, shared by the toolbar and the pane header.
+    static func symbolName(for mode: ViewMode) -> String {
+        switch mode {
+        case .details: return "list.bullet"
+        case .list: return "list.dash"
+        case .icons: return "square.grid.2x2"
+        }
     }
 
     @objc private func tbBack() { activePaneRef.goBack() }
@@ -507,9 +589,18 @@ extension MainWindowController: NSToolbarDelegate {
     @objc private func tbMoveToOther() { activePaneRef.perform(.moveToOtherPane, on: nil) }
     @objc private func tbSwap() { swapPanes() }
 
-    @objc private func tbViewMode(_ sender: NSSegmentedControl) {
+    @objc private func tbViewMode(_ sender: NSToolbarItemGroup) {
         let modes = ViewMode.allCases
-        guard sender.selectedSegment >= 0, sender.selectedSegment < modes.count else { return }
-        activePaneRef.setViewMode(modes[sender.selectedSegment])
+        guard sender.selectedIndex >= 0, sender.selectedIndex < modes.count else { return }
+        activePaneRef.setViewMode(modes[sender.selectedIndex])
+    }
+
+    /// Keeps the toolbar's view-mode group showing the active pane's mode, which
+    /// the panes can change on their own (`Set VIEW=`, the View menu).
+    func syncToolbarViewMode() {
+        guard let group = window?.toolbar?.items.first(where: {
+            $0.itemIdentifier == ItemID.viewMode
+        }) as? NSToolbarItemGroup else { return }
+        group.selectedIndex = ViewMode.allCases.firstIndex(of: activePaneRef.viewMode) ?? 0
     }
 }

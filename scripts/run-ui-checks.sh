@@ -22,15 +22,27 @@ shots=no
 "$ROOT/build.sh" >/dev/null
 mkdir -p "$SHOTS"
 
+# A folder with known contents, so the status bar checks assert on real counts
+# rather than on whatever a system folder happens to hold. The path is left
+# exactly as `mktemp` returned it: the app keeps the logical path, so resolving
+# /var to /private/var here would not match what it displays.
+fixture="$(mktemp -d)"
+mkdir -p "$fixture/Alpha" "$fixture/Beta"
+printf 'x'  > "$fixture/one.txt"
+printf 'xx' > "$fixture/two.txt"
+trap 'rm -rf "$fixture"' EXIT
+
 capture_args=()
 if [[ "$shots" == "yes" ]]; then
     capture_args=(--capture "$SHOTS/selftest.png")
 fi
 
-# Each function is run in order against the same window, so later checks see the
-# state earlier ones left behind.
-# macOS ships bash 3.2, where an empty array trips `set -u`, so expand it
-# defensively.
+# Each step is run in order against the same window, so later checks see the
+# state earlier ones left behind. The last step is a click, and the final state
+# line is asserted on separately.
+#
+# macOS ships bash 3.2, where an empty array trips `set -u`, so expand the
+# capture arguments defensively.
 output="$("$BIN" \
     --function "Go /usr/share" \
     --function "Select NONE" \
@@ -44,6 +56,13 @@ Refresh" \
 Refresh" \
     --function "Frobnicate NOW" \
     --function "Go /desktop" \
+    --function "Go $fixture" \
+    --function "Select ALL" \
+    --function "Set STATUSBAR=Off" \
+    --function "Set STATUSBAR=On" \
+    --function "Go $fixture/Alpha" \
+    --function "Set STATE=Dest" \
+    --click "Enclosing Folder" \
     ${capture_args[@]+"${capture_args[@]}"} \
     --settle 1.2 2>/dev/null)"
 
@@ -68,6 +87,33 @@ refute() {
     if grep -qF -- "$needle" <<<"$output"; then
         echo "FAIL - $description"
         echo "       did not expect: $needle"
+        failures=$((failures + 1))
+    else
+        echo "ok   - $description"
+    fi
+}
+
+# The state left by the last step, which is the click.
+last_state="$(grep -F $'state\t' <<<"$output" | tail -1)"
+
+check_last() {
+    local description="$1" needle="$2"
+    if grep -qF -- "$needle" <<<"$last_state"; then
+        echo "ok   - $description"
+    else
+        echo "FAIL - $description"
+        echo "       expected to find: $needle"
+        echo "       in final state:   $last_state"
+        failures=$((failures + 1))
+    fi
+}
+
+refute_last() {
+    local description="$1" needle="$2"
+    if grep -qF -- "$needle" <<<"$last_state"; then
+        echo "FAIL - $description"
+        echo "       did not expect: $needle"
+        echo "       in final state:   $last_state"
         failures=$((failures + 1))
     else
         echo "ok   - $description"
@@ -103,6 +149,26 @@ refute "@confirm did not let the command run" \
 # An unimplemented command is reported rather than silently ignored.
 check "an unknown command is reported" $'function\tFrobnicate NOW\t'
 check "the unknown command is named" "not implemented: Frobnicate"
+
+# The status bar is Opus's own definition, evaluated against the listing.
+check "the status bar counts folders and files" $'0 / 2 | 0 / 2'
+check "the status bar follows the selection" $'2 / 2 | 2 / 2'
+check "the status bar reports selected and total bytes" $'3 bytes / 3 bytes'
+check "the status bar names the source pane" $'| Source |'
+check "Set STATUSBAR=Off is performed" $'function\tSet STATUSBAR=Off\tSet STATUSBAR=off'
+check "Set STATUSBAR=Off hides the bar" $'sb=off'
+check "Set STATUSBAR=On shows it again" $'Set STATUSBAR=on'
+check "Set STATE=Dest is performed" $'function\tSet STATE=Dest\tSet STATE=Dest'
+
+# The bug this guards against: the path bar's Up button used to post a global
+# notification, so it moved whichever pane was active rather than its own. The
+# last step clicks the left pane's Up while the right pane is the source.
+check_last "a pane's own Up moves that pane, not the active one" \
+      $'state\t'"$fixture"$'\t/Applications'
+refute_last "the clicked pane did not stay put" "$fixture/Alpha"
+# If the active pane had been the one moved, the right pane would have gone up
+# to the root of the volume instead of staying in /Applications.
+refute_last "the active pane was not the one moved" $'\t/\t'
 
 # Nothing should have been activated or shown.
 if [[ "$shots" == "yes" ]]; then

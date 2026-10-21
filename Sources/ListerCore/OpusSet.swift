@@ -55,7 +55,15 @@ public struct OpusSetRequest: Equatable {
         case cycle
     }
 
+    /// `STATE=...` — which pane this one is. Opus's grammar is
+    /// `STATE/K[Source,Dest,LockOff]`; `LockOff` has no equivalent here because
+    /// there is no lock to release.
+    public enum StateArgument: String, Equatable {
+        case source, dest
+    }
+
     public var view: ViewArgument?
+    public var state: StateArgument?
     public var tree: Toggle?
     public var dual: Toggle?
     public var statusBar: Toggle?
@@ -83,6 +91,14 @@ public struct OpusSetRequest: Equatable {
             handled.insert("VIEW")
             request.view = viewArgument(value)
             if request.view == nil { request.unhandled.append("VIEW=\(value)") }
+        }
+        if let value = command.value(of: "STATE") {
+            handled.insert("STATE")
+            if let state = StateArgument(rawValue: value.lowercased()) {
+                request.state = state
+            } else {
+                request.unhandled.append("STATE=\(value)")
+            }
         }
         if let value = command.value(of: "TREE") {
             handled.insert("TREE")

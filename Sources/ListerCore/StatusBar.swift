@@ -149,6 +149,22 @@ public struct StatusBarContext: Sendable {
 
 // MARK: - Elements
 
+/// Opus's `{bg}` bar graph, as the default definition uses for free space.
+public struct StatusBarBarGraph: Equatable, Sendable {
+    /// The width in points, from `w=50`.
+    public var width: Int?
+    /// `c1`, the colour of the filled part.
+    public var filledColour: String?
+    /// `c2`, the colour of what remains.
+    public var emptyColour: String?
+
+    public init(width: Int? = nil, filledColour: String? = nil, emptyColour: String? = nil) {
+        self.width = width
+        self.filledColour = filledColour
+        self.emptyColour = emptyColour
+    }
+}
+
 /// One laid-out piece of a status bar.
 public struct StatusBarElement: Equatable, Sendable {
     public enum Kind: Equatable, Sendable {
@@ -160,7 +176,7 @@ public struct StatusBarElement: Equatable, Sendable {
         /// Opus's `{||}`, and also where a newline appeared in the definition.
         case separator
         case gap(Gap)
-        case barGraph(width: Int?)
+        case barGraph(StatusBarBarGraph)
     }
 
     public enum Style: Equatable, Sendable {
@@ -191,10 +207,13 @@ public struct StatusBarElement: Equatable, Sendable {
 
     public var kind: Kind
     public var style: Style
+    /// Set inside `<b>...</b>`, which the shipped definitions use for emphasis.
+    public var bold: Bool
 
-    public init(kind: Kind, style: Style = .normal) {
+    public init(kind: Kind, style: Style = .normal, bold: Bool = false) {
         self.kind = kind
         self.style = style
+        self.bold = bold
     }
 
     /// The plain text this element contributes, if any.
@@ -243,6 +262,7 @@ public struct StatusBarDefinition: Sendable {
         case literal(String)
         case code(String)
         case style(StatusBarElement.Style)
+        case bold(Bool)
         case newline
     }
 
@@ -287,13 +307,21 @@ public struct StatusBarDefinition: Sendable {
                 flush()
                 tokens.append(.code(String(text[text.index(after: index)..<end])))
                 index = text.index(after: end)
-            } else if text[index...].hasPrefix("<#"), let end = text[index...].firstIndex(of: ">") {
-                // Colour spans: <#%error_text> ... </#>
+            } else if character == "<", let end = tagEnd(in: text, from: index) {
+                // Markup. The shipped definitions use <b> for emphasis and
+                // <#%error_text> spans for colour; other tags carry no meaning
+                // on a status bar and are dropped.
                 flush()
-                let name = String(text[text.index(index, offsetBy: 2)..<end])
-                tokens.append(.style(name.hasPrefix("/") ? .normal
-                                     : name.contains("error") ? .error
-                                     : name.contains("ok") ? .ok : .normal))
+                let tag = String(text[text.index(after: index)..<end]).lowercased()
+                switch tag {
+                case "b", "strong": tokens.append(.bold(true))
+                case "/b", "/strong": tokens.append(.bold(false))
+                case let value where value.hasPrefix("#"):
+                    tokens.append(.style(value.contains("error") ? .error
+                                         : value.contains("ok") ? .ok : .normal))
+                default:
+                    break
+                }
                 index = text.index(after: end)
             } else {
                 literal.append(character)
@@ -329,10 +357,25 @@ public struct StatusBarDefinition: Sendable {
         return String(body[body.index(after: open)..<close])
     }
 
+    /// The index of the `>` closing the tag at `start`. Bounded so a stray `<`
+    /// in a value cannot swallow the rest of the definition.
+    private static func tagEnd(in text: String, from start: String.Index) -> String.Index? {
+        var index = text.index(after: start)
+        var length = 0
+        while index < text.endIndex, length < 24 {
+            if text[index] == ">" { return index }
+            if text[index] == "<" { return nil }
+            index = text.index(after: index)
+            length += 1
+        }
+        return nil
+    }
+
     private static func parse(_ text: String) -> [Node] {
         var stack: [[Node]] = [[]]
         var blocks: [Block] = []
         var style = StatusBarElement.Style.normal
+        var bold = false
 
         func append(_ node: Node) {
             stack[stack.count - 1].append(node)
@@ -351,9 +394,11 @@ public struct StatusBarDefinition: Sendable {
         for token in tokenize(text) {
             switch token {
             case .literal(let value):
-                append(.element(StatusBarElement(kind: .text(value), style: style)))
+                append(.element(StatusBarElement(kind: .text(value), style: style, bold: bold)))
             case .style(let value):
                 style = value
+            case .bold(let value):
+                bold = value
             case .newline:
                 append(.element(StatusBarElement(kind: .separator)))
             case .code(let code):
@@ -370,7 +415,7 @@ public struct StatusBarDefinition: Sendable {
                 } else if code.hasPrefix("h?") {
                     open(Block(kind: .allZero, code: blockCode(String(code.dropFirst(2)))))
                 } else {
-                    append(.element(element(for: code, style: style)))
+                    append(.element(element(for: code, style: style, bold: bold)))
                 }
             }
         }
@@ -379,39 +424,52 @@ public struct StatusBarDefinition: Sendable {
         return stack[0]
     }
 
-    private static func element(for code: String, style: StatusBarElement.Style) -> StatusBarElement {
+    private static func element(for code: String,
+                                style: StatusBarElement.Style,
+                                bold: Bool) -> StatusBarElement {
         let lowered = code.lowercased()
         if code == "||" {
-            return StatusBarElement(kind: .separator, style: style)
+            return StatusBarElement(kind: .separator, style: style, bold: bold)
         }
         if lowered.hasPrefix("bg") {
-            return StatusBarElement(kind: .barGraph(width: option(in: code, named: "w")), style: style)
+            return StatusBarElement(kind: .barGraph(StatusBarBarGraph(
+                width: option(in: code, named: "w"),
+                filledColour: option(in: code, named: "c1"),
+                emptyColour: option(in: code, named: "c2"))),
+                style: style, bold: bold)
         }
         // `{i}`, `{i:dir}`, `{i:file}` and `{i:.txt}` are all icons.
         if lowered == "i" || lowered.hasPrefix("i:") {
-            return StatusBarElement(kind: .icon(String(code.dropFirst(2))), style: style)
+            return StatusBarElement(kind: .icon(String(code.dropFirst(2))), style: style, bold: bold)
         }
         if lowered.hasPrefix("pad") {
-            return StatusBarElement(kind: .gap(.init(kind: .pad, value: Int(code.dropFirst(3)))), style: style)
+            return StatusBarElement(kind: .gap(.init(kind: .pad, value: Int(code.dropFirst(3)))),
+                                    style: style, bold: bold)
         }
         if lowered.hasPrefix("rpad") {
-            return StatusBarElement(kind: .gap(.init(kind: .rightPad, value: Int(code.dropFirst(4)))), style: style)
+            return StatusBarElement(kind: .gap(.init(kind: .rightPad, value: Int(code.dropFirst(4)))),
+                                    style: style, bold: bold)
         }
         if lowered.hasPrefix("width") {
-            return StatusBarElement(kind: .gap(.init(kind: .width, value: Int(code.dropFirst(5)))), style: style)
+            return StatusBarElement(kind: .gap(.init(kind: .width, value: Int(code.dropFirst(5)))),
+                                    style: style, bold: bold)
         }
-        return StatusBarElement(kind: .field(code), style: style)
+        return StatusBarElement(kind: .field(code), style: style, bold: bold)
     }
 
-    /// Reads `w=50` out of `bg+w=50,f=2`.
-    private static func option(in code: String, named name: String) -> Int? {
+    /// Reads `w=50` out of `bg+w=50,f=2`, as text so a colour can be read too.
+    private static func option(in code: String, named name: String) -> String? {
         for part in code.split(separator: ",") {
             let fields = part.split(separator: "=", maxSplits: 1)
             if fields.count == 2, fields[0].hasSuffix(name) {
-                return Int(fields[1])
+                return String(fields[1])
             }
         }
         return nil
+    }
+
+    private static func option(in code: String, named name: String) -> Int? {
+        option(in: code, named: name).flatMap(Int.init)
     }
 
     // MARK: Resolving
@@ -430,7 +488,8 @@ public struct StatusBarDefinition: Sendable {
             case .element(let element):
                 if case .field(let code) = element.kind {
                     out.append(StatusBarElement(kind: .text(StatusBarDefinition.value(of: code, in: context)),
-                                                style: element.style))
+                                                style: element.style,
+                                                bold: element.bold))
                 } else {
                     out.append(element)
                 }

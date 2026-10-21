@@ -199,7 +199,7 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) {
-        NotificationCenter.default.post(name: .paneSelectionChanged, object: nil)
+        NotificationCenter.default.post(name: .paneSelectionChanged, object: self)
     }
 
     func tableView(_ tableView: NSTableView, menuFor event: NSEvent) -> NSMenu? {

@@ -38,11 +38,23 @@ import ListerCore
 ///     state    <left path>  <left count>  <right path>  <right count>  <active side>
 enum SelfTest {
 
+    /// One step of a run, in the order it was given on the command line.
+    enum Step {
+        case function(String)
+        /// Clicks the first enabled control carrying an accessibility label, the
+        /// way a person would. Controls wired to the wrong pane only misbehave
+        /// under a real click, so this is how that gets caught.
+        case click(String)
+    }
+
     struct Options {
-        /// Functions to run, in order.
-        var functions: [String] = []
+        /// Steps to run, in order.
+        var steps: [Step] = []
         /// Where to render the window, if anywhere.
         var capture: String?
+        /// Render the window frame — title bar and toolbar included — rather than
+        /// just the content view.
+        var captureFrame = false
         /// Seconds to let the initial listing load before starting, and to let
         /// a capture settle afterwards.
         var settle: Double = 1.0
@@ -59,13 +71,16 @@ enum SelfTest {
         while index < arguments.count {
             let argument = arguments[index]
             switch argument {
-            case "--function", "--capture", "--settle":
+            case "--function", "--capture", "--settle", "--click":
                 guard index + 1 < arguments.count else { break }
                 let value = arguments[index + 1]
                 index += 1
                 switch argument {
                 case "--function":
-                    options.functions.append(value)
+                    options.steps.append(.function(value))
+                    requested = true
+                case "--click":
+                    options.steps.append(.click(value))
                     requested = true
                 case "--capture":
                     options.capture = value
@@ -76,6 +91,8 @@ enum SelfTest {
             case "--assume-yes":
                 options.assumeYes = true
                 requested = true
+            case "--capture-frame":
+                options.captureFrame = true
             default:
                 break
             }
@@ -92,7 +109,7 @@ enum SelfTest {
         // overwriting anything.
         Interaction.automaticAnswer = options.assumeYes
 
-        let controller = delegate.openWindow()
+        let controller = delegate.openWindow(restoringSavedPaths: false)
 
         // Keep the window off-screen. It is a real window with real layout, but
         // it is never composited anywhere the person can see.
@@ -100,17 +117,22 @@ enum SelfTest {
 
         settle(options.settle)
 
-        for function in options.functions {
-            let report = OpusRunner(controller: controller).run(function)
-            let oneLine = function.replacingOccurrences(of: "\n", with: " | ")
-            print("function\t\(oneLine)\t\(report.summary)")
+        for step in options.steps {
+            switch step {
+            case .function(let function):
+                let report = OpusRunner(controller: controller).run(function)
+                let oneLine = function.replacingOccurrences(of: "\n", with: " | ")
+                print("function\t\(oneLine)\t\(report.summary)")
+            case .click(let label):
+                print("click\t\(label)\t\(click(label, in: controller))")
+            }
             settle(0.25)
             print("state\t\(describe(controller))")
         }
 
         if let path = options.capture {
             settle(options.settle)
-            capture(controller, to: path)
+            capture(controller, to: path, frame: options.captureFrame)
         }
 
         exit(0)
@@ -130,15 +152,37 @@ enum SelfTest {
         let paths = panes.map(\.directoryURL.path).joined(separator: "\t")
         let counts = panes.map { String($0.allItems.count) }.joined(separator: "\t")
         let active = controller.activePaneRef === panes.first ? "left" : "right"
-        return "\(paths)\t\(counts)\t\(active)"
+        let statusBar = controller.activePaneRef.isStatusBarVisible ? "on" : "off"
+        return "\(paths)\t\(counts)\t\(active)\tsb=\(statusBar)\t\(controller.activePaneRef.statusBarText)"
+    }
+
+    /// Clicks the first enabled control carrying `label`, as a person would.
+    private static func click(_ label: String, in controller: MainWindowController) -> String {
+        guard let root = controller.window?.contentView else { return "no window" }
+        guard let button = firstButton(labelled: label, in: root) else { return "not found" }
+        button.performClick(nil)
+        return "clicked"
+    }
+
+    private static func firstButton(labelled label: String, in view: NSView) -> NSButton? {
+        if let button = view as? NSButton, button.isEnabled, button.accessibilityLabel() == label {
+            return button
+        }
+        for sub in view.subviews {
+            if let found = firstButton(labelled: label, in: sub) { return found }
+        }
+        return nil
     }
 
     /// Renders the window's content view into a PNG.
     ///
     /// This draws the view hierarchy directly, so it works for a window that is
     /// off-screen and does not involve the window server or the desktop.
-    private static func capture(_ controller: MainWindowController, to path: String) {
-        guard let view = controller.window?.contentView else {
+    private static func capture(_ controller: MainWindowController, to path: String, frame: Bool) {
+        // The content view stops at the title bar; the frame view is the window
+        // as a whole, which is what shows whether the toolbar fits.
+        let window = controller.window
+        guard let view = frame ? window?.contentView?.superview : window?.contentView else {
             FileHandle.standardError.write(Data("capture: no window\n".utf8))
             return
         }

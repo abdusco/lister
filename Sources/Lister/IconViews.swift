@@ -118,7 +118,7 @@ final class FileListView: NSView, NSTableViewDataSource, NSTableViewDelegate, Pa
     func numberOfRows(in tableView: NSTableView) -> Int { items.count }
 
     func tableViewSelectionDidChange(_ notification: Notification) {
-        NotificationCenter.default.post(name: .paneSelectionChanged, object: nil)
+        NotificationCenter.default.post(name: .paneSelectionChanged, object: self)
     }
 
     func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
@@ -262,11 +262,11 @@ final class FileIconsView: NSView, NSCollectionViewDataSource, NSCollectionViewD
 
     func collectionView(_ collectionView: NSCollectionView, didSelectItemsAt indexPaths: Set<IndexPath>) {
         onPaneActivate?()
-        NotificationCenter.default.post(name: .paneSelectionChanged, object: nil)
+        NotificationCenter.default.post(name: .paneSelectionChanged, object: self)
     }
 
     func collectionView(_ collectionView: NSCollectionView, didDeselectItemsAt indexPaths: Set<IndexPath>) {
-        NotificationCenter.default.post(name: .paneSelectionChanged, object: nil)
+        NotificationCenter.default.post(name: .paneSelectionChanged, object: self)
     }
 
     func collectionView(_ collectionView: NSCollectionView,

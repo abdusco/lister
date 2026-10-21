@@ -452,9 +452,11 @@ do {
                "status bar: the L and R suffixes are accepted")
 
     // {bg} is a bar graph, not text.
-    let graph = StatusBarDefinition("{bg+w=50,f=2}").resolve(context())
-    check(graph.contains { if case .barGraph(let width) = $0.kind { return width == 50 }; return false },
+    let graph = StatusBarDefinition("{bg+w=50,f=2,c1=#68f040,c2=#f06840}").resolve(context())
+    check(graph.contains { if case .barGraph(let bar) = $0.kind { return bar.width == 50 }; return false },
           "status bar: {bg+w=50} resolves to a 50pt bar graph")
+    check(graph.contains { if case .barGraph(let bar) = $0.kind { return bar.filledColour == "#68f040" }; return false },
+          "status bar: {bg} carries its colours")
 
     // Bytes and volume codes.
     checkEqual(StatusBarDefinition("{ti}").text(context()), "5", "status bar: {ti} is the total item count")

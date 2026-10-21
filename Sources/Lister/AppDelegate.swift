@@ -35,8 +35,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Opens a Lister and returns its controller, so a caller can steer it.
     @discardableResult
-    func openWindow() -> MainWindowController {
-        let controller = MainWindowController()
+    func openWindow(restoringSavedPaths: Bool = true) -> MainWindowController {
+        let controller = MainWindowController(restoringSavedPaths: restoringSavedPaths)
         windowControllers.append(controller)
         controller.showWindow(nil)
         controller.didShowWindow()

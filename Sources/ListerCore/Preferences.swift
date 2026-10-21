@@ -45,6 +45,7 @@ public final class Preferences {
         static let favourites = "lister.favourites"
         static let lastLeftPath = "lister.lastLeftPath"
         static let lastRightPath = "lister.lastRightPath"
+        static let statusBarDefinition = "lister.statusBarDefinition"
     }
 
     private func register() {
@@ -137,6 +138,13 @@ public final class Preferences {
     public var lastRightPath: String? {
         get { defaults.string(forKey: Key.lastRightPath) }
         set { defaults.set(newValue, forKey: Key.lastRightPath) }
+    }
+
+    /// The status bar definition, in Opus's own syntax. The default is the one
+    /// Opus ships, so the bar starts out as the reference program's.
+    public var statusBarDefinition: String {
+        get { defaults.string(forKey: Key.statusBarDefinition) ?? StatusBarPresets.standard }
+        set { defaults.set(newValue, forKey: Key.statusBarDefinition) }
     }
 
     static var defaultFavourites: [String] {
