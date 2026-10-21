@@ -48,7 +48,10 @@ final class FileColumnsView: NSView, PaneActivating {
             table.target = self
             table.registerForDraggedTypes([])
             table.setDraggingSourceOperationMask(.copy, forLocal: true)
-            table.onPaneActivate = { [weak owner] in owner?.onPaneActivate?() }
+            table.onPaneActivate = { [weak owner, weak self] in
+                if let owner, let self, let index = owner.columns.firstIndex(where: { $0 === self }) { owner.active = index }
+                owner?.onPaneActivate?()
+            }
             table.onHorizontalMove = { [weak self] step in
                 guard let self else { return false }
                 return owner.move(from: self, by: step)
@@ -295,18 +298,22 @@ final class FileColumnsView: NSView, PaneActivating {
         return columns.last { !$0.table.selectedRowIndexes.isEmpty } ?? columns.first
     }
 
+    /// The column the person is working in: where keys and index-based
+    /// commands (find as you type, select, invert) act.
+    private var focusedColumn: Column? {
+        active < columns.count ? columns[active] : columns.first
+    }
+
     var selectedItems: [FileItem] { activeColumn?.selectedItems ?? [] }
     var selectionCount: Int { activeColumn?.table.selectedRowIndexes.count ?? 0 }
-    /// The first column's items: what the pane's index-based commands address.
-    var allItems: [FileItem] { columns.first?.items ?? [] }
+    var allItems: [FileItem] { focusedColumn?.items ?? [] }
 
-    func selectAll() { activeColumn?.table.selectAll(nil) }
+    func selectAll() { focusedColumn?.table.selectAll(nil) }
 
     func selectRows(_ indexes: IndexSet) {
-        guard let first = columns.first else { return }
-        active = 0
-        first.table.selectRowIndexes(indexes, byExtendingSelection: false)
-        if let row = indexes.first { first.table.scrollRowToVisible(row) }
+        guard let column = focusedColumn else { return }
+        column.table.selectRowIndexes(indexes, byExtendingSelection: false)
+        if let row = indexes.first { column.table.scrollRowToVisible(row) }
     }
 
     func focusTable() {

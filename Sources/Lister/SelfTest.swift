@@ -560,6 +560,9 @@ enum SelfTest {
         check(columns.columnCount == 2 && pane.selectedItems.map(\.name) == ["Alpha"], "selecting a folder opens its column")
         columns.selectItem(named: "inner.txt", inColumn: 1)
         check(columns.columnCount == 2 && columns.hasPreview && pane.selectedItems.map(\.name) == ["inner.txt"], "selecting a file shows a preview")
+        pane.selectRows(IndexSet(integer: 0))
+        check(columns.columnCount == 2 && pane.allItems.map(\.name) == ["inner.txt"] && pane.selectedItems.map(\.name) == ["inner.txt"],
+              "index-based commands act on the column being worked in")
         columns.selectItem(named: "one.txt", inColumn: 0)
         columns.selectItem(named: "two.txt", inColumn: 0)
         columns.selectItem(named: "one.txt", inColumn: 0)
