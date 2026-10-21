@@ -575,6 +575,7 @@ final class PaneView: NSViewController {
             let wanted = Set(selection.map { $0.standardizedFileURL.path })
             selectRows(IndexSet(items.indices.filter { wanted.contains(items[$0].url.standardizedFileURL.path) }))
         }
+        startPendingRename()
 
         // Reading the volume is a filesystem call, so it is done once per folder
         // rather than on every selection change.
@@ -1181,7 +1182,7 @@ final class PaneView: NSViewController {
             if targets.count > 1 {
                 promptBatchRename(targets)
             } else if let first = targets.first {
-                promptRename(first)
+                beginInlineRename(first)
             }
         case .duplicate:
             runOperation(FileOperationRequest(kind: .duplicate, sources: targets.map(\.url)))
@@ -1190,7 +1191,7 @@ final class PaneView: NSViewController {
         case .delete:
             confirmAndRun(kind: .delete, targets: targets)
         case .newFolder:
-            promptNewFolder()
+            createFolderInline()
         case .copy:
             runOperation(FileOperationRequest(kind: .copy, sources: targets.map(\.url),
                                               destination: otherPaneProvider?()?.currentURL,
@@ -1232,26 +1233,51 @@ final class PaneView: NSViewController {
         }
     }
 
+    // MARK: - Inline rename
+
+    /// A folder just created that should be selected and put into rename mode
+    /// as soon as the listing shows it.
+    private var pendingRename: URL?
+
+    /// Edits `item`'s name in place, in whichever view mode is showing.
+    @discardableResult
+    func beginInlineRename(_ item: FileItem) -> Bool {
+        guard let index = allItems.firstIndex(where: { $0.url.standardizedFileURL == item.url.standardizedFileURL }) else { return false }
+        selectRows(IndexSet(integer: index))
+        let commit: (String) -> Void = { [weak self] text in
+            self?.focusContent()
+            let name = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty, name != item.name else { return }
+            self?.runOperation(FileOperationRequest(kind: .rename, sources: [item.url], newName: name, policy: .keepBoth))
+        }
+        let cancel: () -> Void = { [weak self] in self?.focusContent() }
+        switch viewMode {
+        case .details: return detailsView.beginRename(at: index, commit: commit, cancel: cancel)
+        case .list: return listView.beginRename(at: index, commit: commit, cancel: cancel)
+        case .icons: return iconsView.beginRename(at: index, commit: commit, cancel: cancel)
+        }
+    }
+
+    /// Creates the folder at once and lets the person name it in place.
+    private func createFolderInline() {
+        let request = FileOperationRequest(kind: .newFolder, sources: [], destination: currentURL, newName: "untitled folder")
+        operations.run(request, progress: { _ in }) { [weak self] report in
+            guard let self else { return }
+            if !report.failures.isEmpty { self.presentReport(report); return }
+            self.pendingRename = report.succeeded.first
+            self.reload()
+        }
+    }
+
+    private func startPendingRename() {
+        guard let url = pendingRename else { return }
+        pendingRename = nil
+        guard let item = allItems.first(where: { $0.url.standardizedFileURL.path == url.standardizedFileURL.path }) else { return }
+        beginInlineRename(item)
+    }
+
     // MARK: - Single-item dialogs
 
-    private func promptNewFolder() {
-        let alert = NSAlert()
-        alert.messageText = "New Folder"
-        alert.informativeText = "Name for the new folder in “\(currentURL.lastPathComponent)”."
-        alert.addButton(withTitle: "Create")
-        alert.addButton(withTitle: "Cancel")
-
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
-        field.stringValue = "untitled folder"
-        field.selectText(nil)
-        alert.accessoryView = field
-        alert.window.initialFirstResponder = field
-
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { return }
-        runOperation(FileOperationRequest(kind: .newFolder, sources: [], destination: currentURL, newName: name))
-    }
 
     /// The multi-file Rename dialog. Nothing runs until the preview is clean.
     private func promptBatchRename(_ items: [FileItem]) {
@@ -1288,30 +1314,6 @@ final class PaneView: NSViewController {
                 failure.runModal()
             }
         }
-    }
-
-    private func promptRename(_ item: FileItem) {
-        let alert = NSAlert()
-        alert.messageText = "Rename “\(item.name)”"
-        alert.addButton(withTitle: "Rename")
-        alert.addButton(withTitle: "Cancel")
-
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
-        field.stringValue = item.name
-        // Preselect the base name but not the extension, like Finder.
-        field.selectText(nil)
-        if let editor = field.currentEditor() {
-            let length = (item.name as NSString).deletingPathExtension.count
-            editor.selectedRange = NSRange(location: 0, length: length)
-        }
-        alert.accessoryView = field
-        alert.window.initialFirstResponder = field
-
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, name != item.name else { return }
-        runOperation(FileOperationRequest(kind: .rename, sources: [item.url],
-                                          newName: name, policy: .keepBoth))
     }
 
     private func promptMoveToFolder(_ item: FileItem) {

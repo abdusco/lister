@@ -494,6 +494,22 @@ enum SelfTest {
         pane.toggleShowEverything()
         check(pane.selectedItems.count == selected, "turning Show Everything off keeps the selection")
         let home = pane.currentURL
+        func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.8)) }
+        for mode in [ViewMode.details, .icons] {
+            pane.setViewMode(mode)
+            pane.perform(.newFolder, on: nil)
+            settle()
+            let created = (try? FileManager.default.contentsOfDirectory(atPath: home.path)) ?? []
+            check(created.contains("untitled folder"), "\(mode): New Folder creates the folder at once")
+            let editor = controller.window?.firstResponder as? NSTextView
+            check(editor?.isFieldEditor == true && editor?.string == "untitled folder", "\(mode): the new folder's name is being edited in place")
+            editor?.string = "Made-\(mode)"
+            editor?.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+            settle()
+            let after = (try? FileManager.default.contentsOfDirectory(atPath: home.path)) ?? []
+            check(after.contains("Made-\(mode)") && !after.contains("untitled folder"), "\(mode): Return renames it")
+        }
+        pane.setViewMode(.details)
         check(controller.clickToolbarViewMode(.icons) && pane.viewMode == .icons, "the toolbar view buttons change the view")
         check(controller.clickToolbarViewMode(.details) && pane.viewMode == .details, "the toolbar view buttons switch back")
         let alpha = home.appendingPathComponent("Alpha")

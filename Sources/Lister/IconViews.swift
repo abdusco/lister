@@ -102,6 +102,16 @@ final class FileListView: NSView, NSTableViewDataSource, NSTableViewDelegate, Pa
     var selectionCount: Int { tableView.selectedRowIndexes.count }
     var allItems: [FileItem] { items }
     func selectAll() { tableView.selectAll(nil) }
+
+    @discardableResult
+    func beginRename(at index: Int, commit: @escaping (String) -> Void, cancel: @escaping () -> Void) -> Bool {
+        guard index >= 0, index < items.count else { return false }
+        tableView.scrollRowToVisible(index)
+        tableView.layoutSubtreeIfNeeded()
+        guard let cell = tableView.view(atColumn: 0, row: index, makeIfNecessary: true) as? FileNameCell else { return false }
+        cell.beginRename(commit: commit, cancel: cancel)
+        return true
+    }
     func selectRows(_ indexes: IndexSet) {
         tableView.selectRowIndexes(indexes, byExtendingSelection: false)
         if let first = indexes.first { tableView.scrollRowToVisible(first) }
@@ -243,6 +253,17 @@ final class FileIconsView: NSView, NSCollectionViewDataSource, NSCollectionViewD
         window?.makeFirstResponder(collectionView)
     }
 
+    @discardableResult
+    func beginRename(at index: Int, commit: @escaping (String) -> Void, cancel: @escaping () -> Void) -> Bool {
+        guard index >= 0, index < items.count else { return false }
+        let path = IndexPath(item: index, section: 0)
+        collectionView.scrollToItems(at: [path], scrollPosition: .nearestHorizontalEdge)
+        collectionView.layoutSubtreeIfNeeded()
+        guard let cell = collectionView.item(at: path) as? IconItem else { return false }
+        cell.beginRename(name: items[index].name, isDirectory: items[index].isDirectory, commit: commit, cancel: cancel)
+        return true
+    }
+
     func collectionView(_ collectionView: NSCollectionView, numberOfItemsInSection section: Int) -> Int {
         items.count
     }
@@ -377,8 +398,14 @@ final class IconItem: NSCollectionViewItem {
     }
 
     override func mouseDown(with event: NSEvent) {
-        onActivate?()
         if event.clickCount == 2 { onActivate?() }
         super.mouseDown(with: event)
+    }
+
+    private let renamer = InlineRenamer()
+
+    /// Edits the name in place.
+    func beginRename(name: String, isDirectory: Bool, commit: @escaping (String) -> Void, cancel: @escaping () -> Void) {
+        renamer.begin(on: label, name: name, selectBaseName: !isDirectory, commit: commit, cancel: cancel)
     }
 }

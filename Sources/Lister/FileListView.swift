@@ -255,6 +255,18 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         tableView.selectAll(nil)
     }
 
+    /// Starts editing the name of the item at `index` in place.
+    @discardableResult
+    func beginRename(at index: Int, commit: @escaping (String) -> Void, cancel: @escaping () -> Void) -> Bool {
+        guard index >= 0, index < items.count else { return false }
+        tableView.scrollRowToVisible(index)
+        tableView.layoutSubtreeIfNeeded()
+        guard let cell = tableView.view(atColumn: tableView.column(withIdentifier: NSUserInterfaceItemIdentifier(DetailsColumn.name.rawValue)),
+                                        row: index, makeIfNecessary: true) as? FileNameCell else { return false }
+        cell.beginRename(commit: commit, cancel: cancel)
+        return true
+    }
+
     func selectRows(_ indexes: IndexSet) {
         tableView.selectRowIndexes(indexes, byExtendingSelection: false)
         if let first = indexes.first { tableView.scrollRowToVisible(first) }
@@ -469,6 +481,14 @@ final class FileNameCell: NSTableCellView {
     required init?(coder: NSCoder) { fatalError("not used") }
 
     private var item: FileItem?
+    private let renamer = InlineRenamer()
+
+    /// Edits the name in place.
+    func beginRename(commit: @escaping (String) -> Void, cancel: @escaping () -> Void) {
+        guard let item else { return }
+        renamer.begin(on: label, name: item.name, selectBaseName: !item.isDirectory,
+                      commit: commit, cancel: cancel)
+    }
     private var folderSize: ((URL) -> Int64?)?
     private var requestSize: ((URL) -> Void)?
 
