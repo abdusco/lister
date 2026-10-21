@@ -528,6 +528,81 @@ do {
     check(FolderSize.compute(root, isCancelled: { true }) == nil, "folder size: cancellation yields no partial total")
 }
 
+// MARK: - Batch rename
+
+do {
+    func rename(_ names: [String], _ configure: (inout BatchRename) -> Void) -> [String] {
+        var job = BatchRename()
+        configure(&job)
+        return job.plan(for: names).map(\.newName)
+    }
+    func wildcard(_ spec: String) -> (inout BatchRename) -> Void {
+        { job in (job.oldPattern, job.newPattern) = BatchRename.parse(spec: spec) }
+    }
+
+    // reference: the language pack's prompt, "*.bak/*.doc"
+    let parsed = BatchRename.parse(spec: "*.bak/*.doc")
+    checkEqual(parsed.old, "*.bak", "rename: old pattern is the text before the slash")
+    checkEqual(parsed.new, "*.doc", "rename: new pattern is the text after the slash")
+    checkEqual(BatchRename.parse(spec: "Holiday *").old, "", "rename: no slash means the old pattern matches everything")
+
+    checkEqual(rename(["a.bak", "b.txt", "c.BAK"], wildcard("*.bak/*.doc")),
+               ["a.doc", "b.txt", "c.doc"], "rename: wildcard keeps captures, skips non-matches, ignores case")
+    checkEqual(rename(["a.bak", "c.BAK"]) { wildcard("*.bak/*.doc")(&$0); $0.caseSensitive = true },
+               ["a.doc", "c.BAK"], "rename: case sensitive wildcard leaves c.BAK alone")
+    checkEqual(rename(["IMG_1234.jpg"], wildcard("IMG_????.jpg/Photo_?-?-?-?.jpg")),
+               ["Photo_1-2-3-4.jpg"], "rename: ? captures fill ? in order")
+    checkEqual(rename(["a.jpg"], wildcard("Holiday *")), ["Holiday a.jpg"], "rename: new name only applies to the whole name")
+    checkEqual(rename(["a.txt"]) { wildcard("*/*_old")(&$0); $0.ignoreExtension = true },
+               ["a_old.txt"], "rename: ignore extension edits the base name only")
+    checkEqual(rename([".bashrc"]) { wildcard("*/*2")(&$0); $0.ignoreExtension = true },
+               [".bashrc2"], "rename: a leading dot is not an extension")
+
+    checkEqual(rename(["a foo.txt", "A FOO.txt", "none.txt"]) { $0.mode = .findReplace; $0.oldPattern = "foo"; $0.newPattern = "bar" },
+               ["a bar.txt", "A bar.txt", "none.txt"], "rename: find and replace, ignoring case by default")
+    checkEqual(rename(["12-ab.txt"]) { $0.mode = .regex; $0.oldPattern = "(\\d+)-(\\w+)"; $0.newPattern = "$2-$1" },
+               ["ab-12.txt"], "rename: regular expression with capture templates")
+    checkEqual(rename(["keep.txt"]) { $0.mode = .regex; $0.oldPattern = "(unclosed"; $0.newPattern = "x" },
+               ["keep.txt"], "rename: an invalid regular expression changes nothing")
+
+    func capitalized(_ name: String, _ mode: BatchRename.Capitalization, ignoreExtension: Bool = true) -> String {
+        rename([name]) { $0.newPattern = "*"; $0.capitalization = mode; $0.ignoreExtension = ignoreExtension }[0]
+    }
+    checkEqual(capitalized("hello big world.txt", .allWords), "Hello Big World.txt", "rename: capitalize all words")
+    checkEqual(capitalized("hELLO wORLD.txt", .firstWord), "Hello world.txt", "rename: capitalize first word only")
+    checkEqual(capitalized("a b.txt", .upper, ignoreExtension: false), "A B.TXT", "rename: upper-case covers the extension when not ignored")
+    checkEqual(capitalized("a b.txt", .upper), "A B.txt", "rename: upper-case leaves the extension when ignored")
+    checkEqual(capitalized("Ab.Txt", .lowerExtension), "Ab.txt", "rename: lower-case extension only")
+    checkEqual(capitalized("ab.txt", .upperExtension), "ab.TXT", "rename: upper-case extension only")
+
+    checkEqual(rename(["x.jpg", "y.jpg"]) { wildcard("Photo ###")(&$0); $0.ignoreExtension = true
+                                            $0.numberingStart = 5; $0.numberingStep = 5 },
+               ["Photo 005.jpg", "Photo 010.jpg"], "rename: numbering from N by M pads to the # count")
+
+    checkEqual(rename(["abc"]) { wildcard("x*/y*")(&$0); $0.capitalization = .upper },
+               ["abc"], "rename: an unmatched name is left alone")
+    checkEqual(rename(["abc"]) { wildcard("x*/y*")(&$0); $0.capitalization = .upper; $0.applyEvenIfNoMatch = true },
+               ["ABC"], "rename: actions apply to an unmatched name when asked")
+
+    // Clashes.
+    var clashing = BatchRename()
+    (clashing.oldPattern, clashing.newPattern) = BatchRename.parse(spec: "*.txt/same.txt")
+    let clashed = clashing.plan(for: ["a.txt", "b.txt"])
+    checkEqual(clashed.map(\.problem), [.duplicate, .duplicate], "rename: names that collide are both flagged")
+    clashing.numberOnClash = true
+    checkEqual(clashing.plan(for: ["a.txt", "b.txt", "c.txt"]).map(\.newName),
+               ["same.txt", "same 2.txt", "same 3.txt"], "rename: numbering on clash keeps the first and numbers the rest")
+    checkEqual(clashing.plan(for: ["a.txt", "b.txt"], others: ["same.txt"]).map(\.newName),
+               ["same 2.txt", "same 3.txt"], "rename: numbering on clash avoids names already in the folder")
+
+    var onto = BatchRename()
+    (onto.oldPattern, onto.newPattern) = BatchRename.parse(spec: "a.txt/b.txt")
+    checkEqual(onto.plan(for: ["a.txt"], others: ["B.TXT"]).map(\.problem), [.exists],
+               "rename: renaming onto an existing file is flagged, ignoring case")
+    checkEqual(BatchRename().plan(for: ["a.txt"]).map(\.problem), [.invalid], "rename: an empty result is invalid")
+    checkEqual(onto.plan(for: ["z.txt"]).map(\.isChange), [false], "rename: an unmatched name is not a change")
+}
+
 // MARK: - Friendly dates
 
 do {
