@@ -540,6 +540,18 @@ enum SelfTest {
         pane.toggleShowEverything()
         check(pane.selectedItems.count == selected, "turning Show Everything off keeps the selection")
         let home = pane.currentURL
+        let pictureURL = home.appendingPathComponent("picture.png")
+        if let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 64, pixelsHigh: 64, bitsPerSample: 8, samplesPerPixel: 4,
+                                      hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+           let png = rep.representation(using: .png, properties: [:]) {
+            try? png.write(to: pictureURL)
+        }
+        var thumbnail: NSImage?
+        FileIconProvider.thumbnail(for: pictureURL, size: 96) { thumbnail = $0 }
+        let deadline = Date(timeIntervalSinceNow: 5)
+        while thumbnail == nil, Date() < deadline { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1)) }
+        check(thumbnail != nil, "an image file gets a content thumbnail for the preview")
+        try? FileManager.default.removeItem(at: pictureURL)
         pane.setViewMode(.columns)
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
         let columns = pane.columnsView!

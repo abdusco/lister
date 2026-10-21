@@ -1,5 +1,6 @@
 import AppKit
 import ListerCore
+import QuickLookThumbnailing
 
 /// Shared icon resolution.
 ///
@@ -30,6 +31,29 @@ enum FileIconProvider {
 
     static func genericFolder(size: CGFloat) -> NSImage? {
         Symbol.image("folder", size: size)
+    }
+
+    private static let thumbnails = NSCache<NSString, NSImage>()
+
+    /// A picture of the file's contents (a photo, a video frame, a PDF page),
+    /// as Finder shows in its previews. Calls back on the main thread, with
+    /// `nil` when the file has none, so the caller keeps its type icon.
+    static func thumbnail(for url: URL, size: CGFloat, completion: @escaping (NSImage?) -> Void) {
+        let key = "\(url.path)|\(Int(size))" as NSString
+        if let cached = thumbnails.object(forKey: key) {
+            completion(cached)
+            return
+        }
+        let scale = NSScreen.main?.backingScaleFactor ?? 2
+        let request = QLThumbnailGenerator.Request(fileAt: url, size: CGSize(width: size, height: size),
+                                                   scale: scale, representationTypes: .thumbnail)
+        QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { representation, _ in
+            let image = representation?.nsImage
+            DispatchQueue.main.async {
+                if let image { thumbnails.setObject(image, forKey: key) }
+                completion(image)
+            }
+        }
     }
 }
 
@@ -405,6 +429,13 @@ final class IconItem: NSCollectionViewItem {
         label.textColor = item.isHidden ? .tertiaryLabelColor : .secondaryLabelColor
         icon.alphaValue = item.isHidden ? 0.5 : 1.0
         icon.image = NSWorkspace.shared.icon(forFile: item.url.path)
+        shownURL = item.url
+        if !item.isDirectory {
+            FileIconProvider.thumbnail(for: item.url, size: 104) { [weak self] image in
+                guard let self, let image, self.shownURL == item.url else { return }
+                self.icon.image = image
+            }
+        }
         view.alphaValue = FileClipboard.isCut(item.url) ? 0.4 : 1.0
         view.toolTip = item.name
         updateSelectionAppearance()
@@ -416,6 +447,7 @@ final class IconItem: NSCollectionViewItem {
     }
 
     private let renamer = InlineRenamer()
+    private var shownURL: URL?
 
     /// Edits the name in place.
     func beginRename(name: String, isDirectory: Bool, commit: @escaping (String) -> Void, cancel: @escaping () -> Void) {

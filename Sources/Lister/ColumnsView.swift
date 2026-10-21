@@ -115,6 +115,7 @@ final class FileColumnsView: NSView, PaneActivating {
     private var columns: [Column] = []
     private var active = 0
     private var preview: NSView?
+    private var previewURL: URL?
     private(set) var baseURL = PathUtil.normalize(URL(fileURLWithPath: NSHomeDirectory()))
 
     override init(frame frameRect: NSRect) {
@@ -197,6 +198,7 @@ final class FileColumnsView: NSView, PaneActivating {
     private func removePreview() {
         preview?.removeFromSuperview()
         preview = nil
+        previewURL = nil
     }
 
     private func layoutColumns() {
@@ -238,8 +240,15 @@ final class FileColumnsView: NSView, PaneActivating {
     private func showPreview(for item: FileItem) {
         let view = NSView()
         view.wantsLayer = true
+        previewURL = item.url
         let icon = NSImageView(image: NSWorkspace.shared.icon(forFile: item.url.path))
         icon.imageScaling = .scaleProportionallyUpOrDown
+        if !item.isDirectory {
+            FileIconProvider.thumbnail(for: item.url, size: 192) { [weak self, weak icon] image in
+                guard let image, let icon, self?.previewURL == item.url else { return }
+                icon.image = image
+            }
+        }
         let name = NSTextField(wrappingLabelWithString: item.name)
         name.font = .systemFont(ofSize: 13, weight: .semibold)
         name.alignment = .center
