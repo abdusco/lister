@@ -62,6 +62,10 @@ class ActivatingView: NSView, PaneActivating {
 final class ActivatingTableView: NSTableView, PaneActivating {
     var onPaneActivate: (() -> Void)?
 
+    @objc func copy(_ sender: Any?) { PaneClipboardCommands.run(.copy, from: self) }
+    @objc func cut(_ sender: Any?) { PaneClipboardCommands.run(.cut, from: self) }
+    @objc func paste(_ sender: Any?) { PaneClipboardCommands.run(.paste, from: self) }
+
     override func mouseDown(with event: NSEvent) {
         onPaneActivate?()
         super.mouseDown(with: event)
@@ -76,6 +80,15 @@ final class ActivatingTableView: NSTableView, PaneActivating {
         onPaneActivate?()
         if PaneKeys.handle(event) { return }
         super.keyDown(with: event)
+    }
+}
+
+/// Copy, cut and paste reach the file displays through the responder chain, so
+/// the same menu items still work in text fields.
+enum PaneClipboardCommands {
+    static func run(_ action: PaneAction, from view: NSView) {
+        guard let controller = view.window?.windowController as? MainWindowController else { return }
+        controller.activePaneRef.perform(action, on: nil)
     }
 }
 
@@ -139,6 +152,10 @@ enum PaneKeys {
 
 final class ActivatingCollectionView: NSCollectionView, PaneActivating {
     var onPaneActivate: (() -> Void)?
+
+    @objc func copy(_ sender: Any?) { PaneClipboardCommands.run(.copy, from: self) }
+    @objc func cut(_ sender: Any?) { PaneClipboardCommands.run(.cut, from: self) }
+    @objc func paste(_ sender: Any?) { PaneClipboardCommands.run(.paste, from: self) }
 
     override func keyDown(with event: NSEvent) {
         onPaneActivate?()

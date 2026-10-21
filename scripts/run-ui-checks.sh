@@ -307,16 +307,28 @@ output="$(select_state --function "Select one.txt" --function "Select SIMILAR")"
 output="$(select_state --function "Select one.txt" --function "Select SAVE" --function "Select NONE" --function "Select RESTORE")"; check "Select SAVE and RESTORE" "selected=1"
 output="$(select_state --function "Select FIRST" --function "Select NEXT")"; check "Select FIRST then NEXT" "selected=1"
 
+clipfix="$(mktemp -d)"
+mkdir -p "$clipfix/Alpha"; echo x > "$clipfix/one.txt"; echo y > "$clipfix/two.txt"
+output="$("$BIN" --function "Go $clipfix" --verify-clipboard --settle 0.6 2>/dev/null)"
+echo "$output"
+check "copy not cut" $'ok\tcopy does not mark files as cut'
+check "paste copy renames" $'ok\tpasting a copy into its own folder gets a new name'
+check "cut marks" $'ok\tcut marks the file as waiting to move'
+check "cut leaves" $'ok\tcut leaves the file where it is'
+check "paste moves" $'ok\tpaste moves the cut file'
+check "cut clears" $'ok\tthe cut mark clears after the move'
+check "copy cancels cut" $'ok\tcopying something else cancels a pending cut'
+
 output="$("$BIN" --function "Go $fixture" --verify-columns --settle 0.6 2>/dev/null)"
 echo "$output"
 check "divider found" $'ok\tthe divider after a column is found under the pointer'
 check "divider fits column" $'ok\tdouble-clicking the divider shrinks a roomy column to its contents'
 check "everything keeps selection" $'ok\tShow Everything keeps the selection'
 check "inline details New Folder creates the folder at once" $'ok\tdetails: New Folder creates the folder at once'
-check "inline details the new folder's name is being edited in place" $'ok\tdetails: the new folder's name is being edited in place'
+check "inline details the new folder's name is being edited in place" $'ok\tdetails: the new folder\'s name is being edited in place'
 check "inline details Return renames it" $'ok\tdetails: Return renames it'
 check "inline icons New Folder creates the folder at once" $'ok\ticons: New Folder creates the folder at once'
-check "inline icons the new folder's name is being edited in place" $'ok\ticons: the new folder's name is being edited in place'
+check "inline icons the new folder's name is being edited in place" $'ok\ticons: the new folder\'s name is being edited in place'
 check "inline icons Return renames it" $'ok\ticons: Return renames it'
 check "inline details selected" $'ok\tdetails: the renamed folder stays selected'
 check "inline icons selected" $'ok\ticons: the renamed folder stays selected'

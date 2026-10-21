@@ -59,6 +59,7 @@ enum SelfTest {
         case verifyNavigation
         case verifyFindFiles
         case verifyColumns
+        case verifyClipboard
         case verifySwap
         case verifySidebar
         case verifyBatchRename
@@ -128,6 +129,8 @@ enum SelfTest {
                 requested = true
             case "--verify-navigation":
                 options.steps.append(.verifyNavigation)
+            case "--verify-clipboard":
+                options.steps.append(.verifyClipboard)
             case "--verify-columns":
                 options.steps.append(.verifyColumns)
             case "--verify-find-files":
@@ -204,6 +207,8 @@ enum SelfTest {
                 verifyCloseTab(controller)
             case .verifyFolderSizes:
                 verifyFolderSizes(controller)
+            case .verifyClipboard:
+                verifyClipboard(controller)
             case .verifyColumns:
                 verifyColumns(controller)
             case .verifyFindFiles:
@@ -472,6 +477,47 @@ enum SelfTest {
 
     /// Runs `Set FRIENDLYDATES` and reads back what the listing would print for a
     /// file modified just now, then restores the person's real preference.
+    private static func verifyClipboard(_ controller: MainWindowController) {
+        let pane = controller.activePaneRef
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
+        var failed = false
+        func check(_ condition: Bool, _ message: String) {
+            print("\(condition ? "ok" : "FAIL")\t\(message)")
+            if !condition { failed = true }
+        }
+        func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.8)) }
+        let home = pane.currentURL
+        let alpha = home.appendingPathComponent("Alpha")
+        let names: (URL) -> Set<String> = { Set((try? FileManager.default.contentsOfDirectory(atPath: $0.path)) ?? []) }
+        let file = pane.allItems.firstIndex { $0.name == "one.txt" }
+        guard let file else { print("FAIL\tfixture has one.txt"); exit(1) }
+
+        pane.selectRows(IndexSet(integer: file))
+        pane.perform(.copy, on: nil)
+        check(!FileClipboard.isCut(home.appendingPathComponent("one.txt")), "copy does not mark files as cut")
+        pane.perform(.paste, on: nil)
+        settle()
+        check(names(home).contains("one 2.txt") && names(home).contains("one.txt"), "pasting a copy into its own folder gets a new name")
+
+        pane.selectRows(IndexSet(integer: pane.allItems.firstIndex { $0.name == "two.txt" } ?? 0))
+        pane.perform(.cut, on: nil)
+        check(FileClipboard.isCut(home.appendingPathComponent("two.txt")), "cut marks the file as waiting to move")
+        check(names(home).contains("two.txt"), "cut leaves the file where it is")
+        pane.navigate(to: alpha)
+        settle()
+        pane.perform(.paste, on: nil)
+        settle()
+        check(names(alpha).contains("two.txt") && !names(home).contains("two.txt"), "paste moves the cut file")
+        check(!FileClipboard.isCut(home.appendingPathComponent("two.txt")), "the cut mark clears after the move")
+
+        pane.selectRows(IndexSet(integer: 0))
+        pane.perform(.cut, on: nil)
+        let marked = pane.allItems.first.map { FileClipboard.isCut($0.url) } ?? false
+        FileClipboard.copy([home.appendingPathComponent("one.txt")], asCut: false)
+        check(marked && !FileClipboard.pending().move, "copying something else cancels a pending cut")
+        if failed { exit(1) }
+    }
+
     private static func verifyColumns(_ controller: MainWindowController) {
         let pane = controller.activePaneRef
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))

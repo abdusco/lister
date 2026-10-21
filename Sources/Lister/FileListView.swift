@@ -195,6 +195,13 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         tableView.reloadData()
     }
 
+    /// Redraws the rows, keeping the selection.
+    func refreshAppearance() {
+        let selection = tableView.selectedRowIndexes
+        tableView.reloadData()
+        tableView.selectRowIndexes(selection, byExtendingSelection: false)
+    }
+
     /// Folder totals as they are calculated; folders without one show "—".
     private(set) var folderSizes: [URL: Int64] = [:]
 
@@ -513,6 +520,8 @@ final class FileNameCell: NSTableCellView {
         label.font = .systemFont(ofSize: 12, weight: item.isDirectory ? .medium : .regular)
         icon.image = FileIconProvider.icon(for: item, size: 16)
         icon.alphaValue = item.isHidden ? 0.5 : 1.0
+        // Files waiting to be moved (cut) are dimmed.
+        alphaValue = FileClipboard.isCut(item.url) ? 0.4 : 1.0
     }
 }
 

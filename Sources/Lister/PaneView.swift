@@ -361,6 +361,13 @@ final class PaneView: NSViewController {
 
         NotificationCenter.default.addObserver(self, selector: #selector(selectionChanged(_:)),
                                                name: .paneSelectionChanged, object: nil)
+        NotificationCenter.default.addObserver(forName: .fileClipboardChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.detailsView.refreshAppearance()
+                self?.listView.refreshAppearance()
+                self?.iconsView.refreshAppearance()
+            }
+        }
     }
 
     /// The selection changed in one of the file displays, which the status bar
@@ -1193,15 +1200,11 @@ final class PaneView: NSViewController {
         case .newFolder:
             createFolderInline()
         case .copy:
-            runOperation(FileOperationRequest(kind: .copy, sources: targets.map(\.url),
-                                              destination: otherPaneProvider?()?.currentURL,
-                                              policy: .keepBoth))
+            FileClipboard.copy(targets.map(\.url), asCut: false)
         case .cut:
-            runOperation(FileOperationRequest(kind: .move, sources: targets.map(\.url),
-                                              destination: otherPaneProvider?()?.currentURL,
-                                              policy: .keepBoth))
+            FileClipboard.copy(targets.map(\.url), asCut: true)
         case .paste:
-            reload()
+            pasteFromClipboard()
         case .copyToOtherPane:
             guard let destination = otherPaneProvider?()?.currentURL else { return }
             runOperation(FileOperationRequest(kind: .copy, sources: targets.map(\.url),
@@ -1234,6 +1237,19 @@ final class PaneView: NSViewController {
     }
 
     // MARK: - Inline rename
+
+    /// Pastes what is on the pasteboard into this folder: a move if it was cut
+    /// here, otherwise a copy (a copy into its own folder gets a new name).
+    func pasteFromClipboard() {
+        var (urls, move) = FileClipboard.pending()
+        if move { urls = urls.filter { $0.deletingLastPathComponent().standardizedFileURL != currentURL } }
+        guard !urls.isEmpty else { return }
+        pendingSelection = Set(urls.map { currentURL.appendingPathComponent($0.lastPathComponent) })
+        let sameFolder = urls.allSatisfy { $0.deletingLastPathComponent().standardizedFileURL == currentURL }
+        runOperation(FileOperationRequest(kind: move ? .move : .copy, sources: urls, destination: currentURL,
+                                          policy: sameFolder ? .keepBoth : .stop))
+        if move { FileClipboard.clearCut() }
+    }
 
     /// A folder just created that should be selected and put into rename mode
     /// as soon as the listing shows it.

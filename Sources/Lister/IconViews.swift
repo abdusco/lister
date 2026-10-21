@@ -95,6 +95,12 @@ final class FileListView: NSView, NSTableViewDataSource, NSTableViewDelegate, Pa
         tableView.reloadData()
     }
 
+    func refreshAppearance() {
+        let selection = tableView.selectedRowIndexes
+        tableView.reloadData()
+        tableView.selectRowIndexes(selection, byExtendingSelection: false)
+    }
+
     var selectedItems: [FileItem] {
         tableView.selectedRowIndexes.compactMap { $0 < items.count ? items[$0] : nil }
     }
@@ -228,6 +234,12 @@ final class FileIconsView: NSView, NSCollectionViewDataSource, NSCollectionViewD
         self.items = items
         self.baseURL = baseURL
         collectionView.reloadData()
+    }
+
+    func refreshAppearance() {
+        let selection = collectionView.selectionIndexPaths
+        collectionView.reloadData()
+        collectionView.selectionIndexPaths = selection
     }
 
     var selectedItems: [FileItem] {
@@ -393,6 +405,7 @@ final class IconItem: NSCollectionViewItem {
         label.textColor = item.isHidden ? .tertiaryLabelColor : .secondaryLabelColor
         icon.alphaValue = item.isHidden ? 0.5 : 1.0
         icon.image = NSWorkspace.shared.icon(forFile: item.url.path)
+        view.alphaValue = FileClipboard.isCut(item.url) ? 0.4 : 1.0
         view.toolTip = item.name
         updateSelectionAppearance()
     }
