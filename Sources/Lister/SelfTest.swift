@@ -50,6 +50,7 @@ enum SelfTest {
         case verifyCloseTab
         case verifyFolderSizes
         case verifyFriendlyDates
+        case verifyFlatView
         case verifySwap
         case verifySidebar
         case verifyBatchRename
@@ -114,6 +115,8 @@ enum SelfTest {
             case "--verify-folder-sizes":
                 options.steps.append(.verifyFolderSizes)
                 requested = true
+            case "--verify-flat-view":
+                options.steps.append(.verifyFlatView)
             case "--verify-friendly-dates":
                 options.steps.append(.verifyFriendlyDates)
                 requested = true
@@ -178,6 +181,8 @@ enum SelfTest {
                 verifyCloseTab(controller)
             case .verifyFolderSizes:
                 verifyFolderSizes(controller)
+            case .verifyFlatView:
+                verifyFlatView(controller)
             case .verifyFriendlyDates:
                 verifyFriendlyDates(controller)
             case .verifySwap:
@@ -434,6 +439,31 @@ enum SelfTest {
 
     /// Runs `Set FRIENDLYDATES` and reads back what the listing would print for a
     /// file modified just now, then restores the person's real preference.
+    private static func verifyFlatView(_ controller: MainWindowController) {
+        let pane = controller.leftPane!
+        func names() -> [String] { pane.allItems.map(\.name).sorted() }
+        func settle(_ seconds: TimeInterval) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)) }
+        let flat = names()
+        pane.setFlatView(.mixedNoFolders)
+        settle(0.6)
+        let flattened = names()
+        let sent = NSApp.sendAction(#selector(FileCommandActions.cycleFlatView(_:)), to: controller, from: nil)
+        settle(0.6)
+        let cycled = pane.flatView
+        pane.setFlatView(.off)
+        settle(0.6)
+        var failed = false
+        func check(_ condition: Bool, _ message: String) {
+            print("\(condition ? "ok" : "FAIL")\t\(message)")
+            if !condition { failed = true }
+        }
+        check(flat.contains("Alpha") && !flat.contains("inner.txt"), "flat view off shows one level")
+        check(flattened.contains("inner.txt") && !flattened.contains("Alpha"), "flat view shows nested files and no folders")
+        check(sent && cycled == .off, "the cycle command leaves Mixed (No Folders) for Off")
+        check(names() == flat, "turning flat view off restores the folder")
+        if failed { exit(1) }
+    }
+
     private static func verifyFriendlyDates(_ controller: MainWindowController) {
         let preferences = Preferences.shared
         let original = preferences.friendlyDates

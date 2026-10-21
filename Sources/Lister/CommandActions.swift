@@ -37,6 +37,8 @@ import ListerCore
     func copyPath(_ sender: Any?)
     func moveToFolder(_ sender: Any?)
 
+    func cycleFlatView(_ sender: Any?)
+    func setFlatView(_ sender: Any?)
     func viewDetails(_ sender: Any?)
     func viewList(_ sender: Any?)
     func viewIcons(_ sender: Any?)
@@ -169,6 +171,12 @@ extension MainWindowController: FileCommandActions {
 
     // MARK: View
 
+    @objc func cycleFlatView(_ sender: Any?) { activePaneRef.setFlatView(activePaneRef.flatView.next) }
+    @objc func setFlatView(_ sender: Any?) {
+        guard let item = sender as? NSMenuItem, let raw = item.representedObject as? String,
+              let mode = FlatView(rawValue: raw) else { return }
+        activePaneRef.setFlatView(mode)
+    }
     @objc func viewDetails(_ sender: Any?) { activePaneRef.setViewMode(.details) }
     @objc func viewList(_ sender: Any?) { activePaneRef.setViewMode(.list) }
     @objc func viewIcons(_ sender: Any?) { activePaneRef.setViewMode(.icons) }
@@ -304,6 +312,8 @@ final class CommandFallback: NSResponder, FileCommandActions {
     @objc func selectDifferent(_ sender: Any?) {}
     @objc func copyPath(_ sender: Any?) {}
     @objc func moveToFolder(_ sender: Any?) {}
+    @objc func cycleFlatView(_ sender: Any?) {}
+    @objc func setFlatView(_ sender: Any?) {}
     @objc func viewDetails(_ sender: Any?) {}
     @objc func viewList(_ sender: Any?) {}
     @objc func viewIcons(_ sender: Any?) {}

@@ -29,6 +29,7 @@ mkdir -p "$SHOTS"
 fixture="$(mktemp -d)"
 mkdir -p "$fixture/Alpha" "$fixture/Beta"
 printf 'x'  > "$fixture/one.txt"
+printf 'n'  > "$fixture/Alpha/inner.txt"
 printf 'xx' > "$fixture/two.txt"
 trap 'rm -rf "$fixture"' EXIT
 
@@ -277,6 +278,13 @@ check "FRIENDLYDATES=off keeps ordinary dates" $'ok\tFRIENDLYDATES=off prints th
 check "FRIENDLYDATES=today names today" $'ok\tFRIENDLYDATES=today names today'
 check "FRIENDLYDATES=toggle turns it off" $'ok\tFRIENDLYDATES=toggle turns friendly dates off when on'
 check "FRIENDLYDATES=toggle turns it on" $'ok\tFRIENDLYDATES=toggle turns them on when off'
+
+output="$("$BIN" --function "Go $fixture" --verify-flat-view --settle 0.6 2>/dev/null)"
+echo "$output"
+check "flat view off shows one level" $'ok\tflat view off shows one level'
+check "flat view lists nested files" $'ok\tflat view shows nested files and no folders'
+check "flat view cycles" $'ok\tthe cycle command leaves Mixed (No Folders) for Off'
+check "flat view restores" $'ok\tturning flat view off restores the folder'
 
 output="$("$BIN" --function "Go $fixture" --verify-filter --settle 0.6 2>/dev/null)"
 echo "$output"

@@ -10,6 +10,8 @@ enum DetailsColumn: String, CaseIterable {
     case modified
     case created
     case kind
+    /// Flat View's folder-relative location; shown only while flattened.
+    case location
 
     var title: String {
         switch self {
@@ -19,6 +21,7 @@ enum DetailsColumn: String, CaseIterable {
         case .modified: return "Date Modified"
         case .created: return "Date Created"
         case .kind: return "Kind"
+        case .location: return "Location"
         }
     }
 
@@ -30,6 +33,7 @@ enum DetailsColumn: String, CaseIterable {
         case .modified: return 148
         case .created: return 148
         case .kind: return 150
+        case .location: return 180
         }
     }
 
@@ -50,6 +54,7 @@ enum DetailsColumn: String, CaseIterable {
         case .modified: return .modified
         case .created: return .created
         case .kind: return .kind
+        case .location: return nil
         }
     }
 }
@@ -111,7 +116,10 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
             tableColumn.title = column.title
             tableColumn.width = column.width
             tableColumn.minWidth = column.minWidth
-            tableColumn.sortDescriptorPrototype = NSSortDescriptor(key: column.rawValue, ascending: true)
+            if column.sortKey != nil {
+                tableColumn.sortDescriptorPrototype = NSSortDescriptor(key: column.rawValue, ascending: true)
+            }
+            tableColumn.isHidden = column == .location
             tableView.addTableColumn(tableColumn)
         }
 
@@ -172,6 +180,10 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         guard column >= 0 else { return }
         tableView.reloadData(forRowIndexes: IndexSet(rows ?? Array(items.indices)),
                              columnIndexes: IndexSet(integer: column))
+    }
+
+    func setLocationVisible(_ visible: Bool) {
+        tableView.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier(DetailsColumn.location.rawValue))?.isHidden = !visible
     }
 
     func update(items: [FileItem], baseURL: URL, sortOrder: ListingSort) {
@@ -339,6 +351,8 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
             text = item.kind; alignment = .left
         case .name:
             text = item.name; alignment = .left
+        case .location:
+            text = item.location(relativeTo: baseURL); alignment = .left
         }
 
         cell.textField?.stringValue = text

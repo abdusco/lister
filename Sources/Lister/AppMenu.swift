@@ -1,4 +1,5 @@
 import AppKit
+import ListerCore
 
 /// Builds the main menu bar programmatically.
 ///
@@ -130,6 +131,17 @@ enum AppMenu {
         menu.addItem(.separator())
 
         menu.addItem(entry("Show Hidden Files", #selector(FileCommandActions.toggleHidden(_:)), "h", [.command, .shift]))
+        let flat = NSMenuItem(title: "Flat View", action: nil, keyEquivalent: "")
+        let flatMenu = NSMenu(title: "Flat View")
+        for mode in FlatView.allCases {
+            let option = entry(mode.title, #selector(FileCommandActions.setFlatView(_:)), "")
+            option.representedObject = mode.rawValue
+            flatMenu.addItem(option)
+        }
+        flatMenu.addItem(.separator())
+        flatMenu.addItem(entry("Cycle Flat View", #selector(FileCommandActions.cycleFlatView(_:)), "f", [.command, .option]))
+        flat.submenu = flatMenu
+        menu.addItem(flat)
         menu.addItem(entry("Refresh", #selector(FileCommandActions.refresh(_:)), "r"))
         menu.addItem(.separator())
 

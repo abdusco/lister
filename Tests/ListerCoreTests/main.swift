@@ -836,6 +836,30 @@ do {
     checkEqual(entries.groups.first(where: { $0.title == "Images" })?.count, 2, "filter: the type menu counts each group")
 }
 
+// MARK: - Flat view
+
+do {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("flat-\(UUID().uuidString)")
+    let fm = FileManager.default
+    try! fm.createDirectory(at: root.appendingPathComponent("a/b"), withIntermediateDirectories: true)
+    try! fm.createDirectory(at: root.appendingPathComponent("a/.hidden"), withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: root) }
+    for path in ["top.txt", "a/mid.txt", "a/b/deep.txt", "a/.hidden/secret.txt"] {
+        try! Data(count: 1).write(to: root.appendingPathComponent(path))
+    }
+    func names(_ flat: FlatView) -> [String] {
+        DirectoryModel.read(url: root, order: .default, filter: FileFilter(), flat: flat).visibleItems.map(\.name).sorted()
+    }
+    checkEqual(names(.off), ["a", "top.txt"], "flat view off lists one level")
+    checkEqual(names(.mixed), ["a", "b", "deep.txt", "mid.txt", "top.txt"], "mixed flat view shows every level, skipping hidden folders")
+    checkEqual(names(.mixedNoFolders), ["deep.txt", "mid.txt", "top.txt"], "mixed (no folders) leaves out the folders")
+    let shown = DirectoryModel.read(url: root, order: .default, filter: FileFilter(showHidden: true), flat: .mixedNoFolders)
+    checkEqual(shown.visibleItems.map(\.name).contains("secret.txt"), true, "flat view enters hidden folders when hidden items are shown")
+    let deep = DirectoryModel.read(url: root, order: .default, filter: FileFilter(), flat: .mixed).visibleItems.first { $0.name == "deep.txt" }!
+    checkEqual(deep.location(relativeTo: root), "a/b", "location is the folder relative to the base")
+    checkEqual(FlatView.off.next.next.next, FlatView.off, "the flat view button cycles through three modes")
+}
+
 // MARK: - Summary
 
 print("\(checks - failures)/\(checks) checks passed")

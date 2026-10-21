@@ -44,6 +44,7 @@ final class PaneView: NSViewController {
     private var sizingJob: FolderSizingJob?
     private var historyCursorInvoked = false
     private var loadGeneration = 0
+    private(set) var flatView: FlatView = .off
     private var pendingSelection: Set<URL>?
 
     struct TabState {
@@ -54,12 +55,14 @@ final class PaneView: NSViewController {
         var sortOrder: ListingSort
         var filter: FileFilter
         var selection: Set<URL> = []
+        var flatView: FlatView = .off
     }
 
     func captureTab() -> TabState {
         TabState(url: currentURL, back: backStack, forward: forwardStack,
                  viewMode: viewMode, sortOrder: sortOrder, filter: filter,
-                 selection: pendingSelection ?? Set(selectedItems.map(\.url)))
+                 selection: pendingSelection ?? Set(selectedItems.map(\.url)),
+                 flatView: flatView)
     }
 
     /// Trades everything a pane shows with `other` without reading the disk:
@@ -78,6 +81,7 @@ final class PaneView: NSViewController {
         swap(&viewMode, &other.viewMode)
         swap(&sortOrder, &other.sortOrder)
         swap(&filter, &other.filter)
+        swap(&flatView, &other.flatView)
         swap(&folderSizes, &other.folderSizes)
         swap(&sizedFolder, &other.sizedFolder)
 
@@ -100,6 +104,7 @@ final class PaneView: NSViewController {
         viewMode = state.viewMode
         sortOrder = state.sortOrder
         filter = state.filter
+        flatView = state.flatView
         filterField.stringValue = filter.pattern
         pendingSelection = state.selection
         listing = nil
@@ -345,6 +350,7 @@ final class PaneView: NSViewController {
             forwardStack.removeAll()
         }
         currentURL = target
+        flatView = .off
         pendingSelection = []
         pathBar.update(url: currentURL)
         NotificationCenter.default.post(name: .paneDidNavigate, object: self)
@@ -361,11 +367,12 @@ final class PaneView: NSViewController {
         let url = currentURL
         let order = sortOrder
         let filter = self.filter
+        let flat = flatView
         loadGeneration += 1
         let generation = loadGeneration
-        model.load(url: url, order: order, filter: filter) { [weak self] result in
+        model.load(url: url, order: order, filter: filter, flat: flat) { [weak self] result in
             guard let self, self.currentURL == result.url, self.loadGeneration == generation else { return }
-            guard self.filter == filter, self.sortOrder == order else {
+            guard self.filter == filter, self.sortOrder == order, self.flatView == flat else {
                 self.reload()
                 return
             }
@@ -452,6 +459,7 @@ final class PaneView: NSViewController {
         guard let listing else { return }
         pathBar.update(url: currentURL)
 
+        detailsView.setLocationVisible(flatView != .off)
         let items = listing.visibleItems
         startFolderSizing(for: items)
         detailsView.update(items: items, baseURL: currentURL, sortOrder: sortOrder)
@@ -811,6 +819,13 @@ final class PaneView: NSViewController {
         listView?.isHidden = viewMode != .list
         iconsView?.isHidden = viewMode != .icons
         focusContent()
+    }
+
+    func setFlatView(_ mode: FlatView) {
+        guard mode != flatView else { return }
+        flatView = mode
+        pendingSelection = Set(selectedItems.map(\.url))
+        reload()
     }
 
     func setSortOrder(_ order: ListingSort) {

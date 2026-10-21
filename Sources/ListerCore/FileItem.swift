@@ -65,3 +65,14 @@ public struct FileItem: Hashable, Sendable, Identifiable {
     /// extension-less files sort under an empty key, like Opus does.
     public var extensionKey: String { isDirectory ? "" : extensionName }
 }
+
+public extension FileItem {
+    /// The folder this item is in, relative to `base`, for Flat View's
+    /// Location column. Empty for an item directly inside `base`.
+    func location(relativeTo base: URL) -> String {
+        let parent = url.deletingLastPathComponent().standardizedFileURL.pathComponents
+        let root = base.standardizedFileURL.pathComponents
+        guard parent.count > root.count, Array(parent.prefix(root.count)) == root else { return "" }
+        return parent.dropFirst(root.count).joined(separator: "/")
+    }
+}
