@@ -1,0 +1,53 @@
+import Foundation
+import UniformTypeIdentifiers
+
+/// The file-type menu on the filter bar: the groups and extensions present in
+/// a folder, and whether an item belongs to a chosen one.
+///
+/// A token is either `group:Images` or `ext:jpg`.
+public enum FileTypes {
+
+    public struct Entry: Equatable, Sendable {
+        public let token: String
+        public let title: String
+        public let count: Int
+    }
+
+    static let groups: [(name: String, type: UTType)] = [
+        ("Images", .image), ("Audio", .audio), ("Video", .movie),
+        ("Documents", .text), ("PDF", .pdf), ("Archives", .archive),
+        ("Source Code", .sourceCode),
+    ]
+
+    public static func groupToken(_ name: String) -> String { "group:\(name)" }
+    public static func extensionToken(_ ext: String) -> String { "ext:\(ext.lowercased())" }
+
+    public static func matches(_ item: FileItem, token: String) -> Bool {
+        if token.hasPrefix("ext:") {
+            return item.extensionName.lowercased() == token.dropFirst(4)
+        }
+        guard token.hasPrefix("group:"), let group = groups.first(where: { groupToken($0.name) == token }),
+              let type = type(of: item) else { return false }
+        return type.conforms(to: group.type)
+    }
+
+    /// Groups, then extensions, that occur among the files in `items`.
+    public static func entries(in items: [FileItem]) -> (groups: [Entry], extensions: [Entry]) {
+        let files = items.filter { !$0.isDirectory }
+        let groupEntries = groups.compactMap { group -> Entry? in
+            let token = groupToken(group.name)
+            let count = files.filter { matches($0, token: token) }.count
+            return count > 0 ? Entry(token: token, title: group.name, count: count) : nil
+        }
+        let byExtension = Dictionary(grouping: files.filter { !$0.extensionName.isEmpty }) { $0.extensionName.lowercased() }
+        let extensionEntries = byExtension
+            .map { Entry(token: extensionToken($0.key), title: "." + $0.key, count: $0.value.count) }
+            .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        return (groupEntries, extensionEntries)
+    }
+
+    private static func type(of item: FileItem) -> UTType? {
+        if let identifier = item.contentType, let type = UTType(identifier) { return type }
+        return item.extensionName.isEmpty ? nil : UTType(filenameExtension: item.extensionName)
+    }
+}

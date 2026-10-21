@@ -785,6 +785,57 @@ do {
                "duplicates: extra copies leave one of each")
 }
 
+// MARK: - Filter bar
+
+do {
+    func names(_ filter: FileFilter, _ list: [String]) -> [String] {
+        list.filter { name in filter.matcher()?(name) ?? true }
+    }
+    let list = ["Quintuplet notes.txt", "quint.png", "Résumé 2024.pdf", "holiday photo.jpg", "photo-old.jpg"]
+    var f = FileFilter(pattern: "resume")
+    checkEqual(names(f, list), ["Résumé 2024.pdf"], "filter: diacritics are ignored by default")
+    f.ignoreDiacritics = false
+    checkEqual(names(f, list), [], "filter: diacritics matter when the option is off")
+
+    f = FileFilter(pattern: "photo jpg")
+    f.matchAnyWord = true
+    checkEqual(names(f, list), ["holiday photo.jpg", "photo-old.jpg"],
+               "filter: any word matches whole words")
+    f.pattern = "+photo -old"
+    checkEqual(names(f, list), ["holiday photo.jpg"], "filter: + must be present, - must be absent")
+    f.pattern = "quint"
+    checkEqual(names(f, list), ["quint.png"], "filter: any-word matching is by whole word")
+    f.partialMatching = true
+    checkEqual(names(f, list), ["Quintuplet notes.txt", "quint.png"], "filter: partial matching matches inside words")
+    f.pattern = ":+x"
+    checkEqual(names(f, list), [], "filter: a leading colon makes the word literal")
+
+    f = FileFilter(pattern: "^[hp].*jpg$")
+    f.useRegex = true
+    checkEqual(names(f, list), ["holiday photo.jpg", "photo-old.jpg"], "filter: regular expressions")
+    f.pattern = "("
+    checkEqual(f.hasInvalidPattern, true, "filter: a broken regular expression is reported")
+    checkEqual(names(f, list), list, "filter: a broken regular expression hides nothing")
+
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("filterbar-\(UUID().uuidString)")
+    try! FileManager.default.createDirectory(at: root.appendingPathComponent("Folder"), withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    for name in ["a.png", "b.png", "c.txt", "d.pdf"] { try! Data(count: 1).write(to: root.appendingPathComponent(name)) }
+    let items = DirectoryModel.read(url: root, order: .default, filter: FileFilter()).visibleItems
+    var g = FileFilter()
+    g.hideFiles = true
+    checkEqual(g.apply(to: items).map(\.name), ["Folder"], "filter: hide files leaves the folders")
+    g = FileFilter(); g.hideFolders = true
+    checkEqual(g.apply(to: items).count, 4, "filter: hide folders leaves the files")
+    g = FileFilter(); g.types = [FileTypes.groupToken("Images")]
+    checkEqual(g.apply(to: items).map(\.name).sorted(), ["Folder", "a.png", "b.png"], "filter: a type filter narrows files and leaves folders to navigate")
+    g.types = [FileTypes.extensionToken("txt"), FileTypes.extensionToken("pdf")]
+    checkEqual(g.apply(to: items).map(\.name).sorted(), ["Folder", "c.txt", "d.pdf"], "filter: several extensions at once")
+    let entries = FileTypes.entries(in: items)
+    checkEqual(entries.extensions.map { $0.title }, [".pdf", ".png", ".txt"], "filter: the type menu lists the extensions present")
+    checkEqual(entries.groups.first(where: { $0.title == "Images" })?.count, 2, "filter: the type menu counts each group")
+}
+
 // MARK: - Summary
 
 print("\(checks - failures)/\(checks) checks passed")

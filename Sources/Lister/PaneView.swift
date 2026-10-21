@@ -359,12 +359,7 @@ final class PaneView: NSViewController {
             return
         }
         let sorted = FileSorter.sort(listing.allItems, by: sortOrder, folderSizes: folderSizes)
-        let matcher = filter.matcher()
-        let visible = sorted.filter { item in
-            if !filter.showHidden && item.isHidden { return false }
-            if let matcher, !matcher(item.name) { return false }
-            return true
-        }
+        let visible = filter.apply(to: sorted)
         self.listing = DirectoryListing(url: listing.url,
                                         allItems: sorted,
                                         visibleItems: visible,

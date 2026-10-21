@@ -60,7 +60,6 @@ public final class DirectoryModel {
     public static func read(url: URL, order: ListingSort, filter: FileFilter) -> DirectoryListing {
         let started = Date()
         let fileManager = FileManager()
-        let matcher = filter.matcher()
 
         var collected: [FileItem] = []
         var skipped = 0
@@ -95,11 +94,7 @@ public final class DirectoryModel {
         }
 
         let all = FileSorter.sort(collected, by: order)
-        let visible = all.filter { item in
-            if !filter.showHidden && item.isHidden { return false }
-            if let matcher, !matcher(item.name) { return false }
-            return true
-        }
+        let visible = filter.apply(to: all)
 
         return DirectoryListing(url: url,
                                 allItems: all,

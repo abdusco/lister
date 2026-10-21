@@ -48,6 +48,21 @@ public struct FileFilter: Equatable, Sendable {
     /// Hide entries whose names begin with a dot, regardless of pattern.
     public var showHidden: Bool
 
+    /// The filter bar's options, after Opus's: "Match any word", "Partial
+    /// matching", "Use regular expression" and "Ignore diacritics".
+    public var matchAnyWord = false
+    public var partialMatching = false
+    public var useRegex = false
+    public var ignoreDiacritics = true
+
+    /// Temporarily hide every file, or every folder.
+    public var hideFiles = false
+    public var hideFolders = false
+
+    /// File types to show, as `FileTypeGroup.token(for:)` / `FileTypes.token(ext:)`
+    /// strings. Empty shows everything.
+    public var types: Set<String> = []
+
     public static let none = FileFilter(pattern: "", showHidden: false)
 
     public init(pattern: String = "", showHidden: Bool = false) {
@@ -55,7 +70,34 @@ public struct FileFilter: Equatable, Sendable {
         self.showHidden = showHidden
     }
 
-    public var isActive: Bool { !pattern.isEmpty || showHidden }
+    public var isActive: Bool { hasQuickFilter || showHidden }
+
+    /// Whether anything beyond the hidden-files switch narrows the listing.
+    public var hasQuickFilter: Bool {
+        !pattern.trimmingCharacters(in: .whitespaces).isEmpty || hideFiles || hideFolders || !types.isEmpty
+    }
+
+    /// Whether the pattern is a regular expression that does not compile.
+    public var hasInvalidPattern: Bool {
+        guard useRegex else { return false }
+        let text = pattern.trimmingCharacters(in: .whitespaces)
+        return !text.isEmpty && (try? NSRegularExpression(pattern: text)) == nil
+    }
+
+    /// The items this filter lets through.
+    public func apply(to items: [FileItem]) -> [FileItem] {
+        let matcher = matcher()
+        return items.filter { item in
+            if !showHidden && item.isHidden { return false }
+            if hideFiles && !item.isDirectory { return false }
+            if hideFolders && item.isDirectory { return false }
+            if !types.isEmpty && !item.isDirectory && !types.contains(where: { FileTypes.matches(item, token: $0) }) {
+                return false
+            }
+            if let matcher, !matcher(item.name) { return false }
+            return true
+        }
+    }
 
     /// Compiles the pattern into a case-insensitive matcher.
     /// `nil` means "match everything".
@@ -63,10 +105,21 @@ public struct FileFilter: Equatable, Sendable {
         let trimmed = pattern.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return nil }
 
+        if useRegex {
+            guard let re = try? NSRegularExpression(pattern: trimmed, options: [.caseInsensitive]) else { return nil }
+            return { name in
+                re.firstMatch(in: name, options: [], range: NSRange(name.startIndex..<name.endIndex, in: name)) != nil
+            }
+        }
+        if matchAnyWord { return wordMatcher(trimmed) }
+        return globMatcher(trimmed)
+    }
+
+    private func globMatcher(_ trimmed: String) -> ((String) -> Bool)? {
         let hasWildcards = trimmed.contains("*") || trimmed.contains("?")
         if !hasWildcards {
-            let needle = Self.fold(trimmed)
-            return { Self.fold($0).contains(needle) }
+            let needle = fold(trimmed)
+            return { fold($0).contains(needle) }
         }
 
         // Translate the glob into an anchored regular expression.
@@ -87,8 +140,45 @@ public struct FileFilter: Equatable, Sendable {
         }
     }
 
+    /// Search-engine style: `+word` must be present, `-word` must be absent,
+    /// `:word` is taken literally, and otherwise any one word is enough.
+    private func wordMatcher(_ trimmed: String) -> ((String) -> Bool)? {
+        var required: [String] = [], excluded: [String] = [], optional: [String] = []
+        for raw in trimmed.split(whereSeparator: { $0 == " " }).map(String.init) {
+            if raw.hasPrefix(":") {
+                let word = String(raw.dropFirst())
+                if !word.isEmpty { optional.append(word) }
+            } else if raw.hasPrefix("+"), raw.count > 1 {
+                required.append(String(raw.dropFirst()))
+            } else if raw.hasPrefix("-"), raw.count > 1 {
+                excluded.append(String(raw.dropFirst()))
+            } else {
+                optional.append(raw)
+            }
+        }
+        let partial = partialMatching
+        let required2 = required.map(fold), excluded2 = excluded.map(fold), optional2 = optional.map(fold)
+        let fold = self.fold
+        return { name in
+            let text = fold(name)
+            let words = text.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
+            func has(_ word: String) -> Bool {
+                partial ? text.contains(word) : words.contains(word)
+            }
+            if !required2.allSatisfy(has) { return false }
+            if excluded2.contains(where: has) { return false }
+            return optional2.isEmpty || optional2.contains(where: has)
+        }
+    }
+
     static func fold(_ value: String) -> String {
         value.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: .current)
+    }
+
+    func fold(_ value: String) -> String {
+        var options: String.CompareOptions = [.caseInsensitive, .widthInsensitive]
+        if ignoreDiacritics { options.insert(.diacriticInsensitive) }
+        return value.folding(options: options, locale: .current)
     }
 }
 
