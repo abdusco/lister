@@ -217,7 +217,9 @@ enum SelfTest {
         root.layoutSubtreeIfNeeded()
         let views = descendants(root)
         for pane in controller.allPanes() {
-            let tables = descendants(pane.view).compactMap { $0 as? ActivatingTableView }
+            // Each pane also hosts a list-mode table; only details mode scrolls
+            // as a whole, so that is the one under test.
+            let tables = descendants(pane.view).compactMap { ($0 as? FileDetailsView)?.tableView }
             check(tables.count == 1, "one details table per pane")
             guard let table = tables.first, let scroll = table.enclosingScrollView else { exit(1) }
             check(!table.delegate!.responds(to: NSSelectorFromString("tableView:rowActionsForRow:edge:")),
@@ -292,8 +294,7 @@ enum SelfTest {
                                          context: nil, characters: character, charactersIgnoringModifiers: character,
                                          isARepeat: false, keyCode: code)!
             check(window.performKeyEquivalent(with: event), "filter handles \(character.debugDescription) with \(modifiers.rawValue)")
-            settle(0.1)
-        }
+            settle(0.1)        }
         key("a", code: 0)
         check(editor.selectedRange().length == 10, "Command-A selects filter text")
         key("c", code: 8)
@@ -303,6 +304,10 @@ enum SelfTest {
         key("v", code: 9)
         check(pane.filterText == "alpha beta", "Command-V pastes and updates the filter")
         editor.setSelectedRange(NSRange(location: 3, length: 0))
+        // Synthetic keys all land in one run-loop event, so the undo manager
+        // would fold the paste and the clear into one group. A real key press
+        // is its own event; dropping the history makes the clear a step alone.
+        editor.undoManager?.removeAllActions()
         key("\u{8}", code: 51)
         check(pane.filterText.isEmpty, "Command-Delete clears the entire filter from mid-text")
         key("z", code: 6)

@@ -24,6 +24,12 @@ final class FilterField: NSSearchField, NSSearchFieldDelegate {
         return super.becomeFirstResponder()
     }
 
+    /// Runs before an edit is applied, so the very first edit can be undone too.
+    func control(_ control: NSControl, textShouldBeginEditing fieldEditor: NSText) -> Bool {
+        (fieldEditor as? NSTextView)?.allowsUndo = true
+        return true
+    }
+
     func controlTextDidBeginEditing(_ notification: Notification) {
         onActivate?()
         (currentEditor() as? NSTextView)?.allowsUndo = true
@@ -38,6 +44,7 @@ final class FilterField: NSSearchField, NSSearchFieldDelegate {
     func handleShortcut(_ event: NSEvent) -> Bool {
         guard let editor = currentEditor() as? NSTextView,
               window?.firstResponder === editor else { return false }
+        editor.allowsUndo = true
         let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
         if event.keyCode == 51, modifiers == .command {
             clearText()
@@ -65,7 +72,8 @@ final class FilterField: NSSearchField, NSSearchFieldDelegate {
     func clearText() -> Bool {
         guard let editor = currentEditor() as? NSTextView,
               window?.firstResponder === editor else { return false }
-        editor.insertText("", replacementRange: NSRange(location: 0, length: (editor.string as NSString).length))
+        editor.allowsUndo = true
+        editor.insertText("",replacementRange: NSRange(location: 0, length: (editor.string as NSString).length))
         return true
     }
 }
