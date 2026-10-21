@@ -94,7 +94,10 @@ class Image:
                 return name
         return None
 
-    def utf16_at(self, offset, limit=2048):
+    # Some grammars are very long -- Set is over 6000 characters once its whole
+    # argument list is included -- so the read must not be capped at a value
+    # that truncates them.
+    def utf16_at(self, offset, limit=65536):
         """A NUL-terminated UTF-16LE string, or None if it is not printable."""
         data = self.data
         out = []
@@ -220,6 +223,96 @@ def extract_grammars(image):
     return grammars
 
 
+def iter_lea_sites(image):
+    """Every RIP-relative `lea` in .text, as (site rva, target rva).
+
+    Opus does not store the command names or grammars in any table: it loads
+    each one with a `lea` in the code that registers the command. Scanning for
+    those instructions is what makes the registration sequence visible.
+    """
+    data = image.data
+    _name, text_va, _vs, text_raw, text_size = next(
+        s for s in image.sections if s[0] == ".text")
+    sites = []
+    offset = text_raw
+    end = text_raw + text_size - 7
+    while offset < end:
+        if data[offset] in (0x48, 0x4C) and data[offset + 1] == 0x8D:
+            displacement = struct.unpack_from("<i", data, offset + 3)[0]
+            site = text_va + (offset - text_raw)
+            sites.append((site, site + 7 + displacement))
+            offset += 7
+        else:
+            offset += 1
+    return sites
+
+
+def extract_command_table(image, grammars):
+    """Bind each grammar to its command, internal name and handler.
+
+    The registration for one command reads, in order:
+
+        lea reg, [Display name]      e.g. "Close"
+        lea reg, [Internal name]     e.g. "closelister"   (sometimes absent)
+        lea reg, [Grammar]           e.g. "PROGRAM/O[<normal>,...]"
+        lea reg, [Handler]           a .text address
+
+    so walking backwards from a grammar gives its names and walking forwards
+    gives its handler.
+    """
+    sites = iter_lea_sites(image)
+
+    def string_target(target):
+        if image.section_of(image.rva_to_offset(target) or -1) != ".rdata":
+            return None
+        return image.utf16_at(image.rva_to_offset(target))
+
+    identifier = re.compile(r"[A-Za-z][A-Za-z0-9_]{1,40}$")
+    rows = []
+    for offset, grammar in grammars:
+        grammar_rva = image.offset_to_rva(offset)
+        grammar_sites = [site for site, target in sites if target == grammar_rva]
+
+        before, handler = [], None
+        anchor = grammar_sites[0] if grammar_sites else None
+        if anchor is None:
+            rows.append({
+                "display": "", "internal": "", "grammar_rva": grammar_rva,
+                "handler": 0, "grammar": grammar,
+            })
+            continue
+        for site, target in sites:
+            if anchor - 0x200 <= site < anchor:
+                text = string_target(target)
+                if text and identifier.match(text):
+                    before.append((site, text))
+            elif anchor < site <= anchor + 0x80 and handler is None:
+                section = image.section_of(image.rva_to_offset(target) or -1)
+                if section == ".text":
+                    handler = target
+
+        before.sort()
+        names = [text for _site, text in before]
+        # The internal name is lower case ("makedir", "closelister"); the
+        # display name is the capitalised one before it.
+        display = internal = ""
+        if names:
+            if names[-1].islower():
+                internal = names[-1]
+                display = names[-2] if len(names) >= 2 else ""
+            else:
+                display = names[-1]
+
+        rows.append({
+            "display": display,
+            "internal": internal,
+            "grammar_rva": grammar_rva,
+            "handler": handler or 0,
+            "grammar": grammar,
+        })
+    return rows
+
+
 def main():
     if len(sys.argv) != 3:
         raise SystemExit(__doc__)
@@ -259,10 +352,21 @@ def main():
                 record["command_id"], record["argument"], record["internal"],
                 record["mask"], record["flags"]))
 
+    table = extract_command_table(image, grammars)
+    with open(os.path.join(output, "command-table.tsv"), "w") as handle:
+        handle.write("# command\tinternal\tgrammar_rva\thandler_rva\tgrammar\n")
+        for row in table:
+            handle.write("%s\t%s\t%#x\t%s\t%s\n" % (
+                row["display"], row["internal"], row["grammar_rva"],
+                ("%#x" % row["handler"]) if row["handler"] else "", row["grammar"]))
+
     print("command modules : %d" % len(modules))
     print("grammars        : %d" % len(grammars))
     print("option groups   : %d" % len(groups))
     print("command ids     : %d" % len(records))
+    print("command table   : %d rows (%d named, %d with a handler)"
+          % (len(table), sum(1 for r in table if r["display"]),
+             sum(1 for r in table if r["handler"])))
     print("wrote to %s" % output)
 
 
