@@ -13,6 +13,10 @@ final class FolderTabBar: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         translatesAutoresizingMaskIntoConstraints = false
+        wantsLayer = true
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+        }
         heightAnchor.constraint(equalToConstant: 30).isActive = true
         scroll.translatesAutoresizingMaskIntoConstraints = false
         scroll.drawsBackground = false
@@ -21,7 +25,7 @@ final class FolderTabBar: NSView {
         scroll.verticalScrollElasticity = .none
         stack.orientation = .horizontal
         stack.alignment = .centerY
-        stack.spacing = 3
+        stack.spacing = 2
         stack.translatesAutoresizingMaskIntoConstraints = false
         let document = NSView()
         document.translatesAutoresizingMaskIntoConstraints = false
@@ -50,6 +54,19 @@ final class FolderTabBar: NSView {
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+        }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        NSColor.separatorColor.setFill()
+        NSRect(x: bounds.minX, y: bounds.maxY - 0.5, width: bounds.width, height: 0.5).fill()
+    }
+
     func update(urls: [URL], selected: Int, source: Bool, side: String) {
         addButton.setAccessibilityLabel("New tab in \(side) pane")
         for child in stack.arrangedSubviews {
@@ -60,24 +77,31 @@ final class FolderTabBar: NSView {
             let name = url.lastPathComponent.isEmpty ? url.path : url.lastPathComponent
             let button = NSButton(title: name, target: self, action: #selector(selectTab(_:)))
             button.tag = index
-            button.bezelStyle = .recessed
-            button.setButtonType(.toggle)
-            button.state = index == selected ? .on : .off
-            button.font = .systemFont(ofSize: 11, weight: index == selected ? .semibold : .regular)
-            button.contentTintColor = index == selected && source ? .controlAccentColor : .labelColor
+            button.bezelStyle = .inline
+            button.isBordered = false
+            button.font = .systemFont(ofSize: 11)
+            button.contentTintColor = .labelColor
+            button.image = Symbol.image("folder", size: 12)
+            button.imagePosition = .imageLeading
+            button.imageHugsTitle = true
             button.lineBreakMode = .byTruncatingMiddle
             button.toolTip = url.path
             button.setAccessibilityLabel("\(side.capitalized) tab \(index + 1): \(name)")
             button.translatesAutoresizingMaskIntoConstraints = false
-            button.widthAnchor.constraint(greaterThanOrEqualToConstant: 60).isActive = true
-            button.widthAnchor.constraint(lessThanOrEqualToConstant: 170).isActive = true
-            let close = Symbol.button("xmark", accessibility: "Close \(side) tab \(index + 1)", target: self, action: #selector(closeTab(_:)))
+            button.setAccessibilityValue(index == selected ? "selected" : "")
+            let close = NSButton(image: Symbol.image("xmark", size: 9, weight: .semibold) ?? NSImage(),
+                                 target: self, action: #selector(closeTab(_:)))
+            close.translatesAutoresizingMaskIntoConstraints = false
+            close.isBordered = false
+            close.bezelStyle = .inline
+            close.imageScaling = .scaleNone
+            close.contentTintColor = .secondaryLabelColor
+            close.setAccessibilityLabel("Close \(side) tab \(index + 1)")
             close.tag = index
             close.isEnabled = urls.count > 1
             close.toolTip = "Close Tab"
-            let group = NSStackView(views: [button, close])
-            group.orientation = .horizontal
-            group.spacing = 0
+            let group = FolderTabItem(titleButton: button, closeButton: close,
+                                      selected: index == selected, source: source)
             stack.addArrangedSubview(group)
         }
         layoutSubtreeIfNeeded()
@@ -89,4 +113,81 @@ final class FolderTabBar: NSView {
     @objc private func selectTab(_ sender: NSButton) { onSelect?(sender.tag) }
     @objc private func closeTab(_ sender: NSButton) { onClose?(sender.tag) }
     @objc private func newTab() { onNew?() }
+}
+
+/// A macOS tab is one surface with an inset leading close control. The close
+/// control appears on hover; it is not another toolbar button beside the tab.
+private final class FolderTabItem: NSView {
+    private let titleButton: NSButton
+    private let closeButton: NSButton
+    private let selected: Bool
+    private let source: Bool
+    private var tracking: NSTrackingArea?
+
+    init(titleButton: NSButton, closeButton: NSButton, selected: Bool, source: Bool) {
+        self.titleButton = titleButton
+        self.closeButton = closeButton
+        self.selected = selected
+        self.source = source
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
+        wantsLayer = true
+        layer?.cornerRadius = 5
+        addSubview(titleButton)
+        addSubview(closeButton)
+        closeButton.alphaValue = 0
+        NSLayoutConstraint.activate([
+            heightAnchor.constraint(equalToConstant: 24),
+            widthAnchor.constraint(greaterThanOrEqualToConstant: 110),
+            widthAnchor.constraint(lessThanOrEqualToConstant: 220),
+            titleButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 25),
+            titleButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -25),
+            titleButton.topAnchor.constraint(equalTo: topAnchor),
+            titleButton.bottomAnchor.constraint(equalTo: bottomAnchor),
+            closeButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 5),
+            closeButton.centerYAnchor.constraint(equalTo: centerYAnchor),
+            closeButton.widthAnchor.constraint(equalToConstant: 16),
+            closeButton.heightAnchor.constraint(equalToConstant: 16),
+        ])
+        updateColors()
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: min(220, max(110, titleButton.intrinsicContentSize.width + 50)), height: 24)
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateColors()
+    }
+
+    private func updateColors() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = selected ? NSColor.controlColor.cgColor : NSColor.clear.cgColor
+            titleButton.contentTintColor = selected && source ? .labelColor : .secondaryLabelColor
+        }
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking { removeTrackingArea(tracking) }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                                  owner: self, userInfo: nil)
+        addTrackingArea(area)
+        tracking = area
+        if let window {
+            let point = convert(window.mouseLocationOutsideOfEventStream, from: nil)
+            closeButton.alphaValue = bounds.contains(point) && closeButton.isEnabled ? 1 : 0
+        }
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        closeButton.alphaValue = closeButton.isEnabled ? 1 : 0
+    }
+
+    override func mouseExited(with event: NSEvent) { closeButton.alphaValue = 0 }
+
+    override func mouseDown(with event: NSEvent) { titleButton.performClick(nil) }
 }
