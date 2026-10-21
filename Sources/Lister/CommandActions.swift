@@ -50,6 +50,7 @@ import ListerCore
     func reverseSort(_ sender: Any?)
     func toggleHidden(_ sender: Any?)
     func toggleShowEverything(_ sender: Any?)
+    func toggleFormatLock(_ sender: Any?)
     func refresh(_ sender: Any?)
     func toggleSidebar(_ sender: Any?)
     func focusFilter(_ sender: Any?)
@@ -223,6 +224,7 @@ extension MainWindowController: FileCommandActions {
     }
 
     @objc func toggleShowEverything(_ sender: Any?) { activePaneRef.toggleShowEverything() }
+    @objc func toggleFormatLock(_ sender: Any?) { activePaneRef.toggleFormatLock() }
 
     @objc func refresh(_ sender: Any?) { activePaneRef.reload() }
     @objc func toggleSidebar(_ sender: Any?) { toggleSidebar() }
@@ -343,6 +345,7 @@ final class CommandFallback: NSResponder, FileCommandActions {
     @objc func reverseSort(_ sender: Any?) {}
     @objc func toggleHidden(_ sender: Any?) {}
     @objc func toggleShowEverything(_ sender: Any?) {}
+    @objc func toggleFormatLock(_ sender: Any?) {}
     @objc func refresh(_ sender: Any?) {}
     @objc func toggleSidebar(_ sender: Any?) {}
     @objc func focusFilter(_ sender: Any?) {}

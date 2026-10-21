@@ -131,6 +131,7 @@ final class PaneView: NSViewController {
         swap(&flatView, &other.flatView)
         swap(&folderSizes, &other.folderSizes)
         swap(&sizedFolder, &other.sizedFolder)
+        swap(&formatLocked, &other.formatLocked)
         swap(&collection, &other.collection)
         swap(&collectionBase, &other.collectionBase)
 
@@ -419,6 +420,7 @@ final class PaneView: NSViewController {
         currentURL = target
         flatView = .off
         pendingSelection = []
+        applyRememberedFormat()
         updatePathBar()
         NotificationCenter.default.post(name: .paneDidNavigate, object: self)
         reload()
@@ -467,6 +469,7 @@ final class PaneView: NSViewController {
             return
         }
         let sorted = FileSorter.sort(listing.allItems, by: sortOrder, folderSizes: folderSizes)
+        if pendingSelection == nil { pendingSelection = Set(selectedItems.map(\.url)) }
         let visible = filter.apply(to: sorted, flat: flatView != .off)
         self.listing = DirectoryListing(url: listing.url,
                                         allItems: sorted,
@@ -705,7 +708,7 @@ final class PaneView: NSViewController {
             viewMode: viewMode,
             isSource: isActivePane,
             showEverything: filter.showEverything,
-            formatLock: false,
+            formatLock: formatLocked,
             volume: volume,
             folderSizes: folderSizes)
         statusBar.update(definition: statusBarDefinition, context: context)
@@ -1042,6 +1045,7 @@ final class PaneView: NSViewController {
     func setViewMode(_ mode: ViewMode) {
         viewMode = mode
         Preferences.shared.viewMode = mode
+        rememberFormat()
         applyViewMode()
         refreshStatusBar()
     }
@@ -1074,7 +1078,39 @@ final class PaneView: NSViewController {
     func setSortOrder(_ order: ListingSort) {
         sortOrder = order
         Preferences.shared.sortOrder = order
+        rememberFormat()
         reFilterLocally()
+    }
+
+    // MARK: Folder formats
+
+    /// Opus's format lock: while on, navigating does not change the format.
+    var formatLocked = false
+
+    /// Keeps the current view and sort as this folder's automatic format.
+    func rememberFormat() {
+        guard !isShowingCollection else { return }
+        var formats = Preferences.shared.autoFormats
+        formats.remember(FolderFormat(viewMode: viewMode, sort: sortOrder), for: currentURL)
+        Preferences.shared.autoFormats = formats
+    }
+
+    /// Applies the folder's remembered format, if it has one and the format is
+    /// not locked. Folders without one leave the display as it is.
+    private func applyRememberedFormat() {
+        guard !formatLocked, let format = Preferences.shared.autoFormats.format(for: currentURL) else { return }
+        sortOrder = format.sort
+        sortOrder.foldersFirst = Preferences.shared.foldersFirst
+        sortOrder.caseSensitive = Preferences.shared.caseSensitiveSort
+        if viewMode != format.viewMode {
+            viewMode = format.viewMode
+            applyViewMode()
+        }
+    }
+
+    func toggleFormatLock() {
+        formatLocked.toggle()
+        refreshStatusBar()
     }
 
     var currentSortOrder: ListingSort { sortOrder }
@@ -1115,8 +1151,10 @@ final class PaneView: NSViewController {
 
     func syncPreferences() {
         filter.showHidden = Preferences.shared.showHidden
-        sortOrder = Preferences.shared.sortOrder
-        viewMode = Preferences.shared.viewMode
+        // The sort key and view mode belong to the folder's format now; only the
+        // global sort options are shared.
+        sortOrder.foldersFirst = Preferences.shared.foldersFirst
+        sortOrder.caseSensitive = Preferences.shared.caseSensitiveSort
         reFilterLocally()
     }
 

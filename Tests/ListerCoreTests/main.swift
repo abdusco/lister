@@ -1038,6 +1038,23 @@ do {
     checkEqual(Array(SelectEngine.move(.next, in: 5, selection: [1], keepSelection: true)), [1, 2], "select: NEXT=nodeselect")
 }
 
+// MARK: - Auto folder formats
+
+do {
+    var formats = AutoFolderFormats(limit: 2)
+    let a = URL(fileURLWithPath: "/a"), b = URL(fileURLWithPath: "/b"), c = URL(fileURLWithPath: "/c")
+    let list = FolderFormat(viewMode: .list, sort: ListingSort(key: .size, ascending: false))
+    formats.remember(list, for: a)
+    checkEqual(formats.format(for: URL(fileURLWithPath: "/a/")), list, "a remembered format is found by path")
+    checkEqual(formats.format(for: b) == nil, true, "unvisited folders have no format")
+    formats.remember(list, for: b)
+    formats.remember(list, for: a)
+    formats.remember(list, for: c)
+    checkEqual(formats.format(for: b) == nil && formats.format(for: a) != nil, true, "the least recently used format is dropped past the limit")
+    let decoded = try? JSONDecoder().decode(AutoFolderFormats.self, from: JSONEncoder().encode(formats))
+    checkEqual(decoded == formats, true, "formats survive being saved")
+}
+
 // MARK: - Summary
 
 print("\(checks - failures)/\(checks) checks passed")

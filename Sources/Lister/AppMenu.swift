@@ -133,6 +133,7 @@ enum AppMenu {
 
         menu.addItem(entry("Show Hidden Files", #selector(FileCommandActions.toggleHidden(_:)), "h", [.command, .shift]))
         menu.addItem(entry("Show Everything", #selector(FileCommandActions.toggleShowEverything(_:)), "e", [.command, .option]))
+        menu.addItem(entry("Format Lock", #selector(FileCommandActions.toggleFormatLock(_:)), ""))
         let flat = NSMenuItem(title: "Flat View", action: nil, keyEquivalent: "")
         let flatMenu = NSMenu(title: "Flat View")
         for mode in FlatView.allCases {

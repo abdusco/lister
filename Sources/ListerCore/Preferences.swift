@@ -49,6 +49,7 @@ public final class Preferences {
         static let lastLeftPath = "lister.lastLeftPath"
         static let lastRightPath = "lister.lastRightPath"
         static let statusBarDefinition = "lister.statusBarDefinition"
+        static let autoFormats = "lister.autoFolderFormats"
     }
 
     private func register() {
@@ -65,6 +66,15 @@ public final class Preferences {
             Key.confirmDelete: true,
             Key.useTrash: true,
         ])
+    }
+
+    /// Formats remembered per folder (Folders ▸ Automatic Formats).
+    public var autoFormats: AutoFolderFormats {
+        get {
+            defaults.data(forKey: Key.autoFormats)
+                .flatMap { try? JSONDecoder().decode(AutoFolderFormats.self, from: $0) } ?? AutoFolderFormats()
+        }
+        set { defaults.set(try? JSONEncoder().encode(newValue), forKey: Key.autoFormats) }
     }
 
     public var showHidden: Bool {

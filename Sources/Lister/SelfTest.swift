@@ -487,6 +487,24 @@ enum SelfTest {
         check(fitted < before, "double-clicking the divider shrinks a roomy column to its contents")
         check(fitted >= 60, "the fitted column stays usable")
         check(details.columnWidth(.size) > 0, "other columns are left alone")
+        pane.selectAll()
+        let selected = pane.selectedItems.count
+        pane.toggleShowEverything()
+        check(selected > 0 && pane.selectedItems.count == selected, "Show Everything keeps the selection")
+        pane.toggleShowEverything()
+        check(pane.selectedItems.count == selected, "turning Show Everything off keeps the selection")
+        let home = pane.currentURL
+        let alpha = home.appendingPathComponent("Alpha")
+        pane.setViewMode(.list)
+        pane.navigate(to: alpha)
+        check(pane.viewMode == .list, "a folder with no format leaves the view as it is")
+        pane.setViewMode(.icons)
+        pane.navigate(to: home)
+        check(pane.viewMode == .list, "returning to a folder restores its remembered view")
+        pane.toggleFormatLock()
+        pane.navigate(to: alpha)
+        check(pane.viewMode == .list, "the format lock stops the format changing on navigation")
+        pane.toggleFormatLock()
         if failed { exit(1) }
     }
 

@@ -311,6 +311,9 @@ output="$("$BIN" --function "Go $fixture" --verify-columns --settle 0.6 2>/dev/n
 echo "$output"
 check "divider found" $'ok\tthe divider after a column is found under the pointer'
 check "divider fits column" $'ok\tdouble-clicking the divider shrinks a roomy column to its contents'
+check "everything keeps selection" $'ok\tShow Everything keeps the selection'
+check "format restored" $'ok\treturning to a folder restores its remembered view'
+check "format lock" $'ok\tthe format lock stops the format changing on navigation'
 
 output="$("$BIN" --function "Go $fixture" --verify-find-files --settle 0.6 2>/dev/null)"
 echo "$output"

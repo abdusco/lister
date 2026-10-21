@@ -57,7 +57,7 @@ not started. "Mac idiom" notes where the port should not copy Windows.
 | Sort by column | done | |
 | Grouping | todo | `sorting_and_grouping` |
 | Manual sorting | todo | `manual_sorting` |
-| Folder formats (per-folder columns/sort/view) | todo | `folder_options__*`; a good Mac fit as per-folder view settings |
+| Folder formats (per-folder columns/sort/view) | partial: auto-remembered view+sort, format lock | `folder_options__*`; a good Mac fit as per-folder view settings |
 | Expandable folders | todo | `expandable_folders`; NSOutlineView |
 | Flat View | part | Mixed and Mixed (No Folders); Grouped, and the Recreate/Same Folder copy choice, todo |
 | Folder sizes | done | `folder_sizes` |
