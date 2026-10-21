@@ -738,6 +738,12 @@ final class FileNameCell: NSTableCellView {
     }
 }
 
+/// A failure to report when attributes could not be changed.
+struct AttributeFailure: LocalizedError {
+    let message: String
+    var errorDescription: String? { message }
+}
+
 extension Notification.Name {
     static let paneSelectionChanged = Notification.Name("lister.paneSelectionChanged")
     static let paneDidActivate = Notification.Name("lister.paneDidActivate")

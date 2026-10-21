@@ -76,6 +76,7 @@ enum AppMenu {
         menu.addItem(.separator())
 
         menu.addItem(entry("Get Info", #selector(FileCommandActions.getInfo(_:)), "i"))
+        menu.addItem(entry("Change Attributes & Times…", #selector(FileCommandActions.changeAttributes(_:)), ""))
         menu.addItem(entry("Reveal in Finder", #selector(FileCommandActions.revealInFinder(_:)), "r", [.command, .shift]))
         menu.addItem(.separator())
 

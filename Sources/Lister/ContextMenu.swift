@@ -27,6 +27,7 @@ enum PaneAction: Equatable {
     case changeView(ViewMode)
     case openInTerminal
     case eject
+    case attributes
     case archive(ArchiveSupport.Format)
     case extractHere
     case extractToOtherPane
@@ -57,6 +58,7 @@ enum ContextMenuBuilder {
             add("Open With", .openWith)
             menu.addItem(.separator())
             add("Get Info", .getInfo)
+            add("Change Attributes…", .attributes)
             add("Rename…", .rename, key: "")
             add("Duplicate", .duplicate)
             add("Copy Path", .copyPath)

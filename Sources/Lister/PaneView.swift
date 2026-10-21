@@ -1194,6 +1194,23 @@ final class PaneView: NSViewController {
 
     // MARK: - Archives
 
+    /// SetAttr: with nothing to change the dialog opens; otherwise the request
+    /// is applied to `urls` (the selection by default).
+    func changeAttributes(_ request: SetAttrRequest? = nil, urls: [URL]? = nil) {
+        let targets = urls ?? selectedItems.map(\.url)
+        guard !targets.isEmpty else { return }
+        var change = request ?? SetAttrRequest()
+        if !change.changesAnything {
+            guard let chosen = SetAttrDialog(items: targets).run() else { return }
+            change = chosen
+        }
+        let final = change
+        runArchiveJob({
+            let report = AttributeEngine.apply(final, to: targets)
+            if let first = report.failures.first { throw AttributeFailure(message: first) }
+        }, then: { [weak self] in self?.reload() })
+    }
+
     /// Runs archive work off the main thread; a failure shows its reason.
     func runArchiveJob(_ work: @escaping @Sendable () throws -> Void, then finish: @escaping () -> Void) {
         statusBar.update(message: "Working…")
@@ -1419,6 +1436,8 @@ final class PaneView: NSViewController {
             for target in targets {
                 if let volume = VolumeEjector.ejectableVolume(target.url) { VolumeEjector.eject(volume) }
             }
+        case .attributes:
+            changeAttributes(urls: targets.map(\.url))
         case .archive(let format):
             createArchive(targets.map(\.url), format: format)
         case .extractHere:

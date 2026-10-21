@@ -307,6 +307,18 @@ output="$(select_state --function "Select one.txt" --function "Select SIMILAR")"
 output="$(select_state --function "Select one.txt" --function "Select SAVE" --function "Select NONE" --function "Select RESTORE")"; check "Select SAVE and RESTORE" "selected=1"
 output="$(select_state --function "Select FIRST" --function "Select NEXT")"; check "Select FIRST then NEXT" "selected=1"
 
+attrfix="$(mktemp -d)"
+echo x > "$attrfix/one.txt"
+output="$("$BIN" --function "Go $attrfix" --verify-attributes --settle 0.6 2>/dev/null)"
+echo "$output"
+check "attr hides" $'ok\tSetAttr on the selection hides the file'
+check "attr comment" $'ok\tSetAttr sets the description'
+check "attr dialog flags" $'ok\tthe dialog turns checked attributes on and cleared ones off'
+check "attr dialog comment" $'ok\tthe dialog\'s description becomes the request\'s'
+check "attr dialog time" $'ok\ta ticked timestamp is part of the request'
+check "attr dialog untick" $'ok\tan unticked timestamp is left alone'
+check "attr applied" $'ok\tthe dialog\'s request is applied'
+
 syncfix="$(mktemp -d)"
 output="$("$BIN" --function "Go $syncfix" --verify-sync --settle 0.6 2>/dev/null)"
 echo "$output"

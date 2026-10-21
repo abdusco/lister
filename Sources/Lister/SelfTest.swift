@@ -63,6 +63,7 @@ enum SelfTest {
         case verifyGrouping
         case verifyJobs
         case verifySync
+        case verifyAttributes
         case verifyArchives
         case verifySwap
         case verifySidebar
@@ -135,6 +136,8 @@ enum SelfTest {
                 options.steps.append(.verifyNavigation)
             case "--verify-archives":
                 options.steps.append(.verifyArchives)
+            case "--verify-attributes":
+                options.steps.append(.verifyAttributes)
             case "--verify-sync":
                 options.steps.append(.verifySync)
             case "--verify-jobs":
@@ -221,6 +224,8 @@ enum SelfTest {
                 verifyFolderSizes(controller)
             case .verifyArchives:
                 verifyArchives(controller)
+            case .verifyAttributes:
+                verifyAttributes(controller)
             case .verifySync:
                 verifySync(controller)
             case .verifyJobs:
@@ -666,6 +671,44 @@ enum SelfTest {
         panel.close()
         try? manager.removeItem(at: left)
         try? manager.removeItem(at: right)
+        if failed { exit(1) }
+    }
+
+    private static func verifyAttributes(_ controller: MainWindowController) {
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
+        var failed = false
+        func check(_ condition: Bool, _ message: String) {
+            print("\(condition ? "ok" : "FAIL")\t\(message)")
+            if !condition { failed = true }
+        }
+        func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.8)) }
+        let pane = controller.activePaneRef
+        let file = pane.currentURL.appendingPathComponent("one.txt")
+        pane.selectRows(IndexSet(integer: pane.allItems.firstIndex { $0.name == "one.txt" } ?? 0))
+        var request = SetAttrRequest()
+        request.turnOn = "h"
+        request.description = "from the test"
+        pane.changeAttributes(request)
+        settle()
+        check(AttributeEngine.isHidden(file), "SetAttr on the selection hides the file")
+        check(AttributeEngine.finderComment(of: file) == "from the test", "SetAttr sets the description")
+        let dialog = SetAttrDialog(items: [file])
+        dialog.configure(locked: true, hidden: false, comment: "dialog comment", modified: Date(timeIntervalSince1970: 1_200_000_000))
+        let built = dialog.request()
+        check(built.turnOn == "r" && built.turnOff == "h", "the dialog turns checked attributes on and cleared ones off")
+        check(built.description == "dialog comment", "the dialog's description becomes the request's")
+        if case .absolute? = built.modified { check(true, "a ticked timestamp is part of the request") }
+        else { check(false, "a ticked timestamp is part of the request") }
+        check(built.created == nil, "an unticked timestamp is left alone")
+        pane.changeAttributes(built, urls: [file])
+        settle()
+        check(AttributeEngine.isLocked(file) && !AttributeEngine.isHidden(file), "the dialog's request is applied")
+        var undo = SetAttrRequest()
+        undo.turnOff = "rh"
+        undo.description = ""
+        pane.changeAttributes(undo, urls: [file])
+        settle()
+        check(!AttributeEngine.isLocked(file), "cleared again")
         if failed { exit(1) }
     }
 

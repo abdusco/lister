@@ -24,6 +24,7 @@ import ListerCore
     func deleteSelection(_ sender: Any?)
 
     func getInfo(_ sender: Any?)
+    func changeAttributes(_ sender: Any?)
     func revealInFinder(_ sender: Any?)
 
     func selectAll(_ sender: Any?)
@@ -165,6 +166,7 @@ extension MainWindowController: FileCommandActions {
         activePaneRef.perform(.delete, on: nil)
     }
     @objc func getInfo(_ sender: Any?) { activePaneRef.perform(.getInfo, on: nil) }
+    @objc func changeAttributes(_ sender: Any?) { activePaneRef.perform(.attributes, on: nil) }
     @objc func revealInFinder(_ sender: Any?) { activePaneRef.perform(.revealInFinder, on: nil) }
 
     // MARK: Selection
@@ -341,6 +343,7 @@ final class CommandFallback: NSResponder, FileCommandActions {
     @objc func trashSelection(_ sender: Any?) {}
     @objc func deleteSelection(_ sender: Any?) {}
     @objc func getInfo(_ sender: Any?) {}
+    @objc func changeAttributes(_ sender: Any?) {}
     @objc func revealInFinder(_ sender: Any?) {}
     override func selectAll(_ sender: Any?) {}
     @objc func invertSelection(_ sender: Any?) {}

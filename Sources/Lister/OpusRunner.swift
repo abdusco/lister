@@ -219,6 +219,23 @@ final class OpusRunner {
             pane.perform(.getInfo, on: nil)
             report.performed.append(command.name)
 
+        case "setattr":
+            let request = SetAttrRequest.decode(command)
+            for name in request.unsupported { report.unsupported.append("SetAttr \(name)") }
+            var urls: [URL]?
+            if !request.files.isEmpty {
+                let folder = pane.currentURL
+                urls = request.files.flatMap { name -> [URL] in
+                    if name.contains("*") || name.contains("?") {
+                        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+                        return names.filter { OpusPathPattern.matches($0, glob: name) }.map { folder.appendingPathComponent($0) }
+                    }
+                    return [name.hasPrefix("/") ? URL(fileURLWithPath: name) : folder.appendingPathComponent(name)]
+                }
+            }
+            pane.changeAttributes(request, urls: urls)
+            report.performed.append(command.name)
+
         case "select":
             executeSelect(command, pane: pane, into: &report)
 

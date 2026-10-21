@@ -1079,6 +1079,74 @@ do {
     checkEqual(recent.groups.map(\.title), ["Today"], "files changed today are grouped as Today")
 }
 
+// MARK: - SetAttr
+
+do {
+    let manager = FileManager.default
+    let root = manager.temporaryDirectory.appendingPathComponent("attr-\(UUID().uuidString)")
+    try? manager.createDirectory(at: root.appendingPathComponent("dir"), withIntermediateDirectories: true)
+    let file = root.appendingPathComponent("f.txt")
+    let inner = root.appendingPathComponent("dir/g.txt")
+    try? "x".write(to: file, atomically: true, encoding: .utf8)
+    try? "y".write(to: inner, atomically: true, encoding: .utf8)
+    func run(_ text: String, on urls: [URL]) -> AttributeEngine.Report {
+        let command = Opus.parse(text).commands[0]
+        return AttributeEngine.apply(SetAttrRequest.decode(command), to: urls)
+    }
+
+    let hide = SetAttrRequest.decode(Opus.parse("SetAttr SETATTR h").commands[0])
+    checkEqual(hide.turnOn, "h", "SetAttr: SETATTR takes the following word")
+    checkEqual(SetAttrRequest.decode(Opus.parse("SetAttr ATTR rca").commands[0]).setExactly, "rca", "SetAttr: ATTR takes the following word")
+    checkEqual(SetAttrRequest.decode(Opus.parse("SetAttr *.xls DESCRIPTION \"Annual\" SETATTR r").commands[0]).files, ["*.xls"], "SetAttr: files are the positional words")
+    check(SetAttrRequest.decode(Opus.parse("SetAttr CLEARATTR hs RECURSE").commands[0]).recurse, "SetAttr: RECURSE")
+    check(!SetAttrRequest.decode(Opus.parse("SetAttr").commands[0]).changesAnything, "SetAttr: no arguments change nothing (the dialog opens)")
+
+    _ = run("SetAttr SETATTR h", on: [file])
+    check(AttributeEngine.isHidden(file), "SetAttr: H hides the file")
+    _ = run("SetAttr TOGGLEATTR h", on: [file])
+    check(!AttributeEngine.isHidden(file), "SetAttr: TOGGLEATTR flips it back")
+    _ = run("SetAttr SETATTR r", on: [file])
+    check(AttributeEngine.isLocked(file), "SetAttr: R locks the file")
+    let timed = run("SetAttr MODIFIED 20080110", on: [file])
+    check(timed.failures.isEmpty, "SetAttr: a locked file's time can still be set (\(timed.failures))")
+    check(AttributeEngine.isLocked(file), "SetAttr: and it stays locked")
+    _ = run("SetAttr CLEARATTR r", on: [file])
+    check(!AttributeEngine.isLocked(file), "SetAttr: CLEARATTR unlocks")
+    _ = run("SetAttr ATTR h", on: [file])
+    check(AttributeEngine.isHidden(file) && !AttributeEngine.isLocked(file), "SetAttr: ATTR sets exactly those")
+    _ = run("SetAttr ATTR n", on: [file])
+    check(!AttributeEngine.isHidden(file), "SetAttr: N clears the attributes")
+
+    let unsupported = run("SetAttr SETATTR c", on: [file])
+    check(unsupported.unsupported.contains("attribute C"), "SetAttr: Windows-only attributes are reported")
+
+    var calendar = Calendar.current
+    calendar.timeZone = .current
+    let modified = (try? manager.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date
+    checkEqual(modified.map { calendar.dateComponents([.year, .month, .day], from: $0) }, DateComponents(year: 2008, month: 1, day: 10), "SetAttr: MODIFIED sets the date")
+    _ = run("SetAttr MODIFIED \"2010-05-06 13:14:15\"", on: [file])
+    let full = (try? manager.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date
+    checkEqual(full.map { calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: $0) }, DateComponents(year: 2010, month: 5, day: 6, hour: 13, minute: 14, second: 15), "SetAttr: a date and time")
+    _ = run("SetAttr MODIFIED 07:00:00", on: [file])
+    let timeOnly = (try? manager.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date
+    checkEqual(timeOnly.map { calendar.dateComponents([.month, .day, .hour], from: $0) }, DateComponents(month: 5, day: 6, hour: 7), "SetAttr: a time alone keeps the date")
+    _ = run("SetAttr CREATED=modified", on: [file])
+    let created = (try? manager.attributesOfItem(atPath: file.path))?[.creationDate] as? Date
+    checkEqual(created, timeOnly, "SetAttr: CREATED=modified copies the modified time")
+    _ = run("SetAttr MODIFIED=now", on: [file])
+    let nowDate = (try? manager.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date
+    check(abs(nowDate?.timeIntervalSinceNow ?? 1e9) < 5, "SetAttr: MODIFIED=now")
+
+    _ = run("SetAttr DESCRIPTION \"Annual results\"", on: [file])
+    checkEqual(AttributeEngine.finderComment(of: file), "Annual results", "SetAttr: DESCRIPTION sets the Finder comment")
+    _ = run("SetAttr SETDESCRIPTION", on: [file])
+    check(AttributeEngine.finderComment(of: file) == nil, "SetAttr: SETDESCRIPTION alone clears it")
+
+    _ = run("SetAttr SETATTR h RECURSE", on: [root.appendingPathComponent("dir")])
+    check(AttributeEngine.isHidden(inner), "SetAttr: RECURSE reaches files inside folders")
+    try? manager.removeItem(at: root)
+}
+
 // MARK: - Synchronize
 
 do {
