@@ -299,6 +299,10 @@ final class PaneView: NSViewController {
 
     func reload() {
         // An explicit reload (Refresh, or toggling sizes) recalculates totals.
+        // A walk still running would refill the cache behind the fresh listing,
+        // which arrives sorted without totals and would then never be re-sorted.
+        sizingJob?.cancel()
+        sizingJob = nil
         folderSizes = [:]
         let url = currentURL
         let order = sortOrder
@@ -323,7 +327,7 @@ final class PaneView: NSViewController {
             reload()
             return
         }
-        let sorted = FileSorter.sort(listing.allItems, by: sortOrder)
+        let sorted = FileSorter.sort(listing.allItems, by: sortOrder, folderSizes: folderSizes)
         let matcher = filter.matcher()
         let visible = sorted.filter { item in
             if !filter.showHidden && item.isHidden { return false }
@@ -374,6 +378,13 @@ final class PaneView: NSViewController {
                     self.detailsView.setFolderSize(total.bytes, for: url)
                 }
             }
+            // Sorting by size is only right once every total is in. Doing it
+            // here, once, rather than per folder, because re-applying the
+            // listing restarts the job.
+            DispatchQueue.main.async {
+                guard let self, !job.isCancelled, self.currentURL == folder,
+                      self.sortOrder.key == .size else { return }
+                self.reFilterLocally()            }
         }
     }
 

@@ -307,9 +307,11 @@ enum SelfTest {
         preferences.calculateFolderSizes = true
 
         let pane = controller.leftPane!
+        let originalOrder = pane.currentSortOrder
+        pane.setSortOrder(ListingSort(key: .size, ascending: true))
         pane.reload()
         settle(1.0)
-
+        let sortedNames = pane.allItems.map(\.name)
         // Looked up by the listing's own URLs, which may be resolved (/private/var)
         // where the path that was navigated to is not.
         func url(_ name: String) -> URL? { pane.allItems.first { $0.name == name }?.url }
@@ -320,6 +322,7 @@ enum SelfTest {
         settle(0.3)
         let cleared = url("Alpha").flatMap { pane.calculatedFolderSize(for: $0) }
         preferences.calculateFolderSizes = original
+        pane.setSortOrder(originalOrder)
 
         var failed = false
         func check(_ condition: Bool, _ message: String) {
@@ -329,6 +332,7 @@ enum SelfTest {
         check(alpha == 5, "a folder's total is the sum of the files inside it, nested ones included")
         check(beta == 0, "an empty folder totals zero")
         check(cleared == nil, "turning the option off drops the totals")
+        check(sortedNames == ["Beta", "Alpha"], "sorting by size orders folders by their totals")
         if failed { exit(1) }
     }
 
