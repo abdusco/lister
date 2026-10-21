@@ -92,3 +92,7 @@ The clone is built against Directory Opus 13.25. `docs/opus-reference.md`
 records how the installation was extracted, what each artifact is authoritative
 for, and how to regenerate the derived analysis in `analysis/`. The extracted
 binaries themselves live in gitignored `reference/`.
+
+The manual is mirrored as raw wiki text in `reference/manual/` (not shipped with
+the installer; fetched from docs.dopus.com). `docs/feature-survey.md` maps it to
+what is and is not built.
