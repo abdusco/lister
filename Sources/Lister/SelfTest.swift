@@ -479,12 +479,23 @@ enum SelfTest {
 
         controller.findFiles(nil)
         guard let panel = controller.findPanel else { print("FAIL\tFind Files opens its panel"); exit(1) }
-        check(panel.window?.isVisible == true, "Find Files opens its panel")
+        check(!panel.isHidden, "Find Files opens its panel")
+        controller.window?.contentView?.layoutSubtreeIfNeeded()
+        let panelBox = panel.convert(panel.bounds, to: nil)
+        let paneBox = pane.view.convert(pane.view.bounds, to: nil)
+        check(abs(panelBox.width - (controller.window?.contentView?.frame.width ?? 0)) < 1 && panelBox.maxY <= paneBox.minY + 1,
+              "the panel is docked below the panes, full width")
         let margins = panel.inputMargins()
-        check(margins.allSatisfy { abs($0.trailing - 16) < 0.5 } && margins.allSatisfy { $0.leading > 16 },
-              "inputs run to the same right margin")
-        panel.window?.setContentSize(NSSize(width: 800, height: panel.window?.contentView?.frame.height ?? 400))
-        check(panel.inputMargins().allSatisfy { abs($0.trailing - 16) < 0.5 }, "inputs stay anchored when the panel is resized")
+        check(margins.allSatisfy { abs($0.trailing - 16) < 0.5 }, "inputs run to the same right margin")
+        panel.setShrunk(true)
+        controller.window?.contentView?.layoutSubtreeIfNeeded()
+        check(panel.frame.height < 60, "shrinking leaves only the title bar")
+        panel.setShrunk(false)
+        controller.window?.contentView?.layoutSubtreeIfNeeded()
+        check(panel.frame.height > 120, "expanding restores the panel")
+        let width = controller.window?.frame.width ?? 0
+        controller.window?.setContentSize(NSSize(width: width + 300, height: controller.window?.frame.height ?? 600))
+        check(panel.inputMargins().allSatisfy { abs($0.trailing - 16) < 0.5 }, "inputs stay anchored when the window is resized")
 
         var criteria = FindCriteria()
         criteria.name = "*.txt"
@@ -492,11 +503,13 @@ enum SelfTest {
         settle()
         check(found.map(\.name).sorted() == ["inner.txt", "one.txt", "two.txt"], "the search finds files in subfolders")
         check(pane.isShowingCollection, "the results replace the folder listing")
+        check(pane.pathBar.shownCollection == "coll://Find Results/", "the path bar says the pane shows Find Results")
         check(pane.allItems.map(\.name).sorted() == ["inner.txt", "one.txt", "two.txt"], "the pane lists the results")
 
         pane.navigate(to: start.appendingPathComponent("Beta"))
         settle()
         check(!pane.isShowingCollection, "navigating away leaves the results")
+        check(pane.pathBar.shownCollection == nil, "the path bar goes back to the folder path")
         if failed { exit(1) }
     }
 
@@ -809,7 +822,7 @@ enum SelfTest {
     private static func capture(_ controller: MainWindowController, to path: String, frame: Bool) {
         // The content view stops at the title bar; the frame view is the window
         // as a whole, which is what shows whether the toolbar fits.
-        let window = controller.findPanel?.window?.isVisible == true ? controller.findPanel?.window : controller.window
+        let window = controller.window
         guard let view = frame ? window?.contentView?.superview : window?.contentView else {
             FileHandle.standardError.write(Data("capture: no window\n".utf8))
             return

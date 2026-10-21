@@ -3,10 +3,11 @@ import ListerCore
 
 /// Opus's Find Files tool in Simple mode (Tools ▸ Find Files).
 ///
-/// Opus docks it at the bottom of the Lister; here it is a small utility panel.
-/// Results go into the active pane as a collection, and Refine searches only
-/// the previous results.
-final class FindPanelController: NSWindowController {
+/// Like Opus's utility panel it sits at the bottom of the Lister, below both
+/// panes, with a title bar whose button shrinks it to just that bar. Results go
+/// into the active pane as a collection, and Refine searches only the previous
+/// results.
+final class FindPanelController: NSView {
     private let nameField = NSTextField()
     private let modePopup = NSPopUpButton()
     private let caseCheck = NSButton(checkboxWithTitle: "Case sensitive", target: nil, action: nil)
@@ -46,23 +47,43 @@ final class FindPanelController: NSWindowController {
 
     init(targetPane: @escaping () -> PaneView) {
         self.targetPane = targetPane
-        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 560, height: 440),
-                            styleMask: [.titled, .closable, .resizable, .utilityWindow],
-                            backing: .buffered, defer: false)
-        panel.title = "Find Files"
-        panel.isFloatingPanel = true
-        panel.hidesOnDeactivate = false
-        super.init(window: panel)
-        build(in: panel)
+        super.init(frame: .zero)
+        build()
         reset()
+        isHidden = true
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
+    private let bodyView = NSView()
+    private let shrinkButton = NSButton()
+    private(set) var isShrunk = false
+    private var expandedBottom: NSLayoutConstraint?
+    private var shrunkBottom: NSLayoutConstraint?
+
+    /// Shows the panel, expanded, with the name field ready to type in.
     func present(location: URL) {
         if !running { locationField.stringValue = location.path }
-        showWindow(nil)
+        isHidden = false
+        setShrunk(false)
         window?.makeFirstResponder(nameField)
+    }
+
+    func close() {
+        job?.cancel()
+        isHidden = true
+    }
+
+    /// The panel's shrink button: collapses it to its title bar.
+    @objc private func toggleShrunk() { setShrunk(!isShrunk) }
+
+    func setShrunk(_ value: Bool) {
+        isShrunk = value
+        bodyView.isHidden = value
+        // Hidden views still take part in layout, so swap which edge sets the height.
+        expandedBottom?.isActive = !value
+        shrunkBottom?.isActive = value
+        shrinkButton.image = NSImage(systemSymbolName: value ? "chevron.up" : "chevron.down", accessibilityDescription: value ? "Expand" : "Shrink")
     }
 
     // MARK: Layout
@@ -73,7 +94,7 @@ final class FindPanelController: NSWindowController {
         return field
     }
 
-    private func build(in panel: NSPanel) {
+    private func build() {
         modePopup.addItems(withTitles: ["Wildcards", "Regular expressions", "Any word"])
         kindPopup.addItems(withTitles: ["All files and folders", "Files", "Folders", "Junctions and Links"])
         for (title, _) in Self.sizeTests { sizePopup.addItem(withTitle: title) }
@@ -121,7 +142,19 @@ final class FindPanelController: NSWindowController {
         // Rows with a spare trailing space so the leading controls keep their size.
         func options(_ views: [NSView]) -> NSStackView { row(views + [NSView()]) }
 
-        let grid = NSGridView(views: [
+        func makeGrid(_ rows: [[NSView]]) -> NSGridView {
+            let grid = NSGridView(views: rows)
+            grid.rowSpacing = 8
+            grid.columnSpacing = 10
+            grid.column(at: 0).xPlacement = .trailing
+            grid.column(at: 1).xPlacement = .fill
+            for index in 0..<grid.numberOfRows { grid.row(at: index).yPlacement = .center }
+            grid.translatesAutoresizingMaskIntoConstraints = false
+            return grid
+        }
+        // As in Opus, the criteria sit on the left and the options common to
+        // both modes (where, subfolders, exclude, buttons) on the right.
+        let criteria = makeGrid([
             [label("Name"), nameField],
             [NSView(), options([modePopup, caseCheck, partialCheck])],
             [label("Text"), textField],
@@ -129,32 +162,80 @@ final class FindPanelController: NSWindowController {
             [label("Type"), options([kindPopup])],
             [label("Date"), options([datePopup, datePicker1, datePicker2, daysField])],
             [label("Size"), options([sizePopup, sizeField1, sizeField2])],
+        ])
+        let common = makeGrid([
             [label("Find in"), locationField],
             [NSView(), options([subfoldersCheck, hiddenCheck])],
             [label("Exclude"), excludeField],
-            [NSView(), row([status, resetButton, refineButton, findButton])],
         ])
-        grid.rowSpacing = 10
-        grid.columnSpacing = 10
-        grid.column(at: 0).xPlacement = .trailing
-        grid.column(at: 1).xPlacement = .fill
-        for index in 0..<grid.numberOfRows { grid.row(at: index).yPlacement = .center }
-        grid.translatesAutoresizingMaskIntoConstraints = false
+        let buttons = row([status, resetButton, refineButton, findButton])
+        let right = NSStackView(views: [common, NSView(), buttons])
+        right.orientation = .vertical
+        right.alignment = .leading
+        right.spacing = 8
+        right.translatesAutoresizingMaskIntoConstraints = false
+        common.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        for view in [common, buttons] { view.trailingAnchor.constraint(equalTo: right.trailingAnchor).isActive = true }
 
-        let content = panel.contentView!
-        content.addSubview(grid)
+        // Title bar: tool name on the left, shrink and close on the right.
+        let title = NSPopUpButton()
+        title.addItem(withTitle: "Find Files")
+        title.isBordered = false
+        title.font = .systemFont(ofSize: 12, weight: .semibold)
+        shrinkButton.isBordered = false
+        shrinkButton.target = self
+        shrinkButton.action = #selector(toggleShrunk)
+        shrinkButton.toolTip = "Shrink"
+        let closeButton = NSButton(image: NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close")!,
+                                   target: self, action: #selector(closePressed))
+        closeButton.isBordered = false
+        closeButton.toolTip = "Close"
+        setShrunk(false)
+        let spacer = NSView()
+        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let titleBar = row([title, spacer, shrinkButton, closeButton])
+        titleBar.translatesAutoresizingMaskIntoConstraints = false
+        let rule = NSBox()
+        rule.boxType = .separator
+        rule.translatesAutoresizingMaskIntoConstraints = false
+
+        // Both halves share the width equally and stretch with the Lister.
+        let columns = NSStackView(views: [criteria, right])
+        columns.orientation = .horizontal
+        columns.alignment = .top
+        columns.distribution = .fillEqually
+        columns.spacing = 24
+        columns.translatesAutoresizingMaskIntoConstraints = false
+
+        bodyView.translatesAutoresizingMaskIntoConstraints = false
+        bodyView.addSubview(columns)
+        translatesAutoresizingMaskIntoConstraints = false
+        addSubview(rule)
+        addSubview(titleBar)
+        addSubview(bodyView)
+        let margin: CGFloat = 16
         NSLayoutConstraint.activate([
-            grid.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 16),
-            grid.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -16),
-            grid.topAnchor.constraint(equalTo: content.topAnchor, constant: 16),
-            grid.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -16),
-            content.widthAnchor.constraint(greaterThanOrEqualToConstant: 460),
+            rule.topAnchor.constraint(equalTo: topAnchor),
+            rule.leadingAnchor.constraint(equalTo: leadingAnchor),
+            rule.trailingAnchor.constraint(equalTo: trailingAnchor),
+            titleBar.topAnchor.constraint(equalTo: topAnchor, constant: 4),
+            titleBar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: margin - 6),
+            titleBar.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -margin),
+            bodyView.topAnchor.constraint(equalTo: titleBar.bottomAnchor, constant: 6),
+            bodyView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            bodyView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            columns.topAnchor.constraint(equalTo: bodyView.topAnchor),
+            columns.leadingAnchor.constraint(equalTo: bodyView.leadingAnchor, constant: margin),
+            columns.trailingAnchor.constraint(equalTo: bodyView.trailingAnchor, constant: -margin),
+            columns.bottomAnchor.constraint(equalTo: bodyView.bottomAnchor, constant: -margin),
         ])
-        content.layoutSubtreeIfNeeded()
-        panel.setContentSize(NSSize(width: 560, height: grid.fittingSize.height + 32))
-        panel.contentMinSize = NSSize(width: 460, height: grid.fittingSize.height + 32)
-        panel.contentMaxSize = NSSize(width: 1400, height: grid.fittingSize.height + 32)
+        // Shrunk, only the title bar is left.
+        expandedBottom = bodyView.bottomAnchor.constraint(equalTo: bottomAnchor)
+        shrunkBottom = titleBar.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -6)
+        setShrunk(isShrunk)
     }
+
+    @objc private func closePressed() { close() }
 
     // MARK: State
 
@@ -279,11 +360,12 @@ final class FindPanelController: NSWindowController {
         resetButton.isEnabled = !value
     }
 
-    /// Test hook: the gaps between each full-width input and the panel's edges.
+    /// Test hook: the gaps between the right-hand inputs and the panel's edges.
     func inputMargins() -> [(leading: CGFloat, trailing: CGFloat)] {
-        guard let content = window?.contentView else { return [] }
+        guard !isHidden else { return [] }
+        let content = self
         content.layoutSubtreeIfNeeded()
-        return [nameField, textField, locationField, excludeField].map {
+        return [locationField, excludeField].map {
             let frame = $0.convert($0.bounds, to: content)
             return (frame.minX, content.bounds.width - frame.maxX)
         }

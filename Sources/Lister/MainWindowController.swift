@@ -165,7 +165,23 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         self.horizontalSplit = horizontal
 
         let content = NSView()
-        content.addSubview(horizontal)
+        let findPanel = FindPanelController(targetPane: { [unowned self] in self.activePaneRef })
+        self.findPanel = findPanel
+        // The utility panel sits below both panes and collapses out of the
+        // layout while hidden.
+        let column = NSStackView(views: [horizontal, findPanel])
+        column.orientation = .vertical
+        column.spacing = 0
+        column.alignment = .leading
+        column.distribution = .fill
+        column.translatesAutoresizingMaskIntoConstraints = false
+        horizontal.setContentHuggingPriority(.defaultLow, for: .vertical)
+        findPanel.setContentHuggingPriority(.required, for: .vertical)
+        content.addSubview(column)
+        NSLayoutConstraint.activate([
+            horizontal.widthAnchor.constraint(equalTo: column.widthAnchor),
+            findPanel.widthAnchor.constraint(equalTo: column.widthAnchor),
+        ])
         // The window uses a full-size content view so the sidebar's material can
         // run to the top edge, which means the content view spans the title bar
         // too. Scroll views inset themselves for that automatically, but the
@@ -173,10 +189,10 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         // out underneath the toolbar. The safe area is exactly the title bar and
         // toolbar, so everything below it starts where it should.
         NSLayoutConstraint.activate([
-            horizontal.topAnchor.constraint(equalTo: content.safeAreaLayoutGuide.topAnchor),
-            horizontal.bottomAnchor.constraint(equalTo: content.bottomAnchor),
-            horizontal.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            horizontal.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            column.topAnchor.constraint(equalTo: content.safeAreaLayoutGuide.topAnchor),
+            column.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+            column.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            column.trailingAnchor.constraint(equalTo: content.trailingAnchor),
         ])
         window.contentView = content
 

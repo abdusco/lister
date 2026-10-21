@@ -9,6 +9,8 @@ final class PathBar: ActivatingView {
     private let crumbStack = NSStackView()
 
     var onNavigate: ((URL) -> Void)?
+    /// The `coll://` path being shown in place of a folder path, if any.
+    private(set) var shownCollection: String?
 
     private var currentURL: URL = PathUtil.normalize(URL(fileURLWithPath: NSHomeDirectory()))
 
@@ -62,8 +64,31 @@ final class PathBar: ActivatingView {
         ])
     }
 
+    /// Shows a results collection instead of a folder path, as Opus does with
+    /// `coll://Find Results/`.
+    func showCollection(name: String, detail: String) {
+        shownCollection = "coll://\(name)/"
+        for view in crumbStack.arrangedSubviews {
+            crumbStack.removeArrangedSubview(view)
+            view.removeFromSuperview()
+        }
+        let icon = NSImageView(image: NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: "Search results")!)
+        icon.contentTintColor = .controlAccentColor
+        let path = NSTextField(labelWithString: "coll://\(name)/")
+        path.font = .systemFont(ofSize: 12, weight: .semibold)
+        path.textColor = .controlAccentColor
+        let extra = NSTextField(labelWithString: detail)
+        extra.font = .systemFont(ofSize: 11)
+        extra.textColor = .secondaryLabelColor
+        extra.lineBreakMode = .byTruncatingMiddle
+        crumbStack.spacing = 6
+        for view in [icon, path, extra] { crumbStack.addArrangedSubview(view) }
+    }
+
     /// Rebuilds the breadcrumbs for a new location.
     func update(url: URL) {
+        shownCollection = nil
+        crumbStack.spacing = 0
         currentURL = url.standardizedFileURL
 
         for view in crumbStack.arrangedSubviews {

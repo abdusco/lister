@@ -225,9 +225,7 @@ extension MainWindowController: FileCommandActions {
     @objc func toggleSidebar(_ sender: Any?) { toggleSidebar() }
     @objc func focusFilter(_ sender: Any?) { activePaneRef.focusFilter() }
     @objc func findFiles(_ sender: Any?) {
-        let panel = findPanel ?? FindPanelController(targetPane: { [unowned self] in self.activePaneRef })
-        findPanel = panel
-        panel.present(location: activePaneRef.currentURL)
+        findPanel?.present(location: activePaneRef.currentURL)
     }
 
     // MARK: Navigation

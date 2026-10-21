@@ -311,11 +311,16 @@ output="$("$BIN" --function "Go $fixture" --verify-find-files --settle 0.6 2>/de
 echo "$output"
 check "find files opens its panel" $'ok\tFind Files opens its panel'
 check "find inputs share a margin" $'ok\tinputs run to the same right margin'
-check "find inputs stay anchored" $'ok\tinputs stay anchored when the panel is resized'
+check "find inputs stay anchored" $'ok\tinputs stay anchored when the window is resized'
+check "find panel docked" $'ok\tthe panel is docked below the panes, full width'
+check "find panel shrinks" $'ok\tshrinking leaves only the title bar'
+check "find panel expands" $'ok\texpanding restores the panel'
 check "find files recurses" $'ok\tthe search finds files in subfolders'
 check "find results shown" $'ok\tthe results replace the folder listing'
 check "find results listed" $'ok\tthe pane lists the results'
 check "find results leave" $'ok\tnavigating away leaves the results'
+check "find path bar says so" $'ok\tthe path bar says the pane shows Find Results'
+check "find path bar recovers" $'ok\tthe path bar goes back to the folder path'
 
 output="$("$BIN" --function "Go $fixture" --verify-find --settle 0.6 2>/dev/null)"
 echo "$output"

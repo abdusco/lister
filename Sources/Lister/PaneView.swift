@@ -10,7 +10,7 @@ final class PaneView: NSViewController {
 
     // MARK: - Controls
 
-    private let pathBar = PathBar()
+    let pathBar = PathBar()
     let tabBar = FolderTabBar()
     private let filterField = FilterField()
     private let filterOptionsButton = NSButton()
@@ -64,6 +64,17 @@ final class PaneView: NSViewController {
     private var collection: [FileItem]?
     private var collectionBase: URL?
     var isShowingCollection: Bool { collection != nil && collectionBase == currentURL }
+
+    /// What the path bar says: the folder, or the results collection.
+    func updatePathBar() {
+        if isShowingCollection, let collection {
+            pathBar.showCollection(
+                name: "Find Results",
+                detail: "\(collection.count) item\(collection.count == 1 ? "" : "s") found in \(currentURL.path)")
+        } else {
+            pathBar.update(url: currentURL)
+        }
+    }
 
     func showCollection(_ items: [FileItem], base: URL) {
         collection = items
@@ -120,6 +131,8 @@ final class PaneView: NSViewController {
         swap(&flatView, &other.flatView)
         swap(&folderSizes, &other.folderSizes)
         swap(&sizedFolder, &other.sizedFolder)
+        swap(&collection, &other.collection)
+        swap(&collectionBase, &other.collectionBase)
 
         pendingSelection = theirs
         other.pendingSelection = mine
@@ -145,7 +158,7 @@ final class PaneView: NSViewController {
         pendingSelection = state.selection
         listing = nil
         applyViewMode()
-        pathBar.update(url: currentURL)
+        updatePathBar()
         reload()
     }
     /// The current folder's volume, read once per folder for the status bar.
@@ -405,7 +418,7 @@ final class PaneView: NSViewController {
         currentURL = target
         flatView = .off
         pendingSelection = []
-        pathBar.update(url: currentURL)
+        updatePathBar()
         NotificationCenter.default.post(name: .paneDidNavigate, object: self)
         reload()
     }
@@ -543,7 +556,7 @@ final class PaneView: NSViewController {
 
     private func applyListing() {
         guard let listing else { return }
-        pathBar.update(url: currentURL)
+        updatePathBar()
 
         detailsView.setLocationVisible(flatView != .off || isShowingCollection)
         let items = listing.visibleItems
@@ -717,7 +730,7 @@ final class PaneView: NSViewController {
         forwardStack.append(currentURL)
         currentURL = previous
         pendingSelection = selectionByFolder[previous] ?? []
-        pathBar.update(url: currentURL)
+        updatePathBar()
         NotificationCenter.default.post(name: .paneDidNavigate, object: self)
         reload()
     }
@@ -728,7 +741,7 @@ final class PaneView: NSViewController {
         backStack.append(currentURL)
         currentURL = next
         pendingSelection = selectionByFolder[next] ?? []
-        pathBar.update(url: currentURL)
+        updatePathBar()
         NotificationCenter.default.post(name: .paneDidNavigate, object: self)
         reload()
     }
