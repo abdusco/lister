@@ -47,7 +47,7 @@ final class FindPanelController: NSWindowController {
     init(targetPane: @escaping () -> PaneView) {
         self.targetPane = targetPane
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 560, height: 440),
-                            styleMask: [.titled, .closable, .utilityWindow],
+                            styleMask: [.titled, .closable, .resizable, .utilityWindow],
                             backing: .buffered, defer: false)
         panel.title = "Find Files"
         panel.isFloatingPanel = true
@@ -66,6 +66,12 @@ final class FindPanelController: NSWindowController {
     }
 
     // MARK: Layout
+
+    private func label(_ text: String) -> NSTextField {
+        let field = NSTextField(labelWithString: text)
+        field.alignment = .right
+        return field
+    }
 
     private func build(in panel: NSPanel) {
         modePopup.addItems(withTitles: ["Wildcards", "Regular expressions", "Any word"])
@@ -91,51 +97,63 @@ final class FindPanelController: NSWindowController {
         status.textColor = .secondaryLabelColor
         status.lineBreakMode = .byTruncatingMiddle
 
+        // A two-column grid: right-aligned labels, and a content column that
+        // takes the rest of the width. Inputs fill it, so resizing the window
+        // stretches them and keeps both side margins equal.
         func row(_ views: [NSView]) -> NSStackView {
             let stack = NSStackView(views: views)
             stack.orientation = .horizontal
             stack.spacing = 8
+            stack.distribution = .fill
             return stack
         }
-        func label(_ text: String) -> NSTextField {
-            let field = NSTextField(labelWithString: text)
-            field.alignment = .right
+        func fill(_ view: NSView) { view.setContentHuggingPriority(.defaultLow, for: .horizontal) }
+        let fixed: [NSView] = [modePopup, kindPopup, datePopup, sizePopup, caseCheck, partialCheck,
+                               textCaseCheck, subfoldersCheck, hiddenCheck]
+        for view in fixed { view.setContentHuggingPriority(.required, for: .horizontal) }
+        for field in [nameField, textField, locationField, excludeField] { fill(field) }
+        for field in [sizeField1, sizeField2, daysField] {
             field.widthAnchor.constraint(equalToConstant: 64).isActive = true
-            return field
         }
-        for field in [nameField, textField, locationField, excludeField] {
-            field.widthAnchor.constraint(greaterThanOrEqualToConstant: 220).isActive = true
-        }
-        for field in [sizeField1, sizeField2, daysField] { field.widthAnchor.constraint(equalToConstant: 60).isActive = true }
+        status.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        status.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        let rows: [NSView] = [
-            row([label("Name"), nameField]),
-            row([label(""), modePopup, caseCheck, partialCheck]),
-            row([label("Text"), textField]),
-            row([label(""), textCaseCheck]),
-            row([label("Type"), kindPopup]),
-            row([label("Date"), datePopup, datePicker1, datePicker2, daysField]),
-            row([label("Size"), sizePopup, sizeField1, sizeField2]),
-            row([label("Find in"), locationField]),
-            row([label(""), subfoldersCheck, hiddenCheck]),
-            row([label("Exclude"), excludeField]),
-        ]
-        let buttons = row([status, NSView(), resetButton, refineButton, findButton])
-        let stack = NSStackView(views: rows + [buttons])
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 10
-        stack.edgeInsets = NSEdgeInsets(top: 14, left: 14, bottom: 14, right: 14)
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        let content = panel.contentView!
-        content.addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-            stack.topAnchor.constraint(equalTo: content.topAnchor),
-            buttons.trailingAnchor.constraint(equalTo: stack.trailingAnchor, constant: -14),
+        // Rows with a spare trailing space so the leading controls keep their size.
+        func options(_ views: [NSView]) -> NSStackView { row(views + [NSView()]) }
+
+        let grid = NSGridView(views: [
+            [label("Name"), nameField],
+            [NSView(), options([modePopup, caseCheck, partialCheck])],
+            [label("Text"), textField],
+            [NSView(), options([textCaseCheck])],
+            [label("Type"), options([kindPopup])],
+            [label("Date"), options([datePopup, datePicker1, datePicker2, daysField])],
+            [label("Size"), options([sizePopup, sizeField1, sizeField2])],
+            [label("Find in"), locationField],
+            [NSView(), options([subfoldersCheck, hiddenCheck])],
+            [label("Exclude"), excludeField],
+            [NSView(), row([status, resetButton, refineButton, findButton])],
         ])
-        panel.setContentSize(stack.fittingSize)
+        grid.rowSpacing = 10
+        grid.columnSpacing = 10
+        grid.column(at: 0).xPlacement = .trailing
+        grid.column(at: 1).xPlacement = .fill
+        for index in 0..<grid.numberOfRows { grid.row(at: index).yPlacement = .center }
+        grid.translatesAutoresizingMaskIntoConstraints = false
+
+        let content = panel.contentView!
+        content.addSubview(grid)
+        NSLayoutConstraint.activate([
+            grid.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 16),
+            grid.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -16),
+            grid.topAnchor.constraint(equalTo: content.topAnchor, constant: 16),
+            grid.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -16),
+            content.widthAnchor.constraint(greaterThanOrEqualToConstant: 460),
+        ])
+        content.layoutSubtreeIfNeeded()
+        panel.setContentSize(NSSize(width: 560, height: grid.fittingSize.height + 32))
+        panel.contentMinSize = NSSize(width: 460, height: grid.fittingSize.height + 32)
+        panel.contentMaxSize = NSSize(width: 1400, height: grid.fittingSize.height + 32)
     }
 
     // MARK: State
@@ -259,6 +277,16 @@ final class FindPanelController: NSWindowController {
         findButton.title = value ? "Stop" : "Find"
         refineButton.isEnabled = !value && !results.isEmpty
         resetButton.isEnabled = !value
+    }
+
+    /// Test hook: the gaps between each full-width input and the panel's edges.
+    func inputMargins() -> [(leading: CGFloat, trailing: CGFloat)] {
+        guard let content = window?.contentView else { return [] }
+        content.layoutSubtreeIfNeeded()
+        return [nameField, textField, locationField, excludeField].map {
+            let frame = $0.convert($0.bounds, to: content)
+            return (frame.minX, content.bounds.width - frame.maxX)
+        }
     }
 
     /// Test hook: runs a search synchronously with these criteria and shows

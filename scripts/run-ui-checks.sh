@@ -310,6 +310,8 @@ output="$(select_state --function "Select FIRST" --function "Select NEXT")"; che
 output="$("$BIN" --function "Go $fixture" --verify-find-files --settle 0.6 2>/dev/null)"
 echo "$output"
 check "find files opens its panel" $'ok\tFind Files opens its panel'
+check "find inputs share a margin" $'ok\tinputs run to the same right margin'
+check "find inputs stay anchored" $'ok\tinputs stay anchored when the panel is resized'
 check "find files recurses" $'ok\tthe search finds files in subfolders'
 check "find results shown" $'ok\tthe results replace the folder listing'
 check "find results listed" $'ok\tthe pane lists the results'

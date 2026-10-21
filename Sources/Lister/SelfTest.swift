@@ -480,6 +480,11 @@ enum SelfTest {
         controller.findFiles(nil)
         guard let panel = controller.findPanel else { print("FAIL\tFind Files opens its panel"); exit(1) }
         check(panel.window?.isVisible == true, "Find Files opens its panel")
+        let margins = panel.inputMargins()
+        check(margins.allSatisfy { abs($0.trailing - 16) < 0.5 } && margins.allSatisfy { $0.leading > 16 },
+              "inputs run to the same right margin")
+        panel.window?.setContentSize(NSSize(width: 800, height: panel.window?.contentView?.frame.height ?? 400))
+        check(panel.inputMargins().allSatisfy { abs($0.trailing - 16) < 0.5 }, "inputs stay anchored when the panel is resized")
 
         var criteria = FindCriteria()
         criteria.name = "*.txt"
