@@ -307,6 +307,17 @@ output="$(select_state --function "Select one.txt" --function "Select SIMILAR")"
 output="$(select_state --function "Select one.txt" --function "Select SAVE" --function "Select NONE" --function "Select RESTORE")"; check "Select SAVE and RESTORE" "selected=1"
 output="$(select_state --function "Select FIRST" --function "Select NEXT")"; check "Select FIRST then NEXT" "selected=1"
 
+tagfix="$(mktemp -d)"
+echo x > "$tagfix/one.txt"
+output="$("$BIN" --function "Go $tagfix" --verify-tags --settle 0.6 2>/dev/null)"
+echo "$output"
+check "tag set" $'ok\tthe Tags menu tags the selection'
+check "tag selected" $'ok\tthe file stays selected after tagging'
+check "tag menu" $'ok\tthe context menu offers coloured tags'
+check "tag toggle" $'ok\tchoosing a tag the file has removes it'
+check "tag several" $'ok\tseveral tags can be set at once'
+check "tag clear" $'ok\tClear Tags removes them all'
+
 attrfix="$(mktemp -d)"
 echo x > "$attrfix/one.txt"
 output="$("$BIN" --function "Go $attrfix" --verify-attributes --settle 0.6 2>/dev/null)"

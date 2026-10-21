@@ -1079,6 +1079,32 @@ do {
     checkEqual(recent.groups.map(\.title), ["Today"], "files changed today are grouped as Today")
 }
 
+// MARK: - Finder tags
+
+do {
+    let manager = FileManager.default
+    let root = manager.temporaryDirectory.appendingPathComponent("tags-\(UUID().uuidString)")
+    try? manager.createDirectory(at: root, withIntermediateDirectories: true)
+    let a = root.appendingPathComponent("a.txt"), b = root.appendingPathComponent("b.txt")
+    try? "a".write(to: a, atomically: true, encoding: .utf8)
+    try? "b".write(to: b, atomically: true, encoding: .utf8)
+    check(FinderTags.apply(["Red"], mode: .replace, to: [a]).isEmpty, "tags: setting a tag works")
+    checkEqual(FinderTags.tags(of: a), ["Red"], "tags: the tag reads back")
+    _ = FinderTags.apply(["green"], mode: .add, to: [a])
+    checkEqual(FinderTags.tags(of: a), ["Red", "Green"], "tags: add keeps the existing ones and fixes the case of standard names")
+    _ = FinderTags.apply(["Red"], mode: .toggle, to: [a, b])
+    checkEqual(FinderTags.tags(of: b), ["Red"], "tags: toggling adds a tag the files don't all have")
+    checkEqual(FinderTags.tags(of: a), ["Red", "Green"], "tags: and leaves those that already had it")
+    _ = FinderTags.apply(["Red"], mode: .toggle, to: [a, b])
+    check(!FinderTags.tags(of: a).contains("Red") && FinderTags.tags(of: b).isEmpty, "tags: toggling removes a tag every file has")
+    _ = FinderTags.apply(["Project"], mode: .replace, to: [b])
+    checkEqual(FinderTags.tags(of: b), ["Project"], "tags: custom tags work too")
+    _ = FinderTags.clear([a, b])
+    check(FinderTags.tags(of: a).isEmpty && FinderTags.tags(of: b).isEmpty, "tags: clear removes all of them")
+    checkEqual(FinderTags.colorIndex(of: "blue"), 4, "tags: standard colours")
+    try? manager.removeItem(at: root)
+}
+
 // MARK: - SetAttr
 
 do {

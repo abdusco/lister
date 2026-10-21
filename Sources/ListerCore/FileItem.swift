@@ -25,7 +25,8 @@ public struct FileItem: Hashable, Sendable, Identifiable {
     public let kind: String
     public let contentType: String?
     public let extensionName: String
-
+    /// Finder tags (the clone's labels), in the order they were assigned.
+    public let tags: [String]
     /// True for anything that a double-click should navigate into rather than open.
     public var isBrowsable: Bool { isDirectory && !isPackage }
 
@@ -50,6 +51,7 @@ public struct FileItem: Hashable, Sendable, Identifiable {
         self.kind = values.localizedTypeDescription ?? (values.isDirectory == true ? "Folder" : "Document")
         self.contentType = values.typeIdentifier
         self.extensionName = url.pathExtension.lowercased()
+        self.tags = values.tagNames ?? []
     }
 
     /// Resource keys required to build a `FileItem`.
@@ -58,7 +60,7 @@ public struct FileItem: Hashable, Sendable, Identifiable {
         .isHiddenKey, .isApplicationKey, .isReadableKey, .isWritableKey,
         .fileSizeKey, .fileAllocatedSizeKey, .totalFileAllocatedSizeKey,
         .contentModificationDateKey, .creationDateKey, .contentAccessDateKey,
-        .localizedTypeDescriptionKey, .typeIdentifierKey,
+        .localizedTypeDescriptionKey, .typeIdentifierKey, .tagNamesKey,
     ]
 
     /// The extension bucket used for "group by type" style sorting. Folders and

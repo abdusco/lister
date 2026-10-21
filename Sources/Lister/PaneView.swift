@@ -1192,6 +1192,20 @@ final class PaneView: NSViewController {
         reFilterLocally()
     }
 
+    /// Labels: tags the files, then redraws with the same files selected.
+    func applyTags(_ names: [String], mode: FinderTags.Mode, to urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        let failed = FinderTags.apply(names, mode: mode, to: urls)
+        pendingSelection = Set(urls)
+        reload()
+        if !failed.isEmpty, Interaction.automaticAnswer == nil {
+            let alert = NSAlert()
+            alert.messageText = "Some tags could not be changed"
+            alert.informativeText = failed.map(\.lastPathComponent).joined(separator: "\n")
+            alert.runModal()
+        }
+    }
+
     // MARK: - Archives
 
     /// SetAttr: with nothing to change the dialog opens; otherwise the request
@@ -1436,6 +1450,10 @@ final class PaneView: NSViewController {
             for target in targets {
                 if let volume = VolumeEjector.ejectableVolume(target.url) { VolumeEjector.eject(volume) }
             }
+        case .tag(let name):
+            applyTags([name], mode: .toggle, to: targets.map(\.url))
+        case .clearTags:
+            applyTags([], mode: .replace, to: targets.map(\.url))
         case .attributes:
             changeAttributes(urls: targets.map(\.url))
         case .archive(let format):

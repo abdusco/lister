@@ -28,6 +28,8 @@ enum PaneAction: Equatable {
     case openInTerminal
     case eject
     case attributes
+    case tag(String)
+    case clearTags
     case archive(ArchiveSupport.Format)
     case extractHere
     case extractToOtherPane
@@ -59,6 +61,26 @@ enum ContextMenuBuilder {
             menu.addItem(.separator())
             add("Get Info", .getInfo)
             add("Change Attributes…", .attributes)
+            let tagItem = NSMenuItem(title: "Tags", action: nil, keyEquivalent: "")
+            let tagMenu = NSMenu()
+            let sets = items.map { Set($0.tags.map { $0.lowercased() }) }
+            for tag in FinderTags.standard {
+                let have = sets.filter { $0.contains(tag.name.lowercased()) }.count
+                let entry = NSMenuItem(title: tag.name, action: #selector(MenuTarget.fire(_:)), keyEquivalent: "")
+                entry.target = MenuTarget.shared
+                entry.image = TagStyle.swatch(for: tag.name, checked: !sets.isEmpty && have == sets.count)
+                entry.state = have > 0 && have < sets.count ? .mixed : .off
+                entry.representedObject = ActionBox(action: .tag(tag.name), handler: handler)
+                tagMenu.addItem(entry)
+            }
+            tagMenu.addItem(.separator())
+            let clear = NSMenuItem(title: "Clear Tags", action: #selector(MenuTarget.fire(_:)), keyEquivalent: "")
+            clear.target = MenuTarget.shared
+            clear.isEnabled = items.contains { !$0.tags.isEmpty }
+            clear.representedObject = ActionBox(action: .clearTags, handler: handler)
+            tagMenu.addItem(clear)
+            tagItem.submenu = tagMenu
+            menu.addItem(tagItem)
             add("Rename…", .rename, key: "")
             add("Duplicate", .duplicate)
             add("Copy Path", .copyPath)

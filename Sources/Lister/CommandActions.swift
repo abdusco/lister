@@ -25,6 +25,8 @@ import ListerCore
 
     func getInfo(_ sender: Any?)
     func changeAttributes(_ sender: Any?)
+    func tagSelection(_ sender: Any?)
+    func clearTags(_ sender: Any?)
     func revealInFinder(_ sender: Any?)
 
     func selectAll(_ sender: Any?)
@@ -167,6 +169,10 @@ extension MainWindowController: FileCommandActions {
     }
     @objc func getInfo(_ sender: Any?) { activePaneRef.perform(.getInfo, on: nil) }
     @objc func changeAttributes(_ sender: Any?) { activePaneRef.perform(.attributes, on: nil) }
+    @objc func tagSelection(_ sender: Any?) {
+        if let name = (sender as? NSMenuItem)?.representedObject as? String { activePaneRef.perform(.tag(name), on: nil) }
+    }
+    @objc func clearTags(_ sender: Any?) { activePaneRef.perform(.clearTags, on: nil) }
     @objc func revealInFinder(_ sender: Any?) { activePaneRef.perform(.revealInFinder, on: nil) }
 
     // MARK: Selection
@@ -344,6 +350,8 @@ final class CommandFallback: NSResponder, FileCommandActions {
     @objc func deleteSelection(_ sender: Any?) {}
     @objc func getInfo(_ sender: Any?) {}
     @objc func changeAttributes(_ sender: Any?) {}
+    @objc func tagSelection(_ sender: Any?) {}
+    @objc func clearTags(_ sender: Any?) {}
     @objc func revealInFinder(_ sender: Any?) {}
     override func selectAll(_ sender: Any?) {}
     @objc func invertSelection(_ sender: Any?) {}

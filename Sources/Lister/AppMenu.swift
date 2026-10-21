@@ -77,6 +77,18 @@ enum AppMenu {
 
         menu.addItem(entry("Get Info", #selector(FileCommandActions.getInfo(_:)), "i"))
         menu.addItem(entry("Change Attributes & Times…", #selector(FileCommandActions.changeAttributes(_:)), ""))
+        let tags = NSMenuItem(title: "Tags", action: nil, keyEquivalent: "")
+        let tagMenu = NSMenu(title: "Tags")
+        for tag in FinderTags.standard {
+            let option = entry(tag.name, #selector(FileCommandActions.tagSelection(_:)), "")
+            option.representedObject = tag.name
+            option.image = TagStyle.swatch(for: tag.name)
+            tagMenu.addItem(option)
+        }
+        tagMenu.addItem(.separator())
+        tagMenu.addItem(entry("Clear Tags", #selector(FileCommandActions.clearTags(_:)), ""))
+        tags.submenu = tagMenu
+        menu.addItem(tags)
         menu.addItem(entry("Reveal in Finder", #selector(FileCommandActions.revealInFinder(_:)), "r", [.command, .shift]))
         menu.addItem(.separator())
 

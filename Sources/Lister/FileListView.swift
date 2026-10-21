@@ -12,6 +12,7 @@ enum DetailsColumn: String, CaseIterable {
     case kind
     /// Flat View's folder-relative location; shown only while flattened.
     case location
+    case tags
 
     var title: String {
         switch self {
@@ -22,6 +23,7 @@ enum DetailsColumn: String, CaseIterable {
         case .created: return "Date Created"
         case .kind: return "Kind"
         case .location: return "Location"
+        case .tags: return "Tags"
         }
     }
 
@@ -34,6 +36,7 @@ enum DetailsColumn: String, CaseIterable {
         case .created: return 148
         case .kind: return 150
         case .location: return 180
+        case .tags: return 140
         }
     }
 
@@ -55,6 +58,7 @@ enum DetailsColumn: String, CaseIterable {
         case .created: return .created
         case .kind: return .kind
         case .location: return nil
+        case .tags: return nil
         }
     }
 }
@@ -92,7 +96,7 @@ final class DividerAwareHeaderView: NSTableHeaderView {
 }
 
 /// Multi-column table view, opened by double-click and dragged to Finder.
-final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate, PaneActivating {
+final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate, PaneActivating {
     let tableView = ActivatingTableView()
     private let scroll = NSScrollView()
 
@@ -150,7 +154,7 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
             if column.sortKey != nil {
                 tableColumn.sortDescriptorPrototype = NSSortDescriptor(key: column.rawValue, ascending: true)
             }
-            tableColumn.isHidden = column == .location
+            tableColumn.isHidden = column == .location || column == .tags
             tableView.addTableColumn(tableColumn)
         }
 
@@ -169,6 +173,9 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         tableView.doubleAction = #selector(doubleClicked)
         let header = DividerAwareHeaderView(frame: tableView.headerView?.frame ?? .zero)
         header.onFitColumn = { [weak self] column in self?.fitColumn(column) }
+        let columnMenu = NSMenu()
+        columnMenu.delegate = self
+        header.menu = columnMenu
         tableView.headerView = header
 
         scroll.documentView = tableView
@@ -221,6 +228,35 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         guard column >= 0 else { return }
         tableView.reloadData(forRowIndexes: IndexSet(rows ?? Array(self.rows.indices)),
                              columnIndexes: IndexSet(integer: column))
+    }
+
+    // MARK: Column menu
+
+    /// Right-clicking the header lists the columns that can be shown or hidden.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        for column in DetailsColumn.allCases where column != .name && column != .location {
+            let item = NSMenuItem(title: column.title, action: #selector(toggleColumn(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = column.rawValue
+            item.state = tableView.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier(column.rawValue))?.isHidden == false ? .on : .off
+            menu.addItem(item)
+        }
+    }
+
+    @objc private func toggleColumn(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String,
+              let column = tableView.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier(raw)) else { return }
+        column.isHidden.toggle()
+    }
+
+    /// Shows or hides a column by name. Used by `Set COLUMNS`-style commands and tests.
+    func setColumn(_ column: DetailsColumn, visible: Bool) {
+        tableView.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier(column.rawValue))?.isHidden = !visible
+    }
+
+    func isColumnVisible(_ column: DetailsColumn) -> Bool {
+        tableView.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier(column.rawValue))?.isHidden == false
     }
 
     func setLocationVisible(_ visible: Bool) {
@@ -399,6 +435,8 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
             return (item.name, .left)
         case .location:
             return (item.location(relativeTo: baseURL), .left)
+        case .tags:
+            return (item.tags.joined(separator: ", "), .left)
         }
     }
 
@@ -646,6 +684,10 @@ final class FileNameCell: NSTableCellView {
         addSubview(label)
         self.textField = label
 
+        dots.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(dots)
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
         disclosure.isBordered = false
         disclosure.imagePosition = .imageOnly
         disclosure.contentTintColor = .secondaryLabelColor
@@ -669,14 +711,17 @@ final class FileNameCell: NSTableCellView {
             icon.heightAnchor.constraint(equalToConstant: 16),
 
             label.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 5),
-            label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+            label.trailingAnchor.constraint(lessThanOrEqualTo: dots.leadingAnchor, constant: -4),
             label.centerYAnchor.constraint(equalTo: centerYAnchor),
+            dots.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+            dots.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
     private let disclosure = NSButton()
+    private let dots = TagDotsView()
     private var iconLeading: NSLayoutConstraint!
     private var disclosureLeading: NSLayoutConstraint!
     private var onToggleExpansion: (() -> Void)?
@@ -734,6 +779,7 @@ final class FileNameCell: NSTableCellView {
         icon.alphaValue = item.isHidden ? 0.5 : 1.0
         // Files waiting to be moved (cut) are dimmed.
         alphaValue = FileClipboard.isCut(item.url) ? 0.4 : 1.0
+        dots.tags = item.tags
         setExpansion(.none, depth: 0, reserve: false, toggle: nil)
     }
 }

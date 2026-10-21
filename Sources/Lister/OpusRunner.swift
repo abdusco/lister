@@ -216,7 +216,18 @@ final class OpusRunner {
             report.performed.append(command.name)
 
         case "properties":
-            pane.perform(.getInfo, on: nil)
+            if let value = command.value(of: "SETLABEL"), !value.isEmpty {
+                let names = value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+                let urls = pane.selectedItems.map(\.url)
+                if names == ["!reset"] {
+                    pane.applyTags([], mode: .replace, to: urls)
+                } else {
+                    let mode: FinderTags.Mode = command.has("SETLABELTOGGLE") ? .toggle : (command.has("ADDLABEL") ? .add : .replace)
+                    pane.applyTags(names.filter { !$0.hasPrefix("!") }, mode: mode, to: urls)
+                }
+            } else {
+                pane.perform(.getInfo, on: nil)
+            }
             report.performed.append(command.name)
 
         case "setattr":

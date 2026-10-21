@@ -64,6 +64,7 @@ enum SelfTest {
         case verifyJobs
         case verifySync
         case verifyAttributes
+        case verifyTags
         case verifyArchives
         case verifySwap
         case verifySidebar
@@ -136,6 +137,8 @@ enum SelfTest {
                 options.steps.append(.verifyNavigation)
             case "--verify-archives":
                 options.steps.append(.verifyArchives)
+            case "--verify-tags":
+                options.steps.append(.verifyTags)
             case "--verify-attributes":
                 options.steps.append(.verifyAttributes)
             case "--verify-sync":
@@ -224,6 +227,8 @@ enum SelfTest {
                 verifyFolderSizes(controller)
             case .verifyArchives:
                 verifyArchives(controller)
+            case .verifyTags:
+                verifyTags(controller)
             case .verifyAttributes:
                 verifyAttributes(controller)
             case .verifySync:
@@ -709,6 +714,39 @@ enum SelfTest {
         pane.changeAttributes(undo, urls: [file])
         settle()
         check(!AttributeEngine.isLocked(file), "cleared again")
+        if failed { exit(1) }
+    }
+
+    private static func verifyTags(_ controller: MainWindowController) {
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
+        var failed = false
+        func check(_ condition: Bool, _ message: String) {
+            print("\(condition ? "ok" : "FAIL")\t\(message)")
+            if !condition { failed = true }
+        }
+        func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.8)) }
+        let pane = controller.activePaneRef
+        func select(_ name: String) { pane.selectRows(IndexSet(integer: pane.allItems.firstIndex { $0.name == name } ?? 0)) }
+        func tags(_ name: String) -> [String] { pane.allItems.first { $0.name == name }?.tags ?? [] }
+        select("one.txt")
+        pane.perform(.tag("Red"), on: nil)
+        settle()
+        check(tags("one.txt") == ["Red"], "the Tags menu tags the selection")
+        check(pane.selectedItems.map(\.name) == ["one.txt"], "the file stays selected after tagging")
+        select("one.txt")
+        let menu = ContextMenuBuilder.build(hasSelection: true, items: pane.selectedItems) { _ in }
+        let submenu = menu.items.first { $0.title == "Tags" }?.submenu
+        check(submenu?.items.first?.title == "Red" && submenu?.items.first?.image != nil, "the context menu offers coloured tags")
+        pane.perform(.tag("Red"), on: nil)
+        settle()
+        check(tags("one.txt").isEmpty, "choosing a tag the file has removes it")
+        pane.applyTags(["Blue", "Green"], mode: .replace, to: [pane.currentURL.appendingPathComponent("one.txt")])
+        settle()
+        check(tags("one.txt") == ["Blue", "Green"], "several tags can be set at once")
+        select("one.txt")
+        pane.perform(.clearTags, on: nil)
+        settle()
+        check(tags("one.txt").isEmpty, "Clear Tags removes them all")
         if failed { exit(1) }
     }
 
