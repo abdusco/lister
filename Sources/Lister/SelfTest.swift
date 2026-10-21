@@ -52,6 +52,7 @@ enum SelfTest {
         case verifyFriendlyDates
         case verifySwap
         case verifySidebar
+        case verifyBatchRename
         case cycleTab
     }
 
@@ -122,6 +123,9 @@ enum SelfTest {
             case "--verify-sidebar":
                 options.steps.append(.verifySidebar)
                 requested = true
+            case "--verify-batch-rename":
+                options.steps.append(.verifyBatchRename)
+                requested = true
             case "--cycle-tab":
                 options.steps.append(.cycleTab)
                 requested = true
@@ -180,6 +184,8 @@ enum SelfTest {
                 verifySwap(controller)
             case .verifySidebar:
                 verifySidebar(controller)
+            case .verifyBatchRename:
+                verifyBatchRename(controller)
             case .cycleTab:
                 controller.cycleTab()
             }
@@ -324,6 +330,43 @@ enum SelfTest {
               "Shift-Command-W is Close Window")
         // With one tab left in the active pane there is nothing to close, and
         // the key must not take the window (and so the app) with it.
+    }
+
+    /// The multi-file Rename dialog: its preview follows the pattern, a clash
+    /// disables OK, and a headless Rename of several items changes nothing.
+    private static func verifyBatchRename(_ controller: MainWindowController) {
+        var failed = false
+        func check(_ condition: Bool, _ message: String) {
+            print("\(condition ? "ok" : "FAIL")\t\(message)")
+            if !condition { failed = true }
+        }
+
+        let dialog = BatchRenameDialog(names: ["a.bak", "b.txt", "c.bak"], others: [])
+        var valid: Bool?
+        dialog.onValidityChange = { valid = $0 }
+        let view = dialog.makeView()
+        check(view.frame.width >= 400, "the rename dialog builds its view")
+
+        dialog.set(spec: "*.bak/*.doc")
+        check(dialog.previewNames == ["a.doc", "b.txt", "c.doc"], "the rename preview follows the pattern")
+        check(valid == true, "a clean preview with changes allows Rename")
+
+        dialog.set(spec: "*.bak/same.txt")
+        check(valid == false && dialog.hasProblem, "names that would clash disable Rename")
+
+        dialog.set(spec: "*")
+        check(valid == false && dialog.changes.isEmpty, "a pattern that changes nothing disables Rename")
+
+        // Headless: select everything and Rename; the folder must be untouched.
+        let pane = controller.leftPane!
+        let folder = pane.directoryURL
+        let before = ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).sorted()
+        pane.selectAll()
+        _ = OpusRunner(controller: controller).run("Rename")
+        settle(0.3)
+        let after = ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).sorted()
+        check(before == after && before.count > 1, "a headless Rename of several items renames nothing")
+        if failed { exit(1) }
     }
 
     /// The sidebar starts at its narrow default and stays there when the window

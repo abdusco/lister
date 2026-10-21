@@ -241,6 +241,18 @@ check "folder totals can be turned off" $'ok\tturning the option off drops the t
 check "sorting by size uses folder totals" $'ok\tsorting by size orders folders by their totals'
 check "the status bar total includes folder totals" $'ok\tthe status bar\'s total includes folder totals'
 
+renamed="$(mktemp -d)"
+touch "$renamed/a.bak" "$renamed/b.txt" "$renamed/c.bak"
+output="$("$BIN" --function "Go $renamed" --verify-batch-rename --settle 0.6 2>/dev/null)"
+rm -rf "$renamed"
+echo "$output"
+check "the rename dialog builds" $'ok\tthe rename dialog builds its view'
+check "the rename preview follows the pattern" $'ok\tthe rename preview follows the pattern'
+check "a clean preview allows Rename" $'ok\ta clean preview with changes allows Rename'
+check "a clash disables Rename" $'ok\tnames that would clash disable Rename'
+check "no change disables Rename" $'ok\ta pattern that changes nothing disables Rename'
+check "headless Rename renames nothing" $'ok\ta headless Rename of several items renames nothing'
+
 # Fresh preferences (the harness uses a scratch suite), so this is the default.
 output="$("$BIN" --verify-sidebar --settle 1.2 2>/dev/null)"
 echo "$output"
