@@ -8,12 +8,15 @@ import Foundation
 /// "Ignore extension", "Case sensitive", "Apply actions even if pattern doesn't
 /// match", "Automatically number files when names clash", "Numbering from N by
 /// M", and the `old/new` spelling of a wildcard rename (`*.bak/*.doc`). The
-/// language pack's own prompt gives that last one.
+/// language pack's own prompt gives that last one. The manual (Standard
+/// Wildcard Rename, Numbering Files) confirms that each `*` in the new pattern
+/// takes the matching `*` of the old pattern in order, that `[#]` marks where
+/// the number goes (at the end, before the extension, when it is absent), and
+/// that the start value's leading zeros set the padding.
 ///
-/// What is a choice made here, because nothing in the pack says: `*` and `?` in
-/// the new pattern take the matching captures from the old pattern in order, `#`
-/// in the new pattern is where the number goes (one `#` per digit of padding),
-/// and a clash is resolved by appending " 2", " 3" and so on.
+/// What is a choice made here, because the manual does not say: `?` in the new
+/// pattern takes the matching `?` capture, and a clash is resolved by appending
+/// " 2", " 3" and so on.
 public struct BatchRename: Equatable, Sendable {
 
     public enum Mode: String, CaseIterable, Sendable {
@@ -37,9 +40,12 @@ public struct BatchRename: Equatable, Sendable {
     public var caseSensitive = false
     public var ignoreExtension = false
     public var capitalization: Capitalization = .none
-    /// `Numbering from N by M`. `nil` leaves `#` alone.
+    /// `Numbering from N by M`. `nil` means no numbering.
     public var numberingStart: Int?
     public var numberingStep = 1
+    /// Digits to pad to; Opus takes it from the leading zeros of the start
+    /// value, so "0100" gives four.
+    public var numberingWidth = 0
     public var applyEvenIfNoMatch = false
     public var numberOnClash = false
 
@@ -247,7 +253,7 @@ public struct BatchRename: Equatable, Sendable {
         if matched || applyEvenIfNoMatch {
             subject = apply(capitalization, to: subject)
             if let start = numberingStart {
-                subject = Self.insertNumber(start + numberingStep * index, into: subject)
+                subject = Self.insertNumber(start + numberingStep * index, width: numberingWidth, into: subject)
             }
             switch capitalization {
             case .upperExtension: fullExtension = ext.uppercased()
@@ -279,15 +285,16 @@ public struct BatchRename: Equatable, Sendable {
         return output
     }
 
-    /// Replaces the first run of `#` with `value`, zero-padded to the run's length.
-    static func insertNumber(_ value: Int, into text: String) -> String {
-        guard let first = text.firstIndex(of: "#") else { return text }
-        var end = first
-        while end < text.endIndex, text[end] == "#" { end = text.index(after: end) }
-        let width = text.distance(from: first, to: end)
+    /// Puts `value` where `[#]` is, or when there is no `[#]` at the end of the
+    /// name, before the extension, which is what Opus does. Zero-padded to `width`.
+    static func insertNumber(_ value: Int, width: Int = 0, into text: String) -> String {
         let digits = String(max(value, 0))
-        let padded = String(repeating: "0", count: max(0, width - digits.count)) + digits
-        return text.replacingCharacters(in: first..<end, with: padded)
+        let number = String(repeating: "0", count: max(0, width - digits.count)) + digits
+        if text.contains("[#]") {
+            return text.replacingOccurrences(of: "[#]", with: number)
+        }
+        let (stem, ext) = split(text, ignoringExtension: true)
+        return stem + number + ext
     }
 
     /// Splits a name into base and extension (with its dot). A leading dot is

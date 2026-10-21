@@ -575,9 +575,14 @@ do {
     checkEqual(capitalized("Ab.Txt", .lowerExtension), "Ab.txt", "rename: lower-case extension only")
     checkEqual(capitalized("ab.txt", .upperExtension), "ab.TXT", "rename: upper-case extension only")
 
-    checkEqual(rename(["x.jpg", "y.jpg"]) { wildcard("Photo ###")(&$0); $0.ignoreExtension = true
-                                            $0.numberingStart = 5; $0.numberingStep = 5 },
-               ["Photo 005.jpg", "Photo 010.jpg"], "rename: numbering from N by M pads to the # count")
+    checkEqual(rename(["x.jpg", "y.jpg"]) { wildcard("Photo [#]")(&$0); $0.ignoreExtension = true
+                                            $0.numberingStart = 100; $0.numberingStep = 5; $0.numberingWidth = 4 },
+               ["Photo 0100.jpg", "Photo 0105.jpg"], "rename: [#] marks the number, padded to the start value's width")
+    checkEqual(rename(["x.jpg", "y.jpg"]) { wildcard("Photo")(&$0); $0.ignoreExtension = true
+                                            $0.numberingStart = 1 },
+               ["Photo1.jpg", "Photo2.jpg"], "rename: without [#] the number goes at the end, before the extension")
+    checkEqual(rename(["x.jpg"]) { wildcard("Photo.jpg")(&$0); $0.numberingStart = 7 },
+               ["Photo7.jpg"], "rename: the number stays before the extension even when it is not ignored")
 
     checkEqual(rename(["abc"]) { wildcard("x*/y*")(&$0); $0.capitalization = .upper },
                ["abc"], "rename: an unmatched name is left alone")

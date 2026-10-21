@@ -61,6 +61,8 @@ final class BatchRenameDialog: NSObject, NSTableViewDataSource, NSTableViewDeleg
         job.capitalization = BatchRename.Capitalization.allCases[max(0, capitalizationPopup.indexOfSelectedItem)]
         if numbering.state == .on {
             job.numberingStart = Int(startField.stringValue) ?? 1
+            let typed = startField.stringValue.trimmingCharacters(in: .whitespaces)
+            job.numberingWidth = typed.hasPrefix("0") ? typed.count : 0
             job.numberingStep = Int(stepField.stringValue) ?? 1
         }
         return job
