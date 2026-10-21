@@ -419,6 +419,21 @@ do {
     checkEqual(disk.text(context(disk: nil)), "",
                "status bar: {h!{dt}} drops when the folder has no volume behind it")
 
+    // Folder totals: files are 6,000 bytes. Without totals folders add nothing;
+    // with them, the folder codes and the combined codes pick them up.
+    let sized = StatusBarContext(allItems: listing.allItems,
+                                 visibleItems: listing.visibleItems,
+                                 selectedItems: [folders[0]],
+                                 volume: nil,
+                                 folderSizes: [folders[0].url: 400, folders[1].url: 100])
+    let totals = StatusBarDefinition("{tbf}|{tbd}|{tb}|{sbf}|{sbd}|{sb}")
+    checkEqual(totals.text(context()),
+               [6_000, 0, 6_000, 0, 0, 0].map { Format.bytes(Int64($0)) }.joined(separator: "|"),
+               "status bar: folders add no bytes until their totals are known")
+    checkEqual(totals.text(sized),
+               [6_000, 500, 6_500, 0, 400, 400].map { Format.bytes(Int64($0)) }.joined(separator: "|"),
+               "status bar: known folder totals count in the folder and combined byte codes")
+
     // A definition with a leading empty value must not leave a stray separator.
     checkEqual(StatusBarDefinition("{fl}{||}{ls}").text(context()), "Source",
                "status bar: an empty value does not leave a leading separator")

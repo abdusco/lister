@@ -74,6 +74,9 @@ public struct StatusBarContext: Sendable {
     /// Opus's format lock, reported as `{fl}`. Not implemented yet.
     public var formatLock: Bool
     public var volume: VolumeInfo?
+    /// Calculated folder totals, keyed by the folder's URL as it appears in the
+    /// listing. Empty unless "Show folder sizes" is on.
+    public var folderSizes: [URL: Int64]
 
     public init(allItems: [FileItem] = [],
                 visibleItems: [FileItem] = [],
@@ -82,7 +85,9 @@ public struct StatusBarContext: Sendable {
                 isSource: Bool = true,
                 showEverything: Bool = false,
                 formatLock: Bool = false,
-                volume: VolumeInfo? = nil) {
+                volume: VolumeInfo? = nil,
+                folderSizes: [URL: Int64] = [:]) {
+        self.folderSizes = folderSizes
         self.allItems = allItems
         self.visibleItems = visibleItems
         self.selectedItems = selectedItems
@@ -114,20 +119,24 @@ public struct StatusBarContext: Sendable {
     // MARK: Bytes
 
     /// Folder sizes are only known when Opus has been told to calculate them, so
-    /// directories contribute nothing unless that has happened.
-    private static func bytes(_ items: [FileItem]) -> Int64 {
+    /// a folder contributes nothing until it has a total in `folderSizes`.
+    private static func fileBytes(_ items: [FileItem]) -> Int64 {
         items.lazy.filter { !$0.isDirectory }.reduce(Int64(0)) { $0 + $1.size }
     }
 
-    public var totalBytes: Int64 { Self.bytes(visibleItems) }
-    public var totalFileBytes: Int64 { totalBytes }
-    public var totalFolderBytes: Int64 { 0 }
-    public var selectedBytes: Int64 { Self.bytes(selectedItems) }
-    public var selectedFileBytes: Int64 { selectedBytes }
-    public var selectedFolderBytes: Int64 { 0 }
-    public var hiddenBytes: Int64 { Self.bytes(allItems.filter(\.isHidden)) }
-    public var hiddenFileBytes: Int64 { hiddenBytes }
-    public var hiddenFolderBytes: Int64 { 0 }
+    private func folderBytes(_ items: [FileItem]) -> Int64 {
+        items.lazy.filter(\.isDirectory).reduce(Int64(0)) { $0 + (folderSizes[$1.url] ?? 0) }
+    }
+
+    public var totalFileBytes: Int64 { Self.fileBytes(visibleItems) }
+    public var totalFolderBytes: Int64 { folderBytes(visibleItems) }
+    public var totalBytes: Int64 { totalFileBytes + totalFolderBytes }
+    public var selectedFileBytes: Int64 { Self.fileBytes(selectedItems) }
+    public var selectedFolderBytes: Int64 { folderBytes(selectedItems) }
+    public var selectedBytes: Int64 { selectedFileBytes + selectedFolderBytes }
+    public var hiddenFileBytes: Int64 { Self.fileBytes(allItems.filter(\.isHidden)) }
+    public var hiddenFolderBytes: Int64 { folderBytes(allItems.filter(\.isHidden)) }
+    public var hiddenBytes: Int64 { hiddenFileBytes + hiddenFolderBytes }
 
     // MARK: Derived text
 
