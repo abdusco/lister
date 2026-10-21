@@ -213,13 +213,13 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
 
     func setFolderSize(_ bytes: Int64, for url: URL) {
         folderSizes[url] = bytes
-        reloadSizeColumn(rows: items.indices.filter { items[$0].url == url })
+        reloadSizeColumn(rows: items.indices.filter { items[$0].url == url }.compactMap { itemRows[$0] })
     }
 
     private func reloadSizeColumn(rows: [Int]? = nil) {
         let column = tableView.column(withIdentifier: NSUserInterfaceItemIdentifier(DetailsColumn.size.rawValue))
         guard column >= 0 else { return }
-        tableView.reloadData(forRowIndexes: IndexSet(rows ?? Array(items.indices)),
+        tableView.reloadData(forRowIndexes: IndexSet(rows ?? Array(self.rows.indices)),
                              columnIndexes: IndexSet(integer: column))
     }
 
@@ -227,19 +227,82 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         tableView.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier(DetailsColumn.location.rawValue))?.isHidden = !visible
     }
 
-    func update(items: [FileItem], baseURL: URL, sortOrder: ListingSort) {
+    func update(items: [FileItem], baseURL: URL, sortOrder: ListingSort, groups: [ItemGroup] = []) {
         self.items = items
+        self.groups = groups
         self.baseURL = baseURL
         self.sortOrder = sortOrder
         applySortIndicator()
+        rebuildRows()
         tableView.reloadData()
     }
 
-    var selectedItems: [FileItem] {
-        tableView.selectedRowIndexes.compactMap { $0 < items.count ? items[$0] : nil }
+    // MARK: Groups
+
+    private enum Row { case header(Int), item(Int) }
+    private var groups: [ItemGroup] = []
+    private var collapsed: Set<String> = []
+    private var rows: [Row] = []
+    private var itemRows: [Int: Int] = [:]
+
+    /// One header row per group, then the items of the groups that are open.
+    private func rebuildRows() {
+        rows = []
+        itemRows = [:]
+        if groups.isEmpty {
+            rows = items.indices.map { .item($0) }
+            for index in items.indices { itemRows[index] = index }
+            return
+        }
+        for (g, group) in groups.enumerated() {
+            rows.append(.header(g))
+            if collapsed.contains(group.title) { continue }
+            for index in group.range {
+                itemRows[index] = rows.count
+                rows.append(.item(index))
+            }
+        }
     }
 
-    var selectionCount: Int { tableView.selectedRowIndexes.count }
+    private func itemIndex(row: Int) -> Int? {
+        guard row >= 0, row < rows.count, case .item(let index) = rows[row] else { return nil }
+        return index
+    }
+
+    func toggleGroup(_ index: Int) {
+        guard index < groups.count else { return }
+        let title = groups[index].title
+        if !collapsed.insert(title).inserted { collapsed.remove(title) }
+        relayoutKeepingSelection()
+    }
+
+    func collapseAllGroups() { collapsed = Set(groups.map(\.title)); relayoutKeepingSelection() }
+    func expandAllGroups() { collapsed = []; relayoutKeepingSelection() }
+    var collapsedGroupCount: Int { collapsed.count }
+
+    private func relayoutKeepingSelection() {
+        let selected = Set(selectedItems.map(\.url))
+        rebuildRows()
+        tableView.reloadData()
+        let rows = IndexSet(items.indices.filter { selected.contains(items[$0].url) }.compactMap { itemRows[$0] })
+        tableView.selectRowIndexes(rows, byExtendingSelection: false)
+    }
+
+    /// Selects every item of a group (clicking its header).
+    func selectGroup(_ index: Int) {
+        guard index < groups.count else { return }
+        if collapsed.contains(groups[index].title) { toggleGroup(index) }
+        selectRows(IndexSet(groups[index].range))
+    }
+
+    /// Test hook: row count including headers.
+    var rowCount: Int { rows.count }
+
+    var selectedItems: [FileItem] {
+        tableView.selectedRowIndexes.compactMap { itemIndex(row: $0).map { items[$0] } }
+    }
+
+    var selectionCount: Int { selectedItems.count }
 
     var allItems: [FileItem] { items }
 
@@ -259,28 +322,30 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
     }
 
     func selectAll() {
-        tableView.selectAll(nil)
+        tableView.selectRowIndexes(IndexSet(rows.indices.filter { itemIndex(row: $0) != nil }), byExtendingSelection: false)
     }
 
     /// Starts editing the name of the item at `index` in place.
     @discardableResult
     func beginRename(at index: Int, commit: @escaping (String) -> Void, cancel: @escaping () -> Void) -> Bool {
         guard index >= 0, index < items.count else { return false }
-        tableView.scrollRowToVisible(index)
+        if let group = groups.firstIndex(where: { $0.range.contains(index) }), collapsed.contains(groups[group].title) {
+            toggleGroup(group)
+        }
+        guard let row = itemRows[index] else { return false }
+        tableView.scrollRowToVisible(row)
         tableView.layoutSubtreeIfNeeded()
         guard let cell = tableView.view(atColumn: tableView.column(withIdentifier: NSUserInterfaceItemIdentifier(DetailsColumn.name.rawValue)),
-                                        row: index, makeIfNecessary: true) as? FileNameCell else { return false }
+                                        row: row, makeIfNecessary: true) as? FileNameCell else { return false }
         cell.beginRename(commit: commit, cancel: cancel)
         return true
     }
 
+    /// Selects the items at these positions in the arranged item list.
     func selectRows(_ indexes: IndexSet) {
-        tableView.selectRowIndexes(indexes, byExtendingSelection: false)
-        if let first = indexes.first { tableView.scrollRowToVisible(first) }
-    }
-
-    func item(at row: Int) -> FileItem? {
-        row < items.count ? items[row] : nil
+        let rows = IndexSet(indexes.compactMap { itemRows[$0] })
+        tableView.selectRowIndexes(rows, byExtendingSelection: false)
+        if let first = rows.first { tableView.scrollRowToVisible(first) }
     }
 
     func focusTable() {
@@ -344,8 +409,8 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
 
     @objc private func doubleClicked() {
         let row = tableView.clickedRow
-        guard row >= 0, row < items.count else { return }
-        onOpen?(items[row])
+        guard let index = itemIndex(row: row) else { return }
+        onOpen?(items[index])
     }
 
     func tableView(_ tableView: NSTableView, didClick tableColumn: NSTableColumn) {
@@ -369,6 +434,9 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
 
     func tableView(_ tableView: NSTableView, menuFor event: NSEvent) -> NSMenu? {
         let row = tableView.clickedRow
+        if case .header(let group)? = row >= 0 && row < rows.count ? rows[row] : nil {
+            return groupMenu(for: group)
+        }
         if row >= 0, !tableView.selectedRowIndexes.contains(row) {
             tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
         }
@@ -379,7 +447,7 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
                 self.onContextAction?(action, FileItem(url: self.baseURL, values: URLResourceValues()))
                 return
             }
-            let item = row >= 0 && row < self.items.count ? self.items[row] : nil
+            let item = itemIndex(row: row).map { self.items[$0] }
             guard let item else { return }
             self.onContextAction?(action, item)
         }
@@ -388,15 +456,44 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
     // MARK: Drag source
 
     func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
-        guard row < items.count else { return nil }
+        guard let index = itemIndex(row: row) else { return nil }
         // Multi-file drags are assembled by the table from each row's writer.
-        return items[row].url as NSURL
+        return items[index].url as NSURL
     }
+
+    func tableView(_ tableView: NSTableView, isGroupRow row: Int) -> Bool {
+        if case .header? = row < rows.count ? rows[row] : nil { return true }
+        return false
+    }
+
+    func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
+        itemIndex(row: row) != nil
+    }
+
+    private func groupMenu(for group: Int) -> NSMenu {
+        let menu = NSMenu()
+        let isCollapsed = collapsed.contains(groups[group].title)
+        for (title, action) in [(isCollapsed ? "Expand Group" : "Collapse Group", #selector(groupMenuToggle(_:))),
+                                ("Select Group", #selector(groupMenuSelect(_:))),
+                                ("Collapse All Groups", #selector(groupMenuCollapseAll(_:))),
+                                ("Expand All Groups", #selector(groupMenuExpandAll(_:)))] {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+            item.target = self
+            item.tag = group
+            menu.addItem(item)
+        }
+        return menu
+    }
+
+    @objc private func groupMenuToggle(_ sender: NSMenuItem) { toggleGroup(sender.tag) }
+    @objc private func groupMenuSelect(_ sender: NSMenuItem) { selectGroup(sender.tag) }
+    @objc private func groupMenuCollapseAll(_ sender: NSMenuItem) { collapseAllGroups() }
+    @objc private func groupMenuExpandAll(_ sender: NSMenuItem) { expandAllGroups() }
 
     /// Rows are populated from `viewFor` rather than cell-based tables, so the
     /// table must be told each row exists. Omitting this yields a correctly
     /// sized table full of empty rows.
-    func numberOfRows(in tableView: NSTableView) -> Int { items.count }
+    func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
 
     func tableView(_ tableView: NSTableView,
                    draggingSession session: NSDraggingSession,
@@ -408,8 +505,16 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
     // MARK: Views
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        guard let tableColumn, row < items.count else { return nil }
-        let item = items[row]
+        if case .header(let group)? = row < rows.count ? rows[row] : nil {
+            let header = GroupHeaderView()
+            let info = groups[group]
+            header.configure(title: info.title, count: info.range.count, collapsed: collapsed.contains(info.title))
+            header.onToggle = { [weak self] in self?.toggleGroup(group) }
+            header.onSelect = { [weak self] in self?.selectGroup(group) }
+            return header
+        }
+        guard let tableColumn, let itemRow = itemIndex(row: row) else { return nil }
+        let item = items[itemRow]
         let column = DetailsColumn(rawValue: tableColumn.identifier.rawValue) ?? .name
         let identifier = NSUserInterfaceItemIdentifier("cell.\(column.rawValue)")
 
@@ -452,6 +557,50 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         return cell
     }
 
+}
+
+/// A group's header row: chevron, title and item count. Clicking the chevron
+/// folds the group; clicking the rest of the row selects its items.
+final class GroupHeaderView: NSTableCellView {
+    var onToggle: (() -> Void)?
+    var onSelect: (() -> Void)?
+    private let chevron = NSButton()
+    private let label = NSTextField(labelWithString: "")
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        chevron.isBordered = false
+        chevron.imagePosition = .imageOnly
+        chevron.contentTintColor = .secondaryLabelColor
+        chevron.target = self
+        chevron.action = #selector(toggle)
+        chevron.translatesAutoresizingMaskIntoConstraints = false
+        label.font = .systemFont(ofSize: 12, weight: .semibold)
+        label.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(chevron)
+        addSubview(label)
+        NSLayoutConstraint.activate([
+            chevron.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
+            chevron.centerYAnchor.constraint(equalTo: centerYAnchor),
+            chevron.widthAnchor.constraint(equalToConstant: 16),
+            label.leadingAnchor.constraint(equalTo: chevron.trailingAnchor, constant: 2),
+            label.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -4),
+            label.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    func configure(title: String, count: Int, collapsed: Bool) {
+        label.stringValue = "\(title) (\(count))"
+        chevron.image = Symbol.image(collapsed ? "chevron.right" : "chevron.down", size: 10)
+    }
+
+    @objc private func toggle() { onToggle?() }
+
+    override func mouseDown(with event: NSEvent) {
+        if event.clickCount == 2 { onToggle?() } else { onSelect?() }
+    }
 }
 
 /// Name column cell: icon with a Finder-like tint plus the file name.

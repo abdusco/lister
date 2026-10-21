@@ -130,6 +130,21 @@ enum AppMenu {
         menu.addItem(entry("Sort by Date Modified", #selector(FileCommandActions.sortByDate(_:)), "4", [.command, .option]))
         menu.addItem(entry("Sort by Kind", #selector(FileCommandActions.sortByKind(_:)), "5", [.command, .option]))
         menu.addItem(entry("Reverse Sort Order", #selector(FileCommandActions.reverseSort(_:)), ""))
+        let group = NSMenuItem(title: "Group By", action: nil, keyEquivalent: "")
+        let groupMenu = NSMenu(title: "Group By")
+        for key in GroupKey.allCases {
+            let option = entry(key.displayName, #selector(FileCommandActions.groupBy(_:)), "")
+            option.representedObject = key.rawValue
+            groupMenu.addItem(option)
+        }
+        groupMenu.addItem(.separator())
+        groupMenu.addItem(entry("Folders in Their Own Group", #selector(FileCommandActions.groupFolders(_:)), ""))
+        groupMenu.addItem(entry("Collapse All Groups", #selector(FileCommandActions.collapseGroups(_:)), ""))
+        groupMenu.addItem(entry("Expand All Groups", #selector(FileCommandActions.expandGroups(_:)), ""))
+        groupMenu.addItem(.separator())
+        groupMenu.addItem(entry("No Grouping", #selector(FileCommandActions.groupOff(_:)), ""))
+        group.submenu = groupMenu
+        menu.addItem(group)
         menu.addItem(.separator())
 
         menu.addItem(entry("Show Hidden Files", #selector(FileCommandActions.toggleHidden(_:)), "h", [.command, .shift]))

@@ -475,6 +475,27 @@ final class OpusRunner {
             pane.setSortOrder(order)
         }
 
+        if let spec = request.groupBy {
+            let parts = spec.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+            if parts.first == "off" {
+                pane.setGrouping(nil)
+                applied.append("GROUPBY=off")
+            } else if let name = parts.first, let key = OpusSetRequest.groupKey(named: name) {
+                if parts.contains("toggle"), pane.grouping?.key == key {
+                    pane.setGrouping(nil)
+                } else {
+                    pane.setGrouping(Grouping(key: key, foldersOwnGroup: key != .size))
+                }
+                applied.append("GROUPBY=\(spec)")
+            } else {
+                report.unsupported.append("Set GROUPBY=\(spec)")
+            }
+        }
+        if let collapse = request.groupCollapse {
+            pane.collapseGroups(collapse.resolve(current: false))
+            applied.append("GROUPCOLLAPSE=\(collapse.rawValue)")
+        }
+
         if request.clearsFilter {
             pane.filterText = ""
             applied.append("filter cleared")

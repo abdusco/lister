@@ -60,6 +60,7 @@ enum SelfTest {
         case verifyFindFiles
         case verifyColumns
         case verifyClipboard
+        case verifyGrouping
         case verifySwap
         case verifySidebar
         case verifyBatchRename
@@ -129,6 +130,8 @@ enum SelfTest {
                 requested = true
             case "--verify-navigation":
                 options.steps.append(.verifyNavigation)
+            case "--verify-grouping":
+                options.steps.append(.verifyGrouping)
             case "--verify-clipboard":
                 options.steps.append(.verifyClipboard)
             case "--verify-columns":
@@ -207,6 +210,8 @@ enum SelfTest {
                 verifyCloseTab(controller)
             case .verifyFolderSizes:
                 verifyFolderSizes(controller)
+            case .verifyGrouping:
+                verifyGrouping(controller)
             case .verifyClipboard:
                 verifyClipboard(controller)
             case .verifyColumns:
@@ -472,6 +477,40 @@ enum SelfTest {
         controller.swapPanes()
         settle(0.5)
         check(left.currentURL == leftURL && right.currentURL == rightURL, "swapping twice restores the layout")
+        if failed { exit(1) }
+    }
+
+    private static func verifyGrouping(_ controller: MainWindowController) {
+        let pane = controller.activePaneRef
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
+        var failed = false
+        func check(_ condition: Bool, _ message: String) {
+            print("\(condition ? "ok" : "FAIL")\t\(message)")
+            if !condition { failed = true }
+        }
+        func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.4)) }
+        pane.setViewMode(.details)
+        let total = pane.allItems.count
+        check(pane.detailsRowCount == total && pane.groups.isEmpty, "ungrouped listing has no header rows")
+        pane.groupBy(.extensionName)
+        settle()
+        check(pane.groups.count >= 2, "grouping by extension makes groups")
+        check(pane.detailsRowCount == total + pane.groups.count, "each group adds a header row")
+        check(pane.allItems.count == total, "grouping keeps every item")
+        pane.selectRows(IndexSet(integer: pane.allItems.count - 1))
+        check(pane.selectedItems.count == 1, "a header row does not count as selected")
+        pane.perform(.selectAll, on: nil)
+        check(pane.selectionCount == total, "select all selects items, not headers")
+        pane.collapseGroups(true)
+        check(pane.detailsRowCount == pane.groups.count, "collapsing hides the items")
+        pane.collapseGroups(false)
+        check(pane.detailsRowCount == total + pane.groups.count, "expanding shows them again")
+        pane.groupBy(.extensionName)
+        settle()
+        check(pane.grouping?.ascending == false, "choosing the same column reverses the groups")
+        pane.setGrouping(nil)
+        settle()
+        check(pane.groups.isEmpty && pane.detailsRowCount == total, "no grouping restores the plain list")
         if failed { exit(1) }
     }
 

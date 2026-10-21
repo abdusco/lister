@@ -117,9 +117,9 @@ public struct StatusBarContext: Sendable {
     public var hiddenFolders: Int { hidden.lazy.filter(\.isDirectory).count }
     public var hiddenFiles: Int { hiddenItems - hiddenFolders }
 
-    /// Number of groups the listing is broken into. The clone does not group
-    /// yet, so this is always zero, which hides any `{grp}` block.
-    public var groupCount: Int { 0 }
+    /// Number of groups the listing is broken into; zero when not grouped,
+    /// which hides any `{grp}` block.
+    public var groupCount: Int = 0
 
     // MARK: Bytes
 

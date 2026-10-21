@@ -52,6 +52,11 @@ import ListerCore
     func toggleHidden(_ sender: Any?)
     func toggleShowEverything(_ sender: Any?)
     func toggleFormatLock(_ sender: Any?)
+    func groupBy(_ sender: Any?)
+    func groupOff(_ sender: Any?)
+    func groupFolders(_ sender: Any?)
+    func collapseGroups(_ sender: Any?)
+    func expandGroups(_ sender: Any?)
     func refresh(_ sender: Any?)
     func toggleSidebar(_ sender: Any?)
     func focusFilter(_ sender: Any?)
@@ -227,6 +232,15 @@ extension MainWindowController: FileCommandActions {
 
     @objc func toggleShowEverything(_ sender: Any?) { activePaneRef.toggleShowEverything() }
     @objc func toggleFormatLock(_ sender: Any?) { activePaneRef.toggleFormatLock() }
+    @objc func groupBy(_ sender: Any?) {
+        if let raw = (sender as? NSMenuItem)?.representedObject as? String, let key = GroupKey(rawValue: raw) {
+            activePaneRef.groupBy(key)
+        }
+    }
+    @objc func groupOff(_ sender: Any?) { activePaneRef.setGrouping(nil) }
+    @objc func groupFolders(_ sender: Any?) { activePaneRef.toggleFoldersGroup() }
+    @objc func collapseGroups(_ sender: Any?) { activePaneRef.collapseGroups(true) }
+    @objc func expandGroups(_ sender: Any?) { activePaneRef.collapseGroups(false) }
 
     @objc func refresh(_ sender: Any?) { activePaneRef.reload() }
     @objc func toggleSidebar(_ sender: Any?) { toggleSidebar() }
@@ -349,6 +363,11 @@ final class CommandFallback: NSResponder, FileCommandActions {
     @objc func toggleHidden(_ sender: Any?) {}
     @objc func toggleShowEverything(_ sender: Any?) {}
     @objc func toggleFormatLock(_ sender: Any?) {}
+    @objc func groupBy(_ sender: Any?) {}
+    @objc func groupOff(_ sender: Any?) {}
+    @objc func groupFolders(_ sender: Any?) {}
+    @objc func collapseGroups(_ sender: Any?) {}
+    @objc func expandGroups(_ sender: Any?) {}
     @objc func refresh(_ sender: Any?) {}
     @objc func toggleSidebar(_ sender: Any?) {}
     @objc func focusFilter(_ sender: Any?) {}

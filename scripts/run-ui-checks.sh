@@ -307,6 +307,19 @@ output="$(select_state --function "Select one.txt" --function "Select SIMILAR")"
 output="$(select_state --function "Select one.txt" --function "Select SAVE" --function "Select NONE" --function "Select RESTORE")"; check "Select SAVE and RESTORE" "selected=1"
 output="$(select_state --function "Select FIRST" --function "Select NEXT")"; check "Select FIRST then NEXT" "selected=1"
 
+grpfix="$(mktemp -d)"
+mkdir -p "$grpfix/Alpha" "$grpfix/Beta"; echo x > "$grpfix/one.txt"; echo x > "$grpfix/two.txt"; echo x > "$grpfix/a.md"
+output="$("$BIN" --function "Go $grpfix" --verify-grouping --settle 0.6 2>/dev/null)"
+echo "$output"
+check "group makes groups" $'ok\tgrouping by extension makes groups'
+check "group headers" $'ok\teach group adds a header row'
+check "group header unselectable" $'ok\ta header row does not count as selected'
+check "group select all" $'ok\tselect all selects items, not headers'
+check "group collapse" $'ok\tcollapsing hides the items'
+check "group expand" $'ok\texpanding shows them again'
+check "group reverse" $'ok\tchoosing the same column reverses the groups'
+check "group off" $'ok\tno grouping restores the plain list'
+
 clipfix="$(mktemp -d)"
 mkdir -p "$clipfix/Alpha"; echo x > "$clipfix/one.txt"; echo y > "$clipfix/two.txt"
 output="$("$BIN" --function "Go $clipfix" --verify-clipboard --settle 0.6 2>/dev/null)"

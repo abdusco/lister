@@ -4,10 +4,12 @@ import Foundation
 public struct FolderFormat: Codable, Equatable, Sendable {
     public var viewMode: ViewMode
     public var sort: ListingSort
+    public var grouping: Grouping?
 
-    public init(viewMode: ViewMode, sort: ListingSort) {
+    public init(viewMode: ViewMode, sort: ListingSort, grouping: Grouping? = nil) {
         self.viewMode = viewMode
         self.sort = sort
+        self.grouping = grouping
     }
 }
 

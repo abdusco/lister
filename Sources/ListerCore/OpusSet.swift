@@ -69,6 +69,9 @@ public struct OpusSetRequest: Equatable {
     public var statusBar: Toggle?
     /// `SORTBY=` keeps Opus's own spelling; the caller maps it to a sort key.
     public var sortBy: String?
+    /// `GROUPBY=` as written, e.g. `size`, `off` or `modified,toggle`.
+    public var groupBy: String?
+    public var groupCollapse: Toggle?
     public var sortReverse: Toggle?
     public var sortOrder: SortOrderArgument?
     /// `QUICKFILTER=` or `FILTER=` — a filter pattern, or `!clear` to remove it.
@@ -128,6 +131,15 @@ public struct OpusSetRequest: Equatable {
         if let value = command.value(of: "SORTBY") {
             handled.insert("SORTBY")
             request.sortBy = value
+        }
+        if let value = command.value(of: "GROUPBY") {
+            handled.insert("GROUPBY")
+            request.groupBy = value
+        }
+        if let value = command.value(of: "GROUPCOLLAPSE") {
+            handled.insert("GROUPCOLLAPSE")
+            request.groupCollapse = Toggle(rawValue: value.lowercased())
+            if request.groupCollapse == nil { request.unhandled.append("GROUPCOLLAPSE=\(value)") }
         }
         if let value = command.value(of: "SORTREVERSE") {
             handled.insert("SORTREVERSE")
@@ -204,6 +216,19 @@ public struct OpusSetRequest: Equatable {
         case "ext", "extension": return .extensionName
         case "size": return .size
         case "date", "modified", "modifieddate": return .modified
+        case "created", "creationdate": return .created
+        case "type", "kind", "filetype": return .kind
+        default: return nil
+        }
+    }
+
+    /// The grouping `GROUPBY=` names: a column keyword or one of Opus's synonyms.
+    public static func groupKey(named name: String) -> GroupKey? {
+        switch name.lowercased() {
+        case "name": return .name
+        case "ext", "extension": return .extensionName
+        case "size", "disksize": return .size
+        case "date", "modified", "modifieddate", "accessed": return .modified
         case "created", "creationdate": return .created
         case "type", "kind", "filetype": return .kind
         default: return nil

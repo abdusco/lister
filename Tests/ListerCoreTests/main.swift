@@ -1055,6 +1055,30 @@ do {
     checkEqual(decoded == formats, true, "formats survive being saved")
 }
 
+// MARK: - Grouping
+
+do {
+    let manager = FileManager.default
+    let root = manager.temporaryDirectory.appendingPathComponent("grp-\(UUID().uuidString)")
+    try? manager.createDirectory(at: root.appendingPathComponent("Docs"), withIntermediateDirectories: true)
+    for (name, bytes) in [("apple.txt", 0), ("avocado.txt", 10), ("banana.jpg", 20_000), ("2024.txt", 5)] {
+        manager.createFile(atPath: root.appendingPathComponent(name).path, contents: Data(count: bytes))
+    }
+    defer { try? manager.removeItem(at: root) }
+    let items = DirectoryModel.read(url: root, order: .default, filter: FileFilter(), flat: .off).visibleItems
+    let byName = FileGrouper.arrange(items, by: Grouping(key: .name))
+    checkEqual(byName.groups.map(\.title), ["#", "A", "B", "D"], "grouping by name uses the first letter, digits under #")
+    checkEqual(byName.groups.first { $0.title == "A" }?.range.count, 2, "a group holds all of its items")
+    let own = FileGrouper.arrange(items, by: Grouping(key: .size, foldersOwnGroup: true))
+    checkEqual(own.groups.first?.title, "Folders", "folders get their own group first")
+    checkEqual(own.groups.map(\.title), ["Folders", "Empty", "Tiny", "Small"], "size groups run from small to large")
+    let descending = FileGrouper.arrange(items, by: Grouping(key: .extensionName, ascending: false))
+    checkEqual(descending.groups.map(\.title).first, "txt", "descending reverses the group order")
+    checkEqual(byName.items.count, items.count, "arranging keeps every item")
+    let recent = FileGrouper.arrange(items, by: Grouping(key: .modified))
+    checkEqual(recent.groups.map(\.title), ["Today"], "files changed today are grouped as Today")
+}
+
 // MARK: - Summary
 
 print("\(checks - failures)/\(checks) checks passed")

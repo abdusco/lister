@@ -507,6 +507,9 @@ final class PaneView: NSViewController {
     }
 
     /// Redraws the listing after a display preference changed.
+    /// Test hook: rows the Details view shows, group headers included.
+    var detailsRowCount: Int { detailsView.rowCount }
+
     func redisplay() {
         detailsView.redisplay()
     }
@@ -589,9 +592,15 @@ final class PaneView: NSViewController {
         updatePathBar()
 
         detailsView.setLocationVisible(flatView != .off || isShowingCollection)
-        let items = listing.visibleItems
+        var items = listing.visibleItems
+        groups = []
+        if let grouping {
+            let arranged = FileGrouper.arrange(items, by: grouping)
+            items = arranged.items
+            groups = arranged.groups
+        }
         startFolderSizing(for: items)
-        detailsView.update(items: items, baseURL: currentURL, sortOrder: sortOrder)
+        detailsView.update(items: items, baseURL: currentURL, sortOrder: sortOrder, groups: groups)
         listView.update(items: items, baseURL: currentURL)
         iconsView.update(items: items, baseURL: currentURL)
         columnsView.update(items: items, baseURL: currentURL)
@@ -729,7 +738,7 @@ final class PaneView: NSViewController {
     /// changes with `Set STATUSBAR` or a different preset without this changing.
     private func refreshStatusBar() {
         guard let listing else { return }
-        let context = StatusBarContext(
+        var context = StatusBarContext(
             allItems: listing.allItems,
             visibleItems: listing.visibleItems,
             selectedItems: selectedItems,
@@ -739,6 +748,7 @@ final class PaneView: NSViewController {
             formatLock: formatLocked,
             volume: volume,
             folderSizes: folderSizes)
+        context.groupCount = groups.count
         statusBar.update(definition: statusBarDefinition, context: context)
     }
 
@@ -1126,14 +1136,48 @@ final class PaneView: NSViewController {
     func rememberFormat() {
         guard !isShowingCollection else { return }
         var formats = Preferences.shared.autoFormats
-        formats.remember(FolderFormat(viewMode: viewMode, sort: sortOrder), for: currentURL)
+        formats.remember(FolderFormat(viewMode: viewMode, sort: sortOrder, grouping: grouping), for: currentURL)
         Preferences.shared.autoFormats = formats
+    }
+
+    /// How the listing is grouped, if it is. Remembered with the folder's format.
+    private(set) var grouping: Grouping?
+    private(set) var groups: [ItemGroup] = []
+
+    func setGrouping(_ new: Grouping?) {
+        guard new != grouping else { return }
+        grouping = new
+        if new == nil { detailsView.expandAllGroups() }
+        rememberFormat()
+        reFilterLocally()
+    }
+
+    /// Groups by `key`; choosing the key already in use reverses the group order.
+    func groupBy(_ key: GroupKey) {
+        if let current = grouping, current.key == key {
+            var reversed = current
+            reversed.ascending.toggle()
+            setGrouping(reversed)
+        } else {
+            setGrouping(Grouping(key: key, foldersOwnGroup: key != .size))
+        }
+    }
+
+    func toggleFoldersGroup() {
+        guard var current = grouping else { return }
+        current.foldersOwnGroup.toggle()
+        setGrouping(current)
+    }
+
+    func collapseGroups(_ collapse: Bool) {
+        if collapse { detailsView.collapseAllGroups() } else { detailsView.expandAllGroups() }
     }
 
     /// Applies the folder's remembered format, if it has one and the format is
     /// not locked. Folders without one leave the display as it is.
     private func applyRememberedFormat() {
         guard !formatLocked, let format = Preferences.shared.autoFormats.format(for: currentURL) else { return }
+        grouping = format.grouping
         sortOrder = format.sort
         sortOrder.foldersFirst = Preferences.shared.foldersFirst
         sortOrder.caseSensitive = Preferences.shared.caseSensitiveSort
