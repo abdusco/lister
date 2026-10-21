@@ -149,7 +149,8 @@ enum AppMenu {
         menu.addItem(entry("Show Sidebar", #selector(FileCommandActions.toggleSidebar(_:)), "s", [.command, .option]))
         menu.addItem(entry("Focus Filter Field", #selector(FileCommandActions.focusFilter(_:)), "f", [.command, .shift]))
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
+        let fullScreen = menu.addItem(withTitle: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
+        fullScreen.keyEquivalentModifierMask = [.command, .control]
 
         item.submenu = menu
         return item
@@ -187,8 +188,8 @@ enum AppMenu {
 
         menu.addItem(entry("Run Function…", #selector(FileCommandActions.runFunction(_:)), "l", [.command, .shift]))
         menu.addItem(.separator())
-        menu.addItem(entry("Find Files…", #selector(FileCommandActions.findFiles(_:)), "f", [.command, .option]))
-        menu.addItem(entry("Filter Selection…", #selector(FileCommandActions.focusFilter(_:)), "f"))
+        menu.addItem(entry("Find Files…", #selector(FileCommandActions.findFiles(_:)), "f"))
+        menu.addItem(entry("Filter Selection…", #selector(FileCommandActions.focusFilter(_:)), ""))
         menu.addItem(entry("Toggle Folder Sizes", #selector(FileCommandActions.toggleFolderSizes(_:)), ""))
         menu.addItem(.separator())
         menu.addItem(entry("Show in Terminal", #selector(FileCommandActions.openInTerminal(_:)), "t", [.command, .shift]))
