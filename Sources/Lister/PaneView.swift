@@ -343,6 +343,16 @@ final class PaneView: NSViewController {
         applyListing()
     }
 
+    /// Redraws the listing after a display preference changed.
+    func redisplay() {
+        detailsView.redisplay()
+    }
+
+    /// The text currently shown for an item's modified date. Used by UI checks.
+    func modifiedText(of item: FileItem) -> String {
+        Format.date(item.modified, friendly: Preferences.shared.friendlyDates)
+    }
+
     /// The total calculated for a folder in this listing, once it is ready.
     func calculatedFolderSize(for url: URL) -> Int64? { folderSizes[url] }
     /// Calculates folder totals off the main thread, one folder at a time.

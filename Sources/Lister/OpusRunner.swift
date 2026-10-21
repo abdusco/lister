@@ -458,6 +458,15 @@ final class OpusRunner {
             applied.append("HIDESYSTEMFILES=\(hide.rawValue)")
         }
 
+        if request.friendlyDates != nil || request.togglesFriendlyDates {
+            let preferences = Preferences.shared
+            let style = request.friendlyDates
+                ?? (preferences.friendlyDates == .off ? .normal : .off)
+            preferences.friendlyDates = style
+            for each in controller.allPanes() { each.redisplay() }
+            applied.append("FRIENDLYDATES=\(style.rawValue)")
+        }
+
         // Grid lines are a property of the whole lister, so both panes follow.
         if let horizontal = request.gridLinesHorizontal {
             let on = horizontal.resolve(current: pane.showsHorizontalGridLines)

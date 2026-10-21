@@ -241,6 +241,13 @@ check "folder totals can be turned off" $'ok\tturning the option off drops the t
 check "sorting by size uses folder totals" $'ok\tsorting by size orders folders by their totals'
 check "the status bar total includes folder totals" $'ok\tthe status bar\'s total includes folder totals'
 
+output="$("$BIN" --function "Go $fixture" --verify-friendly-dates --settle 0.6 2>/dev/null)"
+echo "$output"
+check "FRIENDLYDATES=off keeps ordinary dates" $'ok\tFRIENDLYDATES=off prints the ordinary date'
+check "FRIENDLYDATES=today names today" $'ok\tFRIENDLYDATES=today names today'
+check "FRIENDLYDATES=toggle turns it off" $'ok\tFRIENDLYDATES=toggle turns friendly dates off when on'
+check "FRIENDLYDATES=toggle turns it on" $'ok\tFRIENDLYDATES=toggle turns them on when off'
+
 output="$("$BIN" --function "Go $fixture" --verify-filter --settle 0.6 2>/dev/null)"
 echo "$output"
 check "filter accepts native clipboard shortcuts" $'ok\tCommand-V pastes and updates the filter'

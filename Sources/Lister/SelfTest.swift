@@ -49,6 +49,7 @@ enum SelfTest {
         case verifyFilter
         case verifyCloseTab
         case verifyFolderSizes
+        case verifyFriendlyDates
         case cycleTab
     }
 
@@ -110,6 +111,9 @@ enum SelfTest {
             case "--verify-folder-sizes":
                 options.steps.append(.verifyFolderSizes)
                 requested = true
+            case "--verify-friendly-dates":
+                options.steps.append(.verifyFriendlyDates)
+                requested = true
             case "--cycle-tab":
                 options.steps.append(.cycleTab)
                 requested = true
@@ -153,6 +157,8 @@ enum SelfTest {
                 verifyCloseTab(controller)
             case .verifyFolderSizes:
                 verifyFolderSizes(controller)
+            case .verifyFriendlyDates:
+                verifyFriendlyDates(controller)
             case .cycleTab:
                 controller.cycleTab()
             }
@@ -297,6 +303,41 @@ enum SelfTest {
               "Shift-Command-W is Close Window")
         // With one tab left in the active pane there is nothing to close, and
         // the key must not take the window (and so the app) with it.
+    }
+
+    /// Runs `Set FRIENDLYDATES` and reads back what the listing would print for a
+    /// file modified just now, then restores the person's real preference.
+    private static func verifyFriendlyDates(_ controller: MainWindowController) {
+        let preferences = Preferences.shared
+        let original = preferences.friendlyDates
+        let pane = controller.leftPane!
+        guard let item = pane.allItems.first(where: { !$0.isDirectory }) else {
+            print("FAIL\tfriendly dates need a file in the folder")
+            exit(1)
+        }
+        let runner = OpusRunner(controller: controller)
+
+        _ = runner.run("Set FRIENDLYDATES=off")
+        let off = pane.modifiedText(of: item)
+        _ = runner.run("Set FRIENDLYDATES=today")
+        let today = pane.modifiedText(of: item)
+        _ = runner.run("Set FRIENDLYDATES=toggle")   // today is not off, so this turns it off
+        let toggledOff = pane.modifiedText(of: item)
+        _ = runner.run("Set FRIENDLYDATES=toggle")   // and off toggles to normal
+        let toggledOn = pane.modifiedText(of: item)
+        preferences.friendlyDates = original
+        pane.redisplay()
+
+        var failed = false
+        func check(_ condition: Bool, _ message: String) {
+            print("\(condition ? "ok" : "FAIL")\t\(message)")
+            if !condition { failed = true }
+        }
+        check(!off.contains("Today"), "FRIENDLYDATES=off prints the ordinary date")
+        check(today.hasPrefix("Today"), "FRIENDLYDATES=today names today")
+        check(toggledOff == off, "FRIENDLYDATES=toggle turns friendly dates off when on")
+        check(toggledOn.hasPrefix("Today"), "FRIENDLYDATES=toggle turns them on when off")
+        if failed { exit(1) }
     }
 
     /// Turns on "Show folder sizes", lets the background walk finish, and checks

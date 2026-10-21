@@ -148,6 +148,11 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
 
     // MARK: Data
 
+    /// Redraws cells after a display preference such as friendly dates changed.
+    func redisplay() {
+        tableView.reloadData()
+    }
+
     /// Folder totals as they are calculated; folders without one show "—".
     private(set) var folderSizes: [URL: Int64] = [:]
 
@@ -327,9 +332,9 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
             }
             alignment = .right
         case .modified:
-            text = Format.date(item.modified); alignment = .left
+            text = Format.date(item.modified, friendly: Preferences.shared.friendlyDates); alignment = .left
         case .created:
-            text = Format.date(item.created); alignment = .left
+            text = Format.date(item.created, friendly: Preferences.shared.friendlyDates); alignment = .left
         case .kind:
             text = item.kind; alignment = .left
         case .name:
