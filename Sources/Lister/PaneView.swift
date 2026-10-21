@@ -60,6 +60,37 @@ final class PaneView: NSViewController {
                  selection: pendingSelection ?? Set(selectedItems.map(\.url)))
     }
 
+    /// Trades everything a pane shows with `other` without reading the disk:
+    /// folder, history, the loaded listing, view mode, sort, filter, folder
+    /// totals and selection. Each pane then redraws from the listing it was
+    /// handed. A pane whose load was still in flight has no listing to hand
+    /// over, so it loads its new folder instead.
+    func exchangeContents(with other: PaneView) {
+        let mine = Set(selectedItems.map(\.url))
+        let theirs = Set(other.selectedItems.map(\.url))
+
+        swap(&currentURL, &other.currentURL)
+        swap(&backStack, &other.backStack)
+        swap(&forwardStack, &other.forwardStack)
+        swap(&listing, &other.listing)
+        swap(&viewMode, &other.viewMode)
+        swap(&sortOrder, &other.sortOrder)
+        swap(&filter, &other.filter)
+        swap(&folderSizes, &other.folderSizes)
+        swap(&sizedFolder, &other.sizedFolder)
+
+        pendingSelection = theirs
+        other.pendingSelection = mine
+        for pane in [self, other] {
+            // Anything in flight was started for the folder the pane just gave up.
+            pane.loadGeneration += 1
+            pane.filterField.stringValue = pane.filter.pattern
+            pane.applyViewMode()
+            pane.pathBar.update(url: pane.currentURL)
+            if pane.listing != nil { pane.applyListing() } else { pane.reload() }
+        }
+    }
+
     func restoreTab(_ state: TabState) {
         currentURL = state.url
         backStack = state.back

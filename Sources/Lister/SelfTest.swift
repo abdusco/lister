@@ -50,6 +50,7 @@ enum SelfTest {
         case verifyCloseTab
         case verifyFolderSizes
         case verifyFriendlyDates
+        case verifySwap
         case cycleTab
     }
 
@@ -114,6 +115,9 @@ enum SelfTest {
             case "--verify-friendly-dates":
                 options.steps.append(.verifyFriendlyDates)
                 requested = true
+            case "--verify-swap":
+                options.steps.append(.verifySwap)
+                requested = true
             case "--cycle-tab":
                 options.steps.append(.cycleTab)
                 requested = true
@@ -132,6 +136,15 @@ enum SelfTest {
         // default is "no", which keeps a headless run from ever deleting or
         // overwriting anything.
         Interaction.automaticAnswer = options.assumeYes
+
+        // Checks change sort order, view mode, folder sizes and so on. Those are
+        // persisted, so run against a scratch suite that starts empty each time
+        // rather than the person's real settings.
+        let suite = "dev.local.lister.selftest"
+        UserDefaults().removePersistentDomain(forName: suite)
+        if let scratch = UserDefaults(suiteName: suite) {
+            Preferences.shared = Preferences(defaults: scratch)
+        }
 
         let controller = delegate.openWindow(restoringSavedPaths: false)
 
@@ -159,6 +172,8 @@ enum SelfTest {
                 verifyFolderSizes(controller)
             case .verifyFriendlyDates:
                 verifyFriendlyDates(controller)
+            case .verifySwap:
+                verifySwap(controller)
             case .cycleTab:
                 controller.cycleTab()
             }
@@ -303,6 +318,46 @@ enum SelfTest {
               "Shift-Command-W is Close Window")
         // With one tab left in the active pane there is nothing to close, and
         // the key must not take the window (and so the app) with it.
+    }
+
+    /// Swap Panes must exchange what the panes hold, not navigate both. The
+    /// state is read straight after the swap with no settling, so a pane that
+    /// still has its items proves nothing was re-read from disk.
+    private static func verifySwap(_ controller: MainWindowController) {
+        let left = controller.leftPane!, right = controller.rightPane!
+        // setSortOrder persists to the real preferences, so put them back after.
+        let originalOrder = left.currentSortOrder
+        defer { left.setSortOrder(originalOrder) }
+        _ = OpusRunner(controller: controller).run("Set STATE=Source")
+        left.setSortOrder(ListingSort(key: .size, ascending: false))
+
+        let leftURL = left.currentURL, rightURL = right.currentURL
+        let leftCount = left.allItems.count, rightCount = right.allItems.count
+        let leftOrder = left.currentSortOrder, rightOrder = right.currentSortOrder
+        let before = describe(controller)
+
+        let started = Date()
+        controller.swapPanes()
+        let elapsed = Date().timeIntervalSince(started)
+        let after = describe(controller)
+
+        var failed = false
+        func check(_ condition: Bool, _ message: String) {
+            print("\(condition ? "ok" : "FAIL")\t\(message)")
+            if !condition { failed = true }
+        }
+        check(left.currentURL == rightURL && right.currentURL == leftURL, "swapping exchanges the folders")
+        check(left.allItems.count == rightCount && right.allItems.count == leftCount && leftCount != rightCount,
+              "swapping shows the other listing at once, with no reload")
+        check(left.currentSortOrder == rightOrder && right.currentSortOrder == leftOrder,
+              "swapping exchanges each pane's sort order")
+        check(before.contains("tabs=2,1") && after.contains("tabs=1,2"), "swapping exchanges the tabs")
+        check(elapsed < 0.25, "swapping is a redraw, not a directory read (\(Int(elapsed * 1000)) ms)")
+
+        controller.swapPanes()
+        settle(0.5)
+        check(left.currentURL == leftURL && right.currentURL == rightURL, "swapping twice restores the layout")
+        if failed { exit(1) }
     }
 
     /// Runs `Set FRIENDLYDATES` and reads back what the listing would print for a

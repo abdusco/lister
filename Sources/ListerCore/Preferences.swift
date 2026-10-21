@@ -21,7 +21,9 @@ public enum ViewMode: String, Codable, CaseIterable, Sendable {
 /// Stored in `UserDefaults` under a dedicated suite key prefix so the clone can
 /// coexist with other defaults on a developer machine.
 public final class Preferences {
-    public static let shared = Preferences()
+    /// The app's preferences. Replaceable so a self-test run can use a scratch
+    /// suite instead of writing into the person's real settings.
+    public nonisolated(unsafe) static var shared = Preferences()
 
     private let defaults: UserDefaults
 

@@ -241,6 +241,18 @@ check "folder totals can be turned off" $'ok\tturning the option off drops the t
 check "sorting by size uses folder totals" $'ok\tsorting by size orders folders by their totals'
 check "the status bar total includes folder totals" $'ok\tthe status bar\'s total includes folder totals'
 
+# Left gets two tabs (so tab exchange is visible) and a folder with a different
+# item count from the right pane's /Applications.
+output="$("$BIN" --function "Go $fixture" --function "Go $fixture/Alpha NEWTAB" \
+    --verify-swap --settle 0.6 2>/dev/null)"
+echo "$output"
+check "swapping exchanges the folders" $'ok\tswapping exchanges the folders'
+check "swapping redraws from memory" $'ok\tswapping shows the other listing at once, with no reload'
+check "swapping exchanges sort orders" $'ok\tswapping exchanges each pane\'s sort order'
+check "swapping exchanges tabs" $'ok\tswapping exchanges the tabs'
+check "swapping is fast" $'ok\tswapping is a redraw'
+check "swapping twice restores the layout" $'ok\tswapping twice restores the layout'
+
 output="$("$BIN" --function "Go $fixture" --verify-friendly-dates --settle 0.6 2>/dev/null)"
 echo "$output"
 check "FRIENDLYDATES=off keeps ordinary dates" $'ok\tFRIENDLYDATES=off prints the ordinary date'

@@ -433,10 +433,15 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
     }
 
     func swapPanes() {
-        let leftURL = leftPane.directoryURL
-        let rightURL = rightPane.directoryURL
-        leftPane.navigate(to: rightURL)
-        rightPane.navigate(to: leftURL)
+        // Exchange what the panes hold rather than navigating both: that is a
+        // redraw from memory, not two directory reads.
+        saveTab(in: leftPane)
+        saveTab(in: rightPane)
+        leftPane.exchangeContents(with: rightPane)
+        swap(&leftTabs, &rightTabs)
+        swap(&leftTabIndex, &rightTabIndex)
+        refreshTabs()
+        activePaneRef.focusContent()
         updateTitle()
     }
 
