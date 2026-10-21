@@ -728,6 +728,20 @@ do {
                .orderedSame, "sort by size: folders without totals tie, as before")
 }
 
+// MARK: - Selection patterns
+
+do {
+    let names = ["Report.pdf", "report-final.PDF", "notes.txt", "Photos"]
+    checkEqual(Array(SelectionPattern.matches(names, pattern: "*.pdf")), [0, 1], "selection pattern: globs ignore case")
+    checkEqual(Array(SelectionPattern.matches(names, pattern: "report")), [0, 1], "selection pattern: plain text means contains")
+    checkEqual(Array(SelectionPattern.matches(names, pattern: "*.txt, photos")), [2, 3], "selection pattern: a list with a wildcard matches whole names")
+    checkEqual(Array(SelectionPattern.matches(names, pattern: "")), [], "selection pattern: empty selects nothing")
+    let current = IndexSet([1, 2])
+    checkEqual(Array(SelectionPattern.apply(.add, matched: [0], to: current)), [0, 1, 2], "selection pattern: add keeps the selection")
+    checkEqual(Array(SelectionPattern.apply(.remove, matched: [1], to: current)), [2], "selection pattern: remove drops matches")
+    checkEqual(Array(SelectionPattern.apply(.select, matched: [3], to: current)), [3], "selection pattern: select replaces")
+}
+
 // MARK: - Summary
 
 print("\(checks - failures)/\(checks) checks passed")

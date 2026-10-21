@@ -97,6 +97,8 @@ enum AppMenu {
         menu.addItem(.separator())
         menu.addItem(entry("Select All", #selector(FileCommandActions.selectAll(_:)), "a"))
         menu.addItem(entry("Invert Selection", #selector(FileCommandActions.invertSelection(_:)), "a", [.command, .option]))
+        menu.addItem(entry("Select by Pattern…", #selector(FileCommandActions.selectByPattern(_:)), "=", [.command]))
+        menu.addItem(entry("Deselect by Pattern…", #selector(FileCommandActions.deselectByPattern(_:)), "-", [.command]))
         menu.addItem(.separator())
         menu.addItem(entry("Copy Path", #selector(FileCommandActions.copyPath(_:)), "c", [.command, .option]))
         menu.addItem(entry("Move to Folder…", #selector(FileCommandActions.moveToFolder(_:)), "m", [.command, .shift]))

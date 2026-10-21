@@ -360,10 +360,8 @@ final class OpusRunner {
         } else if command.has("NONE") {
             pane.deselectAll()
         } else if let pattern = command.value(of: "PATTERN") {
-            let matches = IndexSet(pane.allItems.enumerated().compactMap { index, item in
-                OpusPathPattern.matches(item.name, anyOf: pattern) ? index : nil
-            })
-            pane.selectRows(matches)
+            let action: SelectionPattern.Action = command.has("DESELECT") ? .remove : command.has("ADD") ? .add : .select
+            pane.selectMatching(pattern, action: action)
         } else {
             report.unsupported.append("Select with no recognised argument")
             return

@@ -595,6 +595,29 @@ final class PaneView: NSViewController {
         }
     }
 
+    /// Applies a pattern to the listing: the Select by Pattern sheet and Opus's
+    /// `Select PATTERN=`.
+    func selectMatching(_ pattern: String, action: SelectionPattern.Action) {
+        let matched = SelectionPattern.matches(allItems.map(\.name), pattern: pattern)
+        let selected = Set(selectedItems.map(\.url))
+        let current = IndexSet(allItems.enumerated().compactMap { selected.contains($0.element.url) ? $0.offset : nil })
+        selectRows(SelectionPattern.apply(action, matched: matched, to: current))
+    }
+
+    func promptSelectPattern(_ action: SelectionPattern.Action) {
+        if Interaction.automaticAnswer != nil { return }
+        let alert = NSAlert()
+        alert.messageText = action == .remove ? "Deselect by Pattern" : "Select by Pattern"
+        alert.informativeText = "Type part of a name, or a pattern such as *.jpg. Separate several with commas."
+        alert.addButton(withTitle: action == .remove ? "Deselect" : "Select")
+        alert.addButton(withTitle: "Cancel")
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        alert.accessoryView = field
+        alert.window.initialFirstResponder = field
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        selectMatching(field.stringValue, action: action)
+    }
+
     /// Deselects everything, which is Opus's `Select NONE`.
     func deselectAll() {
         selectRows(IndexSet())
