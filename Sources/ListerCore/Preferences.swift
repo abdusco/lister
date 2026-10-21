@@ -59,7 +59,7 @@ public final class Preferences {
             Key.sortKey: SortKey.name.rawValue,
             Key.sortAscending: true,
             Key.viewMode: ViewMode.details.rawValue,
-            Key.sidebarWidth: 180.0,
+            Key.sidebarWidth: 120.0,
             Key.splitFraction: 0.5,
             Key.calculateFolderSizes: false,
             Key.confirmDelete: true,

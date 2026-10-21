@@ -51,6 +51,7 @@ enum SelfTest {
         case verifyFolderSizes
         case verifyFriendlyDates
         case verifySwap
+        case verifySidebar
         case cycleTab
     }
 
@@ -118,6 +119,9 @@ enum SelfTest {
             case "--verify-swap":
                 options.steps.append(.verifySwap)
                 requested = true
+            case "--verify-sidebar":
+                options.steps.append(.verifySidebar)
+                requested = true
             case "--cycle-tab":
                 options.steps.append(.cycleTab)
                 requested = true
@@ -174,6 +178,8 @@ enum SelfTest {
                 verifyFriendlyDates(controller)
             case .verifySwap:
                 verifySwap(controller)
+            case .verifySidebar:
+                verifySidebar(controller)
             case .cycleTab:
                 controller.cycleTab()
             }
@@ -318,6 +324,29 @@ enum SelfTest {
               "Shift-Command-W is Close Window")
         // With one tab left in the active pane there is nothing to close, and
         // the key must not take the window (and so the app) with it.
+    }
+
+    /// The sidebar starts at its narrow default and stays there when the window
+    /// grows, so spare width goes to the panes.
+    private static func verifySidebar(_ controller: MainWindowController) {
+        let narrow = MainWindowController.sidebarWidthRange.lowerBound
+        let initial = controller.sidebarWidth
+        let windowWidth = controller.window?.contentView?.bounds.width ?? 0
+
+        controller.window?.setContentSize(NSSize(width: windowWidth * 1.6, height: 700))
+        settle(0.5)
+        let afterGrowing = controller.sidebarWidth
+        let grownWidth = controller.window?.contentView?.bounds.width ?? 0
+
+        var failed = false
+        func check(_ condition: Bool, _ message: String) {
+            print("\(condition ? "ok" : "FAIL")\t\(message) (\(Int(initial)) pt of \(Int(windowWidth)))")
+            if !condition { failed = true }
+        }
+        check(initial >= narrow && initial <= narrow + 10, "the sidebar starts at its narrow width")
+        check(grownWidth > windowWidth, "the window grew (to \(Int(grownWidth)) pt)")
+        check(afterGrowing <= narrow + 10, "the sidebar stays narrow when the window grows (\(Int(afterGrowing)) pt)")
+        if failed { exit(1) }
     }
 
     /// Swap Panes must exchange what the panes hold, not navigate both. The

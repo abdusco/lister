@@ -241,6 +241,12 @@ check "folder totals can be turned off" $'ok\tturning the option off drops the t
 check "sorting by size uses folder totals" $'ok\tsorting by size orders folders by their totals'
 check "the status bar total includes folder totals" $'ok\tthe status bar\'s total includes folder totals'
 
+# Fresh preferences (the harness uses a scratch suite), so this is the default.
+output="$("$BIN" --verify-sidebar --settle 1.2 2>/dev/null)"
+echo "$output"
+check "the sidebar starts narrow" $'ok\tthe sidebar starts at its narrow width'
+check "the sidebar stays narrow as the window grows" $'ok\tthe sidebar stays narrow when the window grows'
+
 # Left gets two tabs (so tab exchange is visible) and a folder with a different
 # item count from the right pane's /Applications.
 output="$("$BIN" --function "Go $fixture" --function "Go $fixture/Alpha NEWTAB" \
