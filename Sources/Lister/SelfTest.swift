@@ -508,8 +508,21 @@ enum SelfTest {
             settle()
             let after = (try? FileManager.default.contentsOfDirectory(atPath: home.path)) ?? []
             check(after.contains("Made-\(mode)") && !after.contains("untitled folder"), "\(mode): Return renames it")
+            check(pane.selectedItems.map(\.name) == ["Made-\(mode)"], "\(mode): the renamed folder stays selected")
         }
         pane.setViewMode(.details)
+        pane.perform(.newFolder, on: nil)
+        settle()
+        let clash = controller.window?.firstResponder as? NSTextView
+        clash?.string = "Made-details"
+        clash?.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        settle()
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: home.path)) ?? []
+        check(names.contains("untitled folder") && names.contains("Made-details"), "a name that is taken is refused")
+        let again = controller.window?.firstResponder as? NSTextView
+        check(again?.isFieldEditor == true && again?.string == "Made-details", "the name stays in the field for another try")
+        again?.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        settle()
         check(controller.clickToolbarViewMode(.icons) && pane.viewMode == .icons, "the toolbar view buttons change the view")
         check(controller.clickToolbarViewMode(.details) && pane.viewMode == .details, "the toolbar view buttons switch back")
         let alpha = home.appendingPathComponent("Alpha")

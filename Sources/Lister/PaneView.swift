@@ -1247,8 +1247,24 @@ final class PaneView: NSViewController {
         let commit: (String) -> Void = { [weak self] text in
             self?.focusContent()
             let name = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !name.isEmpty, name != item.name else { return }
-            self?.runOperation(FileOperationRequest(kind: .rename, sources: [item.url], newName: name, policy: .keepBoth))
+            guard !name.isEmpty, name != item.name, let self else { return }
+            let target = item.url.deletingLastPathComponent().appendingPathComponent(name)
+            let caseOnly = name.lowercased() == item.name.lowercased()
+            if !caseOnly, FileManager.default.fileExists(atPath: target.path) {
+                let alert = NSAlert()
+                alert.alertStyle = .warning
+                alert.messageText = "The name “\(name)” is already taken"
+                alert.informativeText = "Choose a different name."
+                if Interaction.automaticAnswer == nil { alert.runModal() }
+                DispatchQueue.main.async {
+                    guard self.beginInlineRename(item), let editor = self.view.window?.firstResponder as? NSTextView else { return }
+                    editor.string = name
+                    editor.selectAll(nil)
+                }
+                return
+            }
+            self.pendingSelection = [target]
+            self.runOperation(FileOperationRequest(kind: .rename, sources: [item.url], newName: name, policy: .stop))
         }
         let cancel: () -> Void = { [weak self] in self?.focusContent() }
         switch viewMode {
