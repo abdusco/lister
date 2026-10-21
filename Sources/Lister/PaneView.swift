@@ -1,0 +1,736 @@
+import AppKit
+import ListerCore
+
+/// One side of the dual-pane layout.
+///
+/// Holds the navigation history, the current directory's listing, the view mode
+/// and the selection. The window routes commands to exactly one *active* pane,
+/// and cross-pane operations read from `activePane` and write to `otherPane`.
+final class PaneView: NSViewController {
+
+    // MARK: - Controls
+
+    private let pathBar = PathBar()
+    private let filterField = NSSearchField()
+    private let statusLabel = NSTextField(labelWithString: "")
+    private let modeControl = NSSegmentedControl()
+    private let contentHost = ActivatingView()
+    private let dropOverlay = DropOverlayView()
+
+    private var detailsView: FileDetailsView!
+    private var listView: FileListView!
+    private var iconsView: FileIconsView!
+
+    private let model = DirectoryModel()
+    private let operations = FileOperations()
+
+    // MARK: - State
+
+    private(set) var currentURL: URL
+    private var backStack: [URL] = []
+    private var forwardStack: [URL] = []
+    private var listing: DirectoryListing?
+    private var viewMode: ViewMode = Preferences.shared.viewMode
+    private var sortOrder: ListingSort = Preferences.shared.sortOrder
+    private var filter = FileFilter(pattern: "", showHidden: Preferences.shared.showHidden)
+    private var isActivePane = false
+    private var historyCursorInvoked = false
+
+    /// Set by the window: resolves where "other pane" points.
+    var otherPaneProvider: (() -> PaneView?)?
+
+    /// Tabs for this pane. The window owns creation; the pane owns its list.
+    var onRequestNewTab: ((URL) -> Void)?
+
+    init(startURL: URL) {
+        self.currentURL = PathUtil.normalize(startURL)
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
+    }
+
+    // MARK: - View
+
+    override func loadView() {
+        let container = ActivatingView()
+        container.wantsLayer = true
+        container.onPaneActivate = { [weak self] in self?.activate() }
+
+        pathBar.onNavigate = { [weak self] url in self?.navigate(to: url) }
+
+        filterField.placeholderString = "Filter"
+        filterField.translatesAutoresizingMaskIntoConstraints = false
+        filterField.target = self
+        filterField.action = #selector(filterChanged)
+        filterField.sendsSearchStringImmediately = true
+        filterField.sendsWholeSearchString = false
+        filterField.widthAnchor.constraint(greaterThanOrEqualToConstant: 120).isActive = true
+
+        modeControl.segmentCount = ViewMode.allCases.count
+        for (index, mode) in ViewMode.allCases.enumerated() {
+            modeControl.setImage(Symbol.image(mode == .details ? "list.bullet"
+                                             : mode == .list ? "list.dash" : "square.grid.2x2") ?? NSImage(),
+                                 forSegment: index)
+            modeControl.setToolTip(mode.displayName, forSegment: index)
+        }
+        modeControl.selectedSegment = ViewMode.allCases.firstIndex(of: viewMode) ?? 0
+        modeControl.segmentStyle = .texturedRounded
+        modeControl.trackingMode = .selectOne
+        modeControl.target = self
+        modeControl.action = #selector(modeChanged)
+        modeControl.translatesAutoresizingMaskIntoConstraints = false
+
+        statusLabel.translatesAutoresizingMaskIntoConstraints = false
+        statusLabel.font = .systemFont(ofSize: 11)
+        statusLabel.textColor = .secondaryLabelColor
+        statusLabel.lineBreakMode = .byTruncatingMiddle
+
+        contentHost.translatesAutoresizingMaskIntoConstraints = false
+        contentHost.onPaneActivate = { [weak self] in self?.activate() }
+        // Right-click on empty space (below the last row) offers New Folder/Paste.
+        contentHost.onContextAction = { [weak self] action in
+            self?.activate()
+            self?.perform(action, on: nil)
+        }
+
+        dropOverlay.onValidate = { [weak self] urls in
+            self?.canAcceptDrop(urls: urls) ?? false
+        }
+        dropOverlay.onDrop = { [weak self] urls, copy in
+            self?.activate()
+            self?.acceptDrop(urls: urls, copy: copy)
+        }
+
+        detailsView = FileDetailsView()
+        listView = FileListView()
+        iconsView = FileIconsView()
+        wire(view: detailsView)
+        wire(view: listView)
+        wire(view: iconsView)
+
+        for child in [detailsView!, listView!, iconsView!] as [NSView] {
+            contentHost.addSubview(child)
+            NSLayoutConstraint.activate([
+                child.topAnchor.constraint(equalTo: contentHost.topAnchor),
+                child.bottomAnchor.constraint(equalTo: contentHost.bottomAnchor),
+                child.leadingAnchor.constraint(equalTo: contentHost.leadingAnchor),
+                child.trailingAnchor.constraint(equalTo: contentHost.trailingAnchor),
+            ])
+            child.isHidden = true
+        }
+
+        // Sits above the listing views so a drop anywhere in the pane lands in
+        // the current folder; it only becomes visible while a drag is over it.
+        dropOverlay.translatesAutoresizingMaskIntoConstraints = false
+        contentHost.addSubview(dropOverlay)
+        NSLayoutConstraint.activate([
+            dropOverlay.topAnchor.constraint(equalTo: contentHost.topAnchor),
+            dropOverlay.bottomAnchor.constraint(equalTo: contentHost.bottomAnchor),
+            dropOverlay.leadingAnchor.constraint(equalTo: contentHost.leadingAnchor),
+            dropOverlay.trailingAnchor.constraint(equalTo: contentHost.trailingAnchor),
+        ])
+
+        let bottomBar = NSStackView(views: [statusLabel, NSView(), filterField, modeControl])
+        bottomBar.orientation = .horizontal
+        bottomBar.alignment = .centerY
+        bottomBar.spacing = 8
+        bottomBar.edgeInsets = NSEdgeInsets(top: 2, left: 8, bottom: 2, right: 8)
+        bottomBar.translatesAutoresizingMaskIntoConstraints = false
+
+        container.addSubview(pathBar)
+        container.addSubview(contentHost)
+        container.addSubview(Separator.horizontal())
+        container.addSubview(bottomBar)
+
+        NSLayoutConstraint.activate([
+            pathBar.topAnchor.constraint(equalTo: container.topAnchor),
+            pathBar.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            pathBar.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+
+            contentHost.topAnchor.constraint(equalTo: pathBar.bottomAnchor),
+            contentHost.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            contentHost.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+
+            bottomBar.topAnchor.constraint(equalTo: contentHost.bottomAnchor, constant: 1),
+            bottomBar.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            bottomBar.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            bottomBar.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            bottomBar.heightAnchor.constraint(equalToConstant: 26),
+        ])
+
+        self.view = container
+        applyViewMode()
+
+        NotificationCenter.default.addObserver(self, selector: #selector(handleBack),
+                                               name: .goBack, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(handleForward),
+                                               name: .goForward, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(handleUp),
+                                               name: .goUp, object: nil)
+    }
+
+    private func wire(view: FileDetailsView) {
+        view.onOpen = { [weak self] item in self?.open(item) }
+        view.onSortRequested = { [weak self] order in self?.setSortOrder(order) }
+        view.onContextAction = { [weak self] action, item in
+            self?.activate()
+            self?.perform(action, on: item)
+        }
+    }
+
+    private func wire(view: FileListView) {
+        view.onOpen = { [weak self] item in self?.open(item) }
+        view.onContextAction = { [weak self] action, item in
+            self?.activate()
+            self?.perform(action, on: item)
+        }
+    }
+
+    private func wire(view: FileIconsView) {
+        view.onOpen = { [weak self] item in self?.open(item) }
+        view.onContextAction = { [weak self] action, item in
+            self?.activate()
+            self?.perform(action, on: item)
+        }
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        reload()
+    }
+
+    // MARK: - Navigation
+
+    func navigate(to url: URL, recordHistory: Bool = true) {
+        let target = PathUtil.normalize(url)
+        guard target != currentURL || listing == nil else { return }
+
+        if recordHistory {
+            backStack.append(currentURL)
+            forwardStack.removeAll()
+        }
+        currentURL = target
+        reload()
+    }
+
+    func reload() {
+        let url = currentURL
+        let order = sortOrder
+        let filter = self.filter
+        model.load(url: url, order: order, filter: filter) { [weak self] result in
+            guard let self, self.currentURL == result.url else { return }
+            self.listing = result
+            self.applyListing()
+        }
+    }
+
+    /// Re-applies an already-loaded listing without touching the filesystem,
+    /// used when only sorting or filtering changed.
+    private func reFilterLocally() {
+        guard let listing else {
+            reload()
+            return
+        }
+        let sorted = FileSorter.sort(listing.allItems, by: sortOrder)
+        let matcher = filter.matcher()
+        let visible = sorted.filter { item in
+            if !filter.showHidden && item.isHidden { return false }
+            if let matcher, !matcher(item.name) { return false }
+            return true
+        }
+        self.listing = DirectoryListing(url: listing.url,
+                                        allItems: sorted,
+                                        visibleItems: visible,
+                                        skipped: listing.skipped,
+                                        duration: listing.duration,
+                                        error: listing.error)
+        applyListing()
+    }
+
+    private func applyListing() {
+        guard let listing else { return }
+        pathBar.update(url: currentURL,
+                       canGoBack: !backStack.isEmpty,
+                       canGoForward: !forwardStack.isEmpty,
+                       canGoUp: PathUtil.parent(of: currentURL) != nil)
+
+        let items = listing.visibleItems
+        detailsView.update(items: items, baseURL: currentURL, sortOrder: sortOrder)
+        listView.update(items: items, baseURL: currentURL)
+        iconsView.update(items: items, baseURL: currentURL)
+
+        if let error = listing.error {
+            statusLabel.stringValue = "⚠️ \(error)"
+        } else {
+            statusLabel.stringValue = itemSummary(items, total: listing.allItems.count)
+        }
+    }
+
+    private func itemSummary(_ visible: [FileItem], total: Int) -> String {
+        var parts: [String] = []
+        let folders = visible.filter(\.isDirectory).count
+        let files = visible.count - folders
+        if folders > 0 { parts.append("\(folders) folder\(folders == 1 ? "" : "s")") }
+        if files > 0 { parts.append("\(files) file\(files == 1 ? "" : "s")") }
+
+        let bytes = visible.filter { !$0.isDirectory }.reduce(Int64(0)) { $0 + $1.size }
+        if bytes > 0 { parts.append(Format.bytes(bytes)) }
+
+        if visible.count != total {
+            parts.append("\(visible.count) of \(total) shown")
+        }
+        return parts.isEmpty ? "Empty folder" : parts.joined(separator: " · ")
+    }
+
+    // MARK: - History
+
+    func goBack() {
+        guard let previous = backStack.popLast() else { return }
+        forwardStack.append(currentURL)
+        currentURL = previous
+        reload()
+    }
+
+    func goForward() {
+        guard let next = forwardStack.popLast() else { return }
+        backStack.append(currentURL)
+        currentURL = next
+        reload()
+    }
+
+    func goUp() {
+        guard let parent = PathUtil.parent(of: currentURL) else { return }
+        navigate(to: parent)
+    }
+
+    @objc private func handleBack() { if isActivePane { goBack() } }
+    @objc private func handleForward() { if isActivePane { goForward() } }
+    @objc private func handleUp() { if isActivePane { goUp() } }
+
+    // MARK: - Selection & opening
+
+    var selectedItems: [FileItem] {
+        switch viewMode {
+        case .details: return detailsView.selectedItems
+        case .list: return listView.selectedItems
+        case .icons: return iconsView.selectedItems
+        }
+    }
+
+    var selectionCount: Int {
+        switch viewMode {
+        case .details: return detailsView.selectionCount
+        case .list: return listView.selectionCount
+        case .icons: return iconsView.selectionCount
+        }
+    }
+
+    var allItems: [FileItem] {
+        switch viewMode {
+        case .details: return detailsView.allItems
+        case .list: return listView.allItems
+        case .icons: return iconsView.allItems
+        }
+    }
+
+    private func open(_ item: FileItem) {
+        if item.isBrowsable {
+            navigate(to: item.url)
+        } else {
+            NSWorkspace.shared.open(item.url)
+        }
+    }
+
+    func openSelection() {
+        let selection = selectedItems
+        guard !selection.isEmpty else { return }
+        // Opening many items at once mirrors Finder: folders navigate nowhere,
+        // documents open in their default app.
+        if selection.count == 1, selection[0].isBrowsable {
+            navigate(to: selection[0].url)
+            return
+        }
+        for item in selection where !item.isBrowsable {
+            NSWorkspace.shared.open(item.url)
+        }
+    }
+
+    func selectAll() {
+        switch viewMode {
+        case .details: detailsView.selectAll()
+        case .list: listView.selectAll()
+        case .icons: iconsView.selectAll()
+        }
+    }
+
+    func invertSelection() {
+        let selected = Set(selectedItems.map(\.url))
+        let everything = allItems
+        let inverted = IndexSet(everything.enumerated().compactMap { selected.contains($0.element.url) ? nil : $0.offset })
+        switch viewMode {
+        case .details: detailsView.selectRows(inverted)
+        case .list, .icons: selectAll()
+        }
+    }
+
+    func focusContent() {
+        switch viewMode {
+        case .details: detailsView.focusTable()
+        case .list: listView.focusTable()
+        case .icons: iconsView.focusCollection()
+        }
+    }
+
+    func focusFilter() {
+        view.window?.makeFirstResponder(filterField)
+    }
+
+    // MARK: - Activation
+
+    func activate() {
+        guard !isActivePane else { return }
+        isActivePane = true
+        NotificationCenter.default.post(name: .paneDidActivate, object: self)
+    }
+
+    func setActive(_ active: Bool) {
+        guard isActivePane != active else { return }
+        isActivePane = active
+        view.layer?.borderWidth = active ? 2 : 0
+        view.layer?.borderColor = active ? NSColor.controlAccentColor.withAlphaComponent(0.55).cgColor : nil
+    }
+
+    var isSource: Bool { isActivePane }
+
+    // MARK: - View mode / sorting / filtering
+
+    @objc private func modeChanged() {
+        let modes = ViewMode.allCases
+        guard modeControl.selectedSegment >= 0, modeControl.selectedSegment < modes.count else { return }
+        viewMode = modes[modeControl.selectedSegment]
+        Preferences.shared.viewMode = viewMode
+        applyViewMode()
+    }
+
+    func setViewMode(_ mode: ViewMode) {
+        viewMode = mode
+        modeControl.selectedSegment = ViewMode.allCases.firstIndex(of: mode) ?? 0
+        Preferences.shared.viewMode = mode
+        applyViewMode()
+    }
+
+    private func applyViewMode() {
+        detailsView?.isHidden = viewMode != .details
+        listView?.isHidden = viewMode != .list
+        iconsView?.isHidden = viewMode != .icons
+        focusContent()
+    }
+
+    func setSortOrder(_ order: ListingSort) {
+        sortOrder = order
+        Preferences.shared.sortOrder = order
+        reFilterLocally()
+    }
+
+    var currentSortOrder: ListingSort { sortOrder }
+
+    @objc private func filterChanged() {
+        filter.pattern = filterField.stringValue
+        reFilterLocally()
+    }
+
+    var filterText: String {
+        get { filterField.stringValue }
+        set {
+            filterField.stringValue = newValue
+            filter.pattern = newValue
+            reFilterLocally()
+        }
+    }
+
+    func toggleHidden() {
+        filter.showHidden.toggle()
+        Preferences.shared.showHidden = filter.showHidden
+        reFilterLocally()
+    }
+
+    var showsHidden: Bool { filter.showHidden }
+
+    func syncPreferences() {
+        filter.showHidden = Preferences.shared.showHidden
+        sortOrder = Preferences.shared.sortOrder
+        viewMode = Preferences.shared.viewMode
+        modeControl.selectedSegment = ViewMode.allCases.firstIndex(of: viewMode) ?? 0
+        reFilterLocally()
+    }
+
+    // MARK: - Commands
+
+    func perform(_ action: PaneAction, on item: FileItem?) {
+        let selection = selectedItems
+        let targets = selection.isEmpty ? (item.map { [$0] } ?? []) : selection
+
+        switch action {
+        case .open:
+            if let item, selection.isEmpty { open(item) } else { openSelection() }
+        case .openInNewTab:
+            onRequestNewTab?(currentURL)
+        case .openWith:
+            openWith(targets)
+        case .revealInFinder:
+            NSWorkspace.shared.activateFileViewerSelecting(targets.map(\.url))
+        case .openInTerminal:
+            openInTerminal()
+        case .getInfo:
+            showInfo(for: targets)
+        case .rename:
+            if let first = targets.first { promptRename(first) }
+        case .duplicate:
+            runOperation(FileOperationRequest(kind: .duplicate, sources: targets.map(\.url)))
+        case .trash:
+            confirmAndRun(kind: .trash, targets: targets)
+        case .delete:
+            confirmAndRun(kind: .delete, targets: targets)
+        case .newFolder:
+            promptNewFolder()
+        case .copy:
+            runOperation(FileOperationRequest(kind: .copy, sources: targets.map(\.url),
+                                              destination: otherPaneProvider?()?.currentURL,
+                                              policy: .keepBoth))
+        case .cut:
+            runOperation(FileOperationRequest(kind: .move, sources: targets.map(\.url),
+                                              destination: otherPaneProvider?()?.currentURL,
+                                              policy: .keepBoth))
+        case .paste:
+            reload()
+        case .copyToOtherPane:
+            guard let destination = otherPaneProvider?()?.currentURL else { return }
+            runOperation(FileOperationRequest(kind: .copy, sources: targets.map(\.url),
+                                              destination: destination, policy: .keepBoth))
+        case .moveToOtherPane:
+            guard let destination = otherPaneProvider?()?.currentURL else { return }
+            runOperation(FileOperationRequest(kind: .move, sources: targets.map(\.url),
+                                              destination: destination, policy: .keepBoth))
+        case .moveToFolder:
+            if let first = targets.first { promptMoveToFolder(first) }
+        case .copyPath:
+            let paths = (targets.isEmpty ? [currentURL] : targets.map(\.url))
+                .map(\.path)
+                .joined(separator: "\n")
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(paths, forType: .string)
+        case .selectAll:
+            selectAll()
+        case .invertSelection:
+            invertSelection()
+        case .refresh:
+            reload()
+        case .sortBy(let key):
+            var order = sortOrder
+            order.key = key
+            setSortOrder(order)
+        case .changeView(let mode):
+            setViewMode(mode)
+        }
+    }
+
+    // MARK: - Single-item dialogs
+
+    private func promptNewFolder() {
+        let alert = NSAlert()
+        alert.messageText = "New Folder"
+        alert.informativeText = "Name for the new folder in “\(currentURL.lastPathComponent)”."
+        alert.addButton(withTitle: "Create")
+        alert.addButton(withTitle: "Cancel")
+
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        field.stringValue = "untitled folder"
+        field.selectText(nil)
+        alert.accessoryView = field
+        alert.window.initialFirstResponder = field
+
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        runOperation(FileOperationRequest(kind: .newFolder, sources: [], destination: currentURL, newName: name))
+    }
+
+    private func promptRename(_ item: FileItem) {
+        let alert = NSAlert()
+        alert.messageText = "Rename “\(item.name)”"
+        alert.addButton(withTitle: "Rename")
+        alert.addButton(withTitle: "Cancel")
+
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+        field.stringValue = item.name
+        // Preselect the base name but not the extension, like Finder.
+        field.selectText(nil)
+        if let editor = field.currentEditor() {
+            let length = (item.name as NSString).deletingPathExtension.count
+            editor.selectedRange = NSRange(location: 0, length: length)
+        }
+        alert.accessoryView = field
+        alert.window.initialFirstResponder = field
+
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, name != item.name else { return }
+        runOperation(FileOperationRequest(kind: .rename, sources: [item.url],
+                                          newName: name, policy: .keepBoth))
+    }
+
+    private func promptMoveToFolder(_ item: FileItem) {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Move Here"
+        panel.message = "Choose a destination folder for “\(item.name)”."
+        guard panel.runModal() == .OK, let destination = panel.url else { return }
+        runOperation(FileOperationRequest(kind: .move, sources: [item.url],
+                                          destination: destination, policy: .keepBoth))
+    }
+
+    private func openWith(_ items: [FileItem]) {
+        guard let first = items.first else { return }
+        let configuration = NSWorkspace.OpenConfiguration()
+        NSWorkspace.shared.open([first.url], withApplicationAt: URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app"),
+                                configuration: configuration) { _, _ in }
+        // Fall back to the standard "Open With" chooser for the real behaviour.
+        let panel = NSOpenPanel()
+        panel.message = "Choose an application to open “\(first.name)”."
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let app = panel.url else { return }
+        NSWorkspace.shared.open(items.map(\.url), withApplicationAt: app, configuration: configuration) { _, _ in }
+    }
+
+    private func openInTerminal() {
+        let terminal = URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app")
+        let configuration = NSWorkspace.OpenConfiguration()
+        NSWorkspace.shared.open([currentURL], withApplicationAt: terminal, configuration: configuration) { _, _ in }
+    }
+
+    private func showInfo(for items: [FileItem]) {
+        guard let item = items.first else { return }
+        let alert = NSAlert()
+        alert.messageText = item.name
+        var lines: [String] = []
+        lines.append("Kind: \(item.kind)")
+        lines.append("Where: \(item.url.deletingLastPathComponent().path)")
+        if !item.isDirectory { lines.append("Size: \(Format.bytes(item.size))") }
+        lines.append("Modified: \(Format.date(item.modified))")
+        lines.append("Created: \(Format.date(item.created))")
+        if let relative = Format.relativeDate(item.modified) { lines.append("Modified \(relative)") }
+        lines.append("Path: \(item.url.path)")
+        alert.informativeText = lines.joined(separator: "\n")
+        alert.addButton(withTitle: "OK")
+        alert.runModal()
+    }
+
+    private func confirmAndRun(kind: FileOperationKind, targets: [FileItem]) {
+        guard !targets.isEmpty else { return }
+        let verb = kind == .trash ? "Move to Trash" : "Delete Immediately"
+
+        if Preferences.shared.confirmDelete {
+            let alert = NSAlert()
+            alert.alertStyle = kind == .delete ? .critical : .warning
+            alert.messageText = "\(verb) \(targets.count) item\(targets.count == 1 ? "" : "s")?"
+            if kind == .delete {
+                alert.informativeText = "This cannot be undone."
+            } else {
+                alert.informativeText = targets.prefix(5).map(\.name).joined(separator: ", ")
+            }
+            alert.addButton(withTitle: verb)
+            alert.addButton(withTitle: "Cancel")
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+        }
+
+        runOperation(FileOperationRequest(kind: kind, sources: targets.map(\.url)))
+    }
+
+    // MARK: - Operation plumbing
+
+    /// Wraps conflicts: on a blocked item we ask once and re-run with the chosen
+    /// policy, which keeps the engine free of UI concerns.
+    func runOperation(_ request: FileOperationRequest, retryOnConflict: Bool = true) {
+        operations.run(request, progress: { _ in }) { [weak self] report in
+            guard let self else { return }
+
+            if retryOnConflict, !report.failures.isEmpty,
+               request.policy == .stop || request.policy == .replace {
+                let conflict = report.failures.contains { $0.message.contains("already exists") }
+                if conflict {
+                    let policy = self.askConflictPolicy(request: request)
+                    if let policy {
+                        var retry = request
+                        retry.policy = policy
+                        self.runOperation(retry, retryOnConflict: policy != .stop)
+                        return
+                    }
+                }
+            }
+
+            self.reload()
+            self.otherPaneProvider?()?.reload()
+
+            if !report.failures.isEmpty || report.cancelled {
+                self.presentReport(report)
+            }
+        }
+    }
+
+    private func askConflictPolicy(request: FileOperationRequest) -> ConflictPolicy? {
+        let alert = NSAlert()
+        alert.messageText = "An item with the same name already exists"
+        alert.informativeText = "Choose how to handle conflicting names in the destination."
+        for policy in [ConflictPolicy.replace, .skip, .keepBoth] {
+            alert.addButton(withTitle: policy.displayName)
+        }
+        alert.addButton(withTitle: "Cancel")
+        // "Replace" should not be the default action for safety.
+        alert.buttons.first?.keyEquivalent = ""
+
+        switch alert.runModal() {
+        case .alertFirstButtonReturn: return .replace
+        case .alertSecondButtonReturn: return .skip
+        case .alertThirdButtonReturn: return .keepBoth
+        default: return nil
+        }
+    }
+
+    private func presentReport(_ report: FileOperationReport) {
+        let alert = NSAlert()
+        alert.messageText = report.cancelled ? "Operation cancelled" : "Some items could not be processed"
+        alert.informativeText = report.failures.prefix(8)
+            .map { "\($0.url.lastPathComponent): \($0.message)" }
+            .joined(separator: "\n")
+        alert.addButton(withTitle: "OK")
+        alert.runModal()
+    }
+
+    // MARK: - Drag destination
+
+    /// Accepts drops of file URLs into the pane's content area.
+    func acceptDrop(urls: [URL], copy: Bool) {
+        let sources = urls.filter { $0.standardizedFileURL != currentURL }
+        guard !sources.isEmpty else { return }
+        runOperation(FileOperationRequest(kind: copy ? .copy : .move,
+                                          sources: sources,
+                                          destination: currentURL,
+                                          policy: .keepBoth))
+    }
+
+    func canAcceptDrop(urls: [URL]) -> Bool {
+        !urls.isEmpty && !urls.contains { $0.standardizedFileURL == currentURL }
+    }
+
+    /// Current directory, exposed for the window's tab handling and drops.
+    var directoryURL: URL { currentURL }
+}

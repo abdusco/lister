@@ -1,7 +1,9 @@
 import Foundation
 
 /// A navigable location shown in the sidebar.
-public struct SidebarEntry: Hashable, Sendable, Identifiable {
+///
+/// Reference type for the same identity reason as `SidebarSection`.
+public final class SidebarEntry: NSObject, Identifiable, @unchecked Sendable {
     public enum Kind: Hashable, Sendable {
         case volume
         case favourite
@@ -23,10 +25,17 @@ public struct SidebarEntry: Hashable, Sendable, Identifiable {
         self.kind = kind
         self.symbolName = symbolName
         self.isRemovable = isRemovable
+        super.init()
     }
 }
 
-public struct SidebarSection: Sendable, Identifiable {
+/// A titled group of entries in the sidebar.
+///
+/// `NSOutlineView` identifies items by object identity, so this must be a
+/// reference type: with a struct the `Any` box passed to `expandItem(_:)` is a
+/// different box from the one the data source later returns, and expansion
+/// silently does nothing.
+public final class SidebarSection: NSObject, Identifiable, @unchecked Sendable {
     public let id: String
     public let title: String
     public var entries: [SidebarEntry]

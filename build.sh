@@ -59,6 +59,9 @@ swiftc \
     "${APP_SOURCES[@]}"
 
 cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
+if [[ -f "$ROOT/Resources/AppIcon.icns" ]]; then
+    cp "$ROOT/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
+fi
 
 # Ad-hoc signature: enough for Keychain-free local running, Quick Look and
 # appearing as a normal app. Re-sign on each build because the binary changes.

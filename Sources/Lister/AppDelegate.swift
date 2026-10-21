@@ -27,6 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let controller = MainWindowController()
         windowControllers.append(controller)
         controller.showWindow(nil)
+        controller.didShowWindow()
 
         NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification,
                                               object: controller.window,

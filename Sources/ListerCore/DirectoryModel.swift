@@ -8,6 +8,31 @@ public struct DirectoryListing: Sendable {
     public let duration: TimeInterval
     /// Set when the directory could not be read at all.
     public let error: String?
+
+    public init(url: URL,
+                allItems: [FileItem],
+                visibleItems: [FileItem],
+                skipped: Int,
+                duration: TimeInterval,
+                error: String?) {
+        self.url = url
+        self.allItems = allItems
+        self.visibleItems = visibleItems
+        self.skipped = skipped
+        self.duration = duration
+        self.error = error
+    }
+
+    /// Re-derives a listing after sorting or filtering changed, without
+    /// touching the filesystem again.
+    public func replacing(allItems: [FileItem], visibleItems: [FileItem]) -> DirectoryListing {
+        DirectoryListing(url: url,
+                         allItems: allItems,
+                         visibleItems: visibleItems,
+                         skipped: skipped,
+                         duration: duration,
+                         error: error)
+    }
 }
 
 /// Reads directories off the main thread and produces sorted, filtered listings.
@@ -22,7 +47,7 @@ public final class DirectoryModel {
     public init() {}
 
     public func load(url: URL,
-                     order: SortOrder,
+                     order: ListingSort,
                      filter: FileFilter,
                      completion: @escaping @Sendable (DirectoryListing) -> Void) {
         queue.async {
@@ -32,7 +57,7 @@ public final class DirectoryModel {
     }
 
     /// Synchronous read used by tests and by background prefetch.
-    public static func read(url: URL, order: SortOrder, filter: FileFilter) -> DirectoryListing {
+    public static func read(url: URL, order: ListingSort, filter: FileFilter) -> DirectoryListing {
         let started = Date()
         let fileManager = FileManager()
         let matcher = filter.matcher()
@@ -42,34 +67,30 @@ public final class DirectoryModel {
         var failure: String?
 
         let keys = FileItem.resourceKeys
-        guard let enumerator = fileManager.enumerator(
+        // `contentsOfDirectory` is the right primitive for a single-folder
+        // listing: it returns direct children only, keeps symlinks intact and
+        // never descends into packages. `FileManager.enumerator` with
+        // `.skipsPackageDescendants` silently drops every application bundle,
+        // which is exactly what a file manager must not do.
+        guard let children = try? fileManager.contentsOfDirectory(
             at: url,
             includingPropertiesForKeys: keys,
-            options: [.skipsSubdirectoryDescendants, .skipsPackageDescendants],
-            errorHandler: { _, _ in
-                skipped += 1
-                return true
-            }
+            options: []
         ) else {
             return DirectoryListing(url: url, allItems: [], visibleItems: [], skipped: 0,
                                     duration: Date().timeIntervalSince(started),
                                     error: "Cannot read folder")
         }
 
-        for case let child as URL in enumerator {
+        for child in children {
             guard let values = try? child.resourceValues(forKeys: Set(keys)) else {
                 skipped += 1
                 continue
             }
-            let item = FileItem(url: child, values: values)
-            collected.append(item)
+            collected.append(FileItem(url: child, values: values))
         }
 
-        if !collected.isEmpty {
-            // A directory that enumerates to nothing but has contents that are all
-            // unreadable is indistinguishable from empty here; surface the count.
-            failure = nil
-        } else if !fileManager.isReadableFile(atPath: url.path) {
+        if collected.isEmpty, !fileManager.isReadableFile(atPath: url.path) {
             failure = "Permission denied"
         }
 

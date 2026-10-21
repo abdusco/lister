@@ -16,3 +16,6 @@ carve/
 
 # macOS
 .DS_Store
+
+# Screenshots taken while checking the UI
+.shots/

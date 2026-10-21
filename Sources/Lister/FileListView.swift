@@ -1,0 +1,359 @@
+import AppKit
+import ListerCore
+
+/// Column identifiers for details mode. Exposed so the header can stay in sync
+/// with the model's `SortKey`.
+enum DetailsColumn: String, CaseIterable {
+    case name
+    case ext
+    case size
+    case modified
+    case created
+    case kind
+
+    var title: String {
+        switch self {
+        case .name: return "Name"
+        case .ext: return "Ext"
+        case .size: return "Size"
+        case .modified: return "Date Modified"
+        case .created: return "Date Created"
+        case .kind: return "Kind"
+        }
+    }
+
+    var width: CGFloat {
+        switch self {
+        case .name: return 260
+        case .ext: return 52
+        case .size: return 84
+        case .modified: return 148
+        case .created: return 148
+        case .kind: return 150
+        }
+    }
+
+    var minWidth: CGFloat {
+        switch self {
+        case .name: return 120
+        case .ext: return 40
+        case .size: return 60
+        default: return 90
+        }
+    }
+
+    var sortKey: SortKey? {
+        switch self {
+        case .name: return .name
+        case .ext: return .extensionName
+        case .size: return .size
+        case .modified: return .modified
+        case .created: return .created
+        case .kind: return .kind
+        }
+    }
+}
+
+// MARK: - Details view
+
+/// Multi-column table view, opened by double-click and dragged to Finder.
+final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate, PaneActivating {
+    let tableView = ActivatingTableView()
+    private let scroll = NSScrollView()
+
+    var onPaneActivate: (() -> Void)? {
+        get { tableView.onPaneActivate }
+        set { tableView.onPaneActivate = newValue }
+    }
+
+    /// Folder that this view is currently listing; used to build drag images.
+    var baseURL: URL = PathUtil.normalize(URL(fileURLWithPath: NSHomeDirectory()))
+    private var items: [FileItem] = []
+    private var sortOrder: ListingSort = .default
+
+    var onOpen: ((FileItem) -> Void)?
+    /// Called after the user clicks a column header so the owner can persist and re-sort.
+    var onSortRequested: ((ListingSort) -> Void)?
+    /// Fired for context-menu actions; the pane resolves the target.
+    var onContextAction: ((PaneAction, FileItem) -> Void)?
+    /// Fired when the filter field text changes.
+    var onFilterChanged: ((String) -> Void)?
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        build()
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        build()
+    }
+
+    private func build() {
+        translatesAutoresizingMaskIntoConstraints = false
+
+        for column in DetailsColumn.allCases {
+            let tableColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(column.rawValue))
+            tableColumn.title = column.title
+            tableColumn.width = column.width
+            tableColumn.minWidth = column.minWidth
+            tableColumn.sortDescriptorPrototype = NSSortDescriptor(key: column.rawValue, ascending: true)
+            tableView.addTableColumn(tableColumn)
+        }
+
+        tableView.dataSource = self
+        tableView.delegate = self
+        tableView.allowsMultipleSelection = true
+        tableView.allowsColumnReordering = true
+        tableView.allowsColumnResizing = true
+        tableView.usesAlternatingRowBackgroundColors = true
+        tableView.rowHeight = 20
+        tableView.usesAutomaticRowHeights = false
+        tableView.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
+        tableView.setDraggingSourceOperationMask(.copy, forLocal: true)
+        tableView.registerForDraggedTypes([.fileURL])
+        tableView.target = self
+        tableView.doubleAction = #selector(doubleClicked)
+
+        scroll.documentView = tableView
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        scroll.borderType = .noBorder
+
+        addSubview(scroll)
+        NSLayoutConstraint.activate([
+            scroll.topAnchor.constraint(equalTo: topAnchor),
+            scroll.bottomAnchor.constraint(equalTo: bottomAnchor),
+            scroll.leadingAnchor.constraint(equalTo: leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: trailingAnchor),
+        ])
+    }
+
+    // MARK: Data
+
+    func update(items: [FileItem], baseURL: URL, sortOrder: ListingSort) {
+        self.items = items
+        self.baseURL = baseURL
+        self.sortOrder = sortOrder
+        applySortIndicator()
+        tableView.reloadData()
+    }
+
+    var selectedItems: [FileItem] {
+        tableView.selectedRowIndexes.compactMap { $0 < items.count ? items[$0] : nil }
+    }
+
+    var selectionCount: Int { tableView.selectedRowIndexes.count }
+
+    var allItems: [FileItem] { items }
+
+    func selectAll() {
+        tableView.selectAll(nil)
+    }
+
+    func selectRows(_ indexes: IndexSet) {
+        tableView.selectRowIndexes(indexes, byExtendingSelection: false)
+    }
+
+    func item(at row: Int) -> FileItem? {
+        row < items.count ? items[row] : nil
+    }
+
+    func focusTable() {
+        viewWindow?.makeFirstResponder(tableView)
+    }
+
+    private var viewWindow: NSWindow? { window }
+
+    private func applySortIndicator() {
+        for column in tableView.tableColumns {
+            let matches = DetailsColumn(rawValue: column.identifier.rawValue)?.sortKey == sortOrder.key
+            tableView.setIndicatorImage(matches ? NSImage(named: sortOrder.ascending
+                ? "NSAscendingSortIndicator" : "NSDescendingSortIndicator") : nil,
+                in: column)
+        }
+    }
+
+    // MARK: Actions
+
+    @objc private func doubleClicked() {
+        let row = tableView.clickedRow
+        guard row >= 0, row < items.count else { return }
+        onOpen?(items[row])
+    }
+
+    func tableView(_ tableView: NSTableView, didClick tableColumn: NSTableColumn) {
+        guard var key = DetailsColumn(rawValue: tableColumn.identifier.rawValue)?.sortKey else { return }
+        var order = sortOrder
+        if order.key == key {
+            order.ascending.toggle()
+        } else {
+            order.key = key
+            order.ascending = true
+        }
+        key = order.key
+        sortOrder = order
+        applySortIndicator()
+        onSortRequested?(order)
+    }
+
+    func tableViewSelectionDidChange(_ notification: Notification) {
+        NotificationCenter.default.post(name: .paneSelectionChanged, object: nil)
+    }
+
+    func tableView(_ tableView: NSTableView, menuFor event: NSEvent) -> NSMenu? {
+        let row = tableView.clickedRow
+        if row >= 0, !tableView.selectedRowIndexes.contains(row) {
+            tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        }
+        return ContextMenuBuilder.build(hasSelection: tableView.selectedRowIndexes.count > 0) { [weak self] action in
+            guard let self else { return }
+            if action == .newFolder || action == .paste || action == .selectAll || action == .refresh {
+                self.onContextAction?(action, FileItem(url: self.baseURL, values: URLResourceValues()))
+                return
+            }
+            let item = row >= 0 && row < self.items.count ? self.items[row] : nil
+            guard let item else { return }
+            self.onContextAction?(action, item)
+        }
+    }
+
+    // MARK: Drag source
+
+    func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
+        guard row < items.count else { return nil }
+        // Multi-file drags are assembled by the table from each row's writer.
+        return items[row].url as NSURL
+    }
+
+    /// Rows are populated from `viewFor` rather than cell-based tables, so the
+    /// table must be told each row exists. Omitting this yields a correctly
+    /// sized table full of empty rows.
+    func numberOfRows(in tableView: NSTableView) -> Int { items.count }
+
+    func tableView(_ tableView: NSTableView,
+                   draggingSession session: NSDraggingSession,
+                   willBeginAt screenPoint: NSPoint,
+                   forRowIndexes rowIndexes: IndexSet) {
+        session.draggingFormation = .stack
+    }
+
+    // MARK: Views
+
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        guard let tableColumn, row < items.count else { return nil }
+        let item = items[row]
+        let column = DetailsColumn(rawValue: tableColumn.identifier.rawValue) ?? .name
+        let identifier = NSUserInterfaceItemIdentifier("cell.\(column.rawValue)")
+
+        if column == .name {
+            let cell: FileNameCell
+            if let reused = tableView.makeView(withIdentifier: identifier, owner: self) as? FileNameCell {
+                cell = reused
+            } else {
+                cell = FileNameCell(identifier: identifier)
+            }
+            cell.configure(item: item)
+            return cell
+        }
+
+        let cell: NSTableCellView
+        if let reused = tableView.makeView(withIdentifier: identifier, owner: self) as? NSTableCellView {
+            cell = reused
+        } else {
+            cell = NSTableCellView()
+            cell.identifier = identifier
+            let label = NSTextField(labelWithString: "")
+            label.translatesAutoresizingMaskIntoConstraints = false
+            label.lineBreakMode = .byTruncatingTail
+            label.font = .systemFont(ofSize: 11)
+            cell.addSubview(label)
+            cell.textField = label
+            NSLayoutConstraint.activate([
+                label.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 4),
+                label.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -4),
+                label.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+            ])
+        }
+
+        let text: String
+        let alignment: NSTextAlignment
+        switch column {
+        case .ext:
+            text = item.extensionKey; alignment = .left
+        case .size:
+            text = item.isDirectory ? "—" : Format.bytesShort(item.size); alignment = .right
+        case .modified:
+            text = Format.date(item.modified); alignment = .left
+        case .created:
+            text = Format.date(item.created); alignment = .left
+        case .kind:
+            text = item.kind; alignment = .left
+        case .name:
+            text = item.name; alignment = .left
+        }
+
+        cell.textField?.stringValue = text
+        cell.textField?.alignment = alignment
+        cell.textField?.textColor = item.isHidden ? .tertiaryLabelColor : .secondaryLabelColor
+        cell.toolTip = column == .modified ? Format.relativeDate(item.modified) : nil
+        return cell
+    }
+
+    func tableView(_ tableView: NSTableView, rowActionsForRow row: Int, edge: NSTableView.RowActionEdge) -> [NSTableViewRowAction] {
+        let trash = NSTableViewRowAction(style: .destructive, title: "Delete") { [weak self] _, row in
+            guard let self, row < self.items.count else { return }
+            self.onContextAction?(.delete, self.items[row])
+        }
+        return [trash]
+    }
+}
+
+/// Name column cell: icon with a Finder-like tint plus the file name.
+final class FileNameCell: NSTableCellView {
+    private let icon = NSImageView()
+    private let label = NSTextField(labelWithString: "")
+
+    init(identifier: NSUserInterfaceItemIdentifier) {
+        super.init(frame: .zero)
+        self.identifier = identifier
+
+        icon.translatesAutoresizingMaskIntoConstraints = false
+        icon.imageScaling = .scaleProportionallyDown
+        addSubview(icon)
+        self.imageView = icon
+
+        label.translatesAutoresizingMaskIntoConstraints = false
+        label.lineBreakMode = .byTruncatingMiddle
+        label.font = .systemFont(ofSize: 12)
+        addSubview(label)
+        self.textField = label
+
+        NSLayoutConstraint.activate([
+            icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 3),
+            icon.centerYAnchor.constraint(equalTo: centerYAnchor),
+            icon.widthAnchor.constraint(equalToConstant: 16),
+            icon.heightAnchor.constraint(equalToConstant: 16),
+
+            label.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 5),
+            label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+            label.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    func configure(item: FileItem) {
+        label.stringValue = item.name
+        label.textColor = item.isHidden ? .tertiaryLabelColor : .labelColor
+        label.font = .systemFont(ofSize: 12, weight: item.isDirectory ? .medium : .regular)
+        icon.image = FileIconProvider.icon(for: item, size: 16)
+        icon.alphaValue = item.isHidden ? 0.5 : 1.0
+    }
+}
+
+extension Notification.Name {
+    static let paneSelectionChanged = Notification.Name("lister.paneSelectionChanged")
+    static let paneDidActivate = Notification.Name("lister.paneDidActivate")
+}

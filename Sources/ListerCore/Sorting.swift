@@ -21,7 +21,10 @@ public enum SortKey: String, Codable, CaseIterable, Sendable {
     }
 }
 
-public struct SortOrder: Codable, Equatable, Sendable {
+/// Named `ListingSort` rather than `SortOrder` because Foundation already
+/// declares a `SortOrder` enum (`.forward` / `.reverse`) and the unqualified
+/// name would be ambiguous at every use site.
+public struct ListingSort: Codable, Equatable, Sendable {
     public var key: SortKey
     public var ascending: Bool
     /// Match Explorer/Opus behaviour: directories above files regardless of key.
@@ -29,7 +32,7 @@ public struct SortOrder: Codable, Equatable, Sendable {
     /// Folders and files sorted independently, or interleaved together.
     public var caseSensitive: Bool
 
-    public static let `default` = SortOrder(key: .name, ascending: true, foldersFirst: true, caseSensitive: false)
+    public static let `default` = ListingSort(key: .name, ascending: true, foldersFirst: true, caseSensitive: false)
 
     public init(key: SortKey, ascending: Bool, foldersFirst: Bool = true, caseSensitive: Bool = false) {
         self.key = key
@@ -90,9 +93,9 @@ public struct FileFilter: Equatable, Sendable {
 }
 
 public enum FileSorter {
-    /// Sorts in place. Uses `localizedStandardCompare` so that "file2" sorts
+    /// Sorts a listing. Uses `localizedStandardCompare` so that "file2" sorts
     /// before "file10" and names respect the user's locale, matching Finder and Opus.
-    public static func sort(_ items: [FileItem], by order: SortOrder) -> [FileItem] {
+    public static func sort(_ items: [FileItem], by order: ListingSort) -> [FileItem] {
         items.sorted { lhs, rhs in
             if order.foldersFirst, lhs.isDirectory != rhs.isDirectory {
                 return lhs.isDirectory

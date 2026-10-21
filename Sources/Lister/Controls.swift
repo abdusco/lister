@@ -31,7 +31,7 @@ protocol PaneActivating: AnyObject {
     var onPaneActivate: (() -> Void)? { get set }
 }
 
-final class ActivatingView: NSView, PaneActivating {
+class ActivatingView: NSView, PaneActivating {
     var onPaneActivate: (() -> Void)?
 
     override var acceptsFirstResponder: Bool { true }
@@ -45,6 +45,18 @@ final class ActivatingView: NSView, PaneActivating {
         onPaneActivate?()
         return super.becomeFirstResponder()
     }
+
+    /// Routes a right-click in empty pane space to the same menu the listings
+    /// use, so "New Folder" and "Paste" are reachable without selecting a file.
+    override func menu(for event: NSEvent) -> NSMenu? {
+        ContextMenuBuilder.build(hasSelection: false) { [weak self] action in
+            guard let self else { return }
+            self.onContextAction?(action)
+        }
+    }
+
+    /// Set by containers that want empty-space context menus.
+    var onContextAction: ((PaneAction) -> Void)?
 }
 
 final class ActivatingTableView: NSTableView, PaneActivating {

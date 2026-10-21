@@ -1,0 +1,294 @@
+import AppKit
+import ListerCore
+
+/// Every menu item in `AppMenu` points at one of these selectors with
+/// `target: nil`, so AppKit walks the responder chain and lands on the key
+/// window's controller. That is what makes "the focused pane is the target"
+/// work without tracking focus manually.
+///
+/// The double-`@objc` declarations below are the standard trick for exposing
+/// these to the Obj-C runtime while keeping them namespaced in Swift.
+@objc protocol FileCommandActions {
+    func newWindow(_ sender: Any?)
+    func newFolder(_ sender: Any?)
+    func newTab(_ sender: Any?)
+    func closeTab(_ sender: Any?)
+
+    func openSelection(_ sender: Any?)
+    func openSelectionInNewTab(_ sender: Any?)
+    func openWith(_ sender: Any?)
+
+    func renameSelection(_ sender: Any?)
+    func duplicateSelection(_ sender: Any?)
+    func trashSelection(_ sender: Any?)
+    func deleteSelection(_ sender: Any?)
+
+    func getInfo(_ sender: Any?)
+    func revealInFinder(_ sender: Any?)
+
+    func selectAll(_ sender: Any?)
+    func invertSelection(_ sender: Any?)
+    func copyPath(_ sender: Any?)
+    func moveToFolder(_ sender: Any?)
+
+    func viewDetails(_ sender: Any?)
+    func viewList(_ sender: Any?)
+    func viewIcons(_ sender: Any?)
+    func sortByName(_ sender: Any?)
+    func sortByExtension(_ sender: Any?)
+    func sortBySize(_ sender: Any?)
+    func sortByDate(_ sender: Any?)
+    func sortByKind(_ sender: Any?)
+    func reverseSort(_ sender: Any?)
+    func toggleHidden(_ sender: Any?)
+    func refresh(_ sender: Any?)
+    func toggleSidebar(_ sender: Any?)
+    func focusFilter(_ sender: Any?)
+
+    func goBack(_ sender: Any?)
+    func goForward(_ sender: Any?)
+    func goUp(_ sender: Any?)
+    func goHome(_ sender: Any?)
+    func goDesktop(_ sender: Any?)
+    func goDownloads(_ sender: Any?)
+    func goApplications(_ sender: Any?)
+    func goToFolder(_ sender: Any?)
+    func swapPanes(_ sender: Any?)
+    func copyToOtherPane(_ sender: Any?)
+    func moveToOtherPane(_ sender: Any?)
+    func goToOtherPane(_ sender: Any?)
+
+    func toggleFolderSizes(_ sender: Any?)
+    func openInTerminal(_ sender: Any?)
+    func showPreferences(_ sender: Any?)
+}
+
+/// Resolves the active window's controller from the responder chain, creating
+/// one when a document-less app receives a command with no open window.
+private func currentController(sender: Any?) -> MainWindowController? {
+    if let controller = NSApp.keyWindow?.windowController as? MainWindowController {
+        return controller
+    }
+    if let controller = NSApp.mainWindow?.windowController as? MainWindowController {
+        return controller
+    }
+    if let view = sender as? NSView, let controller = view.window?.windowController as? MainWindowController {
+        return controller
+    }
+    return nil
+}
+
+extension MainWindowController: FileCommandActions {
+
+    // MARK: Windows and tabs
+
+    @objc func newWindow(_ sender: Any?) {
+        (NSApp.delegate as? AppDelegate)?.newWindow(sender)
+    }
+
+    @objc func newFolder(_ sender: Any?) {
+        activePaneRef.perform(.newFolder, on: nil)
+    }
+
+    @objc func newTab(_ sender: Any?) {
+        newTabInActivePane()
+    }
+
+    @objc func closeTab(_ sender: Any?) {
+        closeCurrentTab()
+    }
+
+    // MARK: Opening
+
+    @objc func openSelection(_ sender: Any?) { activePaneRef.openSelection() }
+
+    @objc func openSelectionInNewTab(_ sender: Any?) {
+        let selection = activePaneRef.selectedItems
+        let target = (selection.first?.isBrowsable == true ? selection.first?.url : nil)
+            ?? activePaneRef.directoryURL
+        openInNewTab(url: target)
+    }
+
+    @objc func openWith(_ sender: Any?) { activePaneRef.perform(.openWith, on: nil) }
+
+    // MARK: Item verbs
+
+    @objc func renameSelection(_ sender: Any?) { activePaneRef.perform(.rename, on: nil) }
+    @objc func duplicateSelection(_ sender: Any?) { activePaneRef.perform(.duplicate, on: nil) }
+    @objc func trashSelection(_ sender: Any?) { activePaneRef.perform(.trash, on: nil) }
+    @objc func deleteSelection(_ sender: Any?) { activePaneRef.perform(.delete, on: nil) }
+    @objc func getInfo(_ sender: Any?) { activePaneRef.perform(.getInfo, on: nil) }
+    @objc func revealInFinder(_ sender: Any?) { activePaneRef.perform(.revealInFinder, on: nil) }
+
+    // MARK: Selection
+
+    // Overrides NSResponder.selectAll so Cmd-A reaches the pane's listing.
+    override func selectAll(_ sender: Any?) {
+        // When a text field has focus, Cmd-A must select text, not files.
+        if let responder = NSApp.keyWindow?.firstResponder,
+           responder is NSTextView || responder is NSTextField {
+            responder.tryToPerform(#selector(NSText.selectAll(_:)), with: sender)
+            return
+        }
+        activePaneRef.selectAll()
+    }
+
+    @objc func invertSelection(_ sender: Any?) { activePaneRef.invertSelection() }
+    @objc func copyPath(_ sender: Any?) { activePaneRef.perform(.copyPath, on: nil) }
+    @objc func moveToFolder(_ sender: Any?) { activePaneRef.perform(.moveToFolder, on: nil) }
+
+    // MARK: View
+
+    @objc func viewDetails(_ sender: Any?) { activePaneRef.setViewMode(.details) }
+    @objc func viewList(_ sender: Any?) { activePaneRef.setViewMode(.list) }
+    @objc func viewIcons(_ sender: Any?) { activePaneRef.setViewMode(.icons) }
+
+    @objc func sortByName(_ sender: Any?) { sort(.name) }
+    @objc func sortByExtension(_ sender: Any?) { sort(.extensionName) }
+    @objc func sortBySize(_ sender: Any?) { sort(.size) }
+    @objc func sortByDate(_ sender: Any?) { sort(.modified) }
+    @objc func sortByKind(_ sender: Any?) { sort(.kind) }
+
+    private func sort(_ key: SortKey) {
+        var order = activePaneRef.currentSortOrder
+        if order.key == key {
+            order.ascending.toggle()
+        } else {
+            order.key = key
+            order.ascending = true
+        }
+        activePaneRef.setSortOrder(order)
+    }
+
+    @objc func reverseSort(_ sender: Any?) {
+        var order = activePaneRef.currentSortOrder
+        order.ascending.toggle()
+        activePaneRef.setSortOrder(order)
+    }
+
+    @objc func toggleHidden(_ sender: Any?) {
+        activePaneRef.toggleHidden()
+        for pane in allPanes() { pane.syncPreferences() }
+    }
+
+    @objc func refresh(_ sender: Any?) { activePaneRef.reload() }
+    @objc func toggleSidebar(_ sender: Any?) { toggleSidebar() }
+    @objc func focusFilter(_ sender: Any?) { activePaneRef.focusFilter() }
+
+    // MARK: Navigation
+
+    @objc func goBack(_ sender: Any?) { activePaneRef.goBack() }
+    @objc func goForward(_ sender: Any?) { activePaneRef.goForward() }
+    @objc func goUp(_ sender: Any?) { activePaneRef.goUp() }
+
+    @objc func goHome(_ sender: Any?) { go(.userDirectory) }
+    @objc func goDesktop(_ sender: Any?) { go(.desktopDirectory) }
+    @objc func goDownloads(_ sender: Any?) { go(.downloadsDirectory) }
+    @objc func goApplications(_ sender: Any?) { go(.applicationDirectory) }
+
+    private func go(_ directory: FileManager.SearchPathDirectory) {
+        guard let url = try? FileManager.default.url(for: directory, in: .userDomainMask,
+                                                     appropriateFor: nil, create: false) else { return }
+        activePaneRef.navigate(to: url)
+    }
+
+    @objc func goToFolder(_ sender: Any?) {
+        let alert = NSAlert()
+        alert.messageText = "Go to Folder"
+        alert.informativeText = "Enter a path. `~` expands to your home folder."
+        alert.addButton(withTitle: "Go")
+        alert.addButton(withTitle: "Cancel")
+
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 380, height: 24))
+        field.stringValue = activePaneRef.directoryURL.path
+        alert.accessoryView = field
+        alert.window.initialFirstResponder = field
+
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let raw = field.stringValue.trimmingCharacters(in: .whitespaces)
+        guard !raw.isEmpty else { return }
+
+        let url = PathUtil.normalize(path: raw)
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) else {
+            let error = NSAlert()
+            error.messageText = "Folder not found"
+            error.informativeText = "“\(url.path)” does not exist."
+            error.addButton(withTitle: "OK")
+            error.runModal()
+            return
+        }
+        activePaneRef.navigate(to: isDirectory.boolValue ? url : url.deletingLastPathComponent())
+    }
+
+    @objc func swapPanes(_ sender: Any?) { swapPanes() }
+    @objc func copyToOtherPane(_ sender: Any?) { activePaneRef.perform(.copyToOtherPane, on: nil) }
+    @objc func moveToOtherPane(_ sender: Any?) { activePaneRef.perform(.moveToOtherPane, on: nil) }
+
+    @objc func goToOtherPane(_ sender: Any?) {
+        let target = activePaneRef === leftPane ? rightPane : leftPane
+        target?.activate()
+        target?.focusContent()
+        updateTitle()
+    }
+
+    // MARK: Tools
+
+    @objc func toggleFolderSizes(_ sender: Any?) { toggleFolderSizes() }
+    @objc func openInTerminal(_ sender: Any?) { activePaneRef.perform(.openInTerminal, on: nil) }
+
+    @objc func showPreferences(_ sender: Any?) {
+        PreferencesWindow.present()
+    }
+}
+
+/// Fallback implementer. Any responder-chain hop that does not reach a window
+/// controller lands here, so the menu items never appear dead.
+final class CommandFallback: NSResponder, FileCommandActions {
+    @objc func newWindow(_ sender: Any?) { (NSApp.delegate as? AppDelegate)?.newWindow(sender) }
+    @objc func showPreferences(_ sender: Any?) { PreferencesWindow.present() }
+
+    @objc func newFolder(_ sender: Any?) {}
+    @objc func newTab(_ sender: Any?) {}
+    @objc func closeTab(_ sender: Any?) {}
+    @objc func openSelection(_ sender: Any?) {}
+    @objc func openSelectionInNewTab(_ sender: Any?) {}
+    @objc func openWith(_ sender: Any?) {}
+    @objc func renameSelection(_ sender: Any?) {}
+    @objc func duplicateSelection(_ sender: Any?) {}
+    @objc func trashSelection(_ sender: Any?) {}
+    @objc func deleteSelection(_ sender: Any?) {}
+    @objc func getInfo(_ sender: Any?) {}
+    @objc func revealInFinder(_ sender: Any?) {}
+    override func selectAll(_ sender: Any?) {}
+    @objc func invertSelection(_ sender: Any?) {}
+    @objc func copyPath(_ sender: Any?) {}
+    @objc func moveToFolder(_ sender: Any?) {}
+    @objc func viewDetails(_ sender: Any?) {}
+    @objc func viewList(_ sender: Any?) {}
+    @objc func viewIcons(_ sender: Any?) {}
+    @objc func sortByName(_ sender: Any?) {}
+    @objc func sortByExtension(_ sender: Any?) {}
+    @objc func sortBySize(_ sender: Any?) {}
+    @objc func sortByDate(_ sender: Any?) {}
+    @objc func sortByKind(_ sender: Any?) {}
+    @objc func reverseSort(_ sender: Any?) {}
+    @objc func toggleHidden(_ sender: Any?) {}
+    @objc func refresh(_ sender: Any?) {}
+    @objc func toggleSidebar(_ sender: Any?) {}
+    @objc func focusFilter(_ sender: Any?) {}
+    @objc func goBack(_ sender: Any?) {}
+    @objc func goForward(_ sender: Any?) {}
+    @objc func goUp(_ sender: Any?) {}
+    @objc func goHome(_ sender: Any?) {}
+    @objc func goDesktop(_ sender: Any?) {}
+    @objc func goDownloads(_ sender: Any?) {}
+    @objc func goApplications(_ sender: Any?) {}
+    @objc func goToFolder(_ sender: Any?) {}
+    @objc func swapPanes(_ sender: Any?) {}
+    @objc func copyToOtherPane(_ sender: Any?) {}
+    @objc func moveToOtherPane(_ sender: Any?) {}
+    @objc func goToOtherPane(_ sender: Any?) {}
+    @objc func toggleFolderSizes(_ sender: Any?) {}
+    @objc func openInTerminal(_ sender: Any?) {}
+}

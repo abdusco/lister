@@ -1,0 +1,373 @@
+import AppKit
+import ListerCore
+
+/// Shared icon resolution.
+///
+/// Uses the real system icon (`NSWorkspace`) so folders, apps, bundles and
+/// documents look exactly like they do in Finder. Results are cached because
+/// icon lookup is comparatively expensive and listings can be huge.
+enum FileIconProvider {
+    private static let cache = NSCache<NSString, NSImage>()
+
+    static func icon(for item: FileItem, size: CGFloat) -> NSImage? {
+        let key = "\(item.url.path)|\(Int(size))" as NSString
+        if let cached = cache.object(forKey: key) { return cached }
+
+        let image = NSWorkspace.shared.icon(forFile: item.url.path)
+        image.size = NSSize(width: size, height: size)
+        cache.setObject(image, forKey: key)
+        return image
+    }
+
+    static func icon(for url: URL, size: CGFloat) -> NSImage? {
+        let key = "\(url.path)|\(Int(size))" as NSString
+        if let cached = cache.object(forKey: key) { return cached }
+        let image = NSWorkspace.shared.icon(forFile: url.path)
+        image.size = NSSize(width: size, height: size)
+        cache.setObject(image, forKey: key)
+        return image
+    }
+
+    static func genericFolder(size: CGFloat) -> NSImage? {
+        Symbol.image("folder", size: size)
+    }
+}
+
+// MARK: - List mode
+
+/// Compact, single-column list (Opus's "List" mode): one icon, one name.
+final class FileListView: NSView, NSTableViewDataSource, NSTableViewDelegate, PaneActivating {
+    let tableView = ActivatingTableView()
+    private let scroll = NSScrollView()
+
+    var onPaneActivate: (() -> Void)? {
+        get { tableView.onPaneActivate }
+        set { tableView.onPaneActivate = newValue }
+    }
+
+    var baseURL: URL = PathUtil.normalize(URL(fileURLWithPath: NSHomeDirectory()))
+    private var items: [FileItem] = []
+
+    var onOpen: ((FileItem) -> Void)?
+    var onContextAction: ((PaneAction, FileItem) -> Void)?
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        build()
+    }
+
+    required init?(coder: NSCoder) { super.init(coder: coder); build() }
+
+    private func build() {
+        translatesAutoresizingMaskIntoConstraints = false
+        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("name"))
+        column.title = "Name"
+        column.resizingMask = .autoresizingMask
+        tableView.addTableColumn(column)
+        tableView.headerView = nil
+        tableView.rowHeight = 18
+        tableView.dataSource = self
+        tableView.delegate = self
+        tableView.allowsMultipleSelection = true
+        tableView.usesAlternatingRowBackgroundColors = false
+        tableView.style = .plain
+        tableView.target = self
+        tableView.doubleAction = #selector(doubleClicked)
+        tableView.registerForDraggedTypes([.fileURL])
+
+        scroll.documentView = tableView
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.drawsBackground = false
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(scroll)
+        NSLayoutConstraint.activate([
+            scroll.topAnchor.constraint(equalTo: topAnchor),
+            scroll.bottomAnchor.constraint(equalTo: bottomAnchor),
+            scroll.leadingAnchor.constraint(equalTo: leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: trailingAnchor),
+        ])
+    }
+
+    func update(items: [FileItem], baseURL: URL) {
+        self.items = items
+        self.baseURL = baseURL
+        tableView.reloadData()
+    }
+
+    var selectedItems: [FileItem] {
+        tableView.selectedRowIndexes.compactMap { $0 < items.count ? items[$0] : nil }
+    }
+
+    var selectionCount: Int { tableView.selectedRowIndexes.count }
+    var allItems: [FileItem] { items }
+    func selectAll() { tableView.selectAll(nil) }
+    func focusTable() { window?.makeFirstResponder(tableView) }
+
+    func item(at row: Int) -> FileItem? { row < items.count ? items[row] : nil }
+
+    @objc private func doubleClicked() {
+        let row = tableView.clickedRow
+        guard row >= 0, row < items.count else { return }
+        onOpen?(items[row])
+    }
+
+    func numberOfRows(in tableView: NSTableView) -> Int { items.count }
+
+    func tableViewSelectionDidChange(_ notification: Notification) {
+        NotificationCenter.default.post(name: .paneSelectionChanged, object: nil)
+    }
+
+    func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
+        guard row < items.count else { return nil }
+        return items[row].url as NSURL
+    }
+
+    func tableView(_ tableView: NSTableView, menuFor event: NSEvent) -> NSMenu? {
+        let row = tableView.clickedRow
+        if row >= 0, !tableView.selectedRowIndexes.contains(row) {
+            tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        }
+        return ContextMenuBuilder.build(hasSelection: tableView.selectedRowIndexes.count > 0) { [weak self] action in
+            guard let self else { return }
+            let item = row >= 0 && row < self.items.count ? self.items[row] : nil
+            if action == .newFolder || action == .paste || action == .selectAll || action == .refresh {
+                self.onContextAction?(action, FileItem(url: self.baseURL, values: URLResourceValues()))
+            } else if let item {
+                self.onContextAction?(action, item)
+            }
+        }
+    }
+
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        guard row < items.count else { return nil }
+        let identifier = NSUserInterfaceItemIdentifier("listCell")
+        let cell: FileNameCell
+        if let reused = tableView.makeView(withIdentifier: identifier, owner: self) as? FileNameCell {
+            cell = reused
+        } else {
+            cell = FileNameCell(identifier: identifier)
+        }
+        cell.configure(item: items[row])
+        return cell
+    }
+}
+
+// MARK: - Icons mode
+
+/// Grid of large icons. Double-click opens, arrow keys move, Return opens —
+/// Finder's icon view, which is what most Mac users expect from a file manager.
+final class FileIconsView: NSView, NSCollectionViewDataSource, NSCollectionViewDelegate, PaneActivating {
+    let collectionView = ActivatingCollectionView()
+    private let scroll = NSScrollView()
+
+    var onPaneActivate: (() -> Void)? {
+        get { collectionView.onPaneActivate }
+        set { collectionView.onPaneActivate = newValue }
+    }
+
+    var baseURL: URL = PathUtil.normalize(URL(fileURLWithPath: NSHomeDirectory()))
+    private var items: [FileItem] = []
+
+    var onOpen: ((FileItem) -> Void)?
+    var onContextAction: ((PaneAction, FileItem) -> Void)?
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        build()
+    }
+
+    required init?(coder: NSCoder) { super.init(coder: coder); build() }
+
+    private func build() {
+        translatesAutoresizingMaskIntoConstraints = false
+
+        let layout = NSCollectionViewFlowLayout()
+        layout.itemSize = NSSize(width: 108, height: 92)
+        layout.minimumInteritemSpacing = 8
+        layout.minimumLineSpacing = 12
+        layout.sectionInset = NSEdgeInsets(top: 12, left: 12, bottom: 12, right: 12)
+
+        collectionView.collectionViewLayout = layout
+        collectionView.dataSource = self
+        collectionView.delegate = self
+        collectionView.isSelectable = true
+        collectionView.allowsMultipleSelection = true
+        collectionView.backgroundColors = [.clear]
+        collectionView.register(IconItem.self, forItemWithIdentifier: IconItem.identifier)
+
+        scroll.documentView = collectionView
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.drawsBackground = false
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(scroll)
+        NSLayoutConstraint.activate([
+            scroll.topAnchor.constraint(equalTo: topAnchor),
+            scroll.bottomAnchor.constraint(equalTo: bottomAnchor),
+            scroll.leadingAnchor.constraint(equalTo: leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: trailingAnchor),
+        ])
+    }
+
+    func update(items: [FileItem], baseURL: URL) {
+        self.items = items
+        self.baseURL = baseURL
+        collectionView.reloadData()
+    }
+
+    var selectedItems: [FileItem] {
+        collectionView.selectionIndexPaths.compactMap { $0.item < items.count ? items[$0.item] : nil }
+    }
+
+    var selectionCount: Int { collectionView.selectionIndexPaths.count }
+    var allItems: [FileItem] { items }
+
+    func selectAll() {
+        collectionView.selectItems(at: Set((0..<items.count).map { IndexPath(item: $0, section: 0) }),
+                                   scrollPosition: [])
+    }
+
+    func focusCollection() {
+        window?.makeFirstResponder(collectionView)
+    }
+
+    func collectionView(_ collectionView: NSCollectionView, numberOfItemsInSection section: Int) -> Int {
+        items.count
+    }
+
+    func collectionView(_ collectionView: NSCollectionView, itemForRepresentedObjectAt indexPath: IndexPath) -> NSCollectionViewItem {
+        let cell = collectionView.makeItem(withIdentifier: IconItem.identifier, for: indexPath) as! IconItem
+        if indexPath.item < items.count {
+            let item = items[indexPath.item]
+            cell.configure(item: item)
+            cell.onActivate = { [weak self] in
+                self?.onPaneActivate?()
+                self?.onOpen?(item)
+            }
+            cell.onContextAction = { [weak self] action in
+                self?.onPaneActivate?()
+                self?.onContextAction?(action, item)
+            }
+        }
+        return cell
+    }
+
+    func collectionView(_ collectionView: NSCollectionView, didSelectItemsAt indexPaths: Set<IndexPath>) {
+        onPaneActivate?()
+        NotificationCenter.default.post(name: .paneSelectionChanged, object: nil)
+    }
+
+    func collectionView(_ collectionView: NSCollectionView, didDeselectItemsAt indexPaths: Set<IndexPath>) {
+        NotificationCenter.default.post(name: .paneSelectionChanged, object: nil)
+    }
+
+    func collectionView(_ collectionView: NSCollectionView,
+                        draggingSession session: NSDraggingSession,
+                        willBeginAt screenPoint: NSPoint,
+                        forItemsAt indexPaths: Set<IndexPath>) {
+        session.draggingFormation = .stack
+    }
+
+    func collectionView(_ collectionView: NSCollectionView,
+                        pasteboardWriterForItemAt indexPath: IndexPath) -> NSPasteboardWriting? {
+        guard indexPath.item < items.count else { return nil }
+        return items[indexPath.item].url as NSURL
+    }
+
+    func collectionView(_ collectionView: NSCollectionView, menuFor event: NSEvent) -> NSMenu? {
+        let point = collectionView.convert(event.locationInWindow, from: nil)
+        let indexPath = collectionView.indexPathForItem(at: point)
+        if let indexPath, !collectionView.selectionIndexPaths.contains(indexPath) {
+            collectionView.deselectAll(nil)
+            collectionView.selectItems(at: [indexPath], scrollPosition: [])
+        }
+        let target: FileItem? = indexPath.flatMap { $0.item < items.count ? items[$0.item] : nil }
+        return ContextMenuBuilder.build(hasSelection: !collectionView.selectionIndexPaths.isEmpty) { [weak self] action in
+            guard let self else { return }
+            if action == .newFolder || action == .paste || action == .selectAll || action == .refresh {
+                self.onContextAction?(action, FileItem(url: self.baseURL, values: URLResourceValues()))
+            } else if let target {
+                self.onContextAction?(action, target)
+            }
+        }
+    }
+}
+
+/// A single icon-view cell: big icon, two-line centred label.
+final class IconItem: NSCollectionViewItem {
+    static let identifier = NSUserInterfaceItemIdentifier("IconItem")
+
+    private let icon = NSImageView()
+    private let label = NSTextField(labelWithString: "")
+    private let selectionBackground = NSView()
+
+    var onActivate: (() -> Void)?
+    var onContextAction: ((PaneAction) -> Void)?
+
+    override func loadView() {
+        view = NSView()
+        view.wantsLayer = true
+
+        selectionBackground.wantsLayer = true
+        selectionBackground.layer?.cornerRadius = 6
+        selectionBackground.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(selectionBackground)
+
+        icon.translatesAutoresizingMaskIntoConstraints = false
+        icon.imageScaling = .scaleProportionallyUpOrDown
+        view.addSubview(icon)
+        imageView = icon
+
+        label.translatesAutoresizingMaskIntoConstraints = false
+        label.alignment = .center
+        label.font = .systemFont(ofSize: 11)
+        label.maximumNumberOfLines = 2
+        label.lineBreakMode = .byTruncatingMiddle
+        label.cell?.wraps = true
+        view.addSubview(label)
+        textField = label
+
+        NSLayoutConstraint.activate([
+            icon.topAnchor.constraint(equalTo: view.topAnchor, constant: 6),
+            icon.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            icon.widthAnchor.constraint(equalToConstant: 52),
+            icon.heightAnchor.constraint(equalToConstant: 52),
+
+            label.topAnchor.constraint(equalTo: icon.bottomAnchor, constant: 4),
+            label.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 2),
+            label.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -2),
+
+            selectionBackground.topAnchor.constraint(equalTo: view.topAnchor, constant: 2),
+            selectionBackground.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -2),
+            selectionBackground.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 2),
+            selectionBackground.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -2),
+        ])
+    }
+
+    override var isSelected: Bool {
+        didSet { updateSelectionAppearance() }
+    }
+
+    private func updateSelectionAppearance() {
+        selectionBackground.layer?.backgroundColor = isSelected
+            ? NSColor.selectedContentBackgroundColor.withAlphaComponent(0.35).cgColor
+            : NSColor.clear.cgColor
+        label.textColor = isSelected ? .labelColor : .secondaryLabelColor
+    }
+
+    func configure(item: FileItem) {
+        label.stringValue = item.name
+        label.textColor = item.isHidden ? .tertiaryLabelColor : .secondaryLabelColor
+        icon.alphaValue = item.isHidden ? 0.5 : 1.0
+        icon.image = NSWorkspace.shared.icon(forFile: item.url.path)
+        view.toolTip = item.name
+        updateSelectionAppearance()
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        onActivate?()
+        if event.clickCount == 2 { onActivate?() }
+        super.mouseDown(with: event)
+    }
+}

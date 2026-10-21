@@ -78,13 +78,13 @@ public final class Preferences {
         set { defaults.set(newValue, forKey: Key.caseSensitiveSort) }
     }
 
-    public var sortOrder: SortOrder {
+    public var sortOrder: ListingSort {
         get {
             let key = SortKey(rawValue: defaults.string(forKey: Key.sortKey) ?? "") ?? .name
-            return SortOrder(key: key,
-                             ascending: defaults.bool(forKey: Key.sortAscending),
-                             foldersFirst: foldersFirst,
-                             caseSensitive: caseSensitiveSort)
+            return ListingSort(key: key,
+                               ascending: defaults.bool(forKey: Key.sortAscending),
+                               foldersFirst: foldersFirst,
+                               caseSensitive: caseSensitiveSort)
         }
         set {
             defaults.set(newValue.key.rawValue, forKey: Key.sortKey)
