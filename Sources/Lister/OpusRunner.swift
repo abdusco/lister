@@ -475,6 +475,11 @@ final class OpusRunner {
             pane.setSortOrder(order)
         }
 
+        if let expandable = request.expandableFolders {
+            pane.setExpandableFolders(expandable.resolve(current: pane.expandableFolders))
+            applied.append("EXPANDABLEFOLDERS=\(expandable.rawValue)")
+        }
+
         if let spec = request.groupBy {
             let parts = spec.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
             if parts.first == "off" {

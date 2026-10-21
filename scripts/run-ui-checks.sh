@@ -308,7 +308,7 @@ output="$(select_state --function "Select one.txt" --function "Select SAVE" --fu
 output="$(select_state --function "Select FIRST" --function "Select NEXT")"; check "Select FIRST then NEXT" "selected=1"
 
 grpfix="$(mktemp -d)"
-mkdir -p "$grpfix/Alpha" "$grpfix/Beta"; echo x > "$grpfix/one.txt"; echo x > "$grpfix/two.txt"; echo x > "$grpfix/a.md"
+mkdir -p "$grpfix/Alpha" "$grpfix/Beta"; echo x > "$grpfix/Alpha/inner.txt"; echo x > "$grpfix/one.txt"; echo x > "$grpfix/two.txt"; echo x > "$grpfix/a.md"
 output="$("$BIN" --function "Go $grpfix" --verify-grouping --settle 0.6 2>/dev/null)"
 echo "$output"
 check "group makes groups" $'ok\tgrouping by extension makes groups'
@@ -319,6 +319,9 @@ check "group collapse" $'ok\tcollapsing hides the items'
 check "group expand" $'ok\texpanding shows them again'
 check "group reverse" $'ok\tchoosing the same column reverses the groups'
 check "group off" $'ok\tno grouping restores the plain list'
+check "expand folder" $'ok\texpanding a folder lists its contents beneath it'
+check "expand position" $'ok\tthe contents sit right under the folder'
+check "collapse folder" $'ok\tcollapsing a folder hides its contents'
 
 clipfix="$(mktemp -d)"
 mkdir -p "$clipfix/Alpha"; echo x > "$clipfix/one.txt"; echo y > "$clipfix/two.txt"

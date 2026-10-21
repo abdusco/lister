@@ -511,6 +511,20 @@ enum SelfTest {
         pane.setGrouping(nil)
         settle()
         check(pane.groups.isEmpty && pane.detailsRowCount == total, "no grouping restores the plain list")
+        if let alpha = pane.allItems.firstIndex(where: { $0.name == "Alpha" }) {
+            pane.selectRows(IndexSet(integer: alpha))
+            pane.expandSelection(true)
+            settle()
+            check(pane.allItems.count == total + 1 && pane.allItems.contains { $0.name == "inner.txt" },
+                  "expanding a folder lists its contents beneath it")
+            check(pane.allItems[alpha + 1].name == "inner.txt", "the contents sit right under the folder")
+            pane.selectRows(IndexSet(integer: alpha))
+            pane.expandSelection(false)
+            settle()
+            check(pane.allItems.count == total, "collapsing a folder hides its contents")
+        } else {
+            check(false, "fixture has an Alpha folder")
+        }
         if failed { exit(1) }
     }
 

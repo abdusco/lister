@@ -71,6 +71,7 @@ public struct OpusSetRequest: Equatable {
     public var sortBy: String?
     /// `GROUPBY=` as written, e.g. `size`, `off` or `modified,toggle`.
     public var groupBy: String?
+    public var expandableFolders: Toggle?
     public var groupCollapse: Toggle?
     public var sortReverse: Toggle?
     public var sortOrder: SortOrderArgument?
@@ -131,6 +132,12 @@ public struct OpusSetRequest: Equatable {
         if let value = command.value(of: "SORTBY") {
             handled.insert("SORTBY")
             request.sortBy = value
+        }
+        if let value = command.value(of: "EXPANDABLEFOLDERS") {
+            handled.insert("EXPANDABLEFOLDERS")
+            let first = value.split(separator: ",").first.map { $0.lowercased() } ?? ""
+            request.expandableFolders = Toggle(rawValue: first)
+            if request.expandableFolders == nil { request.unhandled.append("EXPANDABLEFOLDERS=\(value)") }
         }
         if let value = command.value(of: "GROUPBY") {
             handled.insert("GROUPBY")

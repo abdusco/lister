@@ -387,6 +387,10 @@ final class PaneView: NSViewController {
         view.onPaneActivate = { [weak self] in self?.activate() }
         view.onOpen = { [weak self] item in self?.open(item) }
         view.onFolderSizeRequested = { [weak self] url in self?.calculateFolderSize(url) }
+        view.onToggleExpansion = { [weak self] item in
+            self?.activate()
+            self?.toggleExpansion(of: item)
+        }
         view.onSortRequested = { [weak self] order in self?.setSortOrder(order) }
         view.onContextAction = { [weak self] action, item in
             self?.activate()
@@ -445,6 +449,7 @@ final class PaneView: NSViewController {
         }
         currentURL = target
         flatView = .off
+        expandedFolders = []
         pendingSelection = []
         applyRememberedFormat()
         updatePathBar()
@@ -506,10 +511,10 @@ final class PaneView: NSViewController {
         applyListing()
     }
 
-    /// Redraws the listing after a display preference changed.
     /// Test hook: rows the Details view shows, group headers included.
     var detailsRowCount: Int { detailsView.rowCount }
 
+    /// Redraws the listing after a display preference changed.
     func redisplay() {
         detailsView.redisplay()
     }
@@ -599,8 +604,15 @@ final class PaneView: NSViewController {
             items = arranged.items
             groups = arranged.groups
         }
+        var detailItems = items
+        var depths: [String: Int] = [:]
+        let expansionOn = expandableFolders && grouping == nil && flatView == .off && !isShowingCollection
+        if expansionOn, !expandedFolders.isEmpty {
+            (detailItems, depths) = expanding(items)
+        }
         startFolderSizing(for: items)
-        detailsView.update(items: items, baseURL: currentURL, sortOrder: sortOrder, groups: groups)
+        detailsView.setExpansion(enabled: expansionOn, expanded: expandedFolders, depths: depths)
+        detailsView.update(items: detailItems, baseURL: currentURL, sortOrder: sortOrder, groups: groups)
         listView.update(items: items, baseURL: currentURL)
         iconsView.update(items: items, baseURL: currentURL)
         columnsView.update(items: items, baseURL: currentURL)
@@ -609,7 +621,8 @@ final class PaneView: NSViewController {
             // Compared by path: a folder's URL has a trailing slash when it came
             // from a listing and often not when it was built by hand.
             let wanted = Set(selection.map { $0.standardizedFileURL.path })
-            selectRows(IndexSet(items.indices.filter { wanted.contains(items[$0].url.standardizedFileURL.path) }))
+            let shown = viewMode == .details ? detailItems : items
+            selectRows(IndexSet(shown.indices.filter { wanted.contains(shown[$0].url.standardizedFileURL.path) }))
         }
         startPendingRename()
 
@@ -1127,7 +1140,63 @@ final class PaneView: NSViewController {
         reFilterLocally()
     }
 
-    // MARK: Folder formats
+    // MARK: - Expandable folders
+
+    /// Opus's expandable folders: folders open inline in the Details view, their
+    /// contents indented beneath them.
+    var expandableFolders = true
+    private(set) var expandedFolders: Set<String> = []
+
+    private func expanding(_ items: [FileItem]) -> ([FileItem], [String: Int]) {
+        var result: [FileItem] = []
+        var depths: [String: Int] = [:]
+        var childFilter = filter
+        childFilter.pattern = ""
+        func add(_ list: [FileItem], depth: Int) {
+            for item in list {
+                result.append(item)
+                let path = item.url.standardizedFileURL.path
+                depths[path] = depth
+                guard item.isBrowsable, item.isDirectory, expandedFolders.contains(path) else { continue }
+                let children = DirectoryModel.read(url: item.url, order: sortOrder, filter: childFilter, flat: .off).visibleItems
+                add(children, depth: depth + 1)
+            }
+        }
+        add(items, depth: 0)
+        return (result, depths)
+    }
+
+    func toggleExpansion(of item: FileItem) {
+        let path = item.url.standardizedFileURL.path
+        if !expandedFolders.insert(path).inserted {
+            expandedFolders = expandedFolders.filter { $0 != path && !$0.hasPrefix(path + "/") }
+        }
+        reFilterLocally()
+    }
+
+    /// Alt+Down and Alt+Up: opens or closes the selected folders.
+    func expandSelection(_ expand: Bool) {
+        guard expandableFolders, viewMode == .details else { return }
+        var changed = false
+        for item in selectedItems where item.isBrowsable && item.isDirectory {
+            let path = item.url.standardizedFileURL.path
+            if expand {
+                changed = expandedFolders.insert(path).inserted || changed
+            } else if expandedFolders.contains(path) {
+                expandedFolders = expandedFolders.filter { $0 != path && !$0.hasPrefix(path + "/") }
+                changed = true
+            }
+        }
+        if changed { reFilterLocally() }
+    }
+
+    func setExpandableFolders(_ on: Bool) {
+        expandableFolders = on
+        if !on { expandedFolders = [] }
+        reFilterLocally()
+    }
+
+    // MARK: - Folder formats
 
     /// Opus's format lock: while on, navigating does not change the format.
     var formatLocked = false

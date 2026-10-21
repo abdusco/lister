@@ -110,6 +110,10 @@ enum PaneKeys {
             controller.goUp(nil)
         case (126, [.command]):
             controller.goUp(nil)
+        case (125, [.option]):
+            pane.expandSelection(true)
+        case (126, [.option]):
+            pane.expandSelection(false)
         case (125, [.command]):
             controller.openSelection(nil)
         case (123, [.command]):

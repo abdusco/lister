@@ -237,6 +237,20 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         tableView.reloadData()
     }
 
+    // MARK: Expandable folders
+
+    private var expansionEnabled = false
+    private var expandedPaths: Set<String> = []
+    private var depths: [String: Int] = [:]
+    var onToggleExpansion: ((FileItem) -> Void)?
+
+    /// Which folders are open inline, and how deep each listed item sits.
+    func setExpansion(enabled: Bool, expanded: Set<String>, depths: [String: Int]) {
+        expansionEnabled = enabled
+        expandedPaths = expanded
+        self.depths = depths
+    }
+
     // MARK: Groups
 
     private enum Row { case header(Int), item(Int) }
@@ -527,6 +541,14 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
             }
             cell.configure(item: item, folderSize: { [weak self] in self?.folderSizes[$0] },
                            requestSize: { [weak self] in self?.onFolderSizeRequested?($0) })
+            if expansionEnabled {
+                let path = item.url.standardizedFileURL.path
+                let state: FileNameCell.Expansion = item.isBrowsable && item.isDirectory
+                    ? (expandedPaths.contains(path) ? .expanded : .collapsed) : .none
+                cell.setExpansion(state, depth: depths[path] ?? 0, reserve: true) { [weak self] in
+                    self?.onToggleExpansion?(item)
+                }
+            }
             return cell
         }
 
@@ -594,6 +616,7 @@ final class GroupHeaderView: NSTableCellView {
     func configure(title: String, count: Int, collapsed: Bool) {
         label.stringValue = "\(title) (\(count))"
         chevron.image = Symbol.image(collapsed ? "chevron.right" : "chevron.down", size: 10)
+        chevron.setAccessibilityLabel(collapsed ? "Expand group" : "Collapse group")
     }
 
     @objc private func toggle() { onToggle?() }
@@ -623,8 +646,24 @@ final class FileNameCell: NSTableCellView {
         addSubview(label)
         self.textField = label
 
+        disclosure.isBordered = false
+        disclosure.imagePosition = .imageOnly
+        disclosure.contentTintColor = .secondaryLabelColor
+        disclosure.target = self
+        disclosure.action = #selector(disclosureClicked(_:))
+        disclosure.translatesAutoresizingMaskIntoConstraints = false
+        disclosure.isHidden = true
+        addSubview(disclosure)
+        disclosureLeading = disclosure.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2)
+        iconLeading = icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 3)
+
         NSLayoutConstraint.activate([
-            icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 3),
+            disclosureLeading,
+            disclosure.centerYAnchor.constraint(equalTo: centerYAnchor),
+            disclosure.widthAnchor.constraint(equalToConstant: 14),
+            disclosure.heightAnchor.constraint(equalToConstant: 14),
+
+            iconLeading,
             icon.centerYAnchor.constraint(equalTo: centerYAnchor),
             icon.widthAnchor.constraint(equalToConstant: 16),
             icon.heightAnchor.constraint(equalToConstant: 16),
@@ -636,6 +675,29 @@ final class FileNameCell: NSTableCellView {
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
+
+    private let disclosure = NSButton()
+    private var iconLeading: NSLayoutConstraint!
+    private var disclosureLeading: NSLayoutConstraint!
+    private var onToggleExpansion: (() -> Void)?
+
+    @objc private func disclosureClicked(_ sender: NSButton) {
+        onToggleExpansion?()
+    }
+
+    /// What the glyph in front of a folder shows when expandable folders are on.
+    enum Expansion { case none, collapsed, expanded }
+
+    /// Indents the row by its nesting depth. `reserve` keeps room for the glyph
+    /// (expandable folders on) so names line up whether or not a row has one.
+    func setExpansion(_ state: Expansion, depth: Int, reserve: Bool, toggle: (() -> Void)?) {
+        onToggleExpansion = toggle
+        disclosure.isHidden = state == .none
+        disclosure.image = Symbol.image(state == .expanded ? "chevron.down" : "chevron.right", size: 9)
+        disclosure.setAccessibilityLabel(state == .expanded ? "Collapse folder" : "Expand folder")
+        disclosureLeading.constant = 2 + CGFloat(depth) * 16
+        iconLeading.constant = 3 + (reserve ? 16 : 0) + CGFloat(depth) * 16
+    }
 
     private var item: FileItem?
     private let renamer = InlineRenamer()
@@ -672,6 +734,7 @@ final class FileNameCell: NSTableCellView {
         icon.alphaValue = item.isHidden ? 0.5 : 1.0
         // Files waiting to be moved (cut) are dimmed.
         alphaValue = FileClipboard.isCut(item.url) ? 0.4 : 1.0
+        setExpansion(.none, depth: 0, reserve: false, toggle: nil)
     }
 }
 
