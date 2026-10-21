@@ -5,6 +5,7 @@ import AppKit
 final class FilterField: NSSearchField, NSSearchFieldDelegate {
     var onActivate: (() -> Void)?
     var onChange: (() -> Void)?
+    var onReturnFocus: (() -> Void)?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -35,14 +36,24 @@ final class FilterField: NSSearchField, NSSearchFieldDelegate {
         (currentEditor() as? NSTextView)?.allowsUndo = true
     }
 
-    /// Escape clears the filter, as it does on Opus's filter bar.
+    /// Escape clears the filter, as it does on Opus's filter bar, and hands
+    /// focus back to the file display. Return hands focus back and keeps the
+    /// filter.
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
-        guard selector == #selector(NSResponder.cancelOperation(_:)) else { return false }
-        if !stringValue.isEmpty {
-            stringValue = ""
-            onChange?()
+        switch selector {
+        case #selector(NSResponder.cancelOperation(_:)):
+            if !stringValue.isEmpty {
+                stringValue = ""
+                onChange?()
+            }
+            onReturnFocus?()
+            return true
+        case #selector(NSResponder.insertNewline(_:)):
+            onReturnFocus?()
+            return true
+        default:
+            return false
         }
-        return true
     }
 
     func controlTextDidChange(_ notification: Notification) { onChange?() }

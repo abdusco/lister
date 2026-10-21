@@ -708,6 +708,12 @@ enum SelfTest {
         controller.trashSelection(nil)
         check(pane.filterText.isEmpty, "the trash menu shortcut edits the filter instead of files")
         check(controller.allPanes().allSatisfy { !$0.allItems.isEmpty }, "text operations leave the listings intact")
+
+        editor.insertText("temp", replacementRange: NSRange(location: 0, length: (editor.string as NSString).length))
+        editor.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        settle(0.1)
+        check(pane.filterText.isEmpty, "Escape clears the filter")
+        check(!(window.firstResponder is NSTextView), "Escape hands focus back to the file display")
     }
 
     /// Renders the window's content view into a PNG.

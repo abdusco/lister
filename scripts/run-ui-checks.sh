@@ -310,6 +310,8 @@ check "filter accepts native clipboard shortcuts" $'ok\tCommand-V pastes and upd
 check "Command-Delete clears the filter" $'ok\tCommand-Delete clears the entire filter from mid-text'
 check "clearing can be undone" $'ok\tCommand-Z undoes clearing the filter'
 check "file shortcuts do not consume text edits" $'ok\tthe trash menu shortcut edits the filter instead of files'
+check "escape clears the filter" $'ok\tEscape clears the filter'
+check "escape returns focus" $'ok\tEscape hands focus back to the file display'
 
 echo
 if (( failures > 0 )); then

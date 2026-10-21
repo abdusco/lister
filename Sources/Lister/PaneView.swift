@@ -153,6 +153,7 @@ final class PaneView: NSViewController {
         filterField.placeholderString = "Filter"
         filterField.onActivate = { [weak self] in self?.activate() }
         filterField.onChange = { [weak self] in self?.filterChanged() }
+        filterField.onReturnFocus = { [weak self] in self?.focusContent() }
         filterField.translatesAutoresizingMaskIntoConstraints = false
         filterField.target = self
         filterField.action = #selector(filterChanged)
