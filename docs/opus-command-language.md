@@ -407,7 +407,7 @@ in the script because they are not derivable from the PE headers.
 | unit checks | `Tests/ListerCoreTests/main.swift` (110 checks) |
 
 Implemented commands: `Go`, `Copy`, `Move`, `Delete`, `Rename`, `CreateFolder`,
-`Properties`, `Select`, `Set`, `Refresh`, `Close`. Everything else is reported as
+`Properties`, `Select`, `Set`, `Refresh`, `Close`, `Clipboard`, `Copy DUPLICATE`. Everything else is reported as
 not implemented rather than silently ignored.
 
 ## Open questions and next steps
