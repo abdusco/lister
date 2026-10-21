@@ -1079,6 +1079,27 @@ do {
     checkEqual(recent.groups.map(\.title), ["Today"], "files changed today are grouped as Today")
 }
 
+// MARK: - Cancelling operations
+
+do {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("cancel-\(UUID().uuidString)")
+    let target = root.appendingPathComponent("to")
+    try? FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+    var sources: [URL] = []
+    for name in ["a", "b", "c"] {
+        let url = root.appendingPathComponent(name)
+        try? name.write(to: url, atomically: true, encoding: .utf8)
+        sources.append(url)
+    }
+    let request = FileOperationRequest(kind: .copy, sources: sources, destination: target, policy: .keepBoth)
+    let all = FileOperations().perform(request, isCancelled: nil)
+    check(!all.cancelled && all.succeeded.count == 3, "an uncancelled copy finishes")
+    for name in ["a", "b", "c"] { try? FileManager.default.removeItem(at: target.appendingPathComponent(name)) }
+    let none = FileOperations().perform(request, isCancelled: { true })
+    check(none.cancelled && none.succeeded.isEmpty, "a cancelled copy stops before copying")
+    try? FileManager.default.removeItem(at: root)
+}
+
 // MARK: - Archives
 
 do {

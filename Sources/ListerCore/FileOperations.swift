@@ -66,6 +66,7 @@ public struct FileOperationReport: Sendable {
     public var failures: [FileOperationFailure] = []
     public var cancelled = false
 
+    public init(kind: FileOperationKind) { self.kind = kind }
     public var summary: String {
         var parts: [String] = []
         if !succeeded.isEmpty { parts.append("\(succeeded.count) succeeded") }
@@ -87,12 +88,13 @@ public final class FileOperations {
     public init() {}
 
     /// Runs an operation on a background queue. `progress` and `completion`
-    /// are delivered on the main queue.
+    /// are delivered on the main queue. `isCancelled` is polled between items.
     public func run(_ request: FileOperationRequest,
+                    isCancelled: (@Sendable () -> Bool)? = nil,
                     progress: @escaping (FileOperationProgress) -> Void,
                     completion: @escaping (FileOperationReport) -> Void) {
         DispatchQueue.global(qos: .userInitiated).async {
-            let report = self.perform(request) { update in
+            let report = self.perform(request, isCancelled: isCancelled) { update in
                 DispatchQueue.main.async { progress(update) }
             }
             DispatchQueue.main.async { completion(report) }
@@ -101,12 +103,17 @@ public final class FileOperations {
 
     /// Synchronous execution path.
     public func perform(_ request: FileOperationRequest,
+                        isCancelled: (@Sendable () -> Bool)? = nil,
                         progress: ((FileOperationProgress) -> Void)? = nil) -> FileOperationReport {
         var report = FileOperationReport(kind: request.kind)
         let total = max(request.sources.count, 1)
 
         func reportProgress(_ index: Int, _ name: String) {
             progress?(FileOperationProgress(completed: index, total: total, currentName: name))
+        }
+        func stopped() -> Bool {
+            if isCancelled?() == true { report.cancelled = true; return true }
+            return false
         }
 
         switch request.kind {
@@ -141,6 +148,7 @@ public final class FileOperations {
 
         case .duplicate:
             for (index, source) in request.sources.enumerated() {
+                if stopped() { break }
                 reportProgress(index, source.lastPathComponent)
                 do {
                     let target = duplicateName(for: source)
@@ -153,6 +161,7 @@ public final class FileOperations {
 
         case .trash, .delete:
             for (index, source) in request.sources.enumerated() {
+                if stopped() { break }
                 reportProgress(index, source.lastPathComponent)
                 do {
                     if request.kind == .trash {
@@ -170,6 +179,7 @@ public final class FileOperations {
             guard let destination = request.destination else { break }
             let isMove = request.kind == .move
             for (index, source) in request.sources.enumerated() {
+                if stopped() { break }
                 reportProgress(index, source.lastPathComponent)
                 let target = destination.appendingPathComponent(source.lastPathComponent)
                 transfer(source, to: target, policy: request.policy, isMove: isMove, report: &report)

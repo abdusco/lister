@@ -1689,7 +1689,7 @@ final class PaneView: NSViewController {
     /// Wraps conflicts: on a blocked item we ask once and re-run with the chosen
     /// policy, which keeps the engine free of UI concerns.
     func runOperation(_ request: FileOperationRequest, retryOnConflict: Bool = true) {
-        operations.run(request, progress: { _ in }) { [weak self] report in
+        JobQueue.shared.enqueue(request) { [weak self] report in
             guard let self else { return }
 
             if retryOnConflict, !report.failures.isEmpty,

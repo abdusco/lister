@@ -11,6 +11,7 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
 
     private let splitView = NSSplitView()
     var findPanel: FindPanelController?
+    let jobsBar = JobsBar()
     /// Outermost split: sidebar | panes.
     private var horizontalSplit: NSSplitView?
     private let sidebarController = SidebarController()
@@ -169,7 +170,7 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         self.findPanel = findPanel
         // The utility panel sits below both panes and collapses out of the
         // layout while hidden.
-        let column = NSStackView(views: [horizontal, findPanel])
+        let column = NSStackView(views: [horizontal, findPanel, jobsBar])
         column.orientation = .vertical
         column.spacing = 0
         column.alignment = .leading
@@ -177,10 +178,12 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         column.translatesAutoresizingMaskIntoConstraints = false
         horizontal.setContentHuggingPriority(.defaultLow, for: .vertical)
         findPanel.setContentHuggingPriority(.required, for: .vertical)
+        jobsBar.setContentHuggingPriority(.required, for: .vertical)
         content.addSubview(column)
         NSLayoutConstraint.activate([
             horizontal.widthAnchor.constraint(equalTo: column.widthAnchor),
             findPanel.widthAnchor.constraint(equalTo: column.widthAnchor),
+            jobsBar.widthAnchor.constraint(equalTo: column.widthAnchor),
         ])
         // The window uses a full-size content view so the sidebar's material can
         // run to the top edge, which means the content view spans the title bar

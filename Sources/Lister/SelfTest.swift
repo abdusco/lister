@@ -61,6 +61,7 @@ enum SelfTest {
         case verifyColumns
         case verifyClipboard
         case verifyGrouping
+        case verifyJobs
         case verifyArchives
         case verifySwap
         case verifySidebar
@@ -133,6 +134,8 @@ enum SelfTest {
                 options.steps.append(.verifyNavigation)
             case "--verify-archives":
                 options.steps.append(.verifyArchives)
+            case "--verify-jobs":
+                options.steps.append(.verifyJobs)
             case "--verify-grouping":
                 options.steps.append(.verifyGrouping)
             case "--verify-clipboard":
@@ -215,6 +218,8 @@ enum SelfTest {
                 verifyFolderSizes(controller)
             case .verifyArchives:
                 verifyArchives(controller)
+            case .verifyJobs:
+                verifyJobs(controller)
             case .verifyGrouping:
                 verifyGrouping(controller)
             case .verifyClipboard:
@@ -588,6 +593,36 @@ enum SelfTest {
         settle()
         check(pane.currentURL == home && pane.archiveFailure != nil, "a broken archive reports why and stays put")
         try? FileManager.default.removeItem(at: bad)
+        if failed { exit(1) }
+    }
+
+    private static func verifyJobs(_ controller: MainWindowController) {
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
+        var failed = false
+        func check(_ condition: Bool, _ message: String) {
+            print("\(condition ? "ok" : "FAIL")\t\(message)")
+            if !condition { failed = true }
+        }
+        let pane = controller.activePaneRef
+        let home = pane.currentURL
+        let manager = FileManager.default
+        let target = home.appendingPathComponent("jobs-target")
+        try? manager.createDirectory(at: target, withIntermediateDirectories: true)
+        let queue = JobQueue.shared
+        var reports: [String: FileOperationReport] = [:]
+        let first = home.appendingPathComponent("one.txt")
+        let second = home.appendingPathComponent("two.txt")
+        queue.enqueue(FileOperationRequest(kind: .copy, sources: [first], destination: target, policy: .keepBoth)) { reports["first"] = $0 }
+        let waiting = queue.enqueue(FileOperationRequest(kind: .copy, sources: [second], destination: target, policy: .keepBoth)) { reports["second"] = $0 }
+        check(queue.jobs.count == 2 && queue.jobs[0].isRunning && !queue.jobs[1].isRunning, "a second job waits behind the running one")
+        check(controller.jobsBar.rowCount == queue.jobs.count && !controller.jobsBar.isHidden, "the jobs bar lists the jobs")
+        queue.cancel(waiting)
+        check(queue.jobs.count == 1 && reports["second"]?.cancelled == true, "a waiting job can be cancelled")
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 1.0))
+        check(queue.jobs.isEmpty && controller.jobsBar.isHidden, "the bar hides when the queue is empty")
+        check(manager.fileExists(atPath: target.appendingPathComponent("one.txt").path), "the running job finished")
+        check(!manager.fileExists(atPath: target.appendingPathComponent("two.txt").path), "the cancelled job copied nothing")
+        try? manager.removeItem(at: target)
         if failed { exit(1) }
     }
 

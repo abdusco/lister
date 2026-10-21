@@ -307,6 +307,17 @@ output="$(select_state --function "Select one.txt" --function "Select SIMILAR")"
 output="$(select_state --function "Select one.txt" --function "Select SAVE" --function "Select NONE" --function "Select RESTORE")"; check "Select SAVE and RESTORE" "selected=1"
 output="$(select_state --function "Select FIRST" --function "Select NEXT")"; check "Select FIRST then NEXT" "selected=1"
 
+jobfix="$(mktemp -d)"
+echo x > "$jobfix/one.txt"; echo y > "$jobfix/two.txt"
+output="$("$BIN" --function "Go $jobfix" --verify-jobs --settle 0.6 2>/dev/null)"
+echo "$output"
+check "job waits" $'ok\ta second job waits behind the running one'
+check "jobs bar" $'ok\tthe jobs bar lists the jobs'
+check "job cancel" $'ok\ta waiting job can be cancelled'
+check "jobs bar hides" $'ok\tthe bar hides when the queue is empty'
+check "job done" $'ok\tthe running job finished'
+check "job cancelled copies nothing" $'ok\tthe cancelled job copied nothing'
+
 arcfix="$(mktemp -d)"
 mkdir -p "$arcfix/src/sub"; echo a > "$arcfix/src/inside.txt"; echo b > "$arcfix/src/sub/deep.txt"
 (cd "$arcfix/src" && bsdtar -a -cf ../test.zip inside.txt sub); rm -rf "$arcfix/src"
