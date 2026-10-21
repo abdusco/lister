@@ -61,6 +61,20 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
     let tableView = ActivatingTableView()
     private let scroll = NSScrollView()
 
+    var showsHorizontalGridLines: Bool {
+        get { tableView.gridStyleMask.contains(.solidHorizontalGridLineMask) }
+        set { setGridLine(.solidHorizontalGridLineMask, on: newValue) }
+    }
+
+    var showsVerticalGridLines: Bool {
+        get { tableView.gridStyleMask.contains(.solidVerticalGridLineMask) }
+        set { setGridLine(.solidVerticalGridLineMask, on: newValue) }
+    }
+
+    private func setGridLine(_ line: NSTableView.GridLineStyle, on: Bool) {
+        if on { tableView.gridStyleMask.insert(line) } else { tableView.gridStyleMask.remove(line) }
+    }
+
     var onPaneActivate: (() -> Void)? {
         get { tableView.onPaneActivate }
         set { tableView.onPaneActivate = newValue }

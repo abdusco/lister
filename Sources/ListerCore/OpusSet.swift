@@ -76,6 +76,10 @@ public struct OpusSetRequest: Equatable {
     public var clearsFilter = false
     /// `HIDESYSTEMFILES=` — note the sense is inverted: `On` means hide them.
     public var hidesSystemFiles: Toggle?
+    /// `GRIDLINESH=` / `GRIDLINESV=` — horizontal and vertical lines in the
+    /// details table.
+    public var gridLinesHorizontal: Toggle?
+    public var gridLinesVertical: Toggle?
 
     /// Argument keywords that were present but that the clone does not act on,
     /// upper-cased and in order.
@@ -146,6 +150,17 @@ public struct OpusSetRequest: Equatable {
             if request.hidesSystemFiles == nil {
                 request.unhandled.append("HIDESYSTEMFILES=\(value)")
             }
+        }
+
+        if let value = command.value(of: "GRIDLINESH") {
+            handled.insert("GRIDLINESH")
+            request.gridLinesHorizontal = Toggle(rawValue: value.lowercased())
+            if request.gridLinesHorizontal == nil { request.unhandled.append("GRIDLINESH=\(value)") }
+        }
+        if let value = command.value(of: "GRIDLINESV") {
+            handled.insert("GRIDLINESV")
+            request.gridLinesVertical = Toggle(rawValue: value.lowercased())
+            if request.gridLinesVertical == nil { request.unhandled.append("GRIDLINESV=\(value)") }
         }
 
         request.unhandled += command.arguments

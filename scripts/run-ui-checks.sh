@@ -60,6 +60,8 @@ Refresh" \
     --function "Select ALL" \
     --function "Set STATUSBAR=Off" \
     --function "Set STATUSBAR=On" \
+    --function "Set GRIDLINESH=toggle" \
+    --function "Set GRIDLINESV=Off" \
     --function "Go $fixture/Alpha" \
     --function "Set STATE=Dest" \
     --function "Set STATE=Dest" \
@@ -160,6 +162,10 @@ check "Set STATUSBAR=Off is performed" $'function\tSet STATUSBAR=Off\tSet STATUS
 check "Set STATUSBAR=Off hides the bar" $'sb=off'
 check "Set STATUSBAR=On shows it again" $'Set STATUSBAR=on'
 check "Set STATE=Dest is performed" $'function\tSet STATE=Dest\tSet STATE=Dest'
+
+# Grid lines start off, so toggle turns them on and Off turns them off again.
+check "Set GRIDLINESH=toggle turns the lines on" $'Set GRIDLINESH=on'
+check "Set GRIDLINESV=Off keeps the lines off" $'Set GRIDLINESV=off'
 
 # Navigation is in the window toolbar and operates on the source pane.
 check_last "the toolbar's Up moves the source pane" \

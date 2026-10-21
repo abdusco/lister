@@ -543,6 +543,17 @@ final class PaneView: NSViewController {
         refreshStatusBar()
     }
 
+    /// Grid lines belong to the details table; the other modes have none.
+    var showsHorizontalGridLines: Bool {
+        get { detailsView.showsHorizontalGridLines }
+        set { detailsView.showsHorizontalGridLines = newValue }
+    }
+
+    var showsVerticalGridLines: Bool {
+        get { detailsView.showsVerticalGridLines }
+        set { detailsView.showsVerticalGridLines = newValue }
+    }
+
     private func applyViewMode() {
         detailsView?.isHidden = viewMode != .details
         listView?.isHidden = viewMode != .list

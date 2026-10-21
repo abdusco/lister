@@ -458,6 +458,18 @@ final class OpusRunner {
             applied.append("HIDESYSTEMFILES=\(hide.rawValue)")
         }
 
+        // Grid lines are a property of the whole lister, so both panes follow.
+        if let horizontal = request.gridLinesHorizontal {
+            let on = horizontal.resolve(current: pane.showsHorizontalGridLines)
+            for each in controller.allPanes() { each.showsHorizontalGridLines = on }
+            applied.append("GRIDLINESH=\(on ? "on" : "off")")
+        }
+        if let vertical = request.gridLinesVertical {
+            let on = vertical.resolve(current: pane.showsVerticalGridLines)
+            for each in controller.allPanes() { each.showsVerticalGridLines = on }
+            applied.append("GRIDLINESV=\(on ? "on" : "off")")
+        }
+
         if let state = request.state {
             switch state {
             case .source:
