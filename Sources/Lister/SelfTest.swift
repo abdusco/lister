@@ -47,6 +47,7 @@ enum SelfTest {
         case click(String)
         case verifyLister
         case verifyFilter
+        case verifyCloseTab
         case cycleTab
     }
 
@@ -102,6 +103,9 @@ enum SelfTest {
             case "--verify-filter":
                 options.steps.append(.verifyFilter)
                 requested = true
+            case "--verify-close-tab":
+                options.steps.append(.verifyCloseTab)
+                requested = true
             case "--cycle-tab":
                 options.steps.append(.cycleTab)
                 requested = true
@@ -141,6 +145,8 @@ enum SelfTest {
                 verifyLister(controller)
             case .verifyFilter:
                 verifyFilter(controller)
+            case .verifyCloseTab:
+                verifyCloseTab(controller)
             case .cycleTab:
                 controller.cycleTab()
             }
@@ -248,6 +254,41 @@ enum SelfTest {
             }, "no duplicate \(label) button in a pane")
         }
         check(views.filter { $0 is FolderTabBar }.count == 2, "independent folder tab strips")
+
+        // Command-W closes the tab, not the window; the window is Shift-Command-W.
+        // A self-test run skips the menu, which is invisible under a prohibited
+        // activation policy, so install it here to inspect its key equivalents.
+        if NSApp.mainMenu == nil { AppMenu.install() }
+        func menuItem(key: String, modifiers: NSEvent.ModifierFlags) -> NSMenuItem? {
+            func search(_ menu: NSMenu?) -> NSMenuItem? {
+                for item in menu?.items ?? [] {
+                    if item.keyEquivalent == key,
+                       item.keyEquivalentModifierMask.intersection([.command, .shift, .option, .control]) == modifiers {
+                        return item
+                    }
+                    if let found = search(item.submenu) { return found }
+                }
+                return nil
+            }
+            return search(NSApp.mainMenu)
+        }
+        let closeItem = menuItem(key: "w", modifiers: .command)
+        check(closeItem?.action == #selector(FileCommandActions.closeTab(_:)), "Command-W is Close Tab")
+        check(menuItem(key: "w", modifiers: [.command, .shift])?.action == #selector(NSWindow.performClose(_:)),
+              "Shift-Command-W is Close Window")
+        // With one tab left in the active pane there is nothing to close, and
+        // the key must not take the window (and so the app) with it.
+    }
+
+    /// Destructive, so it runs on its own: closes tabs down to one, then sends
+    /// Command-W's action, which must leave the last tab and the window alone.
+    private static func verifyCloseTab(_ controller: MainWindowController) {
+        if NSApp.mainMenu == nil { AppMenu.install() }
+        while controller.activeTabCount > 1 { controller.closeCurrentTab() }
+        let handled = NSApp.sendAction(#selector(FileCommandActions.closeTab(_:)), to: controller, from: nil)
+        let kept = controller.activeTabCount == 1 && controller.window?.isVisible == true
+        print("\(handled && kept ? "ok" : "FAIL")\tClose Tab on the last tab keeps the window")
+        if !(handled && kept) { exit(1) }
     }
 
     private static func verifyFilter(_ controller: MainWindowController) {

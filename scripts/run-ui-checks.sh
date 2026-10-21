@@ -220,6 +220,12 @@ check_last "cycling a single left tab leaves the right pane alone" \
 check_last "closing an inactive tab preserves the active one" "tabs=1,2 activeTabs=1,2"
 refute "all close and select buttons were found" "not found"
 
+output="$("$BIN" --function "Go $fixture" --function "Go $fixture/Alpha NEWTAB" \
+    --verify-close-tab --settle 0.6 2>/dev/null)"
+echo "$output"
+check "Command-W closes tabs but never the last tab or window" \
+      $'ok\tClose Tab on the last tab keeps the window'
+
 output="$("$BIN" --function "Go $fixture" --verify-filter --settle 0.6 2>/dev/null)"
 echo "$output"
 check "filter accepts native clipboard shortcuts" $'ok\tCommand-V pastes and updates the filter'

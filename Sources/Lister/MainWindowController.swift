@@ -288,6 +288,8 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         openInNewTab(url: activePaneRef.directoryURL)
     }
 
+    var activeTabCount: Int { activePaneRef === leftPane ? leftTabs.count : rightTabs.count }
+
     func closeCurrentTab() {
         closeTab(in: activePaneRef, index: activePaneRef === leftPane ? leftTabIndex : rightTabIndex)
     }

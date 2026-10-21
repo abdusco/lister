@@ -77,7 +77,8 @@ enum AppMenu {
         menu.addItem(entry("Reveal in Finder", #selector(FileCommandActions.revealInFinder(_:)), "r", [.command, .shift]))
         menu.addItem(.separator())
 
-        menu.addItem(entry("Close Window", #selector(NSWindow.performClose(_:)), "w"))
+        menu.addItem(entry("Close Tab", #selector(FileCommandActions.closeTab(_:)), "w"))
+        menu.addItem(entry("Close Window", #selector(NSWindow.performClose(_:)), "w", [.command, .shift]))
 
         item.submenu = menu
         return item
