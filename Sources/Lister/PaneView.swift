@@ -59,6 +59,14 @@ final class PaneView: NSViewController {
     private var loadGeneration = 0
     private(set) var flatView: FlatView = .off
     private var pendingSelection: Set<URL>?
+    /// The selection each folder had when it was last left, so Back, Forward
+    /// and Up return to it, as the Opus manual says its history does.
+    private var selectionByFolder: [URL: Set<URL>] = [:]
+
+    private func rememberSelection() {
+        guard listing?.url == currentURL else { return }
+        selectionByFolder[currentURL] = Set(selectedItems.map(\.url))
+    }
 
     struct TabState {
         var url: URL
@@ -373,6 +381,7 @@ final class PaneView: NSViewController {
         let target = PathUtil.normalize(url)
         guard target != currentURL || listing == nil else { return }
 
+        rememberSelection()
         if recordHistory {
             backStack.append(currentURL)
             forwardStack.removeAll()
@@ -495,7 +504,10 @@ final class PaneView: NSViewController {
         iconsView.update(items: items, baseURL: currentURL)
         if let selection = pendingSelection {
             pendingSelection = nil
-            selectRows(IndexSet(items.indices.filter { selection.contains(items[$0].url) }))
+            // Compared by path: a folder's URL has a trailing slash when it came
+            // from a listing and often not when it was built by hand.
+            let wanted = Set(selection.map { $0.standardizedFileURL.path })
+            selectRows(IndexSet(items.indices.filter { wanted.contains(items[$0].url.standardizedFileURL.path) }))
         }
 
         // Reading the volume is a filesystem call, so it is done once per folder
@@ -652,9 +664,10 @@ final class PaneView: NSViewController {
 
     func goBack() {
         guard let previous = backStack.popLast() else { return }
+        rememberSelection()
         forwardStack.append(currentURL)
         currentURL = previous
-        pendingSelection = []
+        pendingSelection = selectionByFolder[previous] ?? []
         pathBar.update(url: currentURL)
         NotificationCenter.default.post(name: .paneDidNavigate, object: self)
         reload()
@@ -662,17 +675,28 @@ final class PaneView: NSViewController {
 
     func goForward() {
         guard let next = forwardStack.popLast() else { return }
+        rememberSelection()
         backStack.append(currentURL)
         currentURL = next
-        pendingSelection = []
+        pendingSelection = selectionByFolder[next] ?? []
         pathBar.update(url: currentURL)
         NotificationCenter.default.post(name: .paneDidNavigate, object: self)
         reload()
     }
 
+    /// Opus's `Go UP BACK`: when the folder before this one in the history is
+    /// the parent, going up is going back, which keeps the parent's old
+    /// selection. Otherwise the folder just left is selected in the parent.
     func goUp() {
         guard let parent = PathUtil.parent(of: currentURL) else { return }
+        let child = currentURL
+        if backStack.last == parent {
+            goBack()
+            if selectionByFolder[parent]?.isEmpty ?? true { pendingSelection = [child] }
+            return
+        }
         navigate(to: parent)
+        pendingSelection = [child]
     }
 
     // MARK: - Selection & opening

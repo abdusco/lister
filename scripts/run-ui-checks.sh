@@ -286,6 +286,13 @@ check "flat view lists nested files" $'ok\tflat view shows nested files and no f
 check "flat view cycles" $'ok\tthe cycle command leaves Mixed (No Folders) for Off'
 check "flat view restores" $'ok\tturning flat view off restores the folder'
 
+output="$("$BIN" --function "Go $fixture" --verify-navigation --settle 0.6 2>/dev/null)"
+echo "$output"
+check "up selects the child" $'ok\tgoing up selects the folder just left'
+check "back restores selection" $'ok\tBack restores the selection the folder had'
+check "forward and back keep it" $'ok\tthe selection survives going forward and back again'
+check "up from a folder reached another way" $'ok\tgoing up from a folder reached another way selects it too'
+
 output="$("$BIN" --function "Go $fixture" --verify-find --settle 0.6 2>/dev/null)"
 echo "$output"
 check "a colon opens the bar" $'ok\ta colon opens the bar'

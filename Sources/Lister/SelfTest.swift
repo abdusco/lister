@@ -56,6 +56,7 @@ enum SelfTest {
         case verifyFlatView
         case verifyQuickLook
         case verifyFind
+        case verifyNavigation
         case verifySwap
         case verifySidebar
         case verifyBatchRename
@@ -123,6 +124,8 @@ enum SelfTest {
             case "--verify-folder-sizes":
                 options.steps.append(.verifyFolderSizes)
                 requested = true
+            case "--verify-navigation":
+                options.steps.append(.verifyNavigation)
             case "--verify-find":
                 options.steps.append(.verifyFind)
             case "--verify-quicklook":
@@ -195,6 +198,8 @@ enum SelfTest {
                 verifyCloseTab(controller)
             case .verifyFolderSizes:
                 verifyFolderSizes(controller)
+            case .verifyNavigation:
+                verifyNavigation(controller)
             case .verifyFind:
                 verifyFind(controller)
             case .verifyQuickLook:
@@ -457,6 +462,47 @@ enum SelfTest {
 
     /// Runs `Set FRIENDLYDATES` and reads back what the listing would print for a
     /// file modified just now, then restores the person's real preference.
+    private static func verifyNavigation(_ controller: MainWindowController) {
+        let pane = controller.activePaneRef
+        let start = pane.currentURL
+        func settle(_ seconds: TimeInterval = 0.5) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)) }
+        func selected() -> [String] { pane.selectedItems.map(\.name).sorted() }
+        var failed = false
+        func check(_ condition: Bool, _ message: String) {
+            print("\(condition ? "ok" : "FAIL")\t\(message)")
+            if !condition { failed = true }
+        }
+
+        pane.navigate(to: start.appendingPathComponent("Alpha"))
+        settle()
+        pane.goUp()
+        settle()
+        check(pane.currentURL == start, "Up goes to the parent")
+        check(selected() == ["Alpha"], "going up selects the folder just left")
+
+        pane.deselectAll()
+        pane.selectMatching("two", action: .select)
+        pane.navigate(to: start.appendingPathComponent("Beta"))
+        settle()
+        pane.goBack()
+        settle()
+        check(selected() == ["two.txt"], "Back restores the selection the folder had")
+        pane.goForward()
+        pane.goBack()
+        settle()
+        check(selected() == ["two.txt"], "the selection survives going forward and back again")
+
+        pane.navigate(to: start.appendingPathComponent("Alpha"))
+        settle()
+        pane.navigate(to: start.appendingPathComponent("Beta"))
+        settle()
+        pane.goUp()
+        settle()
+        check(pane.currentURL == start && selected() == ["Beta"], "going up from a folder reached another way selects it too")
+        pane.deselectAll()
+        if failed { exit(1) }
+    }
+
     private static func verifyFind(_ controller: MainWindowController) {
         let pane = controller.activePaneRef
         func settle(_ seconds: TimeInterval = 0.2) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)) }
