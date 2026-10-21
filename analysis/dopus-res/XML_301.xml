@@ -1,0 +1,10 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<iconset name="syncswap">
+	<set size="large" width="16" height="32" filename="#SyncSwap.png" transparent="yes">
+		<icon name="swap" row="1" col="1"/>
+		<dpi base="100">
+			<scale factor="100" filename="#SyncSwap.png" width="16" height="32" no_scale_min="0" no_scale_max="125" />
+			<scale factor="200" filename="#SyncSwap_200.png" width="32" height="64" />
+		</dpi>
+	</set>
+</iconset>

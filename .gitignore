@@ -14,6 +14,16 @@ packs/
 packs2/
 carve/
 
+# The extracted Directory Opus installation (68 MB, 76 files). Regenerable from
+# the installer; see docs/opus-reference.md. Only derived analysis is committed.
+reference/
+
+# Raw resource blobs dumped out of dopus.exe (icon sheets, cursors, encrypted
+# aux data). Only the small XML resources are worth keeping; see
+# docs/opus-reference.md.
+analysis/dopus-res/*
+!analysis/dopus-res/*.xml
+
 # macOS
 .DS_Store
 

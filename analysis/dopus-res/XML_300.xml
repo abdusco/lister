@@ -1,0 +1,210 @@
+<?xml version="1.0" encoding="utf-8"?>
+<iconset name="buttonimages">
+	<set size="large" width="16" height="16" filename="#buttonimages.png">
+		<dpi base="100">
+			<scale factor="100" filename="#buttonimages.png"     width="16" height="16" no_scale_min="0" no_scale_max="125" />
+			<scale factor="200" filename="#buttonimages_200.png" width="32" height="32" />
+		</dpi>
+		<icon name="browse" row="1" col="1" />
+		<icon name="clear" row="1" col="2" />
+		<icon name="play" row="1" col="3" />
+		<icon name="stop" row="1" col="4" />
+		<icon name="start" row="1" col="5" />
+		<icon name="goback" row="1" col="6" />
+		<icon name="dropdown" row="1" col="7" />
+		<icon name="dropdownghost" row="1" col="8" />
+		<icon name="arrowright" row="1" col="9" />
+		<icon name="arrowleft" row="1" col="10" />
+		<icon name="arrowup" row="1" col="11" />
+		<icon name="arrowdown" row="1" col="12" />
+		<icon name="browsedisks" row="1" col="13" />
+		<icon name="lockclosed" row="1" col="14" />
+		<icon name="lockopen" row="1" col="15" />
+		<icon name="addressbook" row="1" col="16" />
+		<icon name="paste" row="1" col="17" />
+		<icon name="newstyle" row="1" col="18" />
+		<icon name="dupestyle" row="1" col="19" />
+		<icon name="renamestyle" row="1" col="20" />
+		<icon name="descstyle" row="1" col="21" />
+		<icon name="delstyle" row="1" col="22" />
+		<icon name="moveup" row="1" col="23" />
+		<icon name="movedown" row="1" col="24" />
+		<icon name="sort" row="1" col="25" />
+		<icon name="filter" row="1" col="26" />
+		<icon name="newfolder" row="2" col="1" />
+		<icon name="edit" row="2" col="2" />
+		<icon name="changekey" row="2" col="3" />
+		<icon name="load" row="2" col="4" />
+		<icon name="save" row="2" col="5" />
+		<icon name="opentype" row="2" col="6" />
+		<icon name="truetype" row="2" col="7" />
+		<icon name="refresh" row="2" col="8" />
+		<icon name="separator" row="2" col="9" />
+		<icon name="about" row="2" col="10" />
+		<icon name="help" row="2" col="11" />
+		<icon name="gds" row="2" col="12" />
+		<icon name="connect" row="2" col="13" />
+		<icon name="copy" row="2" col="14" />
+		<icon name="error" row="2" col="15" />
+		<icon name="email" row="2" col="16" />
+		<icon name="find" row="2" col="17" />
+		<icon name="undo" row="2" col="18" />
+		<icon name="log" row="2" col="19" />
+		<icon name="test" row="2" col="20" />
+		<icon name="ftp" row="2" col="21" />
+		<icon name="script" row="2" col="22" />
+		<icon name="email" row="2" col="23" />
+		<icon name="float" row="2" col="24" />
+		<icon name="glasses" row="2" col="25" />
+		<icon name="resetfolder" row="2" col="26">
+			<dark row="5" col="13" />
+		</icon>
+		<icon name="browsefolder" row="3" col="1" />
+		<icon name="removefolder" row="3" col="2" />
+		<icon name="browsefile" row="3" col="3" />
+		<icon name="removefile" row="3" col="4" />
+		<icon name="resetfile" row="3" col="5" />
+		<icon name="copyqueuewithoutfile" row="3" col="6" />
+		<icon name="copyqueuewithfile" row="3" col="7" />
+		<icon name="plus" row="3" col="8" />
+		<icon name="left" row="3" col="9" />
+		<icon name="right" row="3" col="10" />
+		<icon name="chain" row="3" col="11" />
+		<icon name="keyboard" row="3" col="12" />
+		<icon name="thumbnails" row="3" col="13" />
+		<icon name="float2" row="3" col="14" />
+		<icon name="magnify" row="3" col="15" />
+		<icon name="larger" row="3" col="16" />
+		<icon name="newer" row="3" col="17" />
+		<icon name="savenoarrow" row="3" col="18" />
+		<icon name="saveas" row="3" col="19" />
+		<icon name="star" row="3" col="20" />
+		<icon name="shortcut" row="3" col="21" />
+		<icon name="wild" row="3" col="22" />
+		<icon name="stop2" row="3" col="23" />
+		<icon name="browsevcentered" row="3" col="24" />
+		<icon name="addfromleft" row="3" col="25" />
+		<icon name="addfromright" row="3" col="26" />
+		<icon name="configure" row="4" col="1" >
+			<dark row="5" col="22" />
+		</icon>
+		<icon name="folderformat" row="4" col="2" />
+		<icon name="edittab" row="4" col="3" />
+		<icon name="info" row="4" col="4" />
+		<icon name="warning" row="4" col="5" />
+		<icon name="cancel" row="4" col="6" />
+		<icon name="block" row="4" col="7" />
+		<icon name="group" row="4" col="8" />
+		<icon name="arrowleftgrey" row="4" col="9" />
+		<icon name="newserver" row="4" col="10" />
+		<icon name="removeserver" row="4" col="11" />
+		<icon name="resetserver" row="4" col="12" />
+		<icon name="filetype" row="4" col="13" />
+		<icon name="linkclosed" row="4" col="14" />
+		<icon name="linkopen" row="4" col="15" />
+		<icon name="back" row="4" col="16" />
+		<icon name="forward" row="4" col="17" />
+		<icon name="next" row="4" col="18" />
+		<icon name="prev" row="4" col="19" />
+		<icon name="share" row="4" col="20">
+			<dark row="5" col="21" />
+		</icon>
+		<icon name="package" row="4" col="21" />
+		<icon name="dropdownhc" row="4" col="22" />
+		<icon name="dropdownghosthc" row="4" col="23" />
+		<icon name="clearnormal" row="4" col="24" />
+		<icon name="clearpressed" row="4" col="25" />
+		<icon name="rightarrow" row="4" col="26" />
+		<icon name="botharrow" row="5" col="1" />
+		<icon name="editgeneric" row="5" col="2" />
+		<icon name="arrowright" row="5" col="3" remap_dark="yes"/>
+		<icon name="arrowleft" row="5" col="4" remap_dark="yes"/>
+		<icon name="arrowup" row="5" col="5" remap_dark="yes"/>
+		<icon name="arrowdown" row="5" col="6" remap_dark="yes"/>
+		<icon name="helpnothot" row="5" col="7" />
+		<icon name="asterisk" row="5" col="8">
+			<dark row="5" col="15" />
+		</icon>
+		<icon name="clock" row="5" col="9" />
+		<icon name="upoverlay" row="5" col="10" />
+		<icon name="downoverlay" row="5" col="11" />
+		<icon name="autoapply" row="5" col="12">
+			<dark row="6" col="16" />
+		</icon>
+		<!-- 5,13 is "resetfolder" dark -->
+		<icon name="leftuturn" row="5" col="14" />
+		<!-- 5,15 is "asterisk" dark -->
+		<icon name="hamburger_round" row="5" col="16">
+			<dark row="5" col="17" />
+		</icon>
+		<icon name="hamburger_square" row="5" col="18">
+			<dark row="5" col="19" />
+		</icon>
+		<icon name="openwith" row="5" col="20" />
+		<!-- 5,21 is "share" dark -->
+		<!-- 5,22 is "configure" dark -->
+		<icon name="darklightrightarrow" row="5" col="23" />
+		<icon name="infooutlined" row="5" col="24" />
+		<icon name="weblink" row="5" col="25" />
+		<icon name="windows" row="5" col="26" />
+		<icon name="viewmode" row="6" col="1" />
+		<icon name="findpane" row="6" col="2" />
+		<icon name="syncpane" row="6" col="3" />
+		<icon name="dupepane" row="6" col="4" />
+		<icon name="findglass" row="6" col="5">
+			<dark row="6" col="6" />
+		</icon>
+		<icon name="ftplog" row="6" col="7" />
+		<icon name="scriptlog" row="6" col="8" />
+		<icon name="undolog" row="6" col="9" />
+		<icon name="emaillog" row="6" col="10" />
+		<icon name="resetpane" row="6" col="11" />
+		<icon name="trophy" row="6" col="12" />
+		<icon name="lovesmile" row="6" col="13" />
+		<icon name="bigsmile" row="6" col="14" />
+		<icon name="darklight" row="6" col="15" />
+		<!-- 6,16 is "autoapply" dark -->
+		<icon name="script2" row="6" col="17" />
+		<icon name="scriptempty" row="6" col="18" />
+		<icon name="add" row="6" col="19" />
+		<icon name="subtract" row="6" col="20" />
+		<icon name="reset" row="6" col="21" />
+		<icon name="smallreset" row="6" col="22" />
+		<icon name="bulletpoint" row="6" col="23" remap_dark="yes"/>
+		<icon name="ok" row="6" col="24" />
+		<!-- 6,25 is "tick" dark -->
+		<icon name="tick" row="6" col="26">
+			<dark row="6" col="25" />
+		</icon>
+		<icon name="blocks" row="7" col="1">
+			<dark row="7" col="2" />
+		</icon>
+		<icon name="selwindowempty" row="7" col="3" />
+		<icon name="selwindowfull" row="7" col="4" />
+		<icon name="expand" row="7" col="5">
+			<dark row="7" col="6" />
+		</icon>
+		<icon name="collapse" row="7" col="7">
+			<dark row="7" col="8" />
+		</icon>
+		<icon name="collapsetree" row="7" col="9">
+			<dark row="7" col="10" />
+		</icon>
+		<icon name="checkall" row="7" col="11">
+			<dark row="7" col="12" />
+		</icon>
+		<icon name="checkone" row="7" col="13">
+			<dark row="7" col="14" />
+		</icon>
+		<icon name="favorite" row="7" col="15" />
+		<icon name="msdos" row="7" col="16" />
+		<icon name="linus" row="7" col="17" />
+		<icon name="upload" row="7" col="18" />
+		<icon name="robot" row="7" col="19" />
+		<icon name="paintbrush" row="7" col="20" />
+		<icon name="assigngroup" row="7" col="21" />
+		<icon name="empty" row="7" col="22" />
+		<icon name="translation" row="7" col="23" />
+		<icon name="update" row="7" col="24" />
+	</set>
+</iconset>

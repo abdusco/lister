@@ -1,0 +1,10 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<iconset name="licencerestriction">
+	<set size="large" width="32" height="32" filename="#LicenceRestriction.png">
+		<dpi base="100">
+			<scale factor="100" filename="#LicenceRestriction.png" width="32" height="32" no_scale_min="0" no_scale_max="125" />
+			<scale factor="200" filename="#LicenceRestriction_200.png" width="64" height="64" />
+		</dpi>
+		<icon name="restricted" row="1" col="1"/>
+	</set>
+</iconset>

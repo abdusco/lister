@@ -1,0 +1,15 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<iconset name="licencemanager">
+	<set size="large" width="32" height="32" filename="#LicenceManager.png">
+		<dpi base="100">
+			<scale factor="100" filename="#LicenceManager.png" width="32" height="32" no_scale_min="0" no_scale_max="125" />
+			<scale factor="200" filename="#LicenceManager_200.png" width="64" height="64" />
+		</dpi>
+		<icon name="status" row="1" col="1"/>
+		<icon name="install" row="1" col="2"/>
+		<icon name="eval" row="1" col="3"/>
+		<icon name="purchase" row="1" col="4"/>
+		<icon name="register" row="1" col="5"/>
+		<icon name="switch" row="1" col="6"/>
+	</set>
+</iconset>
