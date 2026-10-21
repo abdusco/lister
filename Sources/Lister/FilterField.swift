@@ -35,6 +35,16 @@ final class FilterField: NSSearchField, NSSearchFieldDelegate {
         (currentEditor() as? NSTextView)?.allowsUndo = true
     }
 
+    /// Escape clears the filter, as it does on Opus's filter bar.
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        guard selector == #selector(NSResponder.cancelOperation(_:)) else { return false }
+        if !stringValue.isEmpty {
+            stringValue = ""
+            onChange?()
+        }
+        return true
+    }
+
     func controlTextDidChange(_ notification: Notification) { onChange?() }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {

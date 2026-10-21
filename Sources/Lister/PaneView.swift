@@ -13,6 +13,8 @@ final class PaneView: NSViewController {
     private let pathBar = PathBar()
     let tabBar = FolderTabBar()
     private let filterField = FilterField()
+    private let filterOptionsButton = NSButton()
+    private let filterCountLabel = NSTextField(labelWithString: "")
     private let statusBar = StatusBarView()
     private let statusSeparator = Separator.horizontal()
     private let statusArea = NSView()
@@ -156,11 +158,32 @@ final class PaneView: NSViewController {
         let header = NSView()
         header.translatesAutoresizingMaskIntoConstraints = false
         header.addSubview(filterField)
+
+        filterOptionsButton.bezelStyle = .inline
+        filterOptionsButton.isBordered = false
+        filterOptionsButton.image = NSImage(systemSymbolName: "line.3.horizontal.decrease.circle", accessibilityDescription: "Filter Options")
+        filterOptionsButton.toolTip = "Filter options and file types"
+        filterOptionsButton.target = self
+        filterOptionsButton.action = #selector(showFilterOptions(_:))
+        filterOptionsButton.translatesAutoresizingMaskIntoConstraints = false
+        filterCountLabel.font = .systemFont(ofSize: 11)
+        filterCountLabel.textColor = .secondaryLabelColor
+        filterCountLabel.lineBreakMode = .byClipping
+        filterCountLabel.translatesAutoresizingMaskIntoConstraints = false
+        filterCountLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        header.addSubview(filterOptionsButton)
+        header.addSubview(filterCountLabel)
         let preferredFilterWidth = filterField.widthAnchor.constraint(equalToConstant: 200)
         preferredFilterWidth.priority = .defaultHigh
         NSLayoutConstraint.activate([
             header.heightAnchor.constraint(equalToConstant: 26),
             filterField.centerYAnchor.constraint(equalTo: header.centerYAnchor),
+            filterOptionsButton.centerYAnchor.constraint(equalTo: header.centerYAnchor),
+            filterOptionsButton.trailingAnchor.constraint(equalTo: filterField.leadingAnchor, constant: -4),
+            filterOptionsButton.widthAnchor.constraint(equalToConstant: 20),
+            filterCountLabel.centerYAnchor.constraint(equalTo: header.centerYAnchor),
+            filterCountLabel.trailingAnchor.constraint(equalTo: filterOptionsButton.leadingAnchor, constant: -4),
+            filterCountLabel.leadingAnchor.constraint(greaterThanOrEqualTo: header.leadingAnchor, constant: 8),
             filterField.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -8),
             filterField.leadingAnchor.constraint(greaterThanOrEqualTo: header.leadingAnchor, constant: 8),
             filterField.widthAnchor.constraint(greaterThanOrEqualToConstant: 120),
@@ -449,7 +472,104 @@ final class PaneView: NSViewController {
             refreshStatusBar()
         }
 
+        updateFilterIndicators()
         NotificationCenter.default.post(name: .paneDidNavigate, object: self)
+    }
+
+    /// The count of what the quick filter hides, and a tint on the options
+    /// button while any quick filter is in force.
+    private func updateFilterIndicators() {
+        let active = filter.hasQuickFilter
+        filterOptionsButton.contentTintColor = active ? .controlAccentColor : .secondaryLabelColor
+        filterField.textColor = filter.hasInvalidPattern ? .systemRed : .labelColor
+        guard active, let listing else {
+            filterCountLabel.stringValue = ""
+            return
+        }
+        let shown = listing.visibleItems
+        var base = listing.allItems
+        if !filter.showHidden { base = base.filter { !$0.isHidden } }
+        let hiddenFiles = base.filter { !$0.isDirectory }.count - shown.filter { !$0.isDirectory }.count
+        let hiddenFolders = base.filter(\.isDirectory).count - shown.filter(\.isDirectory).count
+        var parts: [String] = []
+        if hiddenFiles > 0 { parts.append("\(hiddenFiles) file\(hiddenFiles == 1 ? "" : "s")") }
+        if hiddenFolders > 0 { parts.append("\(hiddenFolders) folder\(hiddenFolders == 1 ? "" : "s")") }
+        filterCountLabel.stringValue = parts.isEmpty ? "" : parts.joined(separator: ", ") + " hidden"
+    }
+
+    // MARK: - Filter options
+
+    @objc private func showFilterOptions(_ sender: NSButton) {
+        activate()
+        let menu = NSMenu()
+        func option(_ title: String, _ keyPath: WritableKeyPath<FileFilter, Bool>) {
+            let item = NSMenuItem(title: title, action: #selector(toggleFilterOption(_:)), keyEquivalent: "")
+            item.target = self
+            item.state = filter[keyPath: keyPath] ? .on : .off
+            item.representedObject = FilterOption(keyPath: keyPath)
+            menu.addItem(item)
+        }
+        option("Ignore Diacritics", \.ignoreDiacritics)
+        option("Match Any Word", \.matchAnyWord)
+        option("Partial Matching", \.partialMatching)
+        option("Use Regular Expression", \.useRegex)
+        menu.addItem(.separator())
+        option("Hide Files", \.hideFiles)
+        option("Hide Folders", \.hideFolders)
+        menu.addItem(.separator())
+
+        let types = NSMenuItem(title: "File Types", action: nil, keyEquivalent: "")
+        types.submenu = fileTypesMenu()
+        menu.addItem(types)
+        let clear = NSMenuItem(title: "Clear File Types", action: #selector(clearFilterTypes), keyEquivalent: "")
+        clear.target = self
+        clear.isEnabled = !filter.types.isEmpty
+        menu.addItem(clear)
+
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 2), in: sender)
+    }
+
+    private final class FilterOption: NSObject {
+        let keyPath: WritableKeyPath<FileFilter, Bool>
+        init(keyPath: WritableKeyPath<FileFilter, Bool>) { self.keyPath = keyPath }
+    }
+
+    @objc private func toggleFilterOption(_ sender: NSMenuItem) {
+        guard let option = sender.representedObject as? FilterOption else { return }
+        filter[keyPath: option.keyPath].toggle()
+        reFilterLocally()
+    }
+
+    private func fileTypesMenu() -> NSMenu {
+        let menu = NSMenu()
+        let entries = FileTypes.entries(in: listing?.allItems ?? [])
+        func add(_ entry: FileTypes.Entry) {
+            let item = NSMenuItem(title: "\(entry.title)  (\(entry.count))", action: #selector(toggleFilterType(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = entry.token
+            item.state = filter.types.contains(entry.token) ? .on : .off
+            menu.addItem(item)
+        }
+        entries.groups.forEach(add)
+        if !entries.groups.isEmpty && !entries.extensions.isEmpty { menu.addItem(.separator()) }
+        entries.extensions.forEach(add)
+        if menu.items.isEmpty {
+            let none = NSMenuItem(title: "No files", action: nil, keyEquivalent: "")
+            none.isEnabled = false
+            menu.addItem(none)
+        }
+        return menu
+    }
+
+    @objc private func toggleFilterType(_ sender: NSMenuItem) {
+        guard let token = sender.representedObject as? String else { return }
+        if filter.types.contains(token) { filter.types.remove(token) } else { filter.types.insert(token) }
+        reFilterLocally()
+    }
+
+    @objc private func clearFilterTypes() {
+        filter.types = []
+        reFilterLocally()
     }
 
     /// Evaluates the pane's status bar definition against the current state.
