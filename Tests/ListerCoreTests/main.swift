@@ -528,6 +528,33 @@ do {
     check(FolderSize.compute(root, isCancelled: { true }) == nil, "folder size: cancellation yields no partial total")
 }
 
+// MARK: - Friendly dates
+
+do {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "UTC")!
+    let now = calendar.date(from: DateComponents(year: 2026, month: 10, day: 21, hour: 15, minute: 0))!
+    let earlierToday = calendar.date(from: DateComponents(year: 2026, month: 10, day: 21, hour: 9, minute: 30))!
+    let yesterday = calendar.date(from: DateComponents(year: 2026, month: 10, day: 20, hour: 23, minute: 59))!
+    let lastWeek = calendar.date(from: DateComponents(year: 2026, month: 10, day: 12, hour: 12))!
+
+    func text(_ date: Date, _ style: FriendlyDates) -> String {
+        Format.date(date, friendly: style, now: now, calendar: calendar)
+    }
+    check(text(earlierToday, .normal).hasPrefix("Today, "), "friendly dates: normal names today")
+    check(text(earlierToday, .today).hasPrefix("Today, "), "friendly dates: today names today")
+    check(text(yesterday, .normal).hasPrefix("Yesterday, "), "friendly dates: normal names yesterday")
+    check(!text(yesterday, .today).hasPrefix("Yesterday"), "friendly dates: today leaves yesterday alone")
+    checkEqual(text(lastWeek, .normal), text(lastWeek, .off), "friendly dates: older dates stay ordinary")
+    check(!text(earlierToday, .off).contains("Today"), "friendly dates: off never names a day")
+    checkEqual(Format.date(nil, friendly: .normal), "—", "friendly dates: no date is a dash")
+
+    func decode(_ text: String) -> OpusSetRequest? { OpusSetRequest.decode(Opus.parse(text).commands[0]) }
+    checkEqual(decode("Set FRIENDLYDATES=today")?.friendlyDates, .today, "Set FRIENDLYDATES=today decodes")
+    checkEqual(decode("Set FRIENDLYDATES=toggle")?.togglesFriendlyDates, true, "Set FRIENDLYDATES=toggle decodes")
+    checkEqual(decode("Set FRIENDLYDATES=bogus")?.unhandled, ["FRIENDLYDATES=bogus"], "Set FRIENDLYDATES rejects unknown styles")
+}
+
 // MARK: - Sorting by size with folder totals
 
 do {

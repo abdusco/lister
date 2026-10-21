@@ -1,5 +1,10 @@
 import Foundation
 
+/// How dates are shown in listings. `Set FRIENDLYDATES`.
+public enum FriendlyDates: String, Sendable, CaseIterable {
+    case off, today, normal
+}
+
 public enum Format {
     public static func bytes(_ count: Int64) -> String {
         guard count > 0 else { return count == 0 ? "0 bytes" : "" }
@@ -27,6 +32,39 @@ public enum Format {
     public static func date(_ date: Date?) -> String {
         guard let date else { return "—" }
         return dateFormatter.string(from: date)
+    }
+
+    private static let timeFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .none
+        formatter.timeStyle = .short
+        return formatter
+    }()
+
+    /// A date with recent days named, for `Set FRIENDLYDATES`.
+    ///
+    /// The grammar (`normal`, `today`, `off`) is from the binary, but what each
+    /// style prints is not: here `today` names only today and `normal` also
+    /// names yesterday. Anything older keeps the ordinary date.
+    public static func date(_ date: Date?,
+                            friendly: FriendlyDates,
+                            now: Date = Date(),
+                            calendar: Calendar = .current) -> String {
+        guard let date else { return "—" }
+        let name: String?
+        if friendly == .off {
+            name = nil
+        } else if calendar.isDate(date, inSameDayAs: now) {
+            name = "Today"
+        } else if friendly == .normal,
+                  let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
+                  calendar.isDate(date, inSameDayAs: yesterday) {
+            name = "Yesterday"
+        } else {
+            name = nil
+        }
+        guard let name else { return dateFormatter.string(from: date) }
+        return "\(name), \(timeFormatter.string(from: date))"
     }
 
     public static func relativeDate(_ date: Date?) -> String? {

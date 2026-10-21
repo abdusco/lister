@@ -78,6 +78,9 @@ public struct OpusSetRequest: Equatable {
     public var hidesSystemFiles: Toggle?
     /// `GRIDLINESH=` / `GRIDLINESV=` — horizontal and vertical lines in the
     /// details table.
+    /// `FRIENDLYDATES=` — `toggle` is carried as `nil` style with `togglesFriendlyDates`.
+    public var friendlyDates: FriendlyDates?
+    public var togglesFriendlyDates = false
     public var gridLinesHorizontal: Toggle?
     public var gridLinesVertical: Toggle?
 
@@ -152,6 +155,16 @@ public struct OpusSetRequest: Equatable {
             }
         }
 
+        if let value = command.value(of: "FRIENDLYDATES") {
+            handled.insert("FRIENDLYDATES")
+            if value.lowercased() == "toggle" {
+                request.togglesFriendlyDates = true
+            } else if let style = FriendlyDates(rawValue: value.lowercased()) {
+                request.friendlyDates = style
+            } else {
+                request.unhandled.append("FRIENDLYDATES=\(value)")
+            }
+        }
         if let value = command.value(of: "GRIDLINESH") {
             handled.insert("GRIDLINESH")
             request.gridLinesHorizontal = Toggle(rawValue: value.lowercased())

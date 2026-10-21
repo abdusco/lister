@@ -40,6 +40,7 @@ public final class Preferences {
         static let sidebarWidth = "lister.sidebarWidth"
         static let splitFraction = "lister.splitFraction"
         static let calculateFolderSizes = "lister.calculateFolderSizes"
+        static let friendlyDates = "lister.friendlyDates"
         static let confirmDelete = "lister.confirmDelete"
         static let useTrash = "lister.useTrash"
         static let favourites = "lister.favourites"
@@ -113,6 +114,11 @@ public final class Preferences {
     public var calculateFolderSizes: Bool {
         get { defaults.bool(forKey: Key.calculateFolderSizes) }
         set { defaults.set(newValue, forKey: Key.calculateFolderSizes) }
+    }
+
+    public var friendlyDates: FriendlyDates {
+        get { FriendlyDates(rawValue: defaults.string(forKey: Key.friendlyDates) ?? "") ?? .off }
+        set { defaults.set(newValue.rawValue, forKey: Key.friendlyDates) }
     }
 
     public var confirmDelete: Bool {
