@@ -513,6 +513,38 @@ do {
     check(FolderSize.compute(root, isCancelled: { true }) == nil, "folder size: cancellation yields no partial total")
 }
 
+// MARK: - Sorting by size with folder totals
+
+do {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent("lister-sortsize-\(UUID().uuidString)")
+    defer { try? fm.removeItem(at: root) }
+    for name in ["small", "big"] {
+        try? fm.createDirectory(at: root.appendingPathComponent(name), withIntermediateDirectories: true)
+    }
+    try? Data(count: 100).write(to: root.appendingPathComponent("medium.bin"))
+
+    func item(_ name: String) -> FileItem {
+        let url = root.appendingPathComponent(name)
+        let values = try! url.resourceValues(forKeys: Set(FileItem.resourceKeys))
+        return FileItem(url: url, values: values)
+    }
+    let items = ["big", "medium.bin", "small"].map(item)
+    var order = ListingSort(key: .size, ascending: true, foldersFirst: false, caseSensitive: false)
+    let sizes: [URL: Int64] = [item("small").url: 10, item("big").url: 100_000]
+
+    checkEqual(FileSorter.sort(items, by: order, folderSizes: sizes).map(\.name),
+               ["small", "medium.bin", "big"], "sort by size: folders are ordered by their totals")
+    order.ascending = false
+    checkEqual(FileSorter.sort(items, by: order, folderSizes: sizes).map(\.name),
+               ["big", "medium.bin", "small"], "sort by size: descending reverses folder totals")
+    order.ascending = true
+    checkEqual(FileSorter.sort(items, by: order).map(\.name).first(where: { $0 == "medium.bin" }) != nil, true,
+               "sort by size: still works with no totals")
+    checkEqual(FileSorter.compare(item("big"), item("small"), key: .size, caseSensitive: false),
+               .orderedSame, "sort by size: folders without totals tie, as before")
+}
+
 // MARK: - Summary
 
 print("\(checks - failures)/\(checks) checks passed")

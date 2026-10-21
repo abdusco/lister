@@ -95,13 +95,20 @@ public struct FileFilter: Equatable, Sendable {
 public enum FileSorter {
     /// Sorts a listing. Uses `localizedStandardCompare` so that "file2" sorts
     /// before "file10" and names respect the user's locale, matching Finder and Opus.
-    public static func sort(_ items: [FileItem], by order: ListingSort) -> [FileItem] {
+    ///
+    /// `folderSizes` holds calculated folder totals. When sorting by size, a
+    /// folder with a total is ordered by it; without one it keeps the old
+    /// behaviour, where folders tie with each other.
+    public static func sort(_ items: [FileItem],
+                            by order: ListingSort,
+                            folderSizes: [URL: Int64] = [:]) -> [FileItem] {
         items.sorted { lhs, rhs in
             if order.foldersFirst, lhs.isDirectory != rhs.isDirectory {
                 return lhs.isDirectory
             }
 
-            let result = compare(lhs, rhs, key: order.key, caseSensitive: order.caseSensitive)
+            let result = compare(lhs, rhs, key: order.key, caseSensitive: order.caseSensitive,
+                                 folderSizes: folderSizes)
             if result == .orderedSame {
                 // Stable tiebreaker so listings do not jitter between reloads.
                 return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
@@ -110,7 +117,8 @@ public enum FileSorter {
         }
     }
 
-    public static func compare(_ lhs: FileItem, _ rhs: FileItem, key: SortKey, caseSensitive: Bool) -> ComparisonResult {
+    public static func compare(_ lhs: FileItem, _ rhs: FileItem, key: SortKey, caseSensitive: Bool,
+                               folderSizes: [URL: Int64] = [:]) -> ComparisonResult {
         switch key {
         case .name:
             return compareStrings(lhs.name, rhs.name, caseSensitive: caseSensitive)
@@ -119,9 +127,13 @@ public enum FileSorter {
             if a != .orderedSame { return a }
             return compareStrings(lhs.name, rhs.name, caseSensitive: caseSensitive)
         case .size:
-            if lhs.isDirectory, rhs.isDirectory { return .orderedSame }
-            if lhs.size == rhs.size { return .orderedSame }
-            return lhs.size < rhs.size ? .orderedAscending : .orderedDescending
+            func size(_ item: FileItem) -> Int64? {
+                item.isDirectory ? folderSizes[item.url] : item.size
+            }
+            if lhs.isDirectory, rhs.isDirectory, size(lhs) == nil || size(rhs) == nil { return .orderedSame }
+            let a = size(lhs) ?? lhs.size, b = size(rhs) ?? rhs.size
+            if a == b { return .orderedSame }
+            return a < b ? .orderedAscending : .orderedDescending
         case .modified:
             return compareDates(lhs.modified, rhs.modified)
         case .created:
