@@ -149,12 +149,23 @@ final class BatchRenameDialog: NSObject, NSTableViewDataSource, NSTableViewDeleg
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 8
-        stack.setFrameSize(NSSize(width: 520, height: 400))
+        stack.translatesAutoresizingMaskIntoConstraints = false
         for view in [scroll, wildcardRow, replaceRow] {
             view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         }
+
+        // NSAlert sizes its accessory by frame, so the stack lives in a fixed
+        // container; otherwise the alert clips whatever does not fit.
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: 560, height: 420))
+        container.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            stack.topAnchor.constraint(equalTo: container.topAnchor),
+            stack.bottomAnchor.constraint(lessThanOrEqualTo: container.bottomAnchor),
+        ])
         refresh()
-        return stack
+        return container
     }
 
     // MARK: - Preview
