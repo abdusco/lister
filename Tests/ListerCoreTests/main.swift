@@ -958,6 +958,81 @@ do {
     checkEqual(FileFinder.refine(hits, criteria: second).map(\.name), ["Directory Opus.txt"], "find: refine narrows the previous results")
 }
 
+// MARK: - Select command
+
+do {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent("select-\(UUID().uuidString)")
+    try? fm.createDirectory(at: root.appendingPathComponent("Docs"), withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: root) }
+    func day(_ s: String) -> Date {
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH:mm"; f.locale = Locale(identifier: "en_US_POSIX")
+        return f.date(from: s)!
+    }
+    func make(_ name: String, bytes: Int, modified: String) {
+        let url = root.appendingPathComponent(name)
+        try? Data(count: bytes).write(to: url)
+        try? fm.setAttributes([.modificationDate: day(modified)], ofItemAtPath: url.path)
+    }
+    make("a.jpg", bytes: 100, modified: "2012-06-15 10:30")
+    make("b.JPG", bytes: 3_000_000, modified: "2012-03-01 09:00")
+    make("c.png", bytes: 2000, modified: "2013-01-05 12:00")
+    make("a.txt", bytes: 10, modified: "2012-06-15 11:00")
+    try? fm.setAttributes([.modificationDate: day("2012-01-01 08:00")], ofItemAtPath: root.appendingPathComponent("Docs").path)
+    let items = ["Docs", "a.jpg", "a.txt", "b.JPG", "c.png"].map { name -> FileItem in
+        let url = root.appendingPathComponent(name)
+        return FileItem(url: url, values: try! url.resourceValues(forKeys: Set(FileItem.resourceKeys)))
+    }
+    func run(_ text: String, selected: [Int] = [], reference: ([String], [String]) = ([], [])) -> [Int] {
+        let command = Opus.parse(text).commands[0]
+        var context = SelectContext(items: items, selection: IndexSet(selected))
+        context.referenceNames = reference.0
+        context.referenceSelectedNames = reference.1
+        return Array(SelectEngine.apply(SelectRequest.decode(command), to: context))
+    }
+
+    checkEqual(run("Select *.jpg"), [1, 3], "select: a pattern selects matches, case-insensitively")
+    checkEqual(run("Select *.jpg", selected: [4]), [1, 3, 4], "select: items that do not match are left alone")
+    checkEqual(run("Select *.jpg CASE"), [1], "select: CASE")
+    checkEqual(run("Select *.jpg DESELECT", selected: [1, 2, 3]), [2], "select: DESELECT")
+    checkEqual(run("Select *.jpg DESELECTNOMATCH", selected: [2, 4]), [1, 3], "select: DESELECTNOMATCH")
+    checkEqual(run("Select ALLDIRS"), [0], "select: ALLDIRS")
+    checkEqual(run("Select ALLFILES"), [1, 2, 3, 4], "select: ALLFILES")
+    checkEqual(run("Select ALLFILES DESELECTOTHERTYPE", selected: [0]), [1, 2, 3, 4], "select: DESELECTOTHERTYPE")
+    checkEqual(run("Select * TYPE=dirs"), [0], "select: TYPE=dirs")
+    checkEqual(run("Select \"a.txt\" EXACT"), [2], "select: EXACT")
+    checkEqual(run("Select .*\\.(jpg|png) REGEXP"), [1, 3, 4], "select: REGEXP")
+    checkEqual(run("Select RANGE 2-3"), [1, 2], "select: RANGE is by position")
+    checkEqual(run("Select SIZE >1mb"), [3], "select: SIZE > with units")
+    checkEqual(run("Select SIZE <50"), [2], "select: SIZE <")
+    checkEqual(run("Select SIZE 500..5000"), [4], "select: SIZE range")
+    checkEqual(run("Select SIZE=largest"), [3], "select: SIZE=largest")
+    checkEqual(run("Select *.jpg SIZE=smallest"), [1], "select: SIZE=smallest combines with a pattern")
+    checkEqual(run("Select DATE 2012-06-15"), [1, 2], "select: DATE on a day")
+    checkEqual(run("Select DATE \">2012-06-15\""), [4], "select: DATE > is after the day")
+    checkEqual(run("Select DATE \"<2012-06-15\""), [0, 3], "select: DATE < is before the day")
+    checkEqual(run("Select DATE 2012-03-01..2012-06-15"), [1, 2, 3], "select: DATE range includes the end day")
+    checkEqual(run("Select DATE \"2012-06-15 10:30\""), [1], "select: DATE with a time")
+    checkEqual(run("Select DATE=newest"), [4], "select: DATE=newest")
+    checkEqual(run("Select DATE=oldest"), [0], "select: DATE=oldest")
+    checkEqual(run("Select DATE=next,oldest", selected: [0]), [0, 3], "select: DATE=next,oldest moves on")
+    checkEqual(run("Select DATE \">5 days\""), [0, 1, 2, 3, 4], "select: DATE \">5 days\" is older than five days")
+    checkEqual(run("Select DATE \"<5 days\""), [], "select: DATE \"<5 days\" is newer than five days")
+    checkEqual(run("Select SIMILAR", selected: [1]), [1, 3], "select: SIMILAR picks the same extension, ignoring case")
+    checkEqual(run("Select SIMILARBASE", selected: [1]), [1, 2], "select: SIMILARBASE picks the same base name")
+    let names = ["a.jpg", "c.png", "zzz"]
+    checkEqual(run("Select SOURCETODEST=in", reference: (names, [])), [1, 4], "select: SOURCETODEST=in")
+    checkEqual(run("Select SOURCETODEST=notin", reference: (names, [])), [0, 2, 3], "select: SOURCETODEST=notin")
+    checkEqual(run("Select SOURCETODEST", reference: (names, ["c.png"])), [4], "select: SOURCETODEST uses the other pane's selection")
+    checkEqual(run("Select SOURCETODEST=noext", reference: (["a.wav"], ["a.wav"])), [1, 2], "select: noext ignores extensions")
+
+    checkEqual(Array(SelectEngine.move(.first, in: 5, selection: [3])), [0], "select: FIRST")
+    checkEqual(Array(SelectEngine.move(.last, in: 5, selection: [3])), [4], "select: LAST")
+    checkEqual(Array(SelectEngine.move(.next, in: 5, selection: [1, 3])), [2], "select: NEXT follows the first selected")
+    checkEqual(Array(SelectEngine.move(.previous, in: 5, selection: [1, 3])), [2], "select: PREV precedes the last selected")
+    checkEqual(Array(SelectEngine.move(.next, in: 5, selection: [1], keepSelection: true)), [1, 2], "select: NEXT=nodeselect")
+}
+
 // MARK: - Summary
 
 print("\(checks - failures)/\(checks) checks passed")
