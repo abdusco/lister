@@ -118,6 +118,40 @@ public struct BatchRename: Equatable, Sendable {
         return result
     }
 
+    // MARK: - Execution order
+
+    /// One rename on disk, by name within a folder.
+    public struct Step: Equatable, Sendable {
+        public let from: String
+        public let to: String
+    }
+
+    /// Turns a plan into renames that can run one after another without ever
+    /// overwriting a file. Entries with a problem or no change are left out.
+    ///
+    /// A new name that is another item's old name (a swap, or a shuffle like
+    /// a→b, b→c) cannot be written directly, and neither can a case-only change
+    /// on a case-insensitive volume, because the target "exists" while the
+    /// source is still in place. Those go through a temporary name: everything
+    /// that needs one is moved aside first, the safe renames run, and then the
+    /// moved-aside items are put at their final names.
+    public static func steps(for entries: [Entry], temporaryName: (String) -> String = { _ in ".rename-" + UUID().uuidString }) -> [Step] {
+        let changes = entries.filter { $0.isChange && $0.problem == nil }
+        let vacated = Set(changes.map { $0.oldName.lowercased() })
+
+        var aside: [Step] = [], direct: [Step] = [], final: [Step] = []
+        for entry in changes {
+            if vacated.contains(entry.newName.lowercased()) {
+                let temporary = temporaryName(entry.oldName)
+                aside.append(Step(from: entry.oldName, to: temporary))
+                final.append(Step(from: temporary, to: entry.newName))
+            } else {
+                direct.append(Step(from: entry.oldName, to: entry.newName))
+            }
+        }
+        return aside + direct + final
+    }
+
     /// "photo.jpg" → "photo 2.jpg", the first free name from 2 up.
     static func numbered(_ name: String, avoiding used: Set<String>) -> String {
         // The number goes before the extension, so the extension must be split off.

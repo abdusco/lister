@@ -603,6 +603,72 @@ do {
     checkEqual(onto.plan(for: ["z.txt"]).map(\.isChange), [false], "rename: an unmatched name is not a change")
 }
 
+// MARK: - Batch rename on disk
+
+do {
+    let fm = FileManager.default
+    func scratch() -> URL {
+        let url = fm.temporaryDirectory.appendingPathComponent("lister-rename-\(UUID().uuidString)")
+        try? fm.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+    func contents(_ folder: URL) -> [String: String] {
+        var result: [String: String] = [:]
+        for name in (try? fm.contentsOfDirectory(atPath: folder.path)) ?? [] {
+            result[name] = try? String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8)
+        }
+        return result
+    }
+    func write(_ text: String, _ name: String, in folder: URL) {
+        try? text.write(to: folder.appendingPathComponent(name), atomically: true, encoding: .utf8)
+    }
+
+    // A swap needs a temporary name, and must not lose either file.
+    let swap = scratch(); defer { try? fm.removeItem(at: swap) }
+    write("A", "a.txt", in: swap); write("B", "b.txt", in: swap)
+    let swapPlan = [BatchRename.Entry(oldName: "a.txt", newName: "b.txt", problem: nil),
+                    BatchRename.Entry(oldName: "b.txt", newName: "a.txt", problem: nil)]
+    let swapReport = FileOperations().applyRenames(swapPlan, in: swap)
+    checkEqual(contents(swap), ["a.txt": "B", "b.txt": "A"], "rename on disk: a swap exchanges both files")
+    checkEqual(swapReport.failures.count, 0, "rename on disk: a swap reports no failures")
+    checkEqual(swapReport.succeeded.map(\.lastPathComponent).sorted(), ["a.txt", "b.txt"],
+               "rename on disk: the report lists final names, not temporary ones")
+
+    // A shuffle a→b, b→c, with c free.
+    let chain = scratch(); defer { try? fm.removeItem(at: chain) }
+    write("A", "a.txt", in: chain); write("B", "b.txt", in: chain)
+    _ = FileOperations().applyRenames([BatchRename.Entry(oldName: "a.txt", newName: "b.txt", problem: nil),
+                                       BatchRename.Entry(oldName: "b.txt", newName: "c.txt", problem: nil)], in: chain)
+    checkEqual(contents(chain), ["b.txt": "A", "c.txt": "B"], "rename on disk: a shuffle keeps every file")
+
+    // A case-only change works on a case-insensitive volume.
+    let caseOnly = scratch(); defer { try? fm.removeItem(at: caseOnly) }
+    write("X", "photo.jpg", in: caseOnly)
+    _ = FileOperations().applyRenames([BatchRename.Entry(oldName: "photo.jpg", newName: "Photo.jpg", problem: nil)], in: caseOnly)
+    checkEqual(Array(contents(caseOnly).keys), ["Photo.jpg"], "rename on disk: a case-only change takes effect")
+
+    // Entries with a problem are never executed.
+    let guarded = scratch(); defer { try? fm.removeItem(at: guarded) }
+    write("A", "a.txt", in: guarded); write("B", "b.txt", in: guarded)
+    _ = FileOperations().applyRenames([BatchRename.Entry(oldName: "a.txt", newName: "b.txt", problem: .exists)], in: guarded)
+    checkEqual(contents(guarded), ["a.txt": "A", "b.txt": "B"], "rename on disk: a flagged entry is not run")
+
+    // End to end from a spec.
+    let whole = scratch(); defer { try? fm.removeItem(at: whole) }
+    for name in ["one.bak", "two.bak", "keep.txt"] { write(name, name, in: whole) }
+    var job = BatchRename()
+    (job.oldPattern, job.newPattern) = BatchRename.parse(spec: "*.bak/*.doc")
+    let names = ["one.bak", "two.bak", "keep.txt"]
+    _ = FileOperations().applyRenames(job.plan(for: names), in: whole)
+    checkEqual(Set(contents(whole).keys), ["one.doc", "two.doc", "keep.txt"], "rename on disk: *.bak/*.doc renames the matches only")
+
+    // Step ordering: temporaries first, finals last.
+    let ordered = BatchRename.steps(for: swapPlan, temporaryName: { ".rename-" + $0 })
+    checkEqual(ordered.map { "\($0.from)>\($0.to)" },
+               ["a.txt>.rename-a.txt", "b.txt>.rename-b.txt", ".rename-a.txt>b.txt", ".rename-b.txt>a.txt"],
+               "rename steps: items are moved aside before they are put at their final names")
+}
+
 // MARK: - Friendly dates
 
 do {
