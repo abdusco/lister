@@ -1079,6 +1079,94 @@ do {
     checkEqual(recent.groups.map(\.title), ["Today"], "files changed today are grouped as Today")
 }
 
+// MARK: - Synchronize
+
+do {
+    let manager = FileManager.default
+    let root = manager.temporaryDirectory.appendingPathComponent("sync-\(UUID().uuidString)")
+    let left = root.appendingPathComponent("L"), right = root.appendingPathComponent("R")
+    try? manager.createDirectory(at: left.appendingPathComponent("sub"), withIntermediateDirectories: true)
+    try? manager.createDirectory(at: right, withIntermediateDirectories: true)
+    func put(_ url: URL, _ text: String, age: TimeInterval = 0) {
+        try? manager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? text.write(to: url, atomically: true, encoding: .utf8)
+        try? manager.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -age)], ofItemAtPath: url.path)
+    }
+    put(left.appendingPathComponent("new.txt"), "new")
+    put(left.appendingPathComponent("sub/deep.txt"), "deep")
+    put(left.appendingPathComponent("newer.txt"), "fresh", age: 10)
+    put(right.appendingPathComponent("newer.txt"), "stale", age: 1000)
+    put(left.appendingPathComponent("same.txt"), "same", age: 500)
+    put(right.appendingPathComponent("same.txt"), "same", age: 500)
+    put(right.appendingPathComponent("extra.txt"), "extra")
+
+    var options = Synchronizer.Options()
+    func actions(_ plan: [Synchronizer.Entry]) -> [String: Synchronizer.Action] {
+        Dictionary(uniqueKeysWithValues: plan.map { ($0.path, $0.action) })
+    }
+    var plan = actions(Synchronizer.compare(left: left, right: right, options: options))
+    checkEqual(plan["new.txt"], .copyToRight, "sync: a file missing on the right is copied")
+    checkEqual(plan["sub/deep.txt"], .copyToRight, "sync: sub-folder files are included")
+    checkEqual(plan["newer.txt"], .copyToRight, "sync: a newer source replaces an older file")
+    checkEqual(plan["same.txt"], .same, "sync: identical files are left alone")
+    checkEqual(plan["extra.txt"], .same, "sync: extras stay without the delete option")
+
+    options.deleteExtras = true
+    plan = actions(Synchronizer.compare(left: left, right: right, options: options))
+    checkEqual(plan["extra.txt"], .deleteFromRight, "sync: extras are deleted when asked")
+
+    options.deleteExtras = false
+    options.subfolders = false
+    plan = actions(Synchronizer.compare(left: left, right: right, options: options))
+    check(plan["sub/deep.txt"] == nil, "sync: sub-folder contents are skipped when off")
+    options.subfolders = true
+
+    options.onlyExisting = true
+    plan = actions(Synchronizer.compare(left: left, right: right, options: options))
+    checkEqual(plan["new.txt"], Synchronizer.Action.same, "sync: only-existing ignores files missing on the right")
+    options.onlyExisting = false
+
+    options.method = .filenameOnly
+    plan = actions(Synchronizer.compare(left: left, right: right, options: options))
+    checkEqual(plan["newer.txt"], .same, "sync: filename-only does not replace modified files")
+    options.method = .dateNewerOrSize
+
+    options.filter = "*.md"
+    plan = actions(Synchronizer.compare(left: left, right: right, options: options))
+    check(plan.filter { !$0.key.hasSuffix("sub") }.isEmpty, "sync: the filter limits what is synchronized")
+    options.filter = ""
+
+    options.excludes = ["sub"]
+    plan = actions(Synchronizer.compare(left: left, right: right, options: options))
+    check(plan["sub"] == nil && plan["sub/deep.txt"] == nil, "sync: excluded folders are skipped")
+    options.excludes = []
+
+    options.twoWay = true
+    plan = actions(Synchronizer.compare(left: left, right: right, options: options))
+    checkEqual(plan["extra.txt"], .copyToLeft, "sync: two-way copies right-only files to the left")
+    put(right.appendingPathComponent("same.txt"), "edited", age: 1)
+    plan = actions(Synchronizer.compare(left: left, right: right, options: options))
+    checkEqual(plan["same.txt"], .copyToLeft, "sync: two-way copies the newer side over")
+    options.twoWay = false
+
+    let before = Synchronizer.compare(left: left, right: right, options: options)
+    let report = Synchronizer.run(before, left: left, right: right, options: options)
+    check(report.failures.isEmpty, "sync: running reports no failures")
+    check((try? String(contentsOf: right.appendingPathComponent("sub/deep.txt"), encoding: .utf8)) == "deep", "sync: files were copied")
+    check((try? String(contentsOf: right.appendingPathComponent("newer.txt"), encoding: .utf8)) == "fresh", "sync: the newer file replaced the stale one")
+    let after = Synchronizer.compare(left: left, right: right, options: options).filter { $0.action != .same }
+    check(after.allSatisfy { $0.action == .copyToRight }, "sync: nothing else needs doing in the sync direction")
+
+    var timing = Synchronizer.Options()
+    timing.ignoreOneHour = true
+    check(Synchronizer.timeDelta(Date(timeIntervalSince1970: 7200), Date(timeIntervalSince1970: 3600), timing) == 0, "sync: one hour differences are ignored")
+    timing.ignoreOneHour = false
+    check(Synchronizer.timeDelta(Date(timeIntervalSince1970: 7200), Date(timeIntervalSince1970: 3600), timing) == 1, "sync: one hour counts as newer otherwise")
+    timing.ignoreSeconds = true
+    check(Synchronizer.timeDelta(Date(timeIntervalSince1970: 3612), Date(timeIntervalSince1970: 3638), timing) == 0, "sync: seconds are ignored when asked")
+    try? manager.removeItem(at: root)
+}
+
 // MARK: - Cancelling operations
 
 do {

@@ -11,6 +11,7 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
 
     private let splitView = NSSplitView()
     var findPanel: FindPanelController?
+    var syncPanel: SyncPanelController?
     let jobsBar = JobsBar()
     /// Outermost split: sidebar | panes.
     private var horizontalSplit: NSSplitView?
@@ -168,9 +169,13 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         let content = NSView()
         let findPanel = FindPanelController(targetPane: { [unowned self] in self.activePaneRef })
         self.findPanel = findPanel
+        let syncPanel = SyncPanelController(
+            targetPane: { [unowned self] in self.activePaneRef },
+            otherPane: { [unowned self] in self.leftPane.isSource ? self.rightPane : self.leftPane })
+        self.syncPanel = syncPanel
         // The utility panel sits below both panes and collapses out of the
         // layout while hidden.
-        let column = NSStackView(views: [horizontal, findPanel, jobsBar])
+        let column = NSStackView(views: [horizontal, findPanel, syncPanel, jobsBar])
         column.orientation = .vertical
         column.spacing = 0
         column.alignment = .leading
@@ -178,11 +183,13 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         column.translatesAutoresizingMaskIntoConstraints = false
         horizontal.setContentHuggingPriority(.defaultLow, for: .vertical)
         findPanel.setContentHuggingPriority(.required, for: .vertical)
+        syncPanel.setContentHuggingPriority(.required, for: .vertical)
         jobsBar.setContentHuggingPriority(.required, for: .vertical)
         content.addSubview(column)
         NSLayoutConstraint.activate([
             horizontal.widthAnchor.constraint(equalTo: column.widthAnchor),
             findPanel.widthAnchor.constraint(equalTo: column.widthAnchor),
+            syncPanel.widthAnchor.constraint(equalTo: column.widthAnchor),
             jobsBar.widthAnchor.constraint(equalTo: column.widthAnchor),
         ])
         // The window uses a full-size content view so the sidebar's material can

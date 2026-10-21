@@ -62,6 +62,7 @@ enum SelfTest {
         case verifyClipboard
         case verifyGrouping
         case verifyJobs
+        case verifySync
         case verifyArchives
         case verifySwap
         case verifySidebar
@@ -134,6 +135,8 @@ enum SelfTest {
                 options.steps.append(.verifyNavigation)
             case "--verify-archives":
                 options.steps.append(.verifyArchives)
+            case "--verify-sync":
+                options.steps.append(.verifySync)
             case "--verify-jobs":
                 options.steps.append(.verifyJobs)
             case "--verify-grouping":
@@ -218,6 +221,8 @@ enum SelfTest {
                 verifyFolderSizes(controller)
             case .verifyArchives:
                 verifyArchives(controller)
+            case .verifySync:
+                verifySync(controller)
             case .verifyJobs:
                 verifyJobs(controller)
             case .verifyGrouping:
@@ -623,6 +628,44 @@ enum SelfTest {
         check(manager.fileExists(atPath: target.appendingPathComponent("one.txt").path), "the running job finished")
         check(!manager.fileExists(atPath: target.appendingPathComponent("two.txt").path), "the cancelled job copied nothing")
         try? manager.removeItem(at: target)
+        if failed { exit(1) }
+    }
+
+    private static func verifySync(_ controller: MainWindowController) {
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
+        var failed = false
+        func check(_ condition: Bool, _ message: String) {
+            print("\(condition ? "ok" : "FAIL")\t\(message)")
+            if !condition { failed = true }
+        }
+        func settle(_ seconds: Double = 1.0) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)) }
+        guard let panel = controller.syncPanel else { print("FAIL\tsync panel exists"); exit(1) }
+        let home = controller.activePaneRef.currentURL
+        let manager = FileManager.default
+        let left = home.appendingPathComponent("sync-left"), right = home.appendingPathComponent("sync-right")
+        try? manager.createDirectory(at: left.appendingPathComponent("sub"), withIntermediateDirectories: true)
+        try? manager.createDirectory(at: right, withIntermediateDirectories: true)
+        try? "a".write(to: left.appendingPathComponent("a.txt"), atomically: true, encoding: .utf8)
+        try? "b".write(to: left.appendingPathComponent("sub/b.txt"), atomically: true, encoding: .utf8)
+        try? "gone".write(to: right.appendingPathComponent("extra.txt"), atomically: true, encoding: .utf8)
+
+        controller.synchronize(nil)
+        check(!panel.isHidden, "Tools ▸ Synchronize opens the panel")
+        panel.leftField.stringValue = left.path
+        panel.rightField.stringValue = right.path
+        panel.configure(twoWay: false, deleteExtras: true)
+        panel.compareNow()
+        settle()
+        check(panel.planCount == 4, "comparing finds what has to change")
+        check(panel.statusText.contains("to copy to the right") && panel.statusText.contains("to delete"), "the summary says what will happen")
+        panel.synchronizeNow(confirm: false)
+        settle(1.5)
+        check(manager.fileExists(atPath: right.appendingPathComponent("sub/b.txt").path), "synchronizing copies the files")
+        check(!manager.fileExists(atPath: right.appendingPathComponent("extra.txt").path), "synchronizing deletes extras when asked")
+        check(panel.statusText.contains("in sync"), "a second comparison finds nothing to do")
+        panel.close()
+        try? manager.removeItem(at: left)
+        try? manager.removeItem(at: right)
         if failed { exit(1) }
     }
 

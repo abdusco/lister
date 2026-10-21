@@ -307,6 +307,16 @@ output="$(select_state --function "Select one.txt" --function "Select SIMILAR")"
 output="$(select_state --function "Select one.txt" --function "Select SAVE" --function "Select NONE" --function "Select RESTORE")"; check "Select SAVE and RESTORE" "selected=1"
 output="$(select_state --function "Select FIRST" --function "Select NEXT")"; check "Select FIRST then NEXT" "selected=1"
 
+syncfix="$(mktemp -d)"
+output="$("$BIN" --function "Go $syncfix" --verify-sync --settle 0.6 2>/dev/null)"
+echo "$output"
+check "sync opens" $'ok\tTools ▸ Synchronize opens the panel'
+check "sync compare" $'ok\tcomparing finds what has to change'
+check "sync summary" $'ok\tthe summary says what will happen'
+check "sync copies" $'ok\tsynchronizing copies the files'
+check "sync deletes" $'ok\tsynchronizing deletes extras when asked'
+check "sync again" $'ok\ta second comparison finds nothing to do'
+
 jobfix="$(mktemp -d)"
 echo x > "$jobfix/one.txt"; echo y > "$jobfix/two.txt"
 output="$("$BIN" --function "Go $jobfix" --verify-jobs --settle 0.6 2>/dev/null)"

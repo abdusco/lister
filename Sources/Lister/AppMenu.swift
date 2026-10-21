@@ -207,6 +207,7 @@ enum AppMenu {
         menu.addItem(entry("Run Function…", #selector(FileCommandActions.runFunction(_:)), "l", [.command, .shift]))
         menu.addItem(.separator())
         menu.addItem(entry("Find Files…", #selector(FileCommandActions.findFiles(_:)), "f"))
+        menu.addItem(entry("Synchronize…", #selector(FileCommandActions.synchronize(_:)), ""))
         menu.addItem(entry("Filter Selection…", #selector(FileCommandActions.focusFilter(_:)), ""))
         menu.addItem(entry("Toggle Folder Sizes", #selector(FileCommandActions.toggleFolderSizes(_:)), ""))
         menu.addItem(.separator())
