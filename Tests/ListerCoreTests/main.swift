@@ -487,6 +487,32 @@ do {
     }
 }
 
+// MARK: - Folder sizes
+
+do {
+    let root = FileManager.default.temporaryDirectory
+        .appendingPathComponent("lister-foldersize-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let fm = FileManager.default
+    try? fm.createDirectory(at: root.appendingPathComponent("a/b"), withIntermediateDirectories: true)
+    try? fm.createDirectory(at: root.appendingPathComponent("empty"), withIntermediateDirectories: true)
+    try? Data(count: 10).write(to: root.appendingPathComponent("one"))
+    try? Data(count: 100).write(to: root.appendingPathComponent("a/two"))
+    try? Data(count: 1000).write(to: root.appendingPathComponent("a/b/three"))
+    // A link back to the root must not be followed.
+    try? fm.createSymbolicLink(at: root.appendingPathComponent("a/loop"), withDestinationURL: root)
+
+    let result = FolderSize.compute(root)
+    check(result != nil, "folder size: completes on a tree containing a symlink loop")
+    checkEqual(result?.folders, 3, "folder size: counts nested folders, not the link")
+    checkEqual(result?.files, 4, "folder size: counts files and the link itself")
+    check((result?.bytes ?? 0) >= 1110 && (result?.bytes ?? 0) < 1110 + 4096,
+          "folder size: sums the files beneath, ignoring what the link points at")
+    checkEqual(FolderSize.compute(root.appendingPathComponent("empty")),
+               FolderSize.Result(bytes: 0, files: 0, folders: 0), "folder size: empty folder is zero")
+    check(FolderSize.compute(root, isCancelled: { true }) == nil, "folder size: cancellation yields no partial total")
+}
+
 // MARK: - Summary
 
 print("\(checks - failures)/\(checks) checks passed")
