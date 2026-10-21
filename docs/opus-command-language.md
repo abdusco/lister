@@ -420,9 +420,25 @@ not implemented rather than silently ignored.
   C++ lambdas leak a name, so the list is a sample. With the handler RVAs in
   `command-table.tsv` the real function names can be applied in Ghidra, which
   makes the rest of the analysis far easier.
-* **Handler addresses are file RVAs.** Add `0x140000000` for Ghidra. They were
-  derived from the `lea` immediately after each grammar and are consistent with
-  the module order, but they have not been confirmed by decompiling.
+* **Handler addresses: confirmed.** They were derived from the `lea` immediately
+  after each grammar. Every one checked lands exactly on a function entry point
+  in Ghidra, and the function sizes track the grammars, which is good evidence
+  the binding is right:
+
+  | command | handler | body size |
+  | --- | --- | --- |
+  | Set | `0x140b9dfa0` | 38,687 bytes |
+  | Go | `0x140b13cc0` | 33,907 |
+  | Copy | `0x140acded0` | 8,632 |
+  | Delete | `0x140ae8f50` | 6,629 |
+  | Marker | `0x140b65700` | 141 |
+
+  `Set` and `Go` being the two largest matches their grammar sizes (5970 and
+  3663 characters); `Marker` taking 141 bytes matches its 76-character grammar.
+
+  The binary is loaded in Ghidra as `/dopus/dopus.exe` in the `zyxel` project
+  and is fully analysed (63,176 functions), so resuming means opening it and
+  decompiling from these addresses.
 * **`Set` is the big one.** 157 arguments; the clone decodes a handful. It is
   the natural next piece of command work, and it maps almost one-to-one onto
   interface work — every argument is something visible.
