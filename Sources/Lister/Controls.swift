@@ -1,0 +1,119 @@
+import AppKit
+
+// MARK: - Symbols
+
+enum Symbol {
+    static func image(_ name: String, size: CGFloat = 14, weight: NSFont.Weight = .regular) -> NSImage? {
+        let configuration = NSImage.SymbolConfiguration(pointSize: size, weight: weight)
+        return NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(configuration)
+    }
+
+    static func button(_ name: String, accessibility: String, target: AnyObject?, action: Selector?) -> NSButton {
+        let image = image(name) ?? NSImage()
+        let button = NSButton(image: image, target: target, action: action)
+        button.bezelStyle = .texturedRounded
+        button.isBordered = false
+        button.imageScaling = .scaleProportionallyDown
+        button.setAccessibilityLabel(accessibility)
+        button.translatesAutoresizingMaskIntoConstraints = false
+        button.widthAnchor.constraint(equalToConstant: 26).isActive = true
+        button.heightAnchor.constraint(equalToConstant: 22).isActive = true
+        return button
+    }
+}
+
+// MARK: - Activation-aware controls
+
+/// Any pane subview that should make its pane the active (source) pane when
+/// clicked. AppKit would otherwise leave focus wherever it was.
+protocol PaneActivating: AnyObject {
+    var onPaneActivate: (() -> Void)? { get set }
+}
+
+final class ActivatingView: NSView, PaneActivating {
+    var onPaneActivate: (() -> Void)?
+
+    override var acceptsFirstResponder: Bool { true }
+
+    override func mouseDown(with event: NSEvent) {
+        onPaneActivate?()
+        super.mouseDown(with: event)
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        onPaneActivate?()
+        return super.becomeFirstResponder()
+    }
+}
+
+final class ActivatingTableView: NSTableView, PaneActivating {
+    var onPaneActivate: (() -> Void)?
+
+    override func mouseDown(with event: NSEvent) {
+        onPaneActivate?()
+        super.mouseDown(with: event)
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        onPaneActivate?()
+        return super.becomeFirstResponder()
+    }
+
+    override func keyDown(with event: NSEvent) {
+        onPaneActivate?()
+        super.keyDown(with: event)
+    }
+}
+
+final class ActivatingCollectionView: NSCollectionView, PaneActivating {
+    var onPaneActivate: (() -> Void)?
+
+    override func mouseDown(with event: NSEvent) {
+        onPaneActivate?()
+        super.mouseDown(with: event)
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        onPaneActivate?()
+        return super.becomeFirstResponder()
+    }
+}
+
+/// Text field that reports activation on click and supports a focus hook.
+final class ActivatingTextField: NSTextField, PaneActivating {
+    var onPaneActivate: (() -> Void)?
+    var onFocus: (() -> Void)?
+
+    override var acceptsFirstResponder: Bool { isEditable }
+
+    override func mouseDown(with event: NSEvent) {
+        onPaneActivate?()
+        super.mouseDown(with: event)
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        onPaneActivate?()
+        onFocus?()
+        return super.becomeFirstResponder()
+    }
+}
+
+// MARK: - Separators
+
+enum Separator {
+    static func vertical() -> NSBox {
+        let box = NSBox()
+        box.boxType = .separator
+        box.translatesAutoresizingMaskIntoConstraints = false
+        box.heightAnchor.constraint(equalToConstant: 18).isActive = true
+        return box
+    }
+
+    static func horizontal() -> NSBox {
+        let box = NSBox()
+        box.boxType = .separator
+        box.translatesAutoresizingMaskIntoConstraints = false
+        return box
+    }
+}

@@ -1,0 +1,18 @@
+# Build output
+build/
+*.o
+*.a
+*.swiftmodule
+
+# Analysis scratch — large carved artifacts from the reference installer
+# Regenerate with tools/carve_installer.py; never commit these.
+*.bin
+overlay.bin
+image.bin
+zips/
+packs/
+packs2/
+carve/
+
+# macOS
+.DS_Store

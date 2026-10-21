@@ -1,0 +1,202 @@
+import AppKit
+
+/// Builds the main menu bar programmatically.
+///
+/// Menu items use `target: nil` so AppKit walks the responder chain; that makes
+/// the currently focused pane the implicit target of every file command, which
+/// is how Opus decides between its source and destination sides.
+enum AppMenu {
+    static func install() {
+        let mainMenu = NSMenu()
+        mainMenu.addItem(appMenu())
+        mainMenu.addItem(fileMenu())
+        mainMenu.addItem(editMenu())
+        mainMenu.addItem(viewMenu())
+        mainMenu.addItem(goMenu())
+        mainMenu.addItem(commandsMenu())
+        mainMenu.addItem(windowMenu())
+        NSApp.mainMenu = mainMenu
+    }
+
+    // MARK: - Menus
+
+    private static func appMenu() -> NSMenuItem {
+        let item = NSMenuItem()
+        let menu = NSMenu(title: "Lister")
+
+        let name = ProcessInfo.processInfo.processName
+        menu.addItem(withTitle: "About \(name)", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        menu.addItem(.separator())
+
+        let preferences = NSMenuItem(title: "Settings…", action: Selector(("showPreferences:")), keyEquivalent: ",")
+        menu.addItem(preferences)
+        menu.addItem(.separator())
+
+        let services = NSMenuItem(title: "Services", action: nil, keyEquivalent: "")
+        let servicesMenu = NSMenu(title: "Services")
+        services.submenu = servicesMenu
+        NSApp.servicesMenu = servicesMenu
+        menu.addItem(services)
+        menu.addItem(.separator())
+
+        menu.addItem(withTitle: "Hide \(name)", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        let hideOthers = NSMenuItem(title: "Hide Others", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
+        hideOthers.keyEquivalentModifierMask = [.command, .option]
+        menu.addItem(hideOthers)
+        menu.addItem(withTitle: "Show All", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Quit \(name)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+
+        item.submenu = menu
+        return item
+    }
+
+    private static func fileMenu() -> NSMenuItem {
+        let item = NSMenuItem()
+        let menu = NSMenu(title: "File")
+
+        menu.addItem(entry("New Window", #selector(FileCommandActions.newWindow(_:)), "n"))
+        menu.addItem(entry("New Folder", #selector(FileCommandActions.newFolder(_:)), "N", [.command, .shift]))
+        menu.addItem(entry("New Tab", #selector(FileCommandActions.newTab(_:)), "t"))
+        menu.addItem(.separator())
+
+        menu.addItem(entry("Open", #selector(FileCommandActions.openSelection(_:)), "o"))
+        menu.addItem(entry("Open in New Tab", #selector(FileCommandActions.openSelectionInNewTab(_:)), "o", [.command, .option]))
+        menu.addItem(entry("Open With…", #selector(FileCommandActions.openWith(_:)), "o", [.command, .option, .shift]))
+        menu.addItem(.separator())
+
+        menu.addItem(entry("Rename…", #selector(FileCommandActions.renameSelection(_:)), ""))
+        menu.addItem(entry("Duplicate", #selector(FileCommandActions.duplicateSelection(_:)), "d"))
+        menu.addItem(.separator())
+
+        menu.addItem(entry("Move to Trash", #selector(FileCommandActions.trashSelection(_:)), "\u{8}", [.command]))
+        menu.addItem(entry("Delete Immediately…", #selector(FileCommandActions.deleteSelection(_:)), "\u{8}", [.command, .option]))
+        menu.addItem(.separator())
+
+        menu.addItem(entry("Get Info", #selector(FileCommandActions.getInfo(_:)), "i"))
+        menu.addItem(entry("Reveal in Finder", #selector(FileCommandActions.revealInFinder(_:)), "r", [.command, .shift]))
+        menu.addItem(.separator())
+
+        menu.addItem(entry("Close Window", #selector(NSWindow.performClose(_:)), "w"))
+
+        item.submenu = menu
+        return item
+    }
+
+    private static func editMenu() -> NSMenuItem {
+        let item = NSMenuItem()
+        let menu = NSMenu(title: "Edit")
+
+        menu.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        menu.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        menu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        menu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        menu.addItem(.separator())
+        menu.addItem(entry("Select All", #selector(FileCommandActions.selectAll(_:)), "a"))
+        menu.addItem(entry("Invert Selection", #selector(FileCommandActions.invertSelection(_:)), "a", [.command, .option]))
+        menu.addItem(.separator())
+        menu.addItem(entry("Copy Path", #selector(FileCommandActions.copyPath(_:)), "c", [.command, .option]))
+        menu.addItem(entry("Move to Folder…", #selector(FileCommandActions.moveToFolder(_:)), "m", [.command, .shift]))
+
+        item.submenu = menu
+        return item
+    }
+
+    private static func viewMenu() -> NSMenuItem {
+        let item = NSMenuItem()
+        let menu = NSMenu(title: "View")
+
+        menu.addItem(entry("Details", #selector(FileCommandActions.viewDetails(_:)), "1"))
+        menu.addItem(entry("List", #selector(FileCommandActions.viewList(_:)), "2"))
+        menu.addItem(entry("Icons", #selector(FileCommandActions.viewIcons(_:)), "3"))
+        menu.addItem(.separator())
+
+        menu.addItem(entry("Sort by Name", #selector(FileCommandActions.sortByName(_:)), "1", [.command, .option]))
+        menu.addItem(entry("Sort by Extension", #selector(FileCommandActions.sortByExtension(_:)), "2", [.command, .option]))
+        menu.addItem(entry("Sort by Size", #selector(FileCommandActions.sortBySize(_:)), "3", [.command, .option]))
+        menu.addItem(entry("Sort by Date Modified", #selector(FileCommandActions.sortByDate(_:)), "4", [.command, .option]))
+        menu.addItem(entry("Sort by Kind", #selector(FileCommandActions.sortByKind(_:)), "5", [.command, .option]))
+        menu.addItem(entry("Reverse Sort Order", #selector(FileCommandActions.reverseSort(_:)), ""))
+        menu.addItem(.separator())
+
+        menu.addItem(entry("Show Hidden Files", #selector(FileCommandActions.toggleHidden(_:)), "h", [.command, .shift]))
+        menu.addItem(entry("Refresh", #selector(FileCommandActions.refresh(_:)), "r"))
+        menu.addItem(.separator())
+
+        menu.addItem(entry("Show Sidebar", #selector(FileCommandActions.toggleSidebar(_:)), "s", [.command, .option]))
+        menu.addItem(entry("Focus Filter Field", #selector(FileCommandActions.focusFilter(_:)), "f", [.command, .shift]))
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
+
+        item.submenu = menu
+        return item
+    }
+
+    private static func goMenu() -> NSMenuItem {
+        let item = NSMenuItem()
+        let menu = NSMenu(title: "Go")
+
+        menu.addItem(entry("Back", #selector(FileCommandActions.goBack(_:)), "["))
+        menu.addItem(entry("Forward", #selector(FileCommandActions.goForward(_:)), "]"))
+        menu.addItem(entry("Enclosing Folder", #selector(FileCommandActions.goUp(_:)), "\u{1b}", [.command]))
+        menu.addItem(.separator())
+
+        menu.addItem(entry("Home", #selector(FileCommandActions.goHome(_:)), "h", [.command, .shift, .option]))
+        menu.addItem(entry("Desktop", #selector(FileCommandActions.goDesktop(_:)), "d", [.command, .shift, .option]))
+        menu.addItem(entry("Downloads", #selector(FileCommandActions.goDownloads(_:)), "l", [.command, .shift, .option]))
+        menu.addItem(entry("Applications", #selector(FileCommandActions.goApplications(_:)), "a", [.command, .shift, .option]))
+        menu.addItem(.separator())
+
+        menu.addItem(entry("Go to Folder…", #selector(FileCommandActions.goToFolder(_:)), "g", [.command, .shift]))
+        menu.addItem(entry("Swap Panes", #selector(FileCommandActions.swapPanes(_:)), "u", [.command, .shift]))
+        menu.addItem(.separator())
+        menu.addItem(entry("Copy to Other Pane", #selector(FileCommandActions.copyToOtherPane(_:)), "5"))
+        menu.addItem(entry("Move to Other Pane", #selector(FileCommandActions.moveToOtherPane(_:)), "6"))
+        menu.addItem(entry("Go to Other Pane", #selector(FileCommandActions.goToOtherPane(_:)), "7"))
+
+        item.submenu = menu
+        return item
+    }
+
+    private static func commandsMenu() -> NSMenuItem {
+        let item = NSMenuItem()
+        let menu = NSMenu(title: "Tools")
+
+        menu.addItem(entry("Filter Selection…", #selector(FileCommandActions.focusFilter(_:)), "f"))
+        menu.addItem(entry("Toggle Folder Sizes", #selector(FileCommandActions.toggleFolderSizes(_:)), ""))
+        menu.addItem(.separator())
+        menu.addItem(entry("Show in Terminal", #selector(FileCommandActions.openInTerminal(_:)), "t", [.command, .shift]))
+        menu.addItem(.separator())
+        menu.addItem(entry("Copy to Clipboard as Paths", #selector(FileCommandActions.copyPath(_:)), ""))
+        menu.addItem(.separator())
+        menu.addItem(entry("Preferences…", Selector(("showPreferences:")), ""))
+
+        item.submenu = menu
+        return item
+    }
+
+    private static func windowMenu() -> NSMenuItem {
+        let item = NSMenuItem()
+        let menu = NSMenu(title: "Window")
+        menu.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        menu.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Bring All to Front", action: #selector(NSApplication.arrangeInFront(_:)), keyEquivalent: "")
+        item.submenu = menu
+        NSApp.windowsMenu = menu
+        return item
+    }
+
+    // MARK: - Helpers
+
+    private static func entry(_ title: String,
+                              _ action: Selector,
+                              _ key: String,
+                              _ modifiers: NSEvent.ModifierFlags = [.command]) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        item.keyEquivalentModifierMask = modifiers
+        return item
+    }
+}

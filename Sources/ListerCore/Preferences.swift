@@ -1,0 +1,147 @@
+import Foundation
+
+/// View modes a pane can be in. Opus exposes several; the first milestone ships
+/// the three that carry the most weight day to day.
+public enum ViewMode: String, Codable, CaseIterable, Sendable {
+    case details
+    case list
+    case icons
+
+    public var displayName: String {
+        switch self {
+        case .details: return "Details"
+        case .list: return "List"
+        case .icons: return "Icons"
+        }
+    }
+}
+
+/// Global, persistable application preferences.
+///
+/// Stored in `UserDefaults` under a dedicated suite key prefix so the clone can
+/// coexist with other defaults on a developer machine.
+public final class Preferences {
+    public static let shared = Preferences()
+
+    private let defaults: UserDefaults
+
+    public init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        register()
+    }
+
+    private enum Key {
+        static let showHidden = "lister.showHidden"
+        static let foldersFirst = "lister.foldersFirst"
+        static let caseSensitiveSort = "lister.caseSensitiveSort"
+        static let sortKey = "lister.sortKey"
+        static let sortAscending = "lister.sortAscending"
+        static let viewMode = "lister.viewMode"
+        static let sidebarWidth = "lister.sidebarWidth"
+        static let splitFraction = "lister.splitFraction"
+        static let calculateFolderSizes = "lister.calculateFolderSizes"
+        static let confirmDelete = "lister.confirmDelete"
+        static let useTrash = "lister.useTrash"
+        static let favourites = "lister.favourites"
+        static let lastLeftPath = "lister.lastLeftPath"
+        static let lastRightPath = "lister.lastRightPath"
+    }
+
+    private func register() {
+        defaults.register(defaults: [
+            Key.showHidden: false,
+            Key.foldersFirst: true,
+            Key.caseSensitiveSort: false,
+            Key.sortKey: SortKey.name.rawValue,
+            Key.sortAscending: true,
+            Key.viewMode: ViewMode.details.rawValue,
+            Key.sidebarWidth: 180.0,
+            Key.splitFraction: 0.5,
+            Key.calculateFolderSizes: false,
+            Key.confirmDelete: true,
+            Key.useTrash: true,
+        ])
+    }
+
+    public var showHidden: Bool {
+        get { defaults.bool(forKey: Key.showHidden) }
+        set { defaults.set(newValue, forKey: Key.showHidden) }
+    }
+
+    public var foldersFirst: Bool {
+        get { defaults.bool(forKey: Key.foldersFirst) }
+        set { defaults.set(newValue, forKey: Key.foldersFirst) }
+    }
+
+    public var caseSensitiveSort: Bool {
+        get { defaults.bool(forKey: Key.caseSensitiveSort) }
+        set { defaults.set(newValue, forKey: Key.caseSensitiveSort) }
+    }
+
+    public var sortOrder: SortOrder {
+        get {
+            let key = SortKey(rawValue: defaults.string(forKey: Key.sortKey) ?? "") ?? .name
+            return SortOrder(key: key,
+                             ascending: defaults.bool(forKey: Key.sortAscending),
+                             foldersFirst: foldersFirst,
+                             caseSensitive: caseSensitiveSort)
+        }
+        set {
+            defaults.set(newValue.key.rawValue, forKey: Key.sortKey)
+            defaults.set(newValue.ascending, forKey: Key.sortAscending)
+            foldersFirst = newValue.foldersFirst
+            caseSensitiveSort = newValue.caseSensitive
+        }
+    }
+
+    public var viewMode: ViewMode {
+        get { ViewMode(rawValue: defaults.string(forKey: Key.viewMode) ?? "") ?? .details }
+        set { defaults.set(newValue.rawValue, forKey: Key.viewMode) }
+    }
+
+    public var sidebarWidth: Double {
+        get { defaults.double(forKey: Key.sidebarWidth) }
+        set { defaults.set(newValue, forKey: Key.sidebarWidth) }
+    }
+
+    public var splitFraction: Double {
+        get { defaults.double(forKey: Key.splitFraction) }
+        set { defaults.set(newValue, forKey: Key.splitFraction) }
+    }
+
+    public var calculateFolderSizes: Bool {
+        get { defaults.bool(forKey: Key.calculateFolderSizes) }
+        set { defaults.set(newValue, forKey: Key.calculateFolderSizes) }
+    }
+
+    public var confirmDelete: Bool {
+        get { defaults.bool(forKey: Key.confirmDelete) }
+        set { defaults.set(newValue, forKey: Key.confirmDelete) }
+    }
+
+    public var useTrash: Bool {
+        get { defaults.bool(forKey: Key.useTrash) }
+        set { defaults.set(newValue, forKey: Key.useTrash) }
+    }
+
+    public var favourites: [String] {
+        get { defaults.stringArray(forKey: Key.favourites) ?? Self.defaultFavourites }
+        set { defaults.set(newValue, forKey: Key.favourites) }
+    }
+
+    public var lastLeftPath: String? {
+        get { defaults.string(forKey: Key.lastLeftPath) }
+        set { defaults.set(newValue, forKey: Key.lastLeftPath) }
+    }
+
+    public var lastRightPath: String? {
+        get { defaults.string(forKey: Key.lastRightPath) }
+        set { defaults.set(newValue, forKey: Key.lastRightPath) }
+    }
+
+    static var defaultFavourites: [String] {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        return ["Desktop", "Documents", "Downloads", "Movies", "Music", "Pictures"]
+            .map { home.appendingPathComponent($0).path }
+    }
+}

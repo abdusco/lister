@@ -1,0 +1,67 @@
+import Foundation
+
+/// A single entry in a directory listing.
+///
+/// Populated entirely from `URLResourceValues` gathered during directory
+/// enumeration, so constructing a `FileItem` never touches the filesystem again.
+public struct FileItem: Hashable, Sendable, Identifiable {
+    public let url: URL
+    public let name: String
+    public let isDirectory: Bool
+    public let isSymlink: Bool
+    public let isPackage: Bool
+    public let isAlias: Bool
+    public let isHidden: Bool
+    public let isApplication: Bool
+    public let isReadable: Bool
+    public let isWritable: Bool
+
+    public let size: Int64
+    public let allocatedSize: Int64
+    public let modified: Date?
+    public let created: Date?
+    public let accessed: Date?
+
+    public let kind: String
+    public let contentType: String?
+    public let extensionName: String
+
+    /// True for anything that a double-click should navigate into rather than open.
+    public var isBrowsable: Bool { isDirectory && !isPackage }
+
+    public var id: URL { url }
+
+    public init(url: URL, values: URLResourceValues) {
+        self.url = url
+        self.name = values.name ?? url.lastPathComponent
+        self.isDirectory = values.isDirectory ?? false
+        self.isSymlink = values.isSymbolicLink ?? false
+        self.isPackage = values.isPackage ?? false
+        self.isAlias = values.isAliasFile ?? false
+        self.isHidden = values.isHidden ?? false
+        self.isApplication = values.isApplication ?? false
+        self.isReadable = values.isReadable ?? true
+        self.isWritable = values.isWritable ?? false
+        self.size = Int64(values.fileSize ?? 0)
+        self.allocatedSize = Int64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? values.fileSize ?? 0)
+        self.modified = values.contentModificationDate
+        self.created = values.creationDate
+        self.accessed = values.contentAccessDate
+        self.kind = values.localizedTypeDescription ?? (values.isDirectory == true ? "Folder" : "Document")
+        self.contentType = values.typeIdentifier
+        self.extensionName = url.pathExtension.lowercased()
+    }
+
+    /// Resource keys required to build a `FileItem`.
+    public static let resourceKeys: [URLResourceKey] = [
+        .nameKey, .isDirectoryKey, .isSymbolicLinkKey, .isPackageKey, .isAliasFileKey,
+        .isHiddenKey, .isApplicationKey, .isReadableKey, .isWritableKey,
+        .fileSizeKey, .fileAllocatedSizeKey, .totalFileAllocatedSizeKey,
+        .contentModificationDateKey, .creationDateKey, .contentAccessDateKey,
+        .localizedTypeDescriptionKey, .typeIdentifierKey,
+    ]
+
+    /// The extension bucket used for "group by type" style sorting. Folders and
+    /// extension-less files sort under an empty key, like Opus does.
+    public var extensionKey: String { isDirectory ? "" : extensionName }
+}
