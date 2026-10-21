@@ -164,6 +164,8 @@ enum AppMenu {
         let item = NSMenuItem()
         let menu = NSMenu(title: "Tools")
 
+        menu.addItem(entry("Run Function…", #selector(FileCommandActions.runFunction(_:)), "l", [.command, .shift]))
+        menu.addItem(.separator())
         menu.addItem(entry("Filter Selection…", #selector(FileCommandActions.focusFilter(_:)), "f"))
         menu.addItem(entry("Toggle Folder Sizes", #selector(FileCommandActions.toggleFolderSizes(_:)), ""))
         menu.addItem(.separator())

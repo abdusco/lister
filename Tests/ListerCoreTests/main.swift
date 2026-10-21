@@ -200,6 +200,151 @@ do {
     checkEqual(Opus.modifierReference["skipallerrors"], 30759, "@skipallerrors reference id")
 }
 
+// MARK: - Go destinations
+
+do {
+    func go(_ text: String) -> OpusGoRequest {
+        guard let request = OpusGoRequest.decode(Opus.parse(text).commands[0]) else {
+            check(false, "\(text) should decode as a Go command")
+            return OpusGoRequest()
+        }
+        return request
+    }
+
+    checkEqual(go("Go UP").destination, .up, "Go UP")
+    checkEqual(go("Go BACK").destination, .back, "Go BACK")
+    checkEqual(go("Go FORWARD").destination, .forward, "Go FORWARD")
+    checkEqual(go("Go ROOT").destination, .root, "Go ROOT")
+
+    checkEqual(go("Go /mydocuments").destination, .alias("mydocuments"),
+               "a known alias decodes as an alias")
+    checkEqual(go("Go /MyDocuments").destination, .alias("mydocuments"),
+               "alias matching is case-insensitive")
+    checkEqual(go("Go /Applications").destination, .alias("applications"),
+               "the macOS applications alias")
+    checkEqual(go("Go /Applications/Safari.app").destination,
+               .path("/Applications/Safari.app"),
+               "a path below an alias is a plain path")
+    checkEqual(go("Go /usr/local").destination, .path("/usr/local"),
+               "an unknown leading-slash token is a plain path")
+
+    checkEqual(go("Go PATH=\"~/Documents\"").destination, .path("~/Documents"),
+               "PATH= supplies the destination")
+    checkEqual(go("Go PATH=~/Documents").destination, .path("~/Documents"),
+               "PATH= does not need quotes when there is no space")
+
+    check(go("Go /mydocuments NEWTAB").opensInNewTab, "NEWTAB flag")
+    check(go("Go /mydocuments OPENINDEST").opensInDestinationPane, "OPENINDEST flag")
+    check(go("Go /mydocuments NEW").opensInNewLister, "NEW flag")
+    check(go("Go UP REFRESH").refreshes, "REFRESH flag")
+
+    checkEqual(go("Go UP").unhandledKeywords, [], "Go UP has nothing unhandled")
+    checkEqual(go("Go DRIVEBUTTONS=fixed").destination, nil,
+               "DRIVEBUTTONS is not a destination this clone implements")
+    checkEqual(go("Go DRIVEBUTTONS=fixed").unhandledKeywords, ["DRIVEBUTTONS"],
+               "unimplemented arguments are reported, not swallowed")
+
+    check(OpusGoRequest.decode(Opus.parse("Copy HERE").commands[0]) == nil,
+          "non-Go commands do not decode as Go")
+
+    checkEqual(go("Go /desktop").resolvedURL()?.lastPathComponent, "Desktop",
+               "/desktop resolves to the Desktop folder")
+    checkEqual(go("Go /temp").resolvedURL()?.path,
+               NSHomeDirectory() + "/Library/Caches/TemporaryItems",
+               "/temp resolves under the home folder")
+    check(go("Go UP").resolvedURL() == nil,
+          "a relative destination has no absolute URL on its own")
+}
+
+// MARK: - Path patterns
+
+do {
+    check(OpusPathPattern.matches("/Applications/Safari.app", anyOf: "/Applications/*"),
+          "* matches a run of characters")
+    check(!OpusPathPattern.matches("/Applications/Safari.app", anyOf: "/Applications"),
+          "patterns are anchored, so a bare folder does not match below itself")
+    check(OpusPathPattern.matches("/Users/me/Desktop", anyOf: "!/desktop"),
+          "a leading ! negates, so a non-match becomes a match")
+    check(!OpusPathPattern.matches("/desktop", anyOf: "!/desktop"),
+          "the negated pattern itself does not match")
+    check(OpusPathPattern.matches("/tmp/a.jpg", anyOf: "*.jpg,*.png"),
+          "a comma separates alternatives")
+    check(OpusPathPattern.matches("/tmp/a.png", anyOf: "*.jpg,*.png"),
+          "the second alternative matches too")
+    check(!OpusPathPattern.matches("/tmp/a.gif", anyOf: "*.jpg,*.png"),
+          "an unmatched alternative list does not match")
+    check(OpusPathPattern.matches("/tmp/abc", anyOf: "/tmp/a?c"),
+          "? matches exactly one character")
+    check(!OpusPathPattern.matches("/tmp/abbc", anyOf: "/tmp/a?c"),
+          "? does not match two characters")
+    check(OpusPathPattern.matches("/TMP/ABC", anyOf: "/tmp/abc"),
+          "matching is case-insensitive, as in Opus on Windows")
+    check(OpusPathPattern.matches("/a+b/c", anyOf: "/a+b/*"),
+          "regex metacharacters in the pattern are literal")
+    check(!OpusPathPattern.matches("/anything", anyOf: "["),
+          "an unparseable pattern matches nothing rather than everything")
+}
+
+// MARK: - Selection conditions
+
+do {
+    // FileItem is built from real URL resource values, so the fixture has to be
+    // real files rather than synthesised values.
+    let scratch = URL(fileURLWithPath: NSTemporaryDirectory())
+        .appendingPathComponent("lister-core-tests-\(UUID().uuidString)")
+    let manager = FileManager.default
+    try? manager.createDirectory(at: scratch, withIntermediateDirectories: true)
+    let fileURL = scratch.appendingPathComponent("a.txt")
+    let folderURL = scratch.appendingPathComponent("Folder")
+    manager.createFile(atPath: fileURL.path, contents: Data("x".utf8))
+    try? manager.createDirectory(at: folderURL, withIntermediateDirectories: true)
+    defer { try? manager.removeItem(at: scratch) }
+
+    let keys: Set<URLResourceKey> = [
+        .nameKey, .isDirectoryKey, .isPackageKey, .isHiddenKey,
+        .isSymbolicLinkKey, .isAliasFileKey, .isApplicationKey,
+        .isReadableKey, .isWritableKey, .fileSizeKey,
+        .contentModificationDateKey, .creationDateKey, .contentAccessDateKey,
+        .localizedTypeDescriptionKey, .contentTypeKey,
+    ]
+    func makeItem(_ url: URL) -> FileItem {
+        let values = (try? url.resourceValues(forKeys: keys)) ?? URLResourceValues()
+        return FileItem(url: url, values: values)
+    }
+
+    let file = makeItem(fileURL)
+    let folder = makeItem(folderURL)
+    let mixed = [file, folder]
+
+    check(!file.isBrowsable, "the fixture file is not browsable")
+    check(folder.isBrowsable, "the fixture folder is browsable")
+
+    check(OpusSelectionCondition.matches("files", items: mixed), "files is satisfied by a file")
+    check(!OpusSelectionCondition.matches("files", items: [folder]),
+          "files is not satisfied by only folders")
+    check(OpusSelectionCondition.matches("dirs", items: [folder]), "dirs is satisfied by a folder")
+    check(!OpusSelectionCondition.matches("dirs", items: [file]),
+          "dirs is not satisfied by only files")
+    check(OpusSelectionCondition.matches("none", items: []), "none is satisfied by an empty selection")
+    check(!OpusSelectionCondition.matches("none", items: mixed),
+          "none is not satisfied by a non-empty selection")
+
+    check(OpusSelectionCondition.matches("!dirs", items: [file]),
+          "a leading ! negates the condition")
+    check(!OpusSelectionCondition.matches("!dirs", items: mixed),
+          "negation applies to the whole condition")
+
+    check(OpusSelectionCondition.matches("files,dirs", items: mixed),
+          "comma-separated terms are all required")
+    check(!OpusSelectionCondition.matches("files,dirs", items: [file]),
+          "every term in a comma list must hold")
+
+    check(!OpusSelectionCondition.matches("somethingelse", items: mixed),
+          "an unrecognised term fails, so the function is skipped rather than run")
+    check(OpusSelectionCondition.matches("FILES", items: mixed),
+          "terms are case-insensitive")
+}
+
 // MARK: - Summary
 
 print("\(checks - failures)/\(checks) checks passed")

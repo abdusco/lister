@@ -4,6 +4,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var windowControllers: [MainWindowController] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // A self-test run drives itself and exits; it must not install menus or
+        // show a window on screen.
+        if let options = SelfTest.options(from: CommandLine.arguments) {
+            SelfTest.run(options, delegate: self)
+        }
+
         AppMenu.install()
         newWindow(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -24,6 +30,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func newWindow(_ sender: Any?) {
+        openWindow()
+    }
+
+    /// Opens a Lister and returns its controller, so a caller can steer it.
+    @discardableResult
+    func openWindow() -> MainWindowController {
         let controller = MainWindowController()
         windowControllers.append(controller)
         controller.showWindow(nil)
@@ -35,6 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let window = note.object as? NSWindow else { return }
             self?.windowControllers.removeAll { $0.window === window }
         }
+        return controller
     }
 
     private func isDirectory(_ url: URL) -> Bool {

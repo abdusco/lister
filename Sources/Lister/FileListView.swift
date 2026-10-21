@@ -356,4 +356,7 @@ final class FileNameCell: NSTableCellView {
 extension Notification.Name {
     static let paneSelectionChanged = Notification.Name("lister.paneSelectionChanged")
     static let paneDidActivate = Notification.Name("lister.paneDidActivate")
+    /// Posted when a pane finishes loading a folder, so the window title can
+    /// follow navigation as well as focus changes.
+    static let paneDidNavigate = Notification.Name("lister.paneDidNavigate")
 }

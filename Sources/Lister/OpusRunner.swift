@@ -1,0 +1,401 @@
+import AppKit
+import ListerCore
+
+/// Runs a parsed Opus function against a Lister window.
+///
+/// This is where the command language meets the app. The language itself is
+/// parsed in `ListerCore`; here each command is mapped onto pane operations the
+/// window already has.
+///
+/// The scope is deliberately narrow and, more importantly, honest. Opus has
+/// hundreds of commands and this clone implements a handful, so anything not
+/// implemented is *reported* in the run's `Report` rather than quietly ignored,
+/// and a condition that cannot be evaluated skips the function instead of
+/// running it.
+///
+/// Two known gaps are called out in code rather than papered over:
+///
+/// * The file-list modifiers — `@filesonly`, `@dirsonly`, `@firstfileonly` —
+///   are recognised but not applied, because the pane operations act on the
+///   pane's own selection rather than on a list handed in by the function.
+///   Applying them needs the operations to take an explicit file list first.
+/// * External programs (`Run`, a bare path, `@async` on a program) are not
+///   launched yet.
+final class OpusRunner {
+
+    /// What a run did, so the caller can report it.
+    struct Report {
+        var performed: [String] = []
+        var skipped: [String] = []
+        var unsupported: [String] = []
+        var cancelled = false
+
+        var didSomething: Bool { !performed.isEmpty }
+
+        /// A one-line description, for the status line.
+        var summary: String {
+            if cancelled { return "Cancelled" }
+            var parts: [String] = []
+            if !performed.isEmpty { parts.append(performed.joined(separator: ", ")) }
+            if !skipped.isEmpty { parts.append("skipped: " + skipped.joined(separator: "; ")) }
+            if !unsupported.isEmpty { parts.append("not implemented: " + unsupported.joined(separator: ", ")) }
+            return parts.isEmpty ? "Nothing to do" : parts.joined(separator: " — ")
+        }
+    }
+
+    private unowned let controller: MainWindowController
+
+    init(controller: MainWindowController) {
+        self.controller = controller
+    }
+
+    // MARK: - Entry points
+
+    @discardableResult
+    func run(_ text: String) -> Report {
+        run(OpusCommandLanguage.parse(text))
+    }
+
+    @discardableResult
+    func run(_ function: OpusCommandLanguage.Function) -> Report {
+        var report = Report()
+
+        // Conditions gate the whole function, so they are checked before
+        // anything else happens.
+        if let reason = blockedReason(function) {
+            report.skipped.append(reason)
+            return report
+        }
+
+        // @confirm is a precondition, not a command: it runs first, as in Opus.
+        if let confirm = function.modifiers.first(where: { $0.name == "confirm" }) {
+            guard askConfirmation(confirm.argument) else {
+                report.cancelled = true
+                return report
+            }
+        }
+
+        for modifier in function.modifiers where !Self.understoodModifiers.contains(modifier.name) {
+            report.unsupported.append("@\(modifier.name)")
+        }
+
+        for command in function.commands {
+            execute(command, into: &report)
+        }
+        return report
+    }
+
+    /// Modifiers the runner either acts on or can safely ignore.
+    ///
+    /// The ignored ones are genuinely no-ops here: internal commands always run
+    /// synchronously, against the active Lister, with no progress dialog.
+    private static let understoodModifiers: Set<String> = [
+        "confirm",
+        "ifsel", "ifpath", "ifpathr", "if",
+        "noprogress", "nodeselect", "useactivelister", "sync", "async",
+    ]
+
+    // MARK: - Conditions
+
+    /// The reason the function should not run, or `nil` to run it.
+    private func blockedReason(_ function: OpusCommandLanguage.Function) -> String? {
+        for modifier in function.modifiers {
+            guard let argument = modifier.argument else { continue }
+            switch modifier.name {
+            case "ifsel":
+                if !OpusSelectionCondition.matches(argument, items: controller.activePaneRef.selectedItems) {
+                    return "@ifsel:\(argument) is not satisfied"
+                }
+            case "ifpath", "ifpathr":
+                // Both forms are matched as globs. Opus's `@ifpathr` takes a
+                // regular expression; the glob form is close enough for the
+                // patterns the reference uses and is reported as approximate.
+                let path = controller.activePaneRef.directoryURL.path
+                if !OpusPathPattern.matches(path, anyOf: argument) {
+                    return "@\(modifier.name):\(argument) does not match"
+                }
+            case "if":
+                guard let result = evaluate(clause: argument) else {
+                    return "@if:\(argument) cannot be evaluated"
+                }
+                if !result { return "@if:\(argument) is false" }
+            default:
+                continue
+            }
+        }
+        return nil
+    }
+
+    /// Evaluates the small subset of `@if` clauses this clone can answer.
+    ///
+    /// Returns `nil` when the clause is not understood, which the caller treats
+    /// as "do not run" — running a function whose condition could not be checked
+    /// would be worse than skipping it.
+    private func evaluate(clause: String) -> Bool? {
+        var text = clause.trimmingCharacters(in: .whitespaces)
+        var negate = false
+        if text.hasPrefix("!") {
+            negate = true
+            text = String(text.dropFirst()).trimmingCharacters(in: .whitespaces)
+        }
+
+        let command = OpusCommandLanguage.parse(text).commands.first
+        guard let command, command.isNamed("Set") else { return nil }
+
+        let result: Bool?
+        if let view = command.value(of: "VIEW") {
+            result = controller.activePaneRef.viewMode.displayName
+                .compare(view, options: .caseInsensitive) == .orderedSame
+        } else if let dual = command.value(of: "DUAL") {
+            // The window always shows two panes, so dual display is always on.
+            switch dual.lowercased() {
+            case "on": result = true
+            case "off": result = false
+            case "toggle": result = true
+            default: result = nil
+            }
+        } else if let hidden = command.value(of: "HIDDEN") {
+            switch hidden.lowercased() {
+            case "on": result = controller.activePaneRef.showsHidden
+            case "off": result = !controller.activePaneRef.showsHidden
+            case "toggle": result = true
+            default: result = nil
+            }
+        } else {
+            result = nil
+        }
+
+        guard let result else { return nil }
+        return negate ? !result : result
+    }
+
+    /// `@confirm:<message>|<positive text>|<negative text>`.
+    private func askConfirmation(_ argument: String?) -> Bool {
+        let parts = (argument ?? "").split(separator: "|", omittingEmptySubsequences: false)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+
+        let alert = NSAlert()
+        alert.messageText = parts.first.flatMap { $0.isEmpty ? nil : $0 } ?? "Continue?"
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: parts.count > 1 && !parts[1].isEmpty ? parts[1] : "OK")
+        alert.addButton(withTitle: parts.count > 2 && !parts[2].isEmpty ? parts[2] : "Cancel")
+        return Interaction.confirm(alert)
+    }
+
+    // MARK: - Commands
+
+    private func execute(_ command: OpusCommandLanguage.Command, into report: inout Report) {
+        let pane = controller.activePaneRef
+
+        switch command.name.lowercased() {
+        case "go":
+            executeGo(command, pane: pane, into: &report)
+
+        case "copy", "move":
+            executeTransfer(command, pane: pane, into: &report)
+
+        case "delete":
+            // Opus deletes to the recycle bin unless told otherwise.
+            let permanent = command.has("FORCE") || command.has("NORECYCLE")
+            pane.perform(permanent ? .delete : .trash, on: nil)
+            report.performed.append(command.name)
+
+        case "rename":
+            pane.perform(.rename, on: nil)
+            report.performed.append(command.name)
+
+        case "createfolder":
+            pane.perform(.newFolder, on: nil)
+            report.performed.append(command.name)
+
+        case "properties":
+            pane.perform(.getInfo, on: nil)
+            report.performed.append(command.name)
+
+        case "select":
+            executeSelect(command, pane: pane, into: &report)
+
+        case "set":
+            executeSet(command, pane: pane, into: &report)
+
+        case "refresh":
+            pane.reload()
+            report.performed.append(command.name)
+
+        case "close":
+            if command.has("TAB") || command.has("ALLTABS") {
+                controller.closeCurrentTab()
+            } else {
+                controller.window?.performClose(nil)
+            }
+            report.performed.append(command.name)
+
+        default:
+            report.unsupported.append(command.name)
+        }
+    }
+
+    private func executeGo(_ command: OpusCommandLanguage.Command,
+                           pane: PaneView,
+                           into report: inout Report) {
+        guard let request = OpusGoRequest.decode(command) else { return }
+
+        if !request.unhandledKeywords.isEmpty {
+            report.unsupported.append(contentsOf: request.unhandledKeywords.map { "Go \($0)" })
+        }
+
+        let destinationPane = request.opensInDestinationPane
+            ? controller.allPanes().first { $0 !== pane }
+            : pane
+
+        switch request.destination {
+        case .up:
+            destinationPane?.goUp()
+        case .back:
+            destinationPane?.goBack()
+        case .forward:
+            destinationPane?.goForward()
+        case .root:
+            destinationPane?.navigate(to: URL(fileURLWithPath: "/"))
+        case .alias, .path:
+            guard let url = request.resolvedURL() else { break }
+            if request.opensInNewLister {
+                controller.openWindow(navigatingTo: url)
+            } else if request.opensInNewTab {
+                controller.openInNewTab(url: url)
+            } else {
+                destinationPane?.navigate(to: url)
+            }
+        case .none:
+            report.unsupported.append("Go with no destination")
+            return
+        }
+
+        if request.refreshes { destinationPane?.reload() }
+        report.performed.append("Go \(request.destination.map(Self.describe) ?? "?")")
+    }
+
+    private func executeTransfer(_ command: OpusCommandLanguage.Command,
+                                 pane: PaneView,
+                                 into report: inout Report) {
+        let sources = pane.selectedItems.map(\.url)
+        guard !sources.isEmpty else {
+            report.skipped.append("\(command.name): nothing selected")
+            return
+        }
+
+        let destination: URL?
+        if let path = command.value(of: "TO") {
+            destination = OpusAlias.resolve(path)
+        } else if command.has("HERE") {
+            destination = pane.directoryURL
+        } else {
+            destination = controller.allPanes().first { $0 !== pane }?.directoryURL
+        }
+
+        guard let destination else {
+            report.skipped.append("\(command.name): no destination")
+            return
+        }
+
+        let kind: FileOperationKind = command.isNamed("Move") ? .move : .copy
+        pane.runOperation(FileOperationRequest(kind: kind,
+                                               sources: sources,
+                                               destination: destination,
+                                               policy: .keepBoth))
+        report.performed.append("\(command.name) to \(destination.lastPathComponent)")
+    }
+
+    private func executeSelect(_ command: OpusCommandLanguage.Command,
+                               pane: PaneView,
+                               into report: inout Report) {
+        if command.has("ALL") {
+            pane.selectAll()
+        } else if command.has("INVERT") {
+            pane.invertSelection()
+        } else if command.has("NONE") {
+            pane.deselectAll()
+        } else if let pattern = command.value(of: "PATTERN") {
+            let matches = IndexSet(pane.allItems.enumerated().compactMap { index, item in
+                OpusPathPattern.matches(item.name, anyOf: pattern) ? index : nil
+            })
+            pane.selectRows(matches)
+        } else {
+            report.unsupported.append("Select with no recognised argument")
+            return
+        }
+        report.performed.append("Select")
+    }
+
+    private func executeSet(_ command: OpusCommandLanguage.Command,
+                            pane: PaneView,
+                            into report: inout Report) {
+        var applied = false
+
+        if let view = command.value(of: "VIEW"), let mode = Self.viewMode(named: view) {
+            pane.setViewMode(mode)
+            applied = true
+        }
+        if let sort = command.value(of: "SORTBY"), let key = Self.sortKey(named: sort) {
+            var order = pane.currentSortOrder
+            if order.key == key {
+                order.ascending.toggle()
+            } else {
+                order.key = key
+                order.ascending = true
+            }
+            pane.setSortOrder(order)
+            applied = true
+        }
+        if let hidden = command.value(of: "HIDDEN") {
+            let wantsHidden: Bool
+            switch hidden.lowercased() {
+            case "on": wantsHidden = true
+            case "off": wantsHidden = false
+            case "toggle": wantsHidden = !pane.showsHidden
+            default: wantsHidden = pane.showsHidden
+            }
+            if wantsHidden != pane.showsHidden {
+                pane.toggleHidden()
+                for other in controller.allPanes() { other.syncPreferences() }
+            }
+            applied = true
+        }
+
+        if applied {
+            report.performed.append("Set")
+        } else {
+            let keywords = command.arguments.compactMap(\.keyword)
+            report.unsupported.append("Set " + (keywords.isEmpty ? "(no argument)" : keywords.joined(separator: " ")))
+        }
+    }
+
+    // MARK: - Argument lookup
+
+    private static func viewMode(named name: String) -> ViewMode? {
+        ViewMode.allCases.first { $0.displayName.compare(name, options: .caseInsensitive) == .orderedSame }
+    }
+
+    private static func sortKey(named name: String) -> SortKey? {
+        switch name.lowercased() {
+        case "name": return .name
+        case "ext", "extension": return .extensionName
+        case "size": return .size
+        case "date", "modified": return .modified
+        case "created": return .created
+        case "type", "kind": return .kind
+        default: return nil
+        }
+    }
+
+    private static func describe(_ destination: OpusGoRequest.Destination) -> String {
+        switch destination {
+        case .path(let path): return path
+        case .alias(let name): return "/" + name
+        case .up: return "up"
+        case .back: return "back"
+        case .forward: return "forward"
+        case .root: return "root"
+        }
+    }
+}

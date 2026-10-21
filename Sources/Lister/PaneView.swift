@@ -30,7 +30,7 @@ final class PaneView: NSViewController {
     private var backStack: [URL] = []
     private var forwardStack: [URL] = []
     private var listing: DirectoryListing?
-    private var viewMode: ViewMode = Preferences.shared.viewMode
+    private(set) var viewMode: ViewMode = Preferences.shared.viewMode
     private var sortOrder: ListingSort = Preferences.shared.sortOrder
     private var filter = FileFilter(pattern: "", showHidden: Preferences.shared.showHidden)
     private var isActivePane = false
@@ -268,6 +268,8 @@ final class PaneView: NSViewController {
         } else {
             statusLabel.stringValue = itemSummary(items, total: listing.allItems.count)
         }
+
+        NotificationCenter.default.post(name: .paneDidNavigate, object: self)
     }
 
     private func itemSummary(_ visible: [FileItem], total: Int) -> String {
@@ -371,10 +373,21 @@ final class PaneView: NSViewController {
         let selected = Set(selectedItems.map(\.url))
         let everything = allItems
         let inverted = IndexSet(everything.enumerated().compactMap { selected.contains($0.element.url) ? nil : $0.offset })
+        selectRows(inverted)
+    }
+
+    /// Selects the given rows in whichever view is showing.
+    func selectRows(_ indexes: IndexSet) {
         switch viewMode {
-        case .details: detailsView.selectRows(inverted)
-        case .list, .icons: selectAll()
+        case .details: detailsView.selectRows(indexes)
+        case .list: listView.selectRows(indexes)
+        case .icons: iconsView.selectRows(indexes)
         }
+    }
+
+    /// Deselects everything, which is Opus's `Select NONE`.
+    func deselectAll() {
+        selectRows(IndexSet())
     }
 
     func focusContent() {
@@ -649,7 +662,7 @@ final class PaneView: NSViewController {
             }
             alert.addButton(withTitle: verb)
             alert.addButton(withTitle: "Cancel")
-            guard alert.runModal() == .alertFirstButtonReturn else { return }
+            guard Interaction.confirm(alert) else { return }
         }
 
         runOperation(FileOperationRequest(kind: kind, sources: targets.map(\.url)))

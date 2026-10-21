@@ -168,6 +168,13 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
             self.rightPane.setActive(pane === self.rightPane)
             self.updateTitle()
         }
+
+        // Navigating the active pane changes the title too, not just focusing
+        // another pane.
+        NotificationCenter.default.addObserver(forName: .paneDidNavigate, object: nil, queue: .main) { [weak self] note in
+            guard let self, let pane = note.object as? PaneView, pane === self.activePaneRef else { return }
+            self.updateTitle()
+        }
     }
 
     private func paneContainer(for pane: PaneView) -> NSView {
@@ -236,6 +243,14 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         }
         activePaneRef.navigate(to: url)
         updateTitle()
+    }
+
+    /// Opens a new Lister and navigates its active pane to `url`.
+    ///
+    /// This is Opus's `Go <path> NEW`.
+    func openWindow(navigatingTo url: URL) {
+        guard let delegate = NSApp.delegate as? AppDelegate else { return }
+        delegate.openWindow().activePaneRef.navigate(to: url)
     }
 
     func newTabInActivePane() {

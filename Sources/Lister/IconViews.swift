@@ -102,6 +102,9 @@ final class FileListView: NSView, NSTableViewDataSource, NSTableViewDelegate, Pa
     var selectionCount: Int { tableView.selectedRowIndexes.count }
     var allItems: [FileItem] { items }
     func selectAll() { tableView.selectAll(nil) }
+    func selectRows(_ indexes: IndexSet) {
+        tableView.selectRowIndexes(indexes, byExtendingSelection: false)
+    }
     func focusTable() { window?.makeFirstResponder(tableView) }
 
     func item(at row: Int) -> FileItem? { row < items.count ? items[row] : nil }
@@ -226,6 +229,10 @@ final class FileIconsView: NSView, NSCollectionViewDataSource, NSCollectionViewD
     func selectAll() {
         collectionView.selectItems(at: Set((0..<items.count).map { IndexPath(item: $0, section: 0) }),
                                    scrollPosition: [])
+    }
+
+    func selectRows(_ indexes: IndexSet) {
+        collectionView.selectionIndexPaths = Set(indexes.map { IndexPath(item: $0, section: 0) })
     }
 
     func focusCollection() {
