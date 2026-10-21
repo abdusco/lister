@@ -1,5 +1,6 @@
 import AppKit
 import ListerCore
+import Quartz
 
 /// A headless-ish mode that runs Opus functions against a real Lister window.
 ///
@@ -51,6 +52,7 @@ enum SelfTest {
         case verifyFolderSizes
         case verifyFriendlyDates
         case verifyFlatView
+        case verifyQuickLook
         case verifySwap
         case verifySidebar
         case verifyBatchRename
@@ -115,6 +117,8 @@ enum SelfTest {
             case "--verify-folder-sizes":
                 options.steps.append(.verifyFolderSizes)
                 requested = true
+            case "--verify-quicklook":
+                options.steps.append(.verifyQuickLook)
             case "--verify-flat-view":
                 options.steps.append(.verifyFlatView)
             case "--verify-friendly-dates":
@@ -181,6 +185,8 @@ enum SelfTest {
                 verifyCloseTab(controller)
             case .verifyFolderSizes:
                 verifyFolderSizes(controller)
+            case .verifyQuickLook:
+                verifyQuickLook(controller)
             case .verifyFlatView:
                 verifyFlatView(controller)
             case .verifyFriendlyDates:
@@ -439,6 +445,28 @@ enum SelfTest {
 
     /// Runs `Set FRIENDLYDATES` and reads back what the listing would print for a
     /// file modified just now, then restores the person's real preference.
+    private static func verifyQuickLook(_ controller: MainWindowController) {
+        let pane = controller.activePaneRef
+        pane.selectAll()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
+        let selected = pane.selectedItems
+        let panel = QLPreviewPanel.shared()
+        let count = controller.numberOfPreviewItems(in: panel)
+        let first = (controller.previewPanel(panel, previewItemAt: 0) as? NSURL) as URL?
+        var failed = false
+        func check(_ condition: Bool, _ message: String) {
+            print("\(condition ? "ok" : "FAIL")\t\(message)")
+            if !condition { failed = true }
+        }
+        check(controller.acceptsPreviewPanelControl(panel), "the window controller accepts control of the Quick Look panel")
+        check(!selected.isEmpty && count == selected.count, "Quick Look previews every selected item")
+        check(first == selected.first?.url, "Quick Look items are the selected files, in order")
+        check(controller.previewPanel(panel, previewItemAt: count) == nil, "asking past the end gives no item")
+        pane.deselectAll()
+        check(controller.numberOfPreviewItems(in: panel) == 0, "nothing is previewed with nothing selected")
+        if failed { exit(1) }
+    }
+
     private static func verifyFlatView(_ controller: MainWindowController) {
         let pane = controller.leftPane!
         func names() -> [String] { pane.allItems.map(\.name).sorted() }

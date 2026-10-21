@@ -286,6 +286,14 @@ check "flat view lists nested files" $'ok\tflat view shows nested files and no f
 check "flat view cycles" $'ok\tthe cycle command leaves Mixed (No Folders) for Off'
 check "flat view restores" $'ok\tturning flat view off restores the folder'
 
+output="$("$BIN" --function "Go $fixture" --verify-quicklook --settle 0.6 2>/dev/null)"
+echo "$output"
+check "quick look accepts the panel" $'ok\tthe window controller accepts control of the Quick Look panel'
+check "quick look previews the selection" $'ok\tQuick Look previews every selected item'
+check "quick look items are the files" $'ok\tQuick Look items are the selected files, in order'
+check "quick look has no item past the end" $'ok\tasking past the end gives no item'
+check "quick look needs a selection" $'ok\tnothing is previewed with nothing selected'
+
 output="$("$BIN" --function "Go $fixture" --verify-filter --settle 0.6 2>/dev/null)"
 echo "$output"
 check "filter accepts native clipboard shortcuts" $'ok\tCommand-V pastes and updates the filter'

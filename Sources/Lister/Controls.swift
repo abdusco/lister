@@ -74,12 +74,30 @@ final class ActivatingTableView: NSTableView, PaneActivating {
 
     override func keyDown(with event: NSEvent) {
         onPaneActivate?()
+        if QuickLookKey.isSpace(event) { return QuickLookKey.toggle() }
         super.keyDown(with: event)
+    }
+}
+
+/// Space previews the selection with Quick Look, in every file display.
+enum QuickLookKey {
+    static func isSpace(_ event: NSEvent) -> Bool {
+        event.keyCode == 49 && event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty
+    }
+
+    static func toggle() {
+        NSApp.sendAction(#selector(MainWindowController.toggleQuickLook(_:)), to: nil, from: nil)
     }
 }
 
 final class ActivatingCollectionView: NSCollectionView, PaneActivating {
     var onPaneActivate: (() -> Void)?
+
+    override func keyDown(with event: NSEvent) {
+        onPaneActivate?()
+        if QuickLookKey.isSpace(event) { return QuickLookKey.toggle() }
+        super.keyDown(with: event)
+    }
 
     override func mouseDown(with event: NSEvent) {
         onPaneActivate?()

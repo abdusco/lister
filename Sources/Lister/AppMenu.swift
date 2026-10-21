@@ -64,6 +64,7 @@ enum AppMenu {
         menu.addItem(entry("Open", #selector(FileCommandActions.openSelection(_:)), "o"))
         menu.addItem(entry("Open in New Tab", #selector(FileCommandActions.openSelectionInNewTab(_:)), "o", [.command, .option]))
         menu.addItem(entry("Open With…", #selector(FileCommandActions.openWith(_:)), "o", [.command, .option, .shift]))
+        menu.addItem(entry("Quick Look", #selector(MainWindowController.toggleQuickLook(_:)), "y"))
         menu.addItem(.separator())
 
         menu.addItem(entry("Rename…", #selector(FileCommandActions.renameSelection(_:)), ""))
