@@ -906,6 +906,58 @@ do {
     checkEqual(FindAsYouType.step([], from: 0, forward: true), nil, "fayt find: no matches, nowhere to go")
 }
 
+// MARK: - Find Files
+
+do {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent("find-\(UUID().uuidString)")
+    try? fm.createDirectory(at: root.appendingPathComponent("sub/deep"), withIntermediateDirectories: true)
+    try? fm.createDirectory(at: root.appendingPathComponent("node_modules"), withIntermediateDirectories: true)
+    func make(_ path: String, _ body: String) { try? body.write(to: root.appendingPathComponent(path), atomically: true, encoding: .utf8) }
+    make("Directory Listing.txt", "hello world")
+    make("Directory Opus.txt", "needle inside")
+    make("Magnum Opus.txt", "nothing")
+    make("sub/photo.jpg", String(repeating: "x", count: 5000))
+    make("sub/deep/notes.md", "Needle again")
+    make("node_modules/skip.txt", "needle")
+    defer { try? fm.removeItem(at: root) }
+    func names(_ c: FindCriteria) -> [String] { FileFinder.search(roots: [root], criteria: c).map(\.name).sorted() }
+
+    var c = FindCriteria(); c.name = "*.txt"
+    checkEqual(names(c), ["Directory Listing.txt", "Directory Opus.txt", "Magnum Opus.txt", "skip.txt"], "find: wildcard recurses")
+    c.searchSubfolders = false
+    checkEqual(names(c).count, 3, "find: search subfolders off stays in the top folder")
+    c = FindCriteria(); c.name = "opus"; c.partialMatch = true
+    checkEqual(names(c), ["Directory Opus.txt", "Magnum Opus.txt"], "find: partial match is case-insensitive")
+    c = FindCriteria(); c.name = "opus"; c.partialMatch = true; c.nameCaseSensitive = true
+    checkEqual(names(c), [], "find: case sensitive")
+    c = FindCriteria(); c.name = "^Dir.*Opus"; c.nameMode = .regex
+    checkEqual(names(c), ["Directory Opus.txt"], "find: regular expression")
+    c = FindCriteria(); c.name = "+directory -opus"; c.nameMode = .anyWord; c.partialMatch = true
+    checkEqual(names(c), ["Directory Listing.txt"], "find: any word, + must and - must not")
+    c = FindCriteria(); c.name = ".jp"; c.nameMode = .anyWord
+    checkEqual(names(c), ["photo.jpg"], "find: any word partial extension")
+    c = FindCriteria(); c.text = "needle"
+    checkEqual(names(c), ["Directory Opus.txt", "notes.md", "skip.txt"], "find: text search is case-insensitive")
+    c.textCaseSensitive = true
+    checkEqual(names(c), ["Directory Opus.txt", "skip.txt"], "find: text case sensitive")
+    c.exclude = ["node_modules"]
+    checkEqual(names(c), ["Directory Opus.txt"], "find: exclude by folder name")
+    c = FindCriteria(); c.kind = .folders
+    checkEqual(names(c), ["deep", "node_modules", "sub"], "find: folders only")
+    c = FindCriteria(); c.sizeTest = .greaterThan; c.size1 = 4
+    checkEqual(names(c), ["photo.jpg"], "find: size greater than, in KB")
+    c = FindCriteria(); c.dateTest = .withinDays; c.withinDays = 1; c.kind = .files
+    checkEqual(names(c).count, 6, "find: modified within a day")
+    c.dateTest = .before; c.date1 = Date(timeIntervalSinceNow: -86400 * 3)
+    checkEqual(names(c), [], "find: modified before")
+
+    var first = FindCriteria(); first.name = "Directory"; first.partialMatch = true
+    let hits = FileFinder.search(roots: [root], criteria: first)
+    var second = FindCriteria(); second.name = "Opus"; second.partialMatch = true
+    checkEqual(FileFinder.refine(hits, criteria: second).map(\.name), ["Directory Opus.txt"], "find: refine narrows the previous results")
+}
+
 // MARK: - Summary
 
 print("\(checks - failures)/\(checks) checks passed")
