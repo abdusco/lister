@@ -239,6 +239,7 @@ check "folder totals sum nested files" $'ok\ta folder\'s total is the sum of the
 check "an empty folder totals zero" $'ok\tan empty folder totals zero'
 check "folder totals can be turned off" $'ok\tturning the option off drops the totals'
 check "sorting by size uses folder totals" $'ok\tsorting by size orders folders by their totals'
+check "the status bar total includes folder totals" $'ok\tthe status bar\'s total includes folder totals'
 
 output="$("$BIN" --function "Go $fixture" --verify-filter --settle 0.6 2>/dev/null)"
 echo "$output"

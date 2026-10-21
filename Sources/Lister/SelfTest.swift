@@ -312,6 +312,7 @@ enum SelfTest {
         pane.reload()
         settle(1.0)
         let sortedNames = pane.allItems.map(\.name)
+        let statusText = pane.statusBarText
         // Looked up by the listing's own URLs, which may be resolved (/private/var)
         // where the path that was navigated to is not.
         func url(_ name: String) -> URL? { pane.allItems.first { $0.name == name }?.url }
@@ -333,6 +334,7 @@ enum SelfTest {
         check(beta == 0, "an empty folder totals zero")
         check(cleared == nil, "turning the option off drops the totals")
         check(sortedNames == ["Beta", "Alpha"], "sorting by size orders folders by their totals")
+        check(statusText.contains("5 bytes"), "the status bar's total includes folder totals")
         if failed { exit(1) }
     }
 

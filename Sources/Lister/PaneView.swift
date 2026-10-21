@@ -376,6 +376,7 @@ final class PaneView: NSViewController {
                     guard let self, !job.isCancelled, self.currentURL == folder else { return }
                     self.folderSizes[url] = total.bytes
                     self.detailsView.setFolderSize(total.bytes, for: url)
+                    self.refreshStatusBar()
                 }
             }
             // Sorting by size is only right once every total is in. Doing it
@@ -429,7 +430,8 @@ final class PaneView: NSViewController {
             isSource: isActivePane,
             showEverything: filter.showHidden,
             formatLock: false,
-            volume: volume)
+            volume: volume,
+            folderSizes: folderSizes)
         statusBar.update(definition: statusBarDefinition, context: context)
     }
 
