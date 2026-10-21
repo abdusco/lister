@@ -289,6 +289,8 @@ check "flat view restores" $'ok\tturning flat view off restores the folder'
 output="$("$BIN" --function "Go $fixture" --verify-find --settle 0.6 2>/dev/null)"
 echo "$output"
 check "a colon opens the bar" $'ok\ta colon opens the bar'
+check "the listing clears the bar" $'ok\tthe listing stops above the open bar'
+check "the listing recovers the space" $'ok\tthe listing takes the space back when the bar closes'
 check "select mode selects as you type" $'ok\tselect mode selects the files that match as you type'
 check "return keeps the selection" $'ok\tReturn leaves the matching files selected'
 check "tilde inverts" $'ok\ta tilde selects what does not match'

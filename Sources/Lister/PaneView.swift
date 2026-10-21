@@ -25,6 +25,16 @@ final class PaneView: NSViewController {
     private var findSnapshot: Set<URL> = []
     private var lastFind = ""
     private var findMatches: [Int] = []
+    /// The listing views' bottom edges, raised while the find bar is open so it
+    /// sits below the last row instead of covering it.
+    private var contentBottoms: [NSLayoutConstraint] = []
+
+    private func setFindBarSpace(_ open: Bool) {
+        for bottom in contentBottoms { bottom.constant = open ? -28 : 0 }
+    }
+
+    /// Test access: how far the listing's bottom edge is raised for the bar.
+    var listingBottomInset: CGFloat { -(contentBottoms.first?.constant ?? 0) }
     private var detailsView: FileDetailsView!
     private var listView: FileListView!
     private var iconsView: FileIconsView!
@@ -225,9 +235,11 @@ final class PaneView: NSViewController {
 
         for child in [detailsView!, listView!, iconsView!] as [NSView] {
             contentHost.addSubview(child)
+            let bottom = child.bottomAnchor.constraint(equalTo: contentHost.bottomAnchor)
+            contentBottoms.append(bottom)
             NSLayoutConstraint.activate([
                 child.topAnchor.constraint(equalTo: contentHost.topAnchor),
-                child.bottomAnchor.constraint(equalTo: contentHost.bottomAnchor),
+                bottom,
                 child.leadingAnchor.constraint(equalTo: contentHost.leadingAnchor),
                 child.trailingAnchor.constraint(equalTo: contentHost.trailingAnchor),
             ])
@@ -794,6 +806,7 @@ final class PaneView: NSViewController {
         guard !isFinding else { return }
         activate()
         findSnapshot = Set(selectedItems.map(\.url))
+        setFindBarSpace(true)
         findBar.show(text: initial)
         findTextChanged(initial)
     }
@@ -829,6 +842,7 @@ final class PaneView: NSViewController {
     /// back, which is a choice made here; Opus's documentation does not say.
     private func endFind(keepingSelection keep: Bool) {
         findBar.hide()
+        setFindBarSpace(false)
         if !keep {
             let items = allItems
             selectRows(IndexSet(items.indices.filter { findSnapshot.contains(items[$0].url) }))
