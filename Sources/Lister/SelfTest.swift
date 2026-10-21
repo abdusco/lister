@@ -494,6 +494,8 @@ enum SelfTest {
         pane.toggleShowEverything()
         check(pane.selectedItems.count == selected, "turning Show Everything off keeps the selection")
         let home = pane.currentURL
+        check(controller.clickToolbarViewMode(.icons) && pane.viewMode == .icons, "the toolbar view buttons change the view")
+        check(controller.clickToolbarViewMode(.details) && pane.viewMode == .details, "the toolbar view buttons switch back")
         let alpha = home.appendingPathComponent("Alpha")
         pane.setViewMode(.list)
         pane.navigate(to: alpha)

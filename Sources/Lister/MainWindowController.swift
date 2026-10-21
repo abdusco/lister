@@ -659,6 +659,8 @@ extension MainWindowController: NSToolbarDelegate {
                 subitem.label = mode.displayName
                 subitem.paletteLabel = mode.displayName
                 subitem.toolTip = mode.displayName
+                subitem.target = self
+                subitem.action = #selector(tbViewModeItem(_:))
                 return subitem
             }
             group.controlRepresentation = .expanded
@@ -694,6 +696,22 @@ extension MainWindowController: NSToolbarDelegate {
     @objc private func tbCopyToOther() { activePaneRef.perform(.copyToOtherPane, on: nil) }
     @objc private func tbMoveToOther() { activePaneRef.perform(.moveToOtherPane, on: nil) }
     @objc private func tbSwap() { swapPanes() }
+
+    /// Test hook: clicks the toolbar's view-mode button for `mode`.
+    func clickToolbarViewMode(_ mode: ViewMode) -> Bool {
+        guard let group = window?.toolbar?.items.first(where: { $0.itemIdentifier == ItemID.viewMode }) as? NSToolbarItemGroup,
+              let item = group.subitems.first(where: { $0.itemIdentifier.rawValue == "viewMode.\(mode.rawValue)" }),
+              let action = item.action else { return false }
+        return NSApp.sendAction(action, to: item.target, from: item)
+    }
+
+    @objc private func tbViewModeItem(_ sender: NSToolbarItem) {
+        let prefix = "viewMode."
+        let raw = sender.itemIdentifier.rawValue
+        guard raw.hasPrefix(prefix), let mode = ViewMode(rawValue: String(raw.dropFirst(prefix.count))) else { return }
+        activePaneRef.setViewMode(mode)
+        syncToolbarViewMode()
+    }
 
     @objc private func tbViewMode(_ sender: NSToolbarItemGroup) {
         let modes = ViewMode.allCases

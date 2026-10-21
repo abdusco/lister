@@ -312,6 +312,7 @@ echo "$output"
 check "divider found" $'ok\tthe divider after a column is found under the pointer'
 check "divider fits column" $'ok\tdouble-clicking the divider shrinks a roomy column to its contents'
 check "everything keeps selection" $'ok\tShow Everything keeps the selection'
+check "toolbar view" $'ok\tthe toolbar view buttons change the view'
 check "format restored" $'ok\treturning to a folder restores its remembered view'
 check "format lock" $'ok\tthe format lock stops the format changing on navigation'
 
