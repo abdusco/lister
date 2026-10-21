@@ -186,6 +186,7 @@ final class FileColumnsView: NSView, PaneActivating {
     }
 
     private func removeColumns(from index: Int) {
+        removePreview()
         guard index < columns.count else { return }
         for column in columns[index...] { column.scroll.removeFromSuperview() }
         columns.removeSubrange(index...)
@@ -321,6 +322,8 @@ final class FileColumnsView: NSView, PaneActivating {
     /// Test hook: how many columns are open (not counting a preview).
     var columnCount: Int { columns.count }
     var hasPreview: Bool { preview != nil }
+    /// How many preview panels are in the view; there must never be more than one.
+    var previewCount: Int { canvas.subviews.filter { $0 !== preview && !($0 is NSScrollView) }.count + (preview == nil ? 0 : 1) }
     func selectItem(named name: String, inColumn index: Int) {
         guard index < columns.count, let row = columns[index].items.firstIndex(where: { $0.name == name }) else { return }
         columns[index].table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
