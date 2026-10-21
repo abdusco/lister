@@ -208,6 +208,7 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
 
     func selectRows(_ indexes: IndexSet) {
         tableView.selectRowIndexes(indexes, byExtendingSelection: false)
+        if let first = indexes.first { tableView.scrollRowToVisible(first) }
     }
 
     func item(at row: Int) -> FileItem? {

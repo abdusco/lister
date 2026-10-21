@@ -872,6 +872,40 @@ do {
                "flat view filter can apply to folders too")
 }
 
+// MARK: - Find as you type
+
+do {
+    let names = ["Alpha.jpg", "beta.JPG", "Gamma.txt", "Delta.jpg.bak", "Épsilon"]
+    checkEqual(FindAsYouType.parse(":jpg").mode == .select, true, "fayt: a colon starts select mode")
+    checkEqual(FindAsYouType.parse("#5").body, "5", "fayt: the mode key is not part of the text")
+    checkEqual(FindAsYouType.parse("abc").mode == .find, true, "fayt: other keys find")
+    checkEqual(Array(FindAsYouType.select(names, body: "*.jpg")), [0, 1], "fayt select: a wildcard matches whole names")
+    checkEqual(Array(FindAsYouType.select(names, body: ".jpg")), [0, 1, 3], "fayt select: plain text is a partial match")
+    checkEqual(Array(FindAsYouType.select(names, body: "~.jpg")), [2, 4], "fayt select: a tilde inverts")
+    checkEqual(Array(FindAsYouType.select(names, body: "")), [], "fayt select: nothing typed selects nothing")
+    checkEqual(Array(FindAsYouType.select(names, body: "~")), [], "fayt select: a lone tilde selects nothing")
+
+    let rows = 20
+    checkEqual(Array(FindAsYouType.range("5-7", count: rows, focus: 0)), [4, 5, 6], "fayt range: a span, counting from 1")
+    checkEqual(Array(FindAsYouType.range("5", count: rows, focus: 0)), [4], "fayt range: one row")
+    checkEqual(Array(FindAsYouType.range("12,14,16-18", count: rows, focus: 0)), [11, 13, 15, 16, 17], "fayt range: commas combine")
+    checkEqual(Array(FindAsYouType.range("+3", count: rows, focus: 4)), [5, 6, 7], "fayt range: + counts forward from the focus")
+    checkEqual(Array(FindAsYouType.range("-3", count: rows, focus: 4)), [1, 2, 3], "fayt range: - counts back from the focus")
+    checkEqual(Array(FindAsYouType.range("-2+2", count: rows, focus: 4)), [2, 3, 4, 5, 6], "fayt range: both sides include the focus")
+    checkEqual(Array(FindAsYouType.range("18-40", count: rows, focus: 0)), [17, 18, 19], "fayt range: clipped to the list")
+    checkEqual(Array(FindAsYouType.range("+5", count: rows, focus: 18)), [19], "fayt range: relative ranges clip too")
+    checkEqual(Array(FindAsYouType.range("x", count: rows, focus: 0)), [], "fayt range: nonsense selects nothing")
+
+    checkEqual(FindAsYouType.find(names, text: "jpg"), [0, 1, 3], "fayt find: anywhere, ignoring case")
+    checkEqual(FindAsYouType.find(names, text: "epsilon"), [4], "fayt find: ignoring accents")
+    checkEqual(FindAsYouType.find(names, text: "jpg", atStartOnly: true), [], "fayt find: start-only option")
+    checkEqual(FindAsYouType.step([0, 1, 3], from: nil, forward: true), 0, "fayt find: first match to begin with")
+    checkEqual(FindAsYouType.step([0, 1, 3], from: 1, forward: true), 3, "fayt find: F3 moves on")
+    checkEqual(FindAsYouType.step([0, 1, 3], from: 3, forward: true), 0, "fayt find: F3 wraps")
+    checkEqual(FindAsYouType.step([0, 1, 3], from: 0, forward: false), 3, "fayt find: Shift-F3 wraps back")
+    checkEqual(FindAsYouType.step([], from: 0, forward: true), nil, "fayt find: no matches, nowhere to go")
+}
+
 // MARK: - Summary
 
 print("\(checks - failures)/\(checks) checks passed")

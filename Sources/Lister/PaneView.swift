@@ -21,7 +21,10 @@ final class PaneView: NSViewController {
     private var statusAreaHeight: NSLayoutConstraint!
     private let contentHost = ActivatingView()
     private let dropOverlay = DropOverlayView()
-
+    private let findBar = FindBar()
+    private var findSnapshot: Set<URL> = []
+    private var lastFind = ""
+    private var findMatches: [Int] = []
     private var detailsView: FileDetailsView!
     private var listView: FileListView!
     private var iconsView: FileIconsView!
@@ -185,7 +188,8 @@ final class PaneView: NSViewController {
             filterField.centerYAnchor.constraint(equalTo: header.centerYAnchor),
             filterOptionsButton.centerYAnchor.constraint(equalTo: header.centerYAnchor),
             filterOptionsButton.trailingAnchor.constraint(equalTo: filterField.leadingAnchor, constant: -4),
-            filterOptionsButton.widthAnchor.constraint(equalToConstant: 20),
+            filterOptionsButton.widthAnchor.constraint(equalToConstant: 26),
+            filterOptionsButton.heightAnchor.constraint(equalToConstant: 22),
             filterCountLabel.centerYAnchor.constraint(equalTo: header.centerYAnchor),
             filterCountLabel.trailingAnchor.constraint(equalTo: filterOptionsButton.leadingAnchor, constant: -4),
             filterCountLabel.leadingAnchor.constraint(greaterThanOrEqualTo: header.leadingAnchor, constant: 8),
@@ -241,6 +245,16 @@ final class PaneView: NSViewController {
         ])
 
         statusBar.translatesAutoresizingMaskIntoConstraints = false
+
+        contentHost.addSubview(findBar)
+        NSLayoutConstraint.activate([
+            findBar.leadingAnchor.constraint(equalTo: contentHost.leadingAnchor),
+            findBar.trailingAnchor.constraint(equalTo: contentHost.trailingAnchor),
+            findBar.bottomAnchor.constraint(equalTo: contentHost.bottomAnchor),
+        ])
+        findBar.onChange = { [weak self] in self?.findTextChanged($0) }
+        findBar.onCommit = { [weak self] in self?.endFind(keepingSelection: true) }
+        findBar.onCancel = { [weak self] in self?.endFind(keepingSelection: false) }
 
         // The status bar and its separator live in a container whose height can
         // collapse, which is what `Set STATUSBAR=Off` needs. Hiding the views
@@ -768,6 +782,79 @@ final class PaneView: NSViewController {
         case .icons: iconsView.focusCollection()
         }
     }
+
+    // MARK: - Find as you type
+
+    var isFinding: Bool { !findBar.isHidden }
+
+    /// Opens the bar with `initial` already typed: a letter to find, `:` to
+    /// select by name, `#` to select by index.
+    func beginFind(initial: String) {
+        guard !isFinding else { return }
+        activate()
+        findSnapshot = Set(selectedItems.map(\.url))
+        findBar.show(text: initial)
+        findTextChanged(initial)
+    }
+
+    private func findTextChanged(_ text: String) {
+        let items = allItems
+        let names = items.map(\.name)
+        let (mode, body) = FindAsYouType.parse(text)
+        switch mode {
+        case .find:
+            lastFind = text
+            findMatches = FindAsYouType.find(names, text: text)
+            if let first = FindAsYouType.step(findMatches, from: nil, forward: true) {
+                selectRows(IndexSet(integer: first))
+            } else {
+                deselectAll()
+            }
+            findBar.setHint(text.isEmpty ? "" : "\(findMatches.count) match\(findMatches.count == 1 ? "" : "es")")
+        case .select:
+            let rows = FindAsYouType.select(names, body: body)
+            selectRows(rows)
+            findBar.setHint(body.isEmpty ? "type a name or pattern" : "\(rows.count) selected")
+        case .range:
+            let selected = Set(selectedItems.map(\.url))
+            let focus = items.firstIndex { findSnapshot.contains($0.url) || selected.contains($0.url) } ?? 0
+            let rows = FindAsYouType.range(body, count: items.count, focus: focus)
+            selectRows(rows)
+            findBar.setHint(body.isEmpty ? "e.g. 5-10, +10, -5" : "\(rows.count) selected")
+        }
+    }
+
+    /// Return keeps what the bar selected. Escape puts the earlier selection
+    /// back, which is a choice made here; Opus's documentation does not say.
+    private func endFind(keepingSelection keep: Bool) {
+        findBar.hide()
+        if !keep {
+            let items = allItems
+            selectRows(IndexSet(items.indices.filter { findSnapshot.contains(items[$0].url) }))
+        }
+        findSnapshot = []
+        focusContent()
+    }
+
+    /// F3 and Shift-F3: on to the next match of the last Find.
+    func findNext(forward: Bool) {
+        guard !lastFind.isEmpty else { return }
+        findMatches = FindAsYouType.find(allItems.map(\.name), text: lastFind)
+        let current = selectedItems.first.flatMap { item in allItems.firstIndex(of: item) }
+        if let next = FindAsYouType.step(findMatches, from: current, forward: forward) {
+            selectRows(IndexSet(integer: next))
+        }
+    }
+
+    /// Test access: types into the bar as a person would.
+    func typeIntoFindBar(_ text: String) {
+        beginFind(initial: String(text.prefix(1)))
+        findBar.field.stringValue = text
+        findTextChanged(text)
+    }
+
+    func commitFind() { endFind(keepingSelection: true) }
+    func cancelFind() { endFind(keepingSelection: false) }
 
     func focusFilter() {
         view.window?.makeFirstResponder(filterField)

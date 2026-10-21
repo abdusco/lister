@@ -286,6 +286,16 @@ check "flat view lists nested files" $'ok\tflat view shows nested files and no f
 check "flat view cycles" $'ok\tthe cycle command leaves Mixed (No Folders) for Off'
 check "flat view restores" $'ok\tturning flat view off restores the folder'
 
+output="$("$BIN" --function "Go $fixture" --verify-find --settle 0.6 2>/dev/null)"
+echo "$output"
+check "a colon opens the bar" $'ok\ta colon opens the bar'
+check "select mode selects as you type" $'ok\tselect mode selects the files that match as you type'
+check "return keeps the selection" $'ok\tReturn leaves the matching files selected'
+check "tilde inverts" $'ok\ta tilde selects what does not match'
+check "escape restores" $'ok\tEscape puts the earlier selection back'
+check "range mode" $'ok\trange mode selects by index'
+check "find mode" $'ok\ttyping a letter finds and selects the first match'
+
 output="$("$BIN" --function "Go $fixture" --verify-quicklook --settle 0.6 2>/dev/null)"
 echo "$output"
 check "quick look accepts the panel" $'ok\tthe window controller accepts control of the Quick Look panel'

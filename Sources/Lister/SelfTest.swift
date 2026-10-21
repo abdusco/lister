@@ -46,6 +46,8 @@ enum SelfTest {
         /// way a person would. Controls wired to the wrong pane only misbehave
         /// under a real click, so this is how that gets caught.
         case click(String)
+        /// Opens the find bar with this text typed, leaving it open for a capture.
+        case findBar(String)
         case verifyLister
         case verifyFilter
         case verifyCloseTab
@@ -53,6 +55,7 @@ enum SelfTest {
         case verifyFriendlyDates
         case verifyFlatView
         case verifyQuickLook
+        case verifyFind
         case verifySwap
         case verifySidebar
         case verifyBatchRename
@@ -83,11 +86,14 @@ enum SelfTest {
         while index < arguments.count {
             let argument = arguments[index]
             switch argument {
-            case "--function", "--capture", "--settle", "--click":
+            case "--function", "--capture", "--settle", "--click", "--find-bar":
                 guard index + 1 < arguments.count else { break }
                 let value = arguments[index + 1]
                 index += 1
                 switch argument {
+                case "--find-bar":
+                    options.steps.append(.findBar(value))
+                    requested = true
                 case "--function":
                     options.steps.append(.function(value))
                     requested = true
@@ -117,6 +123,8 @@ enum SelfTest {
             case "--verify-folder-sizes":
                 options.steps.append(.verifyFolderSizes)
                 requested = true
+            case "--verify-find":
+                options.steps.append(.verifyFind)
             case "--verify-quicklook":
                 options.steps.append(.verifyQuickLook)
             case "--verify-flat-view":
@@ -175,6 +183,8 @@ enum SelfTest {
                 let report = OpusRunner(controller: controller).run(function)
                 let oneLine = function.replacingOccurrences(of: "\n", with: " | ")
                 print("function\t\(oneLine)\t\(report.summary)")
+            case .findBar(let text):
+                controller.activePaneRef.typeIntoFindBar(text)
             case .click(let label):
                 print("click\t\(label)\t\(click(label, in: controller))")
             case .verifyLister:
@@ -185,6 +195,8 @@ enum SelfTest {
                 verifyCloseTab(controller)
             case .verifyFolderSizes:
                 verifyFolderSizes(controller)
+            case .verifyFind:
+                verifyFind(controller)
             case .verifyQuickLook:
                 verifyQuickLook(controller)
             case .verifyFlatView:
@@ -445,6 +457,59 @@ enum SelfTest {
 
     /// Runs `Set FRIENDLYDATES` and reads back what the listing would print for a
     /// file modified just now, then restores the person's real preference.
+    private static func verifyFind(_ controller: MainWindowController) {
+        let pane = controller.activePaneRef
+        func settle(_ seconds: TimeInterval = 0.2) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)) }
+        func selected() -> [String] { pane.selectedItems.map(\.name).sorted() }
+        var failed = false
+        func check(_ condition: Bool, _ message: String) {
+            print("\(condition ? "ok" : "FAIL")\t\(message)")
+            if !condition { failed = true }
+        }
+        func press(_ characters: String, code: UInt16 = 0) -> Bool {
+            let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                                         timestamp: 0, windowNumber: controller.window?.windowNumber ?? 0,
+                                         context: nil, characters: characters, charactersIgnoringModifiers: characters,
+                                         isARepeat: false, keyCode: code)!
+            return PaneKeys.handle(event)
+        }
+
+        pane.deselectAll()
+        check(press(":"), "a colon is taken by the file display")
+        check(pane.isFinding, "a colon opens the bar")
+        pane.typeIntoFindBar(":.txt")
+        settle()
+        check(selected() == ["one.txt", "two.txt"], "select mode selects the files that match as you type")
+        pane.commitFind()
+        settle()
+        check(!pane.isFinding, "Return closes the bar")
+        check(selected() == ["one.txt", "two.txt"], "Return leaves the matching files selected")
+
+        pane.beginFind(initial: ":")
+        pane.typeIntoFindBar(":~.txt")
+        settle()
+        check(!selected().contains("one.txt") && !selected().isEmpty, "a tilde selects what does not match")
+        pane.cancelFind()
+        settle()
+        check(selected() == ["one.txt", "two.txt"], "Escape puts the earlier selection back")
+
+        pane.beginFind(initial: "#")
+        pane.typeIntoFindBar("#1-2")
+        settle()
+        check(pane.selectedItems.count == 2, "range mode selects by index")
+        pane.commitFind()
+
+        pane.deselectAll()
+        pane.beginFind(initial: "t")
+        pane.typeIntoFindBar("tw")
+        settle()
+        check(selected() == ["two.txt"], "typing a letter finds and selects the first match")
+        pane.commitFind()
+        check(press("*"), "an asterisk goes to the filter field")
+        pane.deselectAll()
+        if failed { exit(1) }
+    }
+
     private static func verifyQuickLook(_ controller: MainWindowController) {
         let pane = controller.activePaneRef
         pane.selectAll()

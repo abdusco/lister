@@ -74,19 +74,66 @@ final class ActivatingTableView: NSTableView, PaneActivating {
 
     override func keyDown(with event: NSEvent) {
         onPaneActivate?()
-        if QuickLookKey.isSpace(event) { return QuickLookKey.toggle() }
+        if PaneKeys.handle(event) { return }
         super.keyDown(with: event)
     }
 }
 
-/// Space previews the selection with Quick Look, in every file display.
-enum QuickLookKey {
-    static func isSpace(_ event: NSEvent) -> Bool {
-        event.keyCode == 49 && event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty
-    }
+/// Keyboard commands for every file display: Opus's navigation keys, its
+/// function keys, Quick Look on Space, and typing to find, select (`:`) or
+/// select by index (`#`).
+enum PaneKeys {
+    static func handle(_ event: NSEvent) -> Bool {
+        guard let controller = event.window?.windowController as? MainWindowController else { return false }
+        let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        let pane = controller.activePaneRef
 
-    static func toggle() {
-        NSApp.sendAction(#selector(MainWindowController.toggleQuickLook(_:)), to: nil, from: nil)
+        switch (event.keyCode, modifiers) {
+        case (49, []):
+            controller.toggleQuickLook(nil)
+        case (36, []), (76, []):
+            controller.openSelection(nil)
+        case (51, []):
+            controller.goUp(nil)
+        case (126, [.command]):
+            controller.goUp(nil)
+        case (125, [.command]):
+            controller.openSelection(nil)
+        case (123, [.command]):
+            controller.goBack(nil)
+        case (124, [.command]):
+            controller.goForward(nil)
+        case (48, []), (48, [.shift]):
+            controller.goToOtherPane(nil)
+        case (48, [.control]):
+            controller.cycleTab()
+        case (120, []):
+            controller.renameSelection(nil)
+        case (96, []):
+            controller.copyToOtherPane(nil)
+        case (97, []):
+            controller.moveToOtherPane(nil)
+        case (98, []):
+            controller.newFolder(nil)
+        case (100, []):
+            controller.trashSelection(nil)
+        case (99, []):
+            pane.findNext(forward: true)
+        case (99, [.shift]):
+            pane.findNext(forward: false)
+        default:
+            guard modifiers.subtracting(.shift).isEmpty,
+                  let text = event.characters, text.count == 1,
+                  let scalar = text.unicodeScalars.first,
+                  !CharacterSet.controlCharacters.contains(scalar),
+                  !(0xF700...0xF8FF).contains(scalar.value) else { return false }
+            if text == "*" {
+                controller.focusFilter(nil)
+            } else {
+                pane.beginFind(initial: text)
+            }
+        }
+        return true
     }
 }
 
@@ -95,7 +142,7 @@ final class ActivatingCollectionView: NSCollectionView, PaneActivating {
 
     override func keyDown(with event: NSEvent) {
         onPaneActivate?()
-        if QuickLookKey.isSpace(event) { return QuickLookKey.toggle() }
+        if PaneKeys.handle(event) { return }
         super.keyDown(with: event)
     }
 

@@ -607,9 +607,11 @@ extension MainWindowController: NSToolbarDelegate {
         // Standard toolbar items rather than custom button views, so AppKit
         // styles them: hover highlights, correct metrics and the overflow menu
         // all come from the toolbar itself.
+        // Bordered, so the whole button is clickable: an unbordered item is only
+        // as big as its 15 pt glyph.
         func configure(_ symbol: String, _ label: String, _ action: Selector, tooltip: String) {
             item.image = Symbol.image(symbol, size: 15)
-            item.isBordered = false
+            item.isBordered = true
             item.label = label
             item.paletteLabel = label
             item.toolTip = tooltip

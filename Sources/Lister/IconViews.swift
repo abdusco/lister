@@ -104,6 +104,7 @@ final class FileListView: NSView, NSTableViewDataSource, NSTableViewDelegate, Pa
     func selectAll() { tableView.selectAll(nil) }
     func selectRows(_ indexes: IndexSet) {
         tableView.selectRowIndexes(indexes, byExtendingSelection: false)
+        if let first = indexes.first { tableView.scrollRowToVisible(first) }
     }
     func focusTable() { window?.makeFirstResponder(tableView) }
 
@@ -233,6 +234,9 @@ final class FileIconsView: NSView, NSCollectionViewDataSource, NSCollectionViewD
 
     func selectRows(_ indexes: IndexSet) {
         collectionView.selectionIndexPaths = Set(indexes.map { IndexPath(item: $0, section: 0) })
+        if let first = indexes.first {
+            collectionView.scrollToItems(at: [IndexPath(item: first, section: 0)], scrollPosition: .nearestHorizontalEdge)
+        }
     }
 
     func focusCollection() {
