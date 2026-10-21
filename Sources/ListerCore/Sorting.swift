@@ -58,6 +58,8 @@ public struct FileFilter: Equatable, Sendable {
     /// Temporarily hide every file, or every folder.
     public var hideFiles = false
     public var hideFolders = false
+    /// Opus's "Filter folders in Flat view", off by default.
+    public var filterFoldersInFlatView = false
 
     /// File types to show, as `FileTypeGroup.token(for:)` / `FileTypes.token(ext:)`
     /// strings. Empty shows everything.
@@ -85,12 +87,18 @@ public struct FileFilter: Equatable, Sendable {
     }
 
     /// The items this filter lets through.
-    public func apply(to items: [FileItem]) -> [FileItem] {
+    ///
+    /// In a flat listing, folders are left out of the pattern unless
+    /// `filterFoldersInFlatView` is on, because a folder filtered out would take
+    /// every file inside it along.
+    public func apply(to items: [FileItem], flat: Bool = false) -> [FileItem] {
         let matcher = matcher()
+        let exemptFolders = flat && !filterFoldersInFlatView
         return items.filter { item in
             if !showHidden && item.isHidden { return false }
             if hideFiles && !item.isDirectory { return false }
             if hideFolders && item.isDirectory { return false }
+            if item.isDirectory && exemptFolders { return true }
             if !types.isEmpty && !item.isDirectory && !types.contains(where: { FileTypes.matches(item, token: $0) }) {
                 return false
             }

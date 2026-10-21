@@ -858,6 +858,13 @@ do {
     let deep = DirectoryModel.read(url: root, order: .default, filter: FileFilter(), flat: .mixed).visibleItems.first { $0.name == "deep.txt" }!
     checkEqual(deep.location(relativeTo: root), "a/b", "location is the folder relative to the base")
     checkEqual(FlatView.off.next.next.next, FlatView.off, "the flat view button cycles through three modes")
+    var narrowed = FileFilter(pattern: "*.txt")
+    let flatItems = DirectoryModel.read(url: root, order: .default, filter: FileFilter(), flat: .mixed).visibleItems
+    checkEqual(narrowed.apply(to: flatItems, flat: true).map(\.name).sorted(), ["a", "b", "deep.txt", "mid.txt", "top.txt"],
+               "flat view filter leaves folders alone by default")
+    narrowed.filterFoldersInFlatView = true
+    checkEqual(narrowed.apply(to: flatItems, flat: true).map(\.name).sorted(), ["deep.txt", "mid.txt", "top.txt"],
+               "flat view filter can apply to folders too")
 }
 
 // MARK: - Summary

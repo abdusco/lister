@@ -137,7 +137,7 @@ public final class DirectoryModel {
         }
 
         let all = FileSorter.sort(collected, by: order)
-        let visible = filter.apply(to: all)
+        let visible = filter.apply(to: all, flat: flat != .off)
 
         return DirectoryListing(url: url,
                                 allItems: all,

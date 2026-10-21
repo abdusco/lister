@@ -389,7 +389,7 @@ final class PaneView: NSViewController {
             return
         }
         let sorted = FileSorter.sort(listing.allItems, by: sortOrder, folderSizes: folderSizes)
-        let visible = filter.apply(to: sorted)
+        let visible = filter.apply(to: sorted, flat: flatView != .off)
         self.listing = DirectoryListing(url: listing.url,
                                         allItems: sorted,
                                         visibleItems: visible,
@@ -524,6 +524,7 @@ final class PaneView: NSViewController {
         menu.addItem(.separator())
         option("Hide Files", \.hideFiles)
         option("Hide Folders", \.hideFolders)
+        if flatView != .off { option("Filter Folders in Flat View", \.filterFoldersInFlatView) }
         menu.addItem(.separator())
 
         let types = NSMenuItem(title: "File Types", action: nil, keyEquivalent: "")

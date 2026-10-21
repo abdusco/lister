@@ -87,6 +87,17 @@ private func currentController(sender: Any?) -> MainWindowController? {
     return nil
 }
 
+extension MainWindowController: NSMenuItemValidation {
+    /// Puts a check mark against the active pane's Flat View mode.
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(FileCommandActions.setFlatView(_:)),
+           let raw = item.representedObject as? String {
+            item.state = raw == activePaneRef.flatView.rawValue ? .on : .off
+        }
+        return true
+    }
+}
+
 extension MainWindowController: FileCommandActions {
 
     // MARK: Windows and tabs
