@@ -108,8 +108,13 @@ public struct StatusBarContext: Sendable {
     public var selectedFolders: Int { selectedItems.lazy.filter(\.isDirectory).count }
     public var selectedFiles: Int { selectedItemsCount - selectedFolders }
 
-    public var hiddenItems: Int { allItems.lazy.filter(\.isHidden).count }
-    public var hiddenFolders: Int { allItems.lazy.filter { $0.isHidden && $0.isDirectory }.count }
+    /// Items hidden by filters: in the full listing but not shown.
+    private var hidden: [FileItem] {
+        let shown = Set(visibleItems.map(\.url))
+        return allItems.filter { !shown.contains($0.url) }
+    }
+    public var hiddenItems: Int { hidden.count }
+    public var hiddenFolders: Int { hidden.lazy.filter(\.isDirectory).count }
     public var hiddenFiles: Int { hiddenItems - hiddenFolders }
 
     /// Number of groups the listing is broken into. The clone does not group
@@ -134,8 +139,8 @@ public struct StatusBarContext: Sendable {
     public var selectedFileBytes: Int64 { Self.fileBytes(selectedItems) }
     public var selectedFolderBytes: Int64 { folderBytes(selectedItems) }
     public var selectedBytes: Int64 { selectedFileBytes + selectedFolderBytes }
-    public var hiddenFileBytes: Int64 { Self.fileBytes(allItems.filter(\.isHidden)) }
-    public var hiddenFolderBytes: Int64 { folderBytes(allItems.filter(\.isHidden)) }
+    public var hiddenFileBytes: Int64 { Self.fileBytes(hidden) }
+    public var hiddenFolderBytes: Int64 { folderBytes(hidden) }
     public var hiddenBytes: Int64 { hiddenFileBytes + hiddenFolderBytes }
 
     // MARK: Derived text
