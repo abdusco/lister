@@ -117,6 +117,8 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
 
         scroll.documentView = tableView
         scroll.hasVerticalScroller = true
+        scroll.hasHorizontalScroller = true
+        scroll.horizontalScrollElasticity = .none
         scroll.autohidesScrollers = true
         scroll.translatesAutoresizingMaskIntoConstraints = false
         scroll.borderType = .noBorder
@@ -301,13 +303,6 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         return cell
     }
 
-    func tableView(_ tableView: NSTableView, rowActionsForRow row: Int, edge: NSTableView.RowActionEdge) -> [NSTableViewRowAction] {
-        let trash = NSTableViewRowAction(style: .destructive, title: "Delete") { [weak self] _, row in
-            guard let self, row < self.items.count else { return }
-            self.onContextAction?(.delete, self.items[row])
-        }
-        return [trash]
-    }
 }
 
 /// Name column cell: icon with a Finder-like tint plus the file name.

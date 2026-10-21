@@ -49,7 +49,7 @@ public final class DirectoryModel {
     public func load(url: URL,
                      order: ListingSort,
                      filter: FileFilter,
-                     completion: @escaping @Sendable (DirectoryListing) -> Void) {
+                     completion: @escaping @MainActor @Sendable (DirectoryListing) -> Void) {
         queue.async {
             let listing = Self.read(url: url, order: order, filter: filter)
             DispatchQueue.main.async { completion(listing) }

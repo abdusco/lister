@@ -11,6 +11,7 @@ final class PaneView: NSViewController {
     // MARK: - Controls
 
     private let pathBar = PathBar()
+    let tabBar = FolderTabBar()
     private let filterField = NSSearchField()
     private let statusBar = StatusBarView()
     private let statusSeparator = Separator.horizontal()
@@ -37,6 +38,39 @@ final class PaneView: NSViewController {
     private var filter = FileFilter(pattern: "", showHidden: Preferences.shared.showHidden)
     private var isActivePane = false
     private var historyCursorInvoked = false
+    private var loadGeneration = 0
+    private var pendingSelection: Set<URL>?
+
+    struct TabState {
+        var url: URL
+        var back: [URL] = []
+        var forward: [URL] = []
+        var viewMode: ViewMode
+        var sortOrder: ListingSort
+        var filter: FileFilter
+        var selection: Set<URL> = []
+    }
+
+    func captureTab() -> TabState {
+        TabState(url: currentURL, back: backStack, forward: forwardStack,
+                 viewMode: viewMode, sortOrder: sortOrder, filter: filter,
+                 selection: pendingSelection ?? Set(selectedItems.map(\.url)))
+    }
+
+    func restoreTab(_ state: TabState) {
+        currentURL = state.url
+        backStack = state.back
+        forwardStack = state.forward
+        viewMode = state.viewMode
+        sortOrder = state.sortOrder
+        filter = state.filter
+        filterField.stringValue = filter.pattern
+        pendingSelection = state.selection
+        listing = nil
+        applyViewMode()
+        pathBar.update(url: currentURL)
+        reload()
+    }
     /// The current folder's volume, read once per folder for the status bar.
     private var volume: VolumeInfo?
     /// The parsed status bar definition, re-read when the preference changes so
@@ -71,21 +105,6 @@ final class PaneView: NSViewController {
             self?.activate()
             self?.navigate(to: url)
         }
-        // Navigation buttons belong to their own pane, so a click always moves
-        // the pane it is in — and makes that pane the source, since clicking in
-        // a pane is what selects it everywhere else.
-        pathBar.onBack = { [weak self] in
-            self?.activate()
-            self?.goBack()
-        }
-        pathBar.onForward = { [weak self] in
-            self?.activate()
-            self?.goForward()
-        }
-        pathBar.onUp = { [weak self] in
-            self?.activate()
-            self?.goUp()
-        }
 
         filterField.placeholderString = "Filter"
         filterField.translatesAutoresizingMaskIntoConstraints = false
@@ -97,9 +116,7 @@ final class PaneView: NSViewController {
         filterField.setContentHuggingPriority(.defaultHigh, for: .horizontal)
         filterField.setContentCompressionResistancePriority(.required, for: .horizontal)
 
-        // The filter sits above the file display, as Opus's filter bar does, with
-        // the tab bar to come on its left. Explicit constraints rather than a
-        // stack view, so the field keeps its width instead of being stretched.
+        // Keep the filter's width bounded independently of the folder tabs.
         let header = NSView()
         header.translatesAutoresizingMaskIntoConstraints = false
         header.addSubview(filterField)
@@ -183,6 +200,7 @@ final class PaneView: NSViewController {
         container.addSubview(pathBar)
         container.addSubview(header)
         container.addSubview(contentHost)
+        container.addSubview(tabBar)
         container.addSubview(statusArea)
 
         NSLayoutConstraint.activate([
@@ -197,7 +215,11 @@ final class PaneView: NSViewController {
             contentHost.topAnchor.constraint(equalTo: header.bottomAnchor),
             contentHost.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             contentHost.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            contentHost.bottomAnchor.constraint(equalTo: statusArea.topAnchor),
+            contentHost.bottomAnchor.constraint(equalTo: tabBar.topAnchor),
+
+            tabBar.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            tabBar.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            tabBar.bottomAnchor.constraint(equalTo: statusArea.topAnchor),
 
             statusArea.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             statusArea.trailingAnchor.constraint(equalTo: container.trailingAnchor),
@@ -261,6 +283,9 @@ final class PaneView: NSViewController {
             forwardStack.removeAll()
         }
         currentURL = target
+        pendingSelection = []
+        pathBar.update(url: currentURL)
+        NotificationCenter.default.post(name: .paneDidNavigate, object: self)
         reload()
     }
 
@@ -268,8 +293,10 @@ final class PaneView: NSViewController {
         let url = currentURL
         let order = sortOrder
         let filter = self.filter
+        loadGeneration += 1
+        let generation = loadGeneration
         model.load(url: url, order: order, filter: filter) { [weak self] result in
-            guard let self, self.currentURL == result.url else { return }
+            guard let self, self.currentURL == result.url, self.loadGeneration == generation else { return }
             self.listing = result
             self.applyListing()
         }
@@ -300,15 +327,16 @@ final class PaneView: NSViewController {
 
     private func applyListing() {
         guard let listing else { return }
-        pathBar.update(url: currentURL,
-                       canGoBack: !backStack.isEmpty,
-                       canGoForward: !forwardStack.isEmpty,
-                       canGoUp: PathUtil.parent(of: currentURL) != nil)
+        pathBar.update(url: currentURL)
 
         let items = listing.visibleItems
         detailsView.update(items: items, baseURL: currentURL, sortOrder: sortOrder)
         listView.update(items: items, baseURL: currentURL)
         iconsView.update(items: items, baseURL: currentURL)
+        if let selection = pendingSelection {
+            pendingSelection = nil
+            selectRows(IndexSet(items.indices.filter { selection.contains(items[$0].url) }))
+        }
 
         // Reading the volume is a filesystem call, so it is done once per folder
         // rather than on every selection change.
@@ -367,6 +395,9 @@ final class PaneView: NSViewController {
         guard let previous = backStack.popLast() else { return }
         forwardStack.append(currentURL)
         currentURL = previous
+        pendingSelection = []
+        pathBar.update(url: currentURL)
+        NotificationCenter.default.post(name: .paneDidNavigate, object: self)
         reload()
     }
 
@@ -374,6 +405,9 @@ final class PaneView: NSViewController {
         guard let next = forwardStack.popLast() else { return }
         backStack.append(currentURL)
         currentURL = next
+        pendingSelection = []
+        pathBar.update(url: currentURL)
+        NotificationCenter.default.post(name: .paneDidNavigate, object: self)
         reload()
     }
 

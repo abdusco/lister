@@ -16,8 +16,8 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
     var activePaneRef: PaneView { leftPane.isSource ? leftPane : rightPane }
 
     /// Per-pane tab stacks mirroring Opus's tab bar.
-    private var leftTabs: [URL] = []
-    private var rightTabs: [URL] = []
+    private var leftTabs: [PaneView.TabState] = []
+    private var rightTabs: [PaneView.TabState] = []
     private var leftTabIndex = 0
     private var rightTabIndex = 0
 
@@ -104,6 +104,18 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
             pane.onRequestNewTab = { [weak self] url in
                 self?.newTab(in: pane, url: url)
             }
+            pane.tabBar.onNew = { [weak self, weak pane] in
+                guard let self, let pane else { return }
+                self.newTab(in: pane)
+            }
+            pane.tabBar.onSelect = { [weak self, weak pane] index in
+                guard let self, let pane else { return }
+                self.selectTab(in: pane, index: index)
+            }
+            pane.tabBar.onClose = { [weak self, weak pane] index in
+                guard let self, let pane else { return }
+                self.closeTab(in: pane, index: index)
+            }
         }
 
         let leftContainer = paneContainer(for: leftPane)
@@ -177,14 +189,18 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
             guard let self, let pane = note.object as? PaneView else { return }
             self.leftPane.setActive(pane === self.leftPane)
             self.rightPane.setActive(pane === self.rightPane)
+            self.refreshTabs()
             self.updateTitle()
         }
 
         // Navigating the active pane changes the title too, not just focusing
         // another pane.
         NotificationCenter.default.addObserver(forName: .paneDidNavigate, object: nil, queue: .main) { [weak self] note in
-            guard let self, let pane = note.object as? PaneView, pane === self.activePaneRef else { return }
-            self.updateTitle()
+            guard let self, let pane = note.object as? PaneView,
+                  pane === self.leftPane || pane === self.rightPane else { return }
+            self.saveTab(in: pane)
+            self.refreshTabs()
+            if pane === self.activePaneRef { self.updateTitle() }
         }
     }
 
@@ -217,10 +233,11 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
     }
 
     private func buildTabs() {
-        leftTabs = [leftPane.directoryURL]
-        rightTabs = [rightPane.directoryURL]
+        leftTabs = [leftPane.captureTab()]
+        rightTabs = [rightPane.captureTab()]
         leftTabIndex = 0
         rightTabIndex = 0
+        refreshTabs()
     }
 
     private func restorePaths() {
@@ -231,29 +248,28 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
     // MARK: - Tabs
 
     private func newTab(in pane: PaneView, url: URL? = nil) {
-        let target = url ?? pane.directoryURL
+        saveTab(in: pane)
+        var state = pane.captureTab()
+        state.url = PathUtil.normalize(url ?? pane.directoryURL)
+        state.back = []
+        state.forward = []
+        state.selection = []
         if pane === leftPane {
-            leftTabs.append(target)
+            leftTabs.append(state)
             leftTabIndex = leftTabs.count - 1
         } else {
-            rightTabs.append(target)
+            rightTabs.append(state)
             rightTabIndex = rightTabs.count - 1
         }
-        pane.navigate(to: target)
+        pane.restoreTab(state)
+        makeSource(pane)
+        refreshTabs()
         updateTitle()
     }
 
     /// Opens `url` as a new tab on the active pane.
     func openInNewTab(url: URL) {
-        if activePaneRef === leftPane {
-            leftTabs.append(url)
-            leftTabIndex = leftTabs.count - 1
-        } else {
-            rightTabs.append(url)
-            rightTabIndex = rightTabs.count - 1
-        }
-        activePaneRef.navigate(to: url)
-        updateTitle()
+        newTab(in: activePaneRef, url: url)
     }
 
     /// Opens a new Lister and navigates its active pane to `url`.
@@ -269,27 +285,67 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
     }
 
     func closeCurrentTab() {
-        if activePaneRef === leftPane {
-            guard leftTabs.count > 1 else { return }
-            leftTabs.remove(at: leftTabIndex)
-            leftTabIndex = max(0, leftTabIndex - 1)
-            leftPane.navigate(to: leftTabs[leftTabIndex])
-        } else {
-            guard rightTabs.count > 1 else { return }
-            rightTabs.remove(at: rightTabIndex)
-            rightTabIndex = max(0, rightTabIndex - 1)
-            rightPane.navigate(to: rightTabs[rightTabIndex])
-        }
+        closeTab(in: activePaneRef, index: activePaneRef === leftPane ? leftTabIndex : rightTabIndex)
     }
 
     func cycleTab() {
-        if activePaneRef === leftPane, leftTabs.count > 1 {
-            leftTabIndex = (leftTabIndex + 1) % leftTabs.count
-            leftPane.navigate(to: leftTabs[leftTabIndex])
-        } else if rightTabs.count > 1 {
-            rightTabIndex = (rightTabIndex + 1) % rightTabs.count
-            rightPane.navigate(to: rightTabs[rightTabIndex])
+        let left = activePaneRef === leftPane
+        let count = left ? leftTabs.count : rightTabs.count
+        guard count > 1 else { return }
+        selectTab(in: activePaneRef, index: ((left ? leftTabIndex : rightTabIndex) + 1) % count)
+    }
+
+    private func saveTab(in pane: PaneView) {
+        if pane === leftPane, leftTabs.indices.contains(leftTabIndex) {
+            leftTabs[leftTabIndex] = pane.captureTab()
+        } else if pane === rightPane, rightTabs.indices.contains(rightTabIndex) {
+            rightTabs[rightTabIndex] = pane.captureTab()
         }
+    }
+
+    private func selectTab(in pane: PaneView, index: Int) {
+        let left = pane === leftPane
+        let tabs = left ? leftTabs : rightTabs
+        guard tabs.indices.contains(index) else { return }
+        let current = left ? leftTabIndex : rightTabIndex
+        if index != current {
+            saveTab(in: pane)
+            if left { leftTabIndex = index } else { rightTabIndex = index }
+            pane.restoreTab(tabs[index])
+        }
+        makeSource(pane)
+        refreshTabs()
+    }
+
+    private func closeTab(in pane: PaneView, index: Int) {
+        let left = pane === leftPane
+        saveTab(in: pane)
+        var tabs = left ? leftTabs : rightTabs
+        guard tabs.count > 1, tabs.indices.contains(index) else { return }
+        let oldIndex = left ? leftTabIndex : rightTabIndex
+        tabs.remove(at: index)
+        let nextIndex = index < oldIndex ? oldIndex - 1 : min(oldIndex, tabs.count - 1)
+        if left {
+            leftTabs = tabs
+            leftTabIndex = nextIndex
+        } else {
+            rightTabs = tabs
+            rightTabIndex = nextIndex
+        }
+        if index == oldIndex { pane.restoreTab(tabs[nextIndex]) }
+        makeSource(pane)
+        refreshTabs()
+    }
+
+    private func refreshTabs() {
+        leftPane.tabBar.update(urls: leftTabs.map(\.url), selected: leftTabIndex,
+                               source: leftPane.isSource, side: "left")
+        rightPane.tabBar.update(urls: rightTabs.map(\.url), selected: rightTabIndex,
+                                source: rightPane.isSource, side: "right")
+    }
+
+    var tabSummary: String {
+        "tabs=\(leftTabs.count),\(rightTabs.count) activeTabs=\(leftTabIndex + 1),\(rightTabIndex + 1)"
     }
 
     // MARK: - Window state

@@ -1,24 +1,14 @@
 import AppKit
 import ListerCore
 
-/// Breadcrumb path control: back/forward/up, then one button per path component.
+/// Breadcrumb path control. Navigation buttons live in the Lister toolbar.
 ///
 /// This is Opus's "Path Bar" toolbar mode — always visible, click any segment to
 /// jump, and the trailing empty area doubles as the place to drop a folder.
 final class PathBar: ActivatingView {
-    private let backButton = Symbol.button("chevron.backward", accessibility: "Back", target: nil, action: nil)
-    private let forwardButton = Symbol.button("chevron.forward", accessibility: "Forward", target: nil, action: nil)
-    private let upButton = Symbol.button("arrow.up", accessibility: "Enclosing Folder", target: nil, action: nil)
     private let crumbStack = NSStackView()
-    private let trailing = NSView()
 
     var onNavigate: ((URL) -> Void)?
-    /// Navigation for the pane this bar belongs to. These are callbacks rather
-    /// than the responder chain or a notification because the path bar is
-    /// per-pane: a click on this pane's Up must never move the other one.
-    var onBack: (() -> Void)?
-    var onForward: (() -> Void)?
-    var onUp: (() -> Void)?
 
     private var currentURL: URL = PathUtil.normalize(URL(fileURLWithPath: NSHomeDirectory()))
 
@@ -36,26 +26,11 @@ final class PathBar: ActivatingView {
         translatesAutoresizingMaskIntoConstraints = false
         heightAnchor.constraint(equalToConstant: 30).isActive = true
 
-        // The buttons act on this bar's own pane, not on whichever pane happens
-        // to hold focus.
-        for button in [backButton, forwardButton, upButton] {
-            button.target = self
-            button.bezelStyle = .texturedRounded
-        }
-        backButton.action = #selector(back)
-        forwardButton.action = #selector(forward)
-        upButton.action = #selector(up)
-
         crumbStack.orientation = .horizontal
         crumbStack.alignment = .centerY
         crumbStack.spacing = 0
         crumbStack.translatesAutoresizingMaskIntoConstraints = false
         crumbStack.setContentHuggingPriority(.defaultLow, for: .horizontal)
-
-        let leading = NSStackView(views: [backButton, forwardButton, upButton])
-        leading.orientation = .horizontal
-        leading.spacing = 2
-        leading.translatesAutoresizingMaskIntoConstraints = false
 
         let scroll = NSScrollView()
         scroll.hasHorizontalScroller = false
@@ -70,17 +45,10 @@ final class PathBar: ActivatingView {
         clipContent.addSubview(crumbStack)
         scroll.documentView = clipContent
 
-        trailing.translatesAutoresizingMaskIntoConstraints = false
-        trailing.setContentHuggingPriority(.defaultLow, for: .horizontal)
-
-        addSubview(leading)
         addSubview(scroll)
 
         NSLayoutConstraint.activate([
-            leading.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
-            leading.centerYAnchor.constraint(equalTo: centerYAnchor),
-
-            scroll.leadingAnchor.constraint(equalTo: leading.trailingAnchor, constant: 6),
+            scroll.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
             scroll.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
             scroll.topAnchor.constraint(equalTo: topAnchor, constant: 2),
             scroll.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -2),
@@ -95,14 +63,8 @@ final class PathBar: ActivatingView {
     }
 
     /// Rebuilds the breadcrumbs for a new location.
-    func update(url: URL,
-                canGoBack: Bool,
-                canGoForward: Bool,
-                canGoUp: Bool) {
+    func update(url: URL) {
         currentURL = url.standardizedFileURL
-        backButton.isEnabled = canGoBack
-        forwardButton.isEnabled = canGoForward
-        upButton.isEnabled = canGoUp
 
         for view in crumbStack.arrangedSubviews {
             crumbStack.removeArrangedSubview(view)
@@ -147,7 +109,4 @@ final class PathBar: ActivatingView {
         onNavigate?(PathUtil.normalize(path: path))
     }
 
-    @objc private func back() { onBack?() }
-    @objc private func forward() { onForward?() }
-    @objc private func up() { onUp?() }
 }

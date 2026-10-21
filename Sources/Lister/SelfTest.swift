@@ -45,6 +45,8 @@ enum SelfTest {
         /// way a person would. Controls wired to the wrong pane only misbehave
         /// under a real click, so this is how that gets caught.
         case click(String)
+        case verifyLister
+        case cycleTab
     }
 
     struct Options {
@@ -93,6 +95,12 @@ enum SelfTest {
                 requested = true
             case "--capture-frame":
                 options.captureFrame = true
+            case "--verify-lister":
+                options.steps.append(.verifyLister)
+                requested = true
+            case "--cycle-tab":
+                options.steps.append(.cycleTab)
+                requested = true
             default:
                 break
             }
@@ -125,6 +133,10 @@ enum SelfTest {
                 print("function\t\(oneLine)\t\(report.summary)")
             case .click(let label):
                 print("click\t\(label)\t\(click(label, in: controller))")
+            case .verifyLister:
+                verifyLister(controller)
+            case .cycleTab:
+                controller.cycleTab()
             }
             settle(0.25)
             print("state\t\(describe(controller))")
@@ -153,25 +165,81 @@ enum SelfTest {
         let counts = panes.map { String($0.allItems.count) }.joined(separator: "\t")
         let active = controller.activePaneRef === panes.first ? "left" : "right"
         let statusBar = controller.activePaneRef.isStatusBarVisible ? "on" : "off"
-        return "\(paths)\t\(counts)\t\(active)\tsb=\(statusBar)\t\(controller.activePaneRef.statusBarText)"
+        let pane = controller.activePaneRef
+        return "\(paths)\t\(counts)\t\(active)\tsb=\(statusBar)\t\(pane.statusBarText)\t\(controller.tabSummary)\tview=\(pane.viewMode) filter=\(pane.filterText) selected=\(pane.selectionCount)"
     }
 
     /// Clicks the first enabled control carrying `label`, as a person would.
     private static func click(_ label: String, in controller: MainWindowController) -> String {
-        guard let root = controller.window?.contentView else { return "no window" }
-        guard let button = firstButton(labelled: label, in: root) else { return "not found" }
-        button.performClick(nil)
-        return "clicked"
+        guard let root = controller.window?.contentView?.superview else { return "no window" }
+        if let button = firstButton(labelled: label, in: root) {
+            button.performClick(nil)
+            return "clicked"
+        }
+        // Standard NSToolbarItems need not expose an NSButton in the content
+        // hierarchy. Dispatch their actual action through the same target.
+        if let item = controller.window?.toolbar?.items.first(where: { $0.toolTip == label }),
+           item.isEnabled, let action = item.action {
+            return NSApp.sendAction(action, to: item.target, from: item) ? "clicked" : "not handled"
+        }
+        return "not found"
     }
 
     private static func firstButton(labelled label: String, in view: NSView) -> NSButton? {
-        if let button = view as? NSButton, button.isEnabled, button.accessibilityLabel() == label {
+        if let button = view as? NSButton, button.isEnabled,
+           button.accessibilityLabel() == label || button.toolTip == label {
             return button
         }
         for sub in view.subviews {
             if let found = firstButton(labelled: label, in: sub) { return found }
         }
         return nil
+    }
+
+    private static func verifyLister(_ controller: MainWindowController) {
+        func descendants(_ view: NSView) -> [NSView] {
+            [view] + view.subviews.flatMap { descendants($0) }
+        }
+        func check(_ condition: Bool, _ message: String) {
+            guard condition else {
+                print("FAIL\t\(message)")
+                exit(1)
+            }
+            print("ok\t\(message)")
+        }
+        guard let root = controller.window?.contentView?.superview else { exit(1) }
+        root.layoutSubtreeIfNeeded()
+        let views = descendants(root)
+        for pane in controller.allPanes() {
+            let tables = descendants(pane.view).compactMap { $0 as? ActivatingTableView }
+            check(tables.count == 1, "one details table per pane")
+            guard let table = tables.first, let scroll = table.enclosingScrollView else { exit(1) }
+            check(!table.delegate!.responds(to: NSSelectorFromString("tableView:rowActionsForRow:edge:")),
+                  "row swipe actions are disabled")
+            check(scroll.hasHorizontalScroller, "horizontal table scroller is enabled")
+            let old = scroll.contentView.bounds.origin
+            scroll.contentView.scroll(to: NSPoint(x: 80, y: old.y))
+            scroll.reflectScrolledClipView(scroll.contentView)
+            check(scroll.contentView.bounds.minX > 0, "the entire details table scrolls horizontally")
+            if let header = table.headerView?.enclosingScrollView {
+                check(abs(header.contentView.bounds.minX - scroll.contentView.bounds.minX) < 1,
+                      "column headings scroll with the rows")
+            }
+            scroll.contentView.scroll(to: old)
+            scroll.reflectScrolledClipView(scroll.contentView)
+            check(pane.tabBar.frame.width > 100 && pane.tabBar.frame.height == 30,
+                  "folder tab strip is visible")
+        }
+        for label in ["Back", "Forward", "Enclosing Folder"] {
+            check(controller.window?.toolbar?.items.filter { $0.toolTip == label }.count == 1,
+                  "one \(label) button in the window")
+            check(controller.allPanes().allSatisfy { pane in
+                !descendants(pane.view).compactMap { $0 as? NSButton }.contains {
+                    $0.accessibilityLabel() == label
+                }
+            }, "no duplicate \(label) button in a pane")
+        }
+        check(views.filter { $0 is FolderTabBar }.count == 2, "independent folder tab strips")
     }
 
     /// Renders the window's content view into a PNG.

@@ -62,6 +62,7 @@ Refresh" \
     --function "Set STATUSBAR=On" \
     --function "Go $fixture/Alpha" \
     --function "Set STATE=Dest" \
+    --function "Set STATE=Dest" \
     --click "Enclosing Folder" \
     ${capture_args[@]+"${capture_args[@]}"} \
     --settle 1.2 2>/dev/null)"
@@ -160,12 +161,10 @@ check "Set STATUSBAR=Off hides the bar" $'sb=off'
 check "Set STATUSBAR=On shows it again" $'Set STATUSBAR=on'
 check "Set STATE=Dest is performed" $'function\tSet STATE=Dest\tSet STATE=Dest'
 
-# The bug this guards against: the path bar's Up button used to post a global
-# notification, so it moved whichever pane was active rather than its own. The
-# last step clicks the left pane's Up while the right pane is the source.
-check_last "a pane's own Up moves that pane, not the active one" \
+# Navigation is in the window toolbar and operates on the source pane.
+check_last "the toolbar's Up moves the source pane" \
       $'state\t'"$fixture"$'\t/Applications'
-refute_last "the clicked pane did not stay put" "$fixture/Alpha"
+refute_last "the source pane did not stay put" "$fixture/Alpha"
 # If the active pane had been the one moved, the right pane would have gone up
 # to the root of the volume instead of staying in /Applications.
 refute_last "the active pane was not the one moved" $'\t/\t'
@@ -174,6 +173,46 @@ refute_last "the active pane was not the one moved" $'\t/\t'
 if [[ "$shots" == "yes" ]]; then
     check "a screenshot was rendered" $'capture\t'"$SHOTS"
 fi
+
+# Real tab buttons must restore the tab's own folder, history and selection.
+output="$("$BIN" \
+    --function "Set VIEW=Details" \
+    --function "Go $fixture" \
+    --function "Select ALL" \
+    --function "Go $fixture/Alpha NEWTAB" \
+    --function "Go $fixture/Beta" \
+    --click "Left tab 1: $(basename "$fixture")" \
+    --verify-lister \
+    --settle 0.6 2>/dev/null)"
+echo "$output"
+last_state="$(grep -F $'state\t' <<<"$output" | tail -1)"
+check_last "switching tabs restores the first tab's folder" $'state\t'"$fixture"$'\t/Applications'
+check_last "switching tabs restores selection" "selected=4"
+check_last "each pane has its own tab stack" "tabs=2,1 activeTabs=1,1"
+check "details scroll as a whole with no swipe actions" $'ok\trow swipe actions are disabled'
+check "the table scrolls horizontally" $'ok\tthe entire details table scrolls horizontally'
+refute "all tab clicks were found" "not found"
+
+output="$("$BIN" \
+    --function "Go $fixture" \
+    --function "Go $fixture/Alpha" \
+    --function "Go $fixture/Beta NEWTAB" \
+    --click "Left tab 1: Alpha" \
+    --function "Go BACK" \
+    --function "Go FORWARD" \
+    --click "Close left tab 2" \
+    --function "Set STATE=Dest" \
+    --function "Go $fixture/Beta NEWTAB" \
+    --click "Left tab 1: Alpha" \
+    --cycle-tab \
+    --settle 0.6 2>/dev/null)"
+echo "$output"
+last_state="$(grep -F $'state\t' <<<"$output" | tail -1)"
+check "Back uses the restored tab's history" $'state\t'"$fixture"$'\t/Applications'
+check_last "cycling a single left tab leaves the right pane alone" \
+    $'state\t'"$fixture/Alpha"$'\t'"$fixture/Beta"
+check_last "closing an inactive tab preserves the active one" "tabs=1,2 activeTabs=1,2"
+refute "all close and select buttons were found" "not found"
 
 echo
 if (( failures > 0 )); then
