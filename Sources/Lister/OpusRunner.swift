@@ -330,43 +330,99 @@ final class OpusRunner {
     private func executeSet(_ command: OpusCommandLanguage.Command,
                             pane: PaneView,
                             into report: inout Report) {
-        var applied = false
+        guard let request = OpusSetRequest.decode(command) else { return }
+        var applied: [String] = []
 
-        if let view = command.value(of: "VIEW"), let mode = Self.viewMode(named: view) {
+        switch request.view {
+        case .mode(let mode):
             pane.setViewMode(mode)
-            applied = true
+            applied.append("VIEW=\(mode.displayName)")
+        case .cycle:
+            let modes = ViewMode.allCases
+            let next = modes[(modes.firstIndex(of: pane.viewMode).map { $0 + 1 } ?? 0) % modes.count]
+            pane.setViewMode(next)
+            applied.append("VIEW=Cycle")
+        case nil:
+            break
         }
-        if let sort = command.value(of: "SORTBY"), let key = Self.sortKey(named: sort) {
-            var order = pane.currentSortOrder
-            if order.key == key {
-                order.ascending.toggle()
+
+        if let tree = request.tree {
+            controller.setSidebar(visible: tree.resolve(current: controller.isSidebarVisible))
+            applied.append("TREE=\(tree.rawValue)")
+        }
+
+        if let dual = request.dual {
+            // This window always shows two panes, so asking for dual display is
+            // satisfied already.
+            _ = dual
+            applied.append("DUAL")
+        }
+
+        var order = pane.currentSortOrder
+        var sortChanged = false
+        if let name = request.sortBy {
+            if let key = OpusSetRequest.sortKey(named: name) {
+                if order.key != key {
+                    order.key = key
+                    order.ascending = true
+                }
+                applied.append("SORTBY=\(name)")
+                sortChanged = true
             } else {
-                order.key = key
-                order.ascending = true
+                report.unsupported.append("Set SORTBY=\(name)")
             }
-            pane.setSortOrder(order)
-            applied = true
         }
-        if let hidden = command.value(of: "HIDDEN") {
-            let wantsHidden: Bool
-            switch hidden.lowercased() {
-            case "on": wantsHidden = true
-            case "off": wantsHidden = false
-            case "toggle": wantsHidden = !pane.showsHidden
-            default: wantsHidden = pane.showsHidden
-            }
-            if wantsHidden != pane.showsHidden {
+        if let reverse = request.sortReverse {
+            order.ascending = !reverse.resolve(current: !order.ascending)
+            applied.append("SORTREVERSE=\(reverse.rawValue)")
+            sortChanged = true
+        }
+        switch request.sortOrder {
+        case .folders:
+            order.foldersFirst = true
+            applied.append("SORTORDER=Folders")
+            sortChanged = true
+        case .files:
+            order.foldersFirst = false
+            applied.append("SORTORDER=Files")
+            sortChanged = true
+        case .mixed, .cycle:
+            report.unsupported.append("Set SORTORDER=\(request.sortOrder!.rawValue)")
+        case nil:
+            break
+        }
+        if sortChanged {
+            pane.setSortOrder(order)
+        }
+
+        if request.clearsFilter {
+            pane.filterText = ""
+            applied.append("filter cleared")
+        } else if let pattern = request.filterPattern {
+            pane.filterText = pattern
+            applied.append("filter=\(pattern)")
+        }
+
+        if let hide = request.hidesSystemFiles {
+            let shouldHide = hide.resolve(current: !pane.showsHidden)
+            if shouldHide == pane.showsHidden {
                 pane.toggleHidden()
                 for other in controller.allPanes() { other.syncPreferences() }
             }
-            applied = true
+            applied.append("HIDESYSTEMFILES=\(hide.rawValue)")
         }
 
-        if applied {
-            report.performed.append("Set")
+        if request.statusBar != nil {
+            // The window has no status-bar toggle yet, so this is recognised but
+            // not applied.
+            report.unsupported.append("Set STATUSBAR")
+        }
+
+        report.unsupported.append(contentsOf: request.unhandled.map { "Set \($0)" })
+        if applied.isEmpty {
+            report.unsupported.append("Set (no applicable argument)")
         } else {
-            let keywords = command.arguments.compactMap(\.keyword)
-            report.unsupported.append("Set " + (keywords.isEmpty ? "(no argument)" : keywords.joined(separator: " ")))
+            report.performed.append("Set " + applied.joined(separator: " "))
         }
     }
 

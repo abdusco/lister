@@ -1,0 +1,28 @@
+# Directory Opus internal command implementations, as leaked by RTTI.
+#
+# Opus names each command implementation if_<Command>, with sub-functions
+# named if_<Command><Part>. These are the ones whose names survive in
+# the binary -- the ones that use C++ lambdas, whose RTTI descriptors
+# carry the enclosing function name. The set is therefore a sample, not
+# the complete command list; use modules.txt for that.
+#
+# 18 names.
+
+if_Clipboard
+if_ContextMenu
+if_Copy
+if_Delete
+if_DeleteFile
+if_Favorites
+if_FavoritesDrop
+if_FiletypeCreateFromFile
+if_FiletypeCreateNew
+if_Find
+if_GetSizes
+if_Go
+if_GoContextDriveButtons
+if_GoDragOver
+if_GoTooltip
+if_ImageConvert
+if_Rename
+if_ToolbarSubMenu

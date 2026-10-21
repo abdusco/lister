@@ -354,10 +354,22 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         updateTitle()
     }
 
-    func toggleSidebar() {
+    /// Whether the sidebar (Opus's folder tree) is showing.
+    var isSidebarVisible: Bool {
+        guard let sidebar = horizontalSplit?.arrangedSubviews.first else { return false }
+        return !sidebar.isHidden
+    }
+
+    /// Shows or hides the sidebar. This is Opus's `Set TREE=On|Off|Toggle`.
+    func setSidebar(visible: Bool) {
         guard let horizontal = horizontalSplit, let sidebar = horizontal.arrangedSubviews.first else { return }
-        sidebar.isHidden.toggle()
+        guard sidebar.isHidden == visible else { return }
+        sidebar.isHidden = !visible
         horizontal.adjustSubviews()
+    }
+
+    func toggleSidebar() {
+        setSidebar(visible: !isSidebarVisible)
     }
 
     func toggleFolderSizes() {

@@ -157,6 +157,31 @@ Everything else about the language still holds: command *wording* comes from
 `analysis/english/strings.tsv`, and the `.dop` sample toolbars show real usage
 (`Go DRIVEBUTTONS=fixed`, `Go /mydocuments`, `Set LABEL`, `@async:... %1`).
 
+### How commands are implemented
+
+Two more artefacts recovered from `dopus.exe` describe the implementation side.
+
+`analysis/rtti-classes.txt` lists **3118 C++ RTTI type descriptors**. The binary
+is stripped of symbols, but RTTI survives, so the class map is intact:
+`FunctionHandle` (the per-invocation context, which has an `AddLog` method),
+`PathString`, `ListerThemeData`, `DOpusConfigPage`, the `Prefs*` control
+hierarchy, `ExplorerCommand`, `UserCommandNode` and so on. This is the most
+useful single artefact for understanding the architecture.
+
+`analysis/commands/internal-functions.txt` lists the internal command
+implementations. Opus names them `if_<Command>`, with sub-functions named
+`if_<Command><Part>`:
+
+```
+if_Go     if_GoContextDriveButtons   if_GoDragOver   if_GoTooltip
+if_Copy   if_Delete   if_DeleteFile   if_Find
+if_Rename if_ToolbarSubMenu           if_ImageConvert
+```
+
+Only implementations that use C++ lambdas leak their name, because the lambda's
+RTTI descriptor carries the enclosing function name. The 18 names are therefore
+a sample; `modules.txt` is the complete command list.
+
 ### Default toolbars
 
 `dopus.exe` also embeds its default toolbar and menu definitions as UTF-16

@@ -1,0 +1,168 @@
+import Foundation
+
+/// A `Set` command, decoded.
+///
+/// `Set` is Opus's "change how the Lister looks and behaves" command, and it is
+/// the largest command in the program. The argument names and accepted values
+/// below are taken from Opus's own grammar table, recovered from `dopus.exe` —
+/// see `analysis/commands/grammars.tsv`, entry `VIEW/K[LargeIcons,...]`:
+///
+/// ```text
+/// VIEW/K[LargeIcons,SmallIcons,List,Details,Power,Thumbnails,Tiles,Cycle]
+/// STATE/K[Source,Dest,LockOff]
+/// TREE/K[On,Off,Toggle,Left,Right,Dual,Source,Dest]
+/// DUAL/K[On,Off,Toggle,Horiz,Vert,ToggleLayout,Source,Dest,Right,Left,Remember]
+/// SORTBY/K[!sort]  SORTREVERSE/K[On,Off,Toggle,ToggleSmart]  SORTORDER/K[Folders,Files,Mixed,Cycle]
+/// ...
+/// ```
+///
+/// Decoding is kept separate from applying, for the same reason as `Go`: the
+/// values and their spellings are facts about Opus, while which of them this
+/// clone can honour is a property of this clone. Anything recognised but not
+/// implemented is named in `unhandled` rather than dropped.
+public struct OpusSetRequest: Equatable {
+
+    /// Opus spells most booleans as one of these three words.
+    public enum Toggle: String, Equatable {
+        case on, off, toggle
+
+        /// The value this word asks for, given the current state.
+        public func resolve(current: Bool) -> Bool {
+            switch self {
+            case .on: return true
+            case .off: return false
+            case .toggle: return !current
+            }
+        }
+    }
+
+    /// `VIEW=...`. `Power` and `Tiles` have no equivalent here, so only the
+    /// modes the clone has are modelled.
+    public enum ViewArgument: Equatable {
+        case mode(ViewMode)
+        case cycle
+    }
+
+    /// `SORTORDER=...`.
+    public enum SortOrderArgument: String, Equatable {
+        /// Folders above files.
+        case folders
+        /// Files above folders.
+        case files
+        /// Folders and files interleaved.
+        case mixed
+        /// Advance to the next arrangement.
+        case cycle
+    }
+
+    public var view: ViewArgument?
+    public var tree: Toggle?
+    public var dual: Toggle?
+    public var statusBar: Toggle?
+    /// `SORTBY=` keeps Opus's own spelling; the caller maps it to a sort key.
+    public var sortBy: String?
+    public var sortReverse: Toggle?
+    public var sortOrder: SortOrderArgument?
+    /// `QUICKFILTER=` or `FILTER=` — a filter pattern, or `!clear` to remove it.
+    public var filterPattern: String?
+    public var clearsFilter = false
+    /// `HIDESYSTEMFILES=` — note the sense is inverted: `On` means hide them.
+    public var hidesSystemFiles: Toggle?
+
+    /// Argument keywords that were present but that the clone does not act on,
+    /// upper-cased and in order.
+    public var unhandled: [String] = []
+
+    /// Decodes a `Set` command. Returns `nil` for any other command.
+    public static func decode(_ command: OpusCommandLanguage.Command) -> OpusSetRequest? {
+        guard command.isNamed("Set") else { return nil }
+        var request = OpusSetRequest()
+        var handled: Set<String> = []
+
+        if let value = command.value(of: "VIEW") {
+            handled.insert("VIEW")
+            request.view = viewArgument(value)
+            if request.view == nil { request.unhandled.append("VIEW=\(value)") }
+        }
+        if let value = command.value(of: "TREE") {
+            handled.insert("TREE")
+            request.tree = Toggle(rawValue: value.lowercased())
+            if request.tree == nil { request.unhandled.append("TREE=\(value)") }
+        }
+        if let value = command.value(of: "DUAL") {
+            handled.insert("DUAL")
+            switch value.lowercased() {
+            case "on", "toggle": request.dual = .on
+            case "off": request.unhandled.append("DUAL=off (this window is always dual)")
+            default: request.unhandled.append("DUAL=\(value)")
+            }
+        }
+        if let value = command.value(of: "STATUSBAR") {
+            handled.insert("STATUSBAR")
+            request.statusBar = Toggle(rawValue: value.lowercased())
+            if request.statusBar == nil { request.unhandled.append("STATUSBAR=\(value)") }
+        }
+        if let value = command.value(of: "SORTBY") {
+            handled.insert("SORTBY")
+            request.sortBy = value
+        }
+        if let value = command.value(of: "SORTREVERSE") {
+            handled.insert("SORTREVERSE")
+            request.sortReverse = Toggle(rawValue: value.lowercased())
+            if request.sortReverse == nil { request.unhandled.append("SORTREVERSE=\(value)") }
+        }
+        if let value = command.value(of: "SORTORDER") {
+            handled.insert("SORTORDER")
+            request.sortOrder = SortOrderArgument(rawValue: value.lowercased())
+            if request.sortOrder == nil { request.unhandled.append("SORTORDER=\(value)") }
+        }
+        if let value = command.value(of: "QUICKFILTER") ?? command.value(of: "FILTER") {
+            handled.insert(command.value(of: "QUICKFILTER") != nil ? "QUICKFILTER" : "FILTER")
+            if value.lowercased() == "!clear" {
+                request.clearsFilter = true
+            } else {
+                request.filterPattern = value
+            }
+        }
+        if let value = command.value(of: "HIDESYSTEMFILES") {
+            handled.insert("HIDESYSTEMFILES")
+            request.hidesSystemFiles = Toggle(rawValue: value.lowercased())
+            if request.hidesSystemFiles == nil {
+                request.unhandled.append("HIDESYSTEMFILES=\(value)")
+            }
+        }
+
+        request.unhandled += command.arguments
+            .compactMap(\.keyword)
+            .filter { !handled.contains($0) }
+        return request
+    }
+
+    /// Maps an Opus view-mode name onto the modes this clone has.
+    ///
+    /// `LargeIcons`, `SmallIcons`, `Thumbnails` and `Tiles` all land on the icon
+    /// view, which is the closest thing here. `Power` is a hybrid Opus mode with
+    /// no equivalent and is reported instead of being silently approximated.
+    static func viewArgument(_ value: String) -> ViewArgument? {
+        switch value.lowercased() {
+        case "largeicons", "smallicons", "thumbnails", "tiles": return .mode(.icons)
+        case "list": return .mode(.list)
+        case "details": return .mode(.details)
+        case "cycle": return .cycle
+        default: return nil
+        }
+    }
+
+    /// Maps Opus's sort-key names onto this clone's sort keys.
+    public static func sortKey(named name: String) -> SortKey? {
+        switch name.lowercased() {
+        case "name": return .name
+        case "ext", "extension": return .extensionName
+        case "size": return .size
+        case "date", "modified", "modifieddate": return .modified
+        case "created", "creationdate": return .created
+        case "type", "kind", "filetype": return .kind
+        default: return nil
+        }
+    }
+}
