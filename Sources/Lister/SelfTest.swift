@@ -58,6 +58,7 @@ enum SelfTest {
         case verifyFind
         case verifyNavigation
         case verifyFindFiles
+        case verifyColumns
         case verifySwap
         case verifySidebar
         case verifyBatchRename
@@ -127,6 +128,8 @@ enum SelfTest {
                 requested = true
             case "--verify-navigation":
                 options.steps.append(.verifyNavigation)
+            case "--verify-columns":
+                options.steps.append(.verifyColumns)
             case "--verify-find-files":
                 options.steps.append(.verifyFindFiles)
             case "--verify-find":
@@ -201,6 +204,8 @@ enum SelfTest {
                 verifyCloseTab(controller)
             case .verifyFolderSizes:
                 verifyFolderSizes(controller)
+            case .verifyColumns:
+                verifyColumns(controller)
             case .verifyFindFiles:
                 verifyFindFiles(controller)
             case .verifyNavigation:
@@ -467,6 +472,24 @@ enum SelfTest {
 
     /// Runs `Set FRIENDLYDATES` and reads back what the listing would print for a
     /// file modified just now, then restores the person's real preference.
+    private static func verifyColumns(_ controller: MainWindowController) {
+        let pane = controller.activePaneRef
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
+        var failed = false
+        func check(_ condition: Bool, _ message: String) {
+            print("\(condition ? "ok" : "FAIL")\t\(message)")
+            if !condition { failed = true }
+        }
+        let details = pane.detailsView!
+        let before = details.columnWidth(.name)
+        check(details.doubleClickDivider(after: .name), "the divider after a column is found under the pointer")
+        let fitted = details.columnWidth(.name)
+        check(fitted < before, "double-clicking the divider shrinks a roomy column to its contents")
+        check(fitted >= 60, "the fitted column stays usable")
+        check(details.columnWidth(.size) > 0, "other columns are left alone")
+        if failed { exit(1) }
+    }
+
     private static func verifyFindFiles(_ controller: MainWindowController) {
         let pane = controller.activePaneRef
         let start = pane.currentURL

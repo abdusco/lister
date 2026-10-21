@@ -35,7 +35,7 @@ final class PaneView: NSViewController {
 
     /// Test access: how far the listing's bottom edge is raised for the bar.
     var listingBottomInset: CGFloat { -(contentBottoms.first?.constant ?? 0) }
-    private var detailsView: FileDetailsView!
+    private(set) var detailsView: FileDetailsView!
     private var listView: FileListView!
     private var iconsView: FileIconsView!
 

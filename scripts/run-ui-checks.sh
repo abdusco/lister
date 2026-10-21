@@ -307,6 +307,11 @@ output="$(select_state --function "Select one.txt" --function "Select SIMILAR")"
 output="$(select_state --function "Select one.txt" --function "Select SAVE" --function "Select NONE" --function "Select RESTORE")"; check "Select SAVE and RESTORE" "selected=1"
 output="$(select_state --function "Select FIRST" --function "Select NEXT")"; check "Select FIRST then NEXT" "selected=1"
 
+output="$("$BIN" --function "Go $fixture" --verify-columns --settle 0.6 2>/dev/null)"
+echo "$output"
+check "divider found" $'ok\tthe divider after a column is found under the pointer'
+check "divider fits column" $'ok\tdouble-clicking the divider shrinks a roomy column to its contents'
+
 output="$("$BIN" --function "Go $fixture" --verify-find-files --settle 0.6 2>/dev/null)"
 echo "$output"
 check "find files opens its panel" $'ok\tFind Files opens its panel'

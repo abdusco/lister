@@ -61,6 +61,36 @@ enum DetailsColumn: String, CaseIterable {
 
 // MARK: - Details view
 
+/// A column header where double-clicking the divider at a column's right edge
+/// reports that column, so it can be sized to fit. A double-click elsewhere on
+/// the header behaves as usual.
+final class DividerAwareHeaderView: NSTableHeaderView {
+    var onFitColumn: ((NSTableColumn) -> Void)?
+
+    /// How far either side of a divider still counts as on it.
+    static let grabWidth: CGFloat = 4
+
+    func dividerColumn(at point: NSPoint) -> NSTableColumn? {
+        guard let table = tableView else { return nil }
+        for index in 0..<table.numberOfColumns {
+            let column = table.tableColumns[index]
+            if column.isHidden { continue }
+            let edge = headerRect(ofColumn: index).maxX
+            if abs(point.x - edge) <= Self.grabWidth { return column }
+        }
+        return nil
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        if event.clickCount == 2, let column = dividerColumn(at: point) {
+            onFitColumn?(column)
+            return
+        }
+        super.mouseDown(with: event)
+    }
+}
+
 /// Multi-column table view, opened by double-click and dragged to Finder.
 final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate, PaneActivating {
     let tableView = ActivatingTableView()
@@ -137,6 +167,9 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         tableView.registerForDraggedTypes([.fileURL])
         tableView.target = self
         tableView.doubleAction = #selector(doubleClicked)
+        let header = DividerAwareHeaderView(frame: tableView.headerView?.frame ?? .zero)
+        header.onFitColumn = { [weak self] column in self?.fitColumn(column) }
+        tableView.headerView = header
 
         scroll.documentView = tableView
         scroll.hasVerticalScroller = true
@@ -203,6 +236,21 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
 
     var allItems: [FileItem] { items }
 
+    func columnWidth(_ column: DetailsColumn) -> CGFloat {
+        tableView.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier(column.rawValue))?.width ?? 0
+    }
+
+    /// Test hook: what a double-click on the divider after `column` does.
+    @discardableResult
+    func doubleClickDivider(after column: DetailsColumn) -> Bool {
+        guard let header = tableView.headerView as? DividerAwareHeaderView,
+              let index = tableView.tableColumns.firstIndex(where: { $0.identifier.rawValue == column.rawValue }) else { return false }
+        let point = NSPoint(x: header.headerRect(ofColumn: index).maxX + 2, y: header.bounds.midY)
+        guard let hit = header.dividerColumn(at: point) else { return false }
+        header.onFitColumn?(hit)
+        return true
+    }
+
     func selectAll() {
         tableView.selectAll(nil)
     }
@@ -232,6 +280,48 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
     }
 
     // MARK: Actions
+
+    /// The text a cell shows for a column, and how it is aligned.
+    private func cellText(_ column: DetailsColumn, _ item: FileItem) -> (String, NSTextAlignment) {
+        switch column {
+        case .ext:
+            return (item.extensionKey, .left)
+        case .size:
+            if item.isDirectory {
+                return (folderSizes[item.url].map(Format.bytesShort) ?? "—", .right)
+            }
+            return (Format.bytesShort(item.size), .right)
+        case .modified:
+            return (Format.date(item.modified, friendly: Preferences.shared.friendlyDates), .left)
+        case .created:
+            return (Format.date(item.created, friendly: Preferences.shared.friendlyDates), .left)
+        case .kind:
+            return (item.kind, .left)
+        case .name:
+            return (item.name, .left)
+        case .location:
+            return (item.location(relativeTo: baseURL), .left)
+        }
+    }
+
+    /// Sizes a column to fit its widest cell or its title, whichever is wider
+    /// (double-clicking the divider after it in the header).
+    func fitColumn(_ tableColumn: NSTableColumn) {
+        guard let column = DetailsColumn(rawValue: tableColumn.identifier.rawValue) else { return }
+        let bodyFont = NSFont.systemFont(ofSize: column == .name ? 12 : 11)
+        let boldFont = NSFont.systemFont(ofSize: 12, weight: .medium)
+        var widest: CGFloat = 0
+        for item in items {
+            let font = column == .name && item.isDirectory ? boldFont : bodyFont
+            let width = (cellText(column, item).0 as NSString).size(withAttributes: [.font: font]).width
+            widest = max(widest, width)
+        }
+        // Cell padding: 4 each side, or icon (3 + 16 + 5) and 4 for names.
+        let padding: CGFloat = column == .name ? 28 : 8
+        let title = (tableColumn.title as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 11, weight: .medium)]).width + 24
+        let target = max(widest + padding + 2, title)
+        tableColumn.width = min(max(target.rounded(.up), tableColumn.minWidth), 700)
+    }
 
     @objc private func doubleClicked() {
         let row = tableView.clickedRow
@@ -334,30 +424,7 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
             ])
         }
 
-        let text: String
-        let alignment: NSTextAlignment
-        switch column {
-        case .ext:
-            text = item.extensionKey; alignment = .left
-        case .size:
-            if item.isDirectory {
-                text = folderSizes[item.url].map(Format.bytesShort) ?? "—"
-            } else {
-                text = Format.bytesShort(item.size)
-            }
-            alignment = .right
-        case .modified:
-            text = Format.date(item.modified, friendly: Preferences.shared.friendlyDates); alignment = .left
-        case .created:
-            text = Format.date(item.created, friendly: Preferences.shared.friendlyDates); alignment = .left
-        case .kind:
-            text = item.kind; alignment = .left
-        case .name:
-            text = item.name; alignment = .left
-        case .location:
-            text = item.location(relativeTo: baseURL); alignment = .left
-        }
-
+        let (text, alignment) = cellText(column, item)
         cell.textField?.stringValue = text
         cell.textField?.alignment = alignment
         cell.textField?.textColor = item.isHidden ? .tertiaryLabelColor : .secondaryLabelColor
