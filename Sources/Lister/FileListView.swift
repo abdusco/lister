@@ -91,6 +91,7 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
     private var sortOrder: ListingSort = .default
 
     var onOpen: ((FileItem) -> Void)?
+    var onFolderSizeRequested: ((URL) -> Void)?
     /// Called after the user clicks a column header so the owner can persist and re-sort.
     var onSortRequested: ((ListingSort) -> Void)?
     /// Fired for context-menu actions; the pane resolves the target.
@@ -309,7 +310,8 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
             } else {
                 cell = FileNameCell(identifier: identifier)
             }
-            cell.configure(item: item)
+            cell.configure(item: item, folderSize: { [weak self] in self?.folderSizes[$0] },
+                           requestSize: { [weak self] in self?.onFolderSizeRequested?($0) })
             return cell
         }
 
@@ -399,7 +401,26 @@ final class FileNameCell: NSTableCellView {
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    func configure(item: FileItem) {
+    private var item: FileItem?
+    private var folderSize: ((URL) -> Int64?)?
+    private var requestSize: ((URL) -> Void)?
+
+    /// Showing a folder's tooltip counts its contents, as in Opus.
+    @objc func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint, userData data: UnsafeMutableRawPointer?) -> String {
+        guard let item, item.isDirectory else { return "" }
+        guard let bytes = folderSize?(item.url) else {
+            requestSize?(item.url)
+            return "\(item.name)\nSize: calculating…"
+        }
+        return "\(item.name)\nSize: \(Format.bytes(bytes))"
+    }
+
+    func configure(item: FileItem, folderSize: @escaping (URL) -> Int64? = { _ in nil }, requestSize: @escaping (URL) -> Void = { _ in }) {
+        self.item = item
+        self.folderSize = folderSize
+        self.requestSize = requestSize
+        removeAllToolTips()
+        if item.isDirectory { addToolTip(NSRect(x: 0, y: 0, width: 10_000, height: 200), owner: self, userData: nil) }
         label.stringValue = item.name
         label.textColor = item.isHidden ? .tertiaryLabelColor : .labelColor
         label.font = .systemFont(ofSize: 12, weight: item.isDirectory ? .medium : .regular)

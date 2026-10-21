@@ -345,6 +345,7 @@ final class PaneView: NSViewController {
     private func wire(view: FileDetailsView) {
         view.onPaneActivate = { [weak self] in self?.activate() }
         view.onOpen = { [weak self] item in self?.open(item) }
+        view.onFolderSizeRequested = { [weak self] url in self?.calculateFolderSize(url) }
         view.onSortRequested = { [weak self] order in self?.setSortOrder(order) }
         view.onContextAction = { [weak self] action, item in
             self?.activate()
@@ -444,6 +445,28 @@ final class PaneView: NSViewController {
     /// The text currently shown for an item's modified date. Used by UI checks.
     func modifiedText(of item: FileItem) -> String {
         Format.date(item.modified, friendly: Preferences.shared.friendlyDates)
+    }
+
+    private var hoverSizing: Set<URL> = []
+
+    /// Opus calculates a folder's size when its tooltip is shown, because the
+    /// default folder tooltip contains `{foldersize}`. This counts one folder
+    /// on request, whether or not automatic calculation is on.
+    func calculateFolderSize(_ url: URL) {
+        guard folderSizes[url] == nil, !hoverSizing.contains(url) else { return }
+        hoverSizing.insert(url)
+        let folder = currentURL
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let total = FolderSize.compute(url, isCancelled: { false })
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.hoverSizing.remove(url)
+                guard let total, self.currentURL == folder else { return }
+                self.folderSizes[url] = total.bytes
+                self.detailsView.setFolderSize(total.bytes, for: url)
+                self.refreshStatusBar()
+            }
+        }
     }
 
     /// The total calculated for a folder in this listing, once it is ready.
