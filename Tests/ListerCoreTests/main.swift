@@ -1079,6 +1079,45 @@ do {
     checkEqual(recent.groups.map(\.title), ["Today"], "files changed today are grouped as Today")
 }
 
+// MARK: - Evaluator
+
+do {
+    func eval(_ text: String, _ vars: [String: EvalValue] = [:]) -> EvalValue? {
+        try? Evaluator(variables: vars).evaluate(text)
+    }
+    checkEqual(eval("1 + 2 * 3"), .number(7), "eval: precedence")
+    checkEqual(eval("(1 + 2) * 3"), .number(9), "eval: parentheses")
+    checkEqual(eval("10 mod 3"), .number(1), "eval: mod")
+    checkEqual(eval("\"a\" + \"b\""), .string("ab"), "eval: string concatenation")
+    checkEqual(eval("x = 5; x += 2; return x;"), .number(7), "eval: assignment and compound assignment")
+    checkEqual(eval("5 > 3 and 2 < 1"), .bool(false), "eval: logic")
+    checkEqual(eval("not (1 == 2)"), .bool(true), "eval: not")
+    checkEqual(eval("true ? \"yes\" : \"no\""), .string("yes"), "eval: ternary")
+    checkEqual(eval("(1 > 2) ? \"a\" : (2 > 1) ? \"b\" : \"c\""), .string("b"), "eval: chained ternary")
+    checkEqual(eval("if (x == 5) return \"five\"; elseif (x == 6) return \"six\"; else return \"other\";", ["x": .number(6)]), .string("six"), "eval: elseif")
+    checkEqual(eval("if (x > 1) { y = 2; return y * 10; } return 0;", ["x": .number(3)]), .number(20), "eval: scoped if")
+    checkEqual(eval("\"directory opus\" ~< \"dir\""), .bool(true), "eval: starts with")
+    checkEqual(eval("\"directory opus\" ~> \"pus\""), .bool(true), "eval: ends with")
+    checkEqual(eval("\"directory opus\" ~~ \"tory\""), .bool(true), "eval: contains")
+    checkEqual(eval("\"directory opus\" ~! \"explorer\""), .bool(true), "eval: does not contain")
+    checkEqual(eval("\"the quick brown fox\" $= \"quick fox\""), .bool(true), "eval: word equals")
+    checkEqual(eval("\"directory opus\" $~ \"dir* op?s\""), .bool(true), "eval: wildcard match")
+    checkEqual(eval("\"literal \"\"quoted\"\" string\""), .string("literal \"quoted\" string"), "eval: doubled quotes")
+    checkEqual(eval("a ?? \"fallback\""), .string("fallback"), "eval: null coalescing")
+    checkEqual(eval("// comment\n1 + 1"), .number(2), "eval: comments")
+    checkEqual(eval("Left(\"Job-19230\", 3) + Right(\"abc\", 1)"), .string("Jobc"), "eval: Left and Right")
+    checkEqual(eval("Mid(\"20230605\", 4, 2)"), .string("06"), "eval: Mid")
+    checkEqual(eval("Replace(\"a-b-c\", \"-\", \"+\")"), .string("a+b+c"), "eval: Replace")
+    checkEqual(eval("RegEx(name, \"Job-(.+)-(.+)-(..).xlsx\", \"\\2\")", ["name": .string("Job-19230-20230605-XE.xlsx")]), .string("20230605"), "eval: RegEx from the manual's example")
+    checkEqual(eval("Len(\"héllo\")"), .number(5), "eval: Len")
+    checkEqual(eval("FileExt(\"/a/b.TXT\")"), .string(".TXT"), "eval: FileExt")
+    checkEqual(eval("Round(2.456, 2)"), .number(2.46), "eval: Round")
+    checkEqual(eval("\"2023-08-20\" as date").map { if case .date = $0 { return true } else { return false } }, true, "eval: as date")
+    checkEqual(eval("size > 1000 && ext == \"txt\"", ["size": .number(2000), "ext": .string("TXT")]), .bool(true), "eval: variables are case-insensitive values")
+    check(eval("1 / 0") == nil, "eval: division by zero is an error")
+    check(eval("Nonsense(1)") == nil, "eval: unknown functions are errors")
+}
+
 // MARK: - Finder tags
 
 do {
