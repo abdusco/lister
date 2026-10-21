@@ -293,6 +293,20 @@ check "back restores selection" $'ok\tBack restores the selection the folder had
 check "forward and back keep it" $'ok\tthe selection survives going forward and back again'
 check "up from a folder reached another way" $'ok\tgoing up from a folder reached another way selects it too'
 
+select_state() {
+    "$BIN" --function "Go $fixture" "$@" --settle 0.6 2>/dev/null | grep '^state' | grep -o 'selected=[0-9]*'
+}
+output="$(select_state --function "Select ALLFILES")"; check "Select ALLFILES" "selected=2"
+output="$(select_state --function "Select ALLDIRS")"; check "Select ALLDIRS" "selected=2"
+output="$(select_state --function "Select *.txt" --function "Select ALLDIRS")"; check "Select adds to the selection" "selected=4"
+output="$(select_state --function "Select ALL" --function "Select *.txt DESELECT")"; check "Select DESELECT" "selected=2"
+output="$(select_state --function "Select o* DESELECTNOMATCH")"; check "Select DESELECTNOMATCH" "selected=1"
+output="$(select_state --function "Select SIZE=largest")"; check "Select SIZE=largest" "selected=1"
+output="$(select_state --function "Select RANGE 1-3")"; check "Select RANGE" "selected=3"
+output="$(select_state --function "Select one.txt" --function "Select SIMILAR")"; check "Select SIMILAR" "selected=2"
+output="$(select_state --function "Select one.txt" --function "Select SAVE" --function "Select NONE" --function "Select RESTORE")"; check "Select SAVE and RESTORE" "selected=1"
+output="$(select_state --function "Select FIRST" --function "Select NEXT")"; check "Select FIRST then NEXT" "selected=1"
+
 output="$("$BIN" --function "Go $fixture" --verify-find-files --settle 0.6 2>/dev/null)"
 echo "$output"
 check "find files opens its panel" $'ok\tFind Files opens its panel'

@@ -353,18 +353,54 @@ final class OpusRunner {
     private func executeSelect(_ command: OpusCommandLanguage.Command,
                                pane: PaneView,
                                into report: inout Report) {
+        func options(_ keyword: String) -> [String] {
+            (command.value(of: keyword) ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+        }
+        func savedName(_ keyword: String) -> String? {
+            options(keyword).first { $0.hasPrefix("name:") }.map { String($0.dropFirst(5)) }
+        }
+
         if command.has("ALL") {
             pane.selectAll()
         } else if command.has("INVERT") {
             pane.invertSelection()
         } else if command.has("NONE") {
             pane.deselectAll()
-        } else if let pattern = command.value(of: "PATTERN") {
-            let action: SelectionPattern.Action = command.has("DESELECT") ? .remove : command.has("ADD") ? .add : .select
-            pane.selectMatching(pattern, action: action)
+        } else if command.has("FIRST") {
+            pane.moveSelection(.first, keepSelection: false)
+        } else if command.has("LAST") {
+            pane.moveSelection(.last, keepSelection: false)
+        } else if command.has("NEXT") || command.has("PREV") {
+            let keyword = command.has("NEXT") ? "NEXT" : "PREV"
+            let unsupported = options(keyword).filter { $0 != "nodeselect" }
+            if !unsupported.isEmpty {
+                report.unsupported.append("Select \(keyword)=\(unsupported.joined(separator: ","))")
+                return
+            }
+            pane.moveSelection(keyword == "NEXT" ? .next : .previous, keepSelection: options(keyword).contains("nodeselect"))
+        } else if command.has("SAVE") {
+            pane.saveSelection(named: savedName("SAVE"))
+        } else if command.has("RESTORE") {
+            let flags = options("RESTORE")
+            pane.restoreSelection(named: savedName("RESTORE"), ignorePath: flags.contains("ignorepath"),
+                                  keepSelection: flags.contains("nodeselect"))
         } else {
-            report.unsupported.append("Select with no recognised argument")
-            return
+            let request = SelectRequest.decode(command)
+            let hasCriterion = request.pattern != nil || request.scope != .any || request.date != nil
+                || request.size != nil || request.range != nil || request.similar || request.similarBase
+                || request.relation != nil
+            guard hasCriterion else {
+                report.unsupported.append("Select with no recognised argument")
+                return
+            }
+            let other = controller.otherPane(besides: pane)
+            if command.has("SOURCETODEST") {
+                other.applySelect(request, reference: pane)
+            } else if command.has("DESTTOSOURCE") {
+                pane.applySelect(request, reference: other)
+            } else {
+                pane.applySelect(request)
+            }
         }
         report.performed.append("Select")
     }

@@ -829,6 +829,50 @@ final class PaneView: NSViewController {
         selectRows(SelectionPattern.apply(action, matched: matched, to: current))
     }
 
+    /// Applies a decoded `Select` request. `reference` is the pane whose names
+    /// `SOURCETODEST` / `DESTTOSOURCE` compare against.
+    func applySelect(_ request: SelectRequest, reference: PaneView? = nil) {
+        let items = allItems
+        let selected = Set(selectedItems.map(\.url))
+        var context = SelectContext(items: items, selection: IndexSet(items.indices.filter { selected.contains(items[$0].url) }))
+        if let reference {
+            context.referenceNames = reference.allItems.map(\.name)
+            context.referenceSelectedNames = reference.selectedItems.map(\.name)
+        }
+        selectRows(SelectEngine.apply(request, to: context))
+    }
+
+    func moveSelection(_ move: SelectEngine.Move, keepSelection: Bool) {
+        let items = allItems
+        let selected = Set(selectedItems.map(\.url))
+        let current = IndexSet(items.indices.filter { selected.contains(items[$0].url) })
+        selectRows(SelectEngine.move(move, in: items.count, selection: current, keepSelection: keepSelection))
+    }
+
+    /// Selections saved by `Select SAVE`: one per pane, and named ones shared
+    /// by every pane.
+    private var savedSelection: [URL] = []
+    private static var namedSelections: [String: [URL]] = [:]
+
+    func saveSelection(named name: String?) {
+        let urls = selectedItems.map(\.url)
+        if let name { Self.namedSelections[name] = urls } else { savedSelection = urls }
+    }
+
+    func restoreSelection(named name: String?, ignorePath: Bool, keepSelection: Bool) {
+        let saved = name.map { Self.namedSelections[$0] ?? [] } ?? savedSelection
+        let items = allItems
+        let wanted = ignorePath ? Set(saved.map(\.lastPathComponent)) : Set(saved.map { $0.standardizedFileURL.path })
+        var restored = IndexSet(items.indices.filter {
+            ignorePath ? wanted.contains(items[$0].name) : wanted.contains(items[$0].url.standardizedFileURL.path)
+        })
+        if keepSelection {
+            let selected = Set(selectedItems.map(\.url))
+            restored.formUnion(IndexSet(items.indices.filter { selected.contains(items[$0].url) }))
+        }
+        selectRows(restored)
+    }
+
     /// Selects what differs from the other pane, so a copy can follow.
     func selectComparing(_ criterion: FolderCompare.Criterion) {
         guard let other = otherPaneProvider?() else { return }
