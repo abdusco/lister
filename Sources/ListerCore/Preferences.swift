@@ -105,6 +105,18 @@ public final class Preferences {
         set { defaults.set(newValue, forKey: "lister.singlePaneRight") }
     }
 
+    /// Where folders opened from Finder, the Dock or other apps are shown.
+    public var externalOpenTarget: ExternalOpenTarget {
+        get { defaults.string(forKey: "lister.externalOpenTarget").flatMap(ExternalOpenTarget.init(rawValue:)) ?? .newTab }
+        set { defaults.set(newValue.rawValue, forKey: "lister.externalOpenTarget") }
+    }
+
+    /// Whether Lister stays running, like Finder, once its last window closes.
+    public var keepRunningWithoutWindows: Bool {
+        get { defaults.object(forKey: "lister.keepRunningWithoutWindows") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "lister.keepRunningWithoutWindows") }
+    }
+
     /// Rename presets by name (Rename dialog ▸ presets), and the last ten renames.
     public var renamePresets: [String: BatchRename] {
         get { defaults.data(forKey: "lister.renamePresets").flatMap { try? JSONDecoder().decode([String: BatchRename].self, from: $0) } ?? [:] }

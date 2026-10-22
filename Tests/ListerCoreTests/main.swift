@@ -1657,6 +1657,28 @@ do {
     checkEqual(T.borrowing("photo.png", into: "draft", includeExtension: false), "photo", "inline rename: copying into an extensionless name")
 }
 
+// MARK: - Opening from other apps
+do {
+    let folders: Set<String> = ["/a", "/b"]
+    let request = ExternalOpenRequest(urls: [URL(fileURLWithPath: "/a"),
+                                             URL(fileURLWithPath: "/b/one.txt"),
+                                             URL(fileURLWithPath: "/b/two.txt"),
+                                             URL(fileURLWithPath: "/b/one.txt"),
+                                             URL(string: "https://example.com")!],
+                                      isDirectory: { folders.contains($0.path) })
+    checkEqual(request.destinations.map(\.folder.path), ["/a", "/b"], "external open: one destination per folder, in order")
+    checkEqual(request.destinations[0].selection, [], "external open: a folder opens with nothing selected")
+    checkEqual(request.destinations[1].selection.map(\.lastPathComponent), ["one.txt", "two.txt"], "external open: files are selected in their parent")
+
+    func path(_ link: String) -> String? { ExternalOpenRequest.fileURL(from: URL(string: link)!)?.path }
+    checkEqual(path("lister:///Users/me/Documents"), "/Users/me/Documents", "lister link: path form")
+    checkEqual(path("lister://open?path=/tmp/x%20y"), "/tmp/x y", "lister link: open with a path query")
+    checkEqual(path("lister://reveal/tmp/file.txt"), "/tmp/file.txt", "lister link: reveal with a path")
+    checkEqual(path("lister://open?path=~"), FileManager.default.homeDirectoryForCurrentUser.path.replacingOccurrences(of: "/$", with: "", options: .regularExpression), "lister link: tilde expands")
+    checkEqual(path("lister://open"), nil, "lister link: no path is ignored")
+    checkEqual(path("mailto:x@y"), nil, "lister link: other schemes are ignored")
+}
+
 // MARK: - Summary
 print("\(checks - failures)/\(checks) checks passed")
 if failures > 0 {

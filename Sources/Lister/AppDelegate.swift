@@ -1,9 +1,15 @@
 import AppKit
+import ListerCore
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var windowControllers: [MainWindowController] = []
+    /// Folders and files handed over before launch finished, e.g. when Lister
+    /// is started by opening a folder in it.
+    private var pendingOpen: [URL] = []
+    private var launched = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        launched = true
         // Lister has its own folder-tab strip. AppKit's automatic window tab
         // bar adds a "Show Tab Bar" command that has nothing to do with those
         // tabs and only confuses the Window menu.
@@ -15,7 +21,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         AppMenu.install()
-        newWindow(nil)
+        if pendingOpen.isEmpty {
+            newWindow(nil)
+        } else {
+            let request = ExternalOpenRequest(urls: pendingOpen, isDirectory: isDirectory)
+            pendingOpen = []
+            show(request, in: openWindow(restoringSavedPaths: false), firstInPlace: true)
+        }
         NSApp.activate(ignoringOtherApps: true)
         FullDiskAccess.offerIfNeeded()
     }
@@ -25,17 +37,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        true
+        !Preferences.shared.keepRunningWithoutWindows
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        guard let directory = urls.first(where: { isDirectory($0) }) ?? urls.first else { return }
-        if let controller = windowControllers.last {
-            controller.root.activePane.navigate(to: directory)
-            controller.showWindow(nil)
-        } else {
-            newWindow(nil)
+        guard launched else {
+            pendingOpen.append(contentsOf: urls)
+            return
         }
+        openExternal(urls)
+    }
+
+    /// Shows folders and files handed over by Finder, the Dock, `open` or a
+    /// `lister://` link, following the "open folders from other apps in" setting.
+    @discardableResult
+    func openExternal(_ urls: [URL]) -> MainWindowController? {
+        let request = ExternalOpenRequest(urls: urls, isDirectory: isDirectory)
+        guard !request.destinations.isEmpty else { return nil }
+        let controller: MainWindowController
+        let firstInPlace: Bool
+        if let front = frontController, Preferences.shared.externalOpenTarget != .newWindow {
+            controller = front
+            firstInPlace = Preferences.shared.externalOpenTarget == .currentTab
+        } else {
+            controller = openWindow(restoringSavedPaths: false)
+            firstInPlace = true
+        }
+        show(request, in: controller, firstInPlace: firstInPlace)
+        controller.window?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        return controller
+    }
+
+    private func show(_ request: ExternalOpenRequest, in controller: MainWindowController, firstInPlace: Bool) {
+        for (index, destination) in request.destinations.enumerated() {
+            if index == 0 && firstInPlace {
+                controller.activePaneRef.show(destination.folder, selecting: destination.selection)
+            } else {
+                controller.openInNewTab(url: destination.folder, selecting: destination.selection)
+            }
+        }
+    }
+
+    private var frontController: MainWindowController? {
+        for window in [NSApp.keyWindow, NSApp.mainWindow] {
+            if let controller = window?.windowController as? MainWindowController { return controller }
+        }
+        return windowControllers.last { $0.window?.isVisible ?? false } ?? windowControllers.last
     }
 
     @objc func newWindow(_ sender: Any?) {
@@ -59,7 +107,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return controller
     }
 
+    /// Packages such as apps count as files, so they are revealed, not entered.
     private func isDirectory(_ url: URL) -> Bool {
-        (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+        let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
+        return (values?.isDirectory ?? false) && !(values?.isPackage ?? false)
     }
 }

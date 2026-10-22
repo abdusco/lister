@@ -360,13 +360,13 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
 
     // MARK: - Tabs
 
-    private func newTab(in pane: PaneView, url: URL? = nil) {
+    private func newTab(in pane: PaneView, url: URL? = nil, selecting selection: [URL] = []) {
         saveTab(in: pane)
         var state = pane.captureTab()
         state.url = PathUtil.normalize(url ?? pane.directoryURL)
         state.back = []
         state.forward = []
-        state.selection = []
+        state.selection = Set(selection)
         state.lock = .unlocked
         state.home = nil
         if pane === leftPane {
@@ -384,8 +384,8 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
     }
 
     /// Opens `url` as a new tab on the active pane.
-    func openInNewTab(url: URL) {
-        newTab(in: activePaneRef, url: url)
+    func openInNewTab(url: URL, selecting selection: [URL] = []) {
+        newTab(in: activePaneRef, url: url, selecting: selection)
     }
 
     /// Opens a new Lister and navigates its active pane to `url`.

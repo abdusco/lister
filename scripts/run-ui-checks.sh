@@ -324,6 +324,17 @@ check "navlock off" $'ok\tnavlock: Set NAVLOCK=off disables it'
 check "navlock independent" $'ok\tnavlock: navigation is independent after it is off'
 check "navlock single pane" $'ok\tnavlock: single display cannot enable it'
 
+output="$("$BIN" --verify-external-open --settle 0.3 2>/dev/null)"
+echo "$output"
+refute "no external open check fails" $'FAIL\t'
+check "open folder in place" $'ok\topen: a folder opens in the current tab'
+check "open file selects it" $'ok\topen: the files are selected'
+check "open reselects" $'ok\topen: revealing in the folder already shown reselects'
+check "open new tabs" $'ok\topen: each folder gets a new tab'
+check "open new window" $'ok\topen: the new-window setting opens a window'
+check "open lister link" $'ok\topen: a lister:// link opens its folder'
+check "open bad link" $'ok\topen: a link without a path is ignored'
+
 select_state() {
     "$BIN" --function "Go $fixture" "$@" --settle 0.6 2>/dev/null | grep '^state' | grep -o 'selected=[0-9]*'
 }

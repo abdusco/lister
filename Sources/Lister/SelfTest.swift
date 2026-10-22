@@ -58,6 +58,7 @@ enum SelfTest {
         case verifyDragDrop
         case verifyExternalRefresh
         case verifyNavigationLock
+        case verifyExternalOpen
         case verifySelectVisibility
         case verifyBatchInlineRename
         case verifyInlineRenameKeys
@@ -181,6 +182,9 @@ enum SelfTest {
                 requested = true
             case "--verify-navlock":
                 options.steps.append(.verifyNavigationLock)
+                requested = true
+            case "--verify-external-open":
+                options.steps.append(.verifyExternalOpen)
                 requested = true
             case "--verify-select-visibility":
                 options.steps.append(.verifySelectVisibility)
@@ -321,6 +325,8 @@ enum SelfTest {
                 verifyExternalRefresh(controller)
             case .verifyNavigationLock:
                 verifyNavigationLock(controller)
+            case .verifyExternalOpen:
+                verifyExternalOpen(controller, delegate: delegate)
             case .verifySelectVisibility:
                 verifySelectVisibility(controller)
             case .verifyBatchInlineRename:

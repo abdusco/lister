@@ -546,6 +546,15 @@ final class PaneView: NSViewController {
         reload()
     }
 
+    /// Shows `folder` with `selection` selected, as revealing files does.
+    func show(_ folder: URL, selecting selection: [URL]) {
+        let target = PathUtil.normalize(folder)
+        let already = target == currentURL && listing != nil
+        navigate(to: target)
+        pendingSelection = Set(selection.map { PathUtil.normalize($0) })
+        if already { reload() }
+    }
+
     private var unpacking: Set<URL> = []
 
     /// Unpacks an archive off the main thread, then continues. A failure shows
