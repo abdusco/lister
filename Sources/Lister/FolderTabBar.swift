@@ -104,7 +104,8 @@ final class FolderTabBar: NSView {
             close.contentTintColor = .secondaryLabelColor
             close.setAccessibilityLabel("Close \(side) tab \(index + 1)")
             close.tag = index
-            close.isEnabled = urls.count > 1 || canCloseLast
+            close.isEnabled = mode == .unlocked && (urls.count > 1 || canCloseLast)
+            close.isHidden = mode != .unlocked
             close.toolTip = "Close Tab"
             let group = FolderTabItem(titleButton: button, closeButton: close,
                                       selected: index == selected, source: source)

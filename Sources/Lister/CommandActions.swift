@@ -103,6 +103,9 @@ private func currentController(sender: Any?) -> MainWindowController? {
 extension MainWindowController: NSMenuItemValidation {
     /// Puts a check mark against the active pane's Flat View mode.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(FileCommandActions.closeTab(_:)) {
+            return canCloseCurrentTab
+        }
         if item.action == Selector(("undo:")) {
             item.title = fileUndo.manager.undoMenuItemTitle
             return fileUndo.manager.canUndo && JobQueue.shared.jobs.isEmpty

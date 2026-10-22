@@ -1660,6 +1660,20 @@ enum SelfTest {
         check(menu.items.contains { $0.title == "View" && $0.submenu?.items.count == ViewMode.allCases.count }
               && menu.items.contains { $0.title == "Sort By" && $0.submenu != nil },
               "background context menu offers View and Sort By submenus")
+        let finalIndex = controller.activeTabCount - 1
+        let closeItem = NSMenuItem(title: "Close Tab", action: #selector(FileCommandActions.closeTab(_:)), keyEquivalent: "w")
+        for mode in [PaneView.TabLock.locked, .allowChanges, .reuseUnlocked] {
+            pane.tabBar.onLock?(finalIndex, mode)
+            let beforeClose = controller.activeTabCount
+            _ = NSApp.sendAction(#selector(FileCommandActions.closeTab(_:)), to: controller, from: nil)
+            pane.tabBar.onClose?(finalIndex)
+            check(controller.activeTabCount == beforeClose && !controller.validateMenuItem(closeItem),
+                  "\(mode.title) blocks keyboard and tab close commands")
+        }
+        pane.tabBar.onLock?(finalIndex, .unlocked)
+        check(controller.validateMenuItem(closeItem), "unlocking enables Close Tab")
+        controller.closeCurrentTab()
+        check(controller.activeTabCount == finalIndex, "unlocked tabs can still be closed")
         // Leave the final tab locked so a requested capture shows its indicator.
         pane.tabBar.onLock?(controller.activeTabCount - 1, .locked)
         if failed { exit(1) }

@@ -338,6 +338,8 @@ check "locked navigation" $'ok\tlocked navigation opens an unlocked tab'
 check "reuse unlocked tabs" $'ok\treuse lock navigates in an existing unlocked tab'
 check "tab home" $'ok\tclicking the active allow-changes tab restores its home'
 check "background context submenus" $'ok\tbackground context menu offers View and Sort By submenus'
+check "locked tabs resist close commands" $'ok\tLocked blocks keyboard and tab close commands'
+check "unlocking enables close" $'ok\tunlocking enables Close Tab'
 output="$("$BIN" --verify-trash-undo --settle 0.6 2>/dev/null)"
 echo "$output"
 refute "no Trash undo check fails" $'FAIL\t'

@@ -384,6 +384,9 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
     }
 
     var activeTabCount: Int { activePaneRef === leftPane ? leftTabs.count : rightTabs.count }
+    var canCloseCurrentTab: Bool {
+        activePaneRef.tabLock == .unlocked && (activeTabCount > 1 || isDualPane)
+    }
 
     func closeCurrentTab() {
         closeTab(in: activePaneRef, index: activePaneRef === leftPane ? leftTabIndex : rightTabIndex)
@@ -442,6 +445,7 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         saveTab(in: pane)
         var tabs = left ? leftTabs : rightTabs
         guard tabs.indices.contains(index) else { return }
+        guard tabs[index].lock == .unlocked else { return }
         if tabs.count == 1 {
             guard isDualPane else { return }
             setDualPane(false, closing: left ? "left" : "right")
