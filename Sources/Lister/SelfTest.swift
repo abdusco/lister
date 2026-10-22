@@ -65,6 +65,7 @@ enum SelfTest {
         case verifySync
         case verifyAttributes
         case verifyTags
+        case verifyRenamePresets
         case verifyEvaluatorFilter
         case verifyArchives
         case verifySwap
@@ -140,6 +141,8 @@ enum SelfTest {
                 options.steps.append(.verifyArchives)
             case "--verify-evaluator-filter":
                 options.steps.append(.verifyEvaluatorFilter)
+            case "--verify-rename-presets":
+                options.steps.append(.verifyRenamePresets)
             case "--verify-tags":
                 options.steps.append(.verifyTags)
             case "--verify-attributes":
@@ -232,6 +235,8 @@ enum SelfTest {
                 verifyArchives(controller)
             case .verifyEvaluatorFilter:
                 verifyEvaluatorFilter(controller)
+            case .verifyRenamePresets:
+                verifyRenamePresets(controller)
             case .verifyTags:
                 verifyTags(controller)
             case .verifyAttributes:
@@ -784,6 +789,44 @@ enum SelfTest {
         var saved = Preferences.shared.savedFilters
         saved["texty"] = nil
         Preferences.shared.savedFilters = saved
+        if failed { exit(1) }
+    }
+
+    private static func verifyRenamePresets(_ controller: MainWindowController) {
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
+        var failed = false
+        func check(_ condition: Bool, _ message: String) {
+            print("\(condition ? "ok" : "FAIL")\t\(message)")
+            if !condition { failed = true }
+        }
+        func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.8)) }
+        let pane = controller.activePaneRef
+        var job = BatchRename()
+        job.oldPattern = "*.txt"
+        job.newPattern = "*.bak"
+        job.capitalization = .upper
+        let dialog = BatchRenameDialog(names: ["a.txt"], others: [])
+        _ = dialog.makeView()
+        dialog.load(job)
+        check(dialog.settings.newPattern == "*.bak" && dialog.settings.capitalization == .upper, "loading settings fills the dialog")
+        dialog.savePreset(named: "to-bak")
+        check(Preferences.shared.renamePresets["to-bak"] == dialog.settings, "a preset is saved by name")
+        var plain = BatchRename()
+        plain.newPattern = "x"
+        dialog.load(plain)
+        dialog.load(Preferences.shared.renamePresets["to-bak"]!)
+        check(dialog.settings.oldPattern == "*.txt", "a saved preset loads back")
+
+        pane.selectRows(IndexSet(integer: pane.allItems.firstIndex { $0.name == "one.txt" } ?? 0))
+        let count = pane.renameWithPreset(Preferences.shared.renamePresets["to-bak"]!)
+        settle()
+        check(count == 1, "a preset renames the selection without a dialog")
+        check(pane.allItems.contains { $0.name.lowercased() == "one.bak" }, "the file has its new name")
+        check(Preferences.shared.renameHistory.first == Preferences.shared.renamePresets["to-bak"], "the rename is remembered as the last one")
+        var presets = Preferences.shared.renamePresets
+        presets["to-bak"] = nil
+        Preferences.shared.renamePresets = presets
+        Preferences.shared.renameHistory = Preferences.shared.renameHistory.filter { $0.newPattern != "*.bak" }
         if failed { exit(1) }
     }
 

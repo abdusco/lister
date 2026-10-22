@@ -1693,14 +1693,32 @@ final class PaneView: NSViewController {
         guard alert.runModal() == .alertFirstButtonReturn, !dialog.hasProblem else { return }
         let changes = dialog.changes
         guard !changes.isEmpty else { return }
+        Preferences.shared.recordRename(dialog.settings)
+        applyRenameChanges(changes)
+    }
 
+    /// Renames the selection with a saved preset, without opening the dialog
+    /// (Opus's `Rename PRESET=`). Returns how many items changed.
+    @discardableResult
+    func renameWithPreset(_ job: BatchRename, items: [FileItem]? = nil, wait: Bool = false) -> Int {
+        let targets = items ?? selectedItems
+        guard !targets.isEmpty else { return 0 }
+        let others = Set((listing?.allItems ?? []).map(\.name)).subtracting(targets.map(\.name))
+        let changes = job.plan(for: targets.map(\.name), others: others).filter { $0.isChange && $0.problem == nil }
+        guard !changes.isEmpty else { return 0 }
+        Preferences.shared.recordRename(job)
+        applyRenameChanges(changes)
+        return changes.count
+    }
+
+    private func applyRenameChanges(_ changes: [BatchRename.Entry]) {
         let folder = currentURL
         let engine = operations
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let report = engine.applyRenames(changes, in: folder)
             DispatchQueue.main.async {
                 self?.reload()
-                guard !report.failures.isEmpty else { return }
+                guard !report.failures.isEmpty, Interaction.automaticAnswer == nil else { return }
                 let failure = NSAlert()
                 failure.messageText = "Some items could not be renamed"
                 failure.informativeText = report.failures

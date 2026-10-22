@@ -17,13 +17,13 @@ import Foundation
 /// What is a choice made here, because the manual does not say: `?` in the new
 /// pattern takes the matching `?` capture, and a clash is resolved by appending
 /// " 2", " 3" and so on.
-public struct BatchRename: Equatable, Sendable {
+public struct BatchRename: Equatable, Sendable, Codable {
 
-    public enum Mode: String, CaseIterable, Sendable {
+    public enum Mode: String, CaseIterable, Sendable, Codable {
         case wildcard, findReplace, regex
     }
 
-    public enum Capitalization: String, CaseIterable, Sendable {
+    public enum Capitalization: String, CaseIterable, Sendable, Codable {
         case none
         case upper            // All Upper-case
         case lower            // All Lower-case

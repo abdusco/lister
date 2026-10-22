@@ -208,7 +208,28 @@ final class OpusRunner {
             report.performed.append(command.name)
 
         case "rename":
-            pane.perform(.rename, on: nil)
+            var job: BatchRename?
+            let preset = command.value(of: "PRESET") ?? ""
+            if preset.lowercased() == "!last" {
+                job = Preferences.shared.renameHistory.first
+            } else if !preset.isEmpty, let saved = Preferences.shared.renamePresets.first(where: { $0.key.caseInsensitiveCompare(preset) == .orderedSame }) {
+                job = saved.value
+            } else if let from = command.value(of: "PATTERN"), let to = command.value(of: "TO"), !command.has("ADVANCED") {
+                var made = BatchRename()
+                made.mode = command.has("FINDREP") ? .findReplace : (command.has("REGEXP") ? .regex : .wildcard)
+                made.oldPattern = from == "*" ? "" : from
+                made.newPattern = to
+                made.caseSensitive = command.has("MATCHCASE")
+                made.ignoreExtension = command.has("IGNOREEXT")
+                made.applyEvenIfNoMatch = command.has("APPLYNOMATCH")
+                made.numberOnClash = command.has("AUTONUMBER")
+                job = made
+            }
+            if let job {
+                pane.renameWithPreset(job)
+            } else {
+                pane.perform(.rename, on: nil)
+            }
             report.performed.append(command.name)
 
         case "createfolder":

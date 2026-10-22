@@ -138,6 +138,7 @@ final class BatchRenameDialog: NSObject, NSTableViewDataSource, NSTableViewDeleg
         summary.textColor = .secondaryLabelColor
 
         let stack = NSStackView(views: [
+            row([makePresetPopup()]),
             wildcardRow,
             replaceRow,
             row([label("Mode:"), modePopup, label("Capitalization:"), capitalizationPopup]),
@@ -158,7 +159,7 @@ final class BatchRenameDialog: NSObject, NSTableViewDataSource, NSTableViewDeleg
 
         // NSAlert sizes its accessory by frame, so the stack lives in a fixed
         // container; otherwise the alert clips whatever does not fit.
-        let container = NSView(frame: NSRect(x: 0, y: 0, width: 560, height: 420))
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: 560, height: 460))
         container.addSubview(stack)
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: container.leadingAnchor),
@@ -219,5 +220,132 @@ final class BatchRenameDialog: NSObject, NSTableViewDataSource, NSTableViewDeleg
     func set(spec: String) {
         specField.stringValue = spec
         refresh()
+    }
+
+    // MARK: - Presets
+
+    /// Loads settings into the controls (a preset or an earlier rename).
+    func load(_ job: BatchRename) {
+        switch job.mode {
+        case .wildcard:
+            modePopup.selectItem(at: 0)
+            specField.stringValue = job.oldPattern.isEmpty ? job.newPattern : "\(job.oldPattern)/\(job.newPattern)"
+        case .findReplace:
+            modePopup.selectItem(at: 1)
+            findField.stringValue = job.oldPattern
+            replaceField.stringValue = job.newPattern
+        case .regex:
+            modePopup.selectItem(at: 2)
+            findField.stringValue = job.oldPattern
+            replaceField.stringValue = job.newPattern
+        }
+        caseSensitive.state = job.caseSensitive ? .on : .off
+        ignoreExtension.state = job.ignoreExtension ? .on : .off
+        applyAlways.state = job.applyEvenIfNoMatch ? .on : .off
+        numberClashes.state = job.numberOnClash ? .on : .off
+        capitalizationPopup.selectItem(at: BatchRename.Capitalization.allCases.firstIndex(of: job.capitalization) ?? 0)
+        numbering.state = job.numberingStart == nil ? .off : .on
+        if let start = job.numberingStart {
+            startField.stringValue = job.numberingWidth > 0 ? String(format: "%0\(job.numberingWidth)d", start) : String(start)
+        }
+        stepField.stringValue = String(job.numberingStep)
+        optionChanged()
+    }
+
+    private let presetPopup = NSPopUpButton(title: "Presets", target: nil, action: nil)
+
+    /// The pull-down at the top of the dialog: saved presets, Save As, Delete
+    /// and the last ten renames.
+    func makePresetPopup() -> NSPopUpButton {
+        presetPopup.pullsDown = true
+        presetPopup.setContentHuggingPriority(.required, for: .horizontal)
+        rebuildPresetMenu()
+        return presetPopup
+    }
+
+    func rebuildPresetMenu() {
+        let menu = presetPopup.menu ?? NSMenu()
+        menu.removeAllItems()
+        menu.addItem(NSMenuItem(title: "Presets", action: nil, keyEquivalent: ""))
+        let presets = Preferences.shared.renamePresets
+        for name in presets.keys.sorted(by: { $0.localizedStandardCompare($1) == .orderedAscending }) {
+            let item = NSMenuItem(title: name, action: #selector(loadPreset(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = name
+            menu.addItem(item)
+        }
+        if !presets.isEmpty { menu.addItem(.separator()) }
+        let save = NSMenuItem(title: "Save Preset As…", action: #selector(savePresetAs), keyEquivalent: "")
+        save.target = self
+        menu.addItem(save)
+        if !presets.isEmpty {
+            let delete = NSMenuItem(title: "Delete Preset", action: nil, keyEquivalent: "")
+            let deleteMenu = NSMenu()
+            for name in presets.keys.sorted(by: { $0.localizedStandardCompare($1) == .orderedAscending }) {
+                let item = NSMenuItem(title: name, action: #selector(deletePreset(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = name
+                deleteMenu.addItem(item)
+            }
+            delete.submenu = deleteMenu
+            menu.addItem(delete)
+        }
+        let history = Preferences.shared.renameHistory
+        if !history.isEmpty {
+            let last = NSMenuItem(title: "Last Renames", action: nil, keyEquivalent: "")
+            let lastMenu = NSMenu()
+            for (index, job) in history.enumerated() {
+                let title = job.mode == .wildcard
+                    ? (job.oldPattern.isEmpty ? job.newPattern : "\(job.oldPattern) → \(job.newPattern)")
+                    : "\(job.oldPattern) → \(job.newPattern)"
+                let item = NSMenuItem(title: title, action: #selector(loadHistory(_:)), keyEquivalent: "")
+                item.target = self
+                item.tag = index
+                lastMenu.addItem(item)
+            }
+            last.submenu = lastMenu
+            menu.addItem(last)
+        }
+        presetPopup.menu = menu
+    }
+
+    @objc private func loadPreset(_ sender: NSMenuItem) {
+        guard let name = sender.representedObject as? String, let job = Preferences.shared.renamePresets[name] else { return }
+        load(job)
+    }
+
+    @objc private func loadHistory(_ sender: NSMenuItem) {
+        let history = Preferences.shared.renameHistory
+        guard sender.tag < history.count else { return }
+        load(history[sender.tag])
+    }
+
+    @objc private func deletePreset(_ sender: NSMenuItem) {
+        guard let name = sender.representedObject as? String else { return }
+        var presets = Preferences.shared.renamePresets
+        presets[name] = nil
+        Preferences.shared.renamePresets = presets
+        rebuildPresetMenu()
+    }
+
+    @objc private func savePresetAs() {
+        let alert = NSAlert()
+        alert.messageText = "Save this rename as a preset"
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 24))
+        field.placeholderString = "Preset name"
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Cancel")
+        guard Interaction.confirm(alert) else { return }
+        savePreset(named: field.stringValue)
+    }
+
+    func savePreset(named name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return }
+        var presets = Preferences.shared.renamePresets
+        presets[trimmed] = settings
+        Preferences.shared.renamePresets = presets
+        rebuildPresetMenu()
     }
 }

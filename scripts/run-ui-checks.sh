@@ -307,6 +307,17 @@ output="$(select_state --function "Select one.txt" --function "Select SIMILAR")"
 output="$(select_state --function "Select one.txt" --function "Select SAVE" --function "Select NONE" --function "Select RESTORE")"; check "Select SAVE and RESTORE" "selected=1"
 output="$(select_state --function "Select FIRST" --function "Select NEXT")"; check "Select FIRST then NEXT" "selected=1"
 
+renfix="$(mktemp -d)"
+echo x > "$renfix/one.txt"
+output="$("$BIN" --function "Go $renfix" --verify-rename-presets --settle 0.6 2>/dev/null)"
+echo "$output"
+check "preset loads" $'ok\tloading settings fills the dialog'
+check "preset saved" $'ok\ta preset is saved by name'
+check "preset reload" $'ok\ta saved preset loads back'
+check "preset renames" $'ok\ta preset renames the selection without a dialog'
+check "preset result" $'ok\tthe file has its new name'
+check "preset history" $'ok\tthe rename is remembered as the last one'
+
 evalfix="$(mktemp -d)"
 echo x > "$evalfix/one.txt"; echo y > "$evalfix/two.md"; mkdir "$evalfix/Alpha"
 output="$("$BIN" --function "Go $evalfix" --verify-evaluator-filter --settle 0.6 2>/dev/null)"

@@ -70,6 +70,25 @@ public final class Preferences {
         ])
     }
 
+    /// Rename presets by name (Rename dialog ▸ presets), and the last ten renames.
+    public var renamePresets: [String: BatchRename] {
+        get { defaults.data(forKey: "lister.renamePresets").flatMap { try? JSONDecoder().decode([String: BatchRename].self, from: $0) } ?? [:] }
+        set { defaults.set(try? JSONEncoder().encode(newValue), forKey: "lister.renamePresets") }
+    }
+
+    public var renameHistory: [BatchRename] {
+        get { defaults.data(forKey: "lister.renameHistory").flatMap { try? JSONDecoder().decode([BatchRename].self, from: $0) } ?? [] }
+        set { defaults.set(try? JSONEncoder().encode(Array(newValue.prefix(10))), forKey: "lister.renameHistory") }
+    }
+
+    /// Records a rename as the most recent, without repeating one already there.
+    public func recordRename(_ job: BatchRename) {
+        var history = renameHistory
+        history.removeAll { $0 == job }
+        history.insert(job, at: 0)
+        renameHistory = history
+    }
+
     /// Filters saved by name; a quick filter of `?name` applies one.
     public var savedFilters: [String: String] {
         get { (defaults.dictionary(forKey: "lister.savedFilters") as? [String: String]) ?? [:] }
