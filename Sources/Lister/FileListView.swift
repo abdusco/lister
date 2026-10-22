@@ -96,7 +96,7 @@ final class DividerAwareHeaderView: NSTableHeaderView {
 }
 
 /// Multi-column table view, opened by double-click and dragged to Finder.
-final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate, PaneActivating {
+final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate, PaneActivating, TableContextMenuProvider {
     let tableView = ActivatingTableView()
     private let scroll = NSScrollView()
 
@@ -485,13 +485,14 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
     }
 
     func tableView(_ tableView: NSTableView, menuFor event: NSEvent) -> NSMenu? {
-        let row = tableView.clickedRow
+        let row = tableView.row(at: tableView.convert(event.locationInWindow, from: nil))
         if case .header(let group)? = row >= 0 && row < rows.count ? rows[row] : nil {
             return groupMenu(for: group)
         }
         if row >= 0, !tableView.selectedRowIndexes.contains(row) {
             tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
         }
+        if row < 0 { tableView.deselectAll(nil) }
         return ContextMenuBuilder.build(hasSelection: tableView.selectedRowIndexes.count > 0,
                                         items: selectedItems) { [weak self] action in
             guard let self else { return }
@@ -499,8 +500,8 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
                 self.onContextAction?(action, FileItem(url: self.baseURL, values: URLResourceValues()))
                 return
             }
-            let item = itemIndex(row: row).map { self.items[$0] }
-            guard let item else { return }
+            let item = self.itemIndex(row: row).map { self.items[$0] }
+                ?? FileItem(url: self.baseURL, values: URLResourceValues())
             self.onContextAction?(action, item)
         }
     }

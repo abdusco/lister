@@ -133,6 +133,7 @@ final class FolderTabBar: NSView {
             let closeItem = entry("Close Tab", #selector(closeMenuTab(_:)))
             closeItem.isEnabled = close.isEnabled
             menu.addItem(closeItem)
+            MenuIcons.apply(to: menu)
             group.menu = menu
             button.menu = menu
             close.menu = menu

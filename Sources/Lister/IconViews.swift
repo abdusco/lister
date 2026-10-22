@@ -60,7 +60,7 @@ enum FileIconProvider {
 // MARK: - List mode
 
 /// Compact, single-column list (Opus's "List" mode): one icon, one name.
-final class FileListView: NSView, NSTableViewDataSource, NSTableViewDelegate, PaneActivating {
+final class FileListView: NSView, NSTableViewDataSource, NSTableViewDelegate, PaneActivating, TableContextMenuProvider {
     let tableView = ActivatingTableView()
     private let scroll = NSScrollView()
 
@@ -168,18 +168,19 @@ final class FileListView: NSView, NSTableViewDataSource, NSTableViewDelegate, Pa
     }
 
     func tableView(_ tableView: NSTableView, menuFor event: NSEvent) -> NSMenu? {
-        let row = tableView.clickedRow
+        let row = tableView.row(at: tableView.convert(event.locationInWindow, from: nil))
         if row >= 0, !tableView.selectedRowIndexes.contains(row) {
             tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
         }
+        if row < 0 { tableView.deselectAll(nil) }
         return ContextMenuBuilder.build(hasSelection: tableView.selectedRowIndexes.count > 0,
                                         items: selectedItems) { [weak self] action in
             guard let self else { return }
             let item = row >= 0 && row < self.items.count ? self.items[row] : nil
             if action == .newFolder || action == .paste || action == .selectAll || action == .refresh {
                 self.onContextAction?(action, FileItem(url: self.baseURL, values: URLResourceValues()))
-            } else if let item {
-                self.onContextAction?(action, item)
+            } else {
+                self.onContextAction?(action, item ?? FileItem(url: self.baseURL, values: URLResourceValues()))
             }
         }
     }
@@ -202,7 +203,7 @@ final class FileListView: NSView, NSTableViewDataSource, NSTableViewDelegate, Pa
 
 /// Grid of large icons. Double-click opens, arrow keys move, Return opens —
 /// Finder's icon view, which is what most Mac users expect from a file manager.
-final class FileIconsView: NSView, NSCollectionViewDataSource, NSCollectionViewDelegate, PaneActivating {
+final class FileIconsView: NSView, NSCollectionViewDataSource, NSCollectionViewDelegate, PaneActivating, CollectionContextMenuProvider {
     let collectionView = ActivatingCollectionView()
     private let scroll = NSScrollView()
 
@@ -351,14 +352,15 @@ final class FileIconsView: NSView, NSCollectionViewDataSource, NSCollectionViewD
             collectionView.deselectAll(nil)
             collectionView.selectItems(at: [indexPath], scrollPosition: [])
         }
+        if indexPath == nil { collectionView.deselectAll(nil) }
         let target: FileItem? = indexPath.flatMap { $0.item < items.count ? items[$0.item] : nil }
         return ContextMenuBuilder.build(hasSelection: !collectionView.selectionIndexPaths.isEmpty,
                                         items: selectedItems) { [weak self] action in
             guard let self else { return }
             if action == .newFolder || action == .paste || action == .selectAll || action == .refresh {
                 self.onContextAction?(action, FileItem(url: self.baseURL, values: URLResourceValues()))
-            } else if let target {
-                self.onContextAction?(action, target)
+            } else {
+                self.onContextAction?(action, target ?? FileItem(url: self.baseURL, values: URLResourceValues()))
             }
         }
     }

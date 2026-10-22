@@ -53,6 +53,7 @@ enum SelfTest {
         case verifyCloseTab
         case verifyTrashUndo
         case verifyLockedTabs
+        case verifyContextMenus
         case verifyFolderSizes
         case verifyFriendlyDates
         case verifyFlatView
@@ -148,6 +149,9 @@ enum SelfTest {
                 requested = true
             case "--verify-locked-tabs":
                 options.steps.append(.verifyLockedTabs)
+                requested = true
+            case "--verify-context-menus":
+                options.steps.append(.verifyContextMenus)
                 requested = true
             case "--verify-folder-sizes":
                 options.steps.append(.verifyFolderSizes)
@@ -256,6 +260,8 @@ enum SelfTest {
                 verifyTrashUndo(controller)
             case .verifyLockedTabs:
                 verifyLockedTabs(controller)
+            case .verifyContextMenus:
+                verifyContextMenus(controller)
             case .verifyFolderSizes:
                 verifyFolderSizes(controller)
             case .verifyArchives:
@@ -1602,6 +1608,91 @@ enum SelfTest {
         remaining.tabBar.onClose?(0)
         check(controller.activeTabCount == 1 && controller.window?.isVisible == true,
               "the last pane keeps its last tab even through the close callback")
+        if failed { exit(1) }
+    }
+
+    private static func verifyContextMenus(_ controller: MainWindowController) {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("lister-context-\(UUID().uuidString)")
+        try! fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        for name in ["a.txt", "b.txt", "c.zip"] {
+            try! Data(name.utf8).write(to: root.appendingPathComponent(name))
+        }
+        var failed = false
+        func check(_ condition: Bool, _ message: String) {
+            print("\(condition ? "ok" : "FAIL")\t\(message)")
+            if !condition { failed = true }
+        }
+        func descendants(_ view: NSView) -> [NSView] {
+            [view] + view.subviews.flatMap { descendants($0) }
+        }
+        func event(in view: NSView, at point: NSPoint) -> NSEvent {
+            NSEvent.mouseEvent(with: .rightMouseDown, location: view.convert(point, to: nil),
+                               modifierFlags: [], timestamp: 0, windowNumber: view.window!.windowNumber,
+                               context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!
+        }
+        let pane = controller.activePaneRef
+        pane.navigate(to: root)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.6))
+        for mode in ViewMode.allCases {
+            pane.setViewMode(mode)
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
+            pane.view.layoutSubtreeIfNeeded()
+            let views = descendants(pane.view).filter { !$0.isHiddenOrHasHiddenAncestor }
+            var selectedMenu: NSMenu?
+            var singleMenu: NSMenu?
+            var backgroundMenu: NSMenu?
+            if let table = views.compactMap({ $0 as? ActivatingTableView }).first {
+                table.selectRowIndexes(IndexSet(integersIn: 0..<2), byExtendingSelection: false)
+                func menu(_ row: Int) -> NSMenu? {
+                    let rect = table.rect(ofRow: row)
+                    return table.menu(for: event(in: table, at: NSPoint(x: rect.midX, y: rect.midY)))
+                }
+                selectedMenu = menu(0)
+                check(table.selectedRowIndexes.count == 2, "\(mode.rawValue): right-click retains selected files")
+                singleMenu = menu(2)
+                check(table.selectedRowIndexes == IndexSet(integer: 2), "\(mode.rawValue): unselected right-click targets only that file")
+                if let singleMenu, let item = singleMenu.items.first(where: { $0.title == "Copy Path" }) {
+                    singleMenu.performActionForItem(at: singleMenu.index(of: item))
+                    check(NSPasteboard.general.string(forType: .string) == pane.selectedItems.first?.url.path && pane.selectedItems.map(\.name) == ["c.zip"],
+                          "\(mode.rawValue): context action runs on the right-clicked file")
+                }
+                backgroundMenu = table.menu(for: event(in: table, at: NSPoint(x: 10, y: table.rect(ofRow: 2).maxY + 20)))
+                check(table.selectedRowIndexes.isEmpty, "\(mode.rawValue): background right-click clears file targets")
+            } else if let icons = views.compactMap({ $0 as? ActivatingCollectionView }).first {
+                let first = IndexPath(item: 0, section: 0)
+                let second = IndexPath(item: 1, section: 0)
+                let third = IndexPath(item: 2, section: 0)
+                icons.selectItems(at: [first, second], scrollPosition: [])
+                func menu(_ index: IndexPath) -> NSMenu? {
+                    guard let frame = icons.collectionViewLayout?.layoutAttributesForItem(at: index)?.frame else { return nil }
+                    return icons.menu(for: event(in: icons, at: NSPoint(x: frame.midX, y: frame.midY)))
+                }
+                selectedMenu = menu(first)
+                check(icons.selectionIndexPaths.count == 2, "icons: right-click retains selected files")
+                singleMenu = menu(third)
+                check(icons.selectionIndexPaths == [third], "icons: unselected right-click targets only that file")
+                if let singleMenu, let item = singleMenu.items.first(where: { $0.title == "Copy Path" }) {
+                    singleMenu.performActionForItem(at: singleMenu.index(of: item))
+                    check(NSPasteboard.general.string(forType: .string) == pane.selectedItems.first?.url.path && pane.selectedItems.map(\.name) == ["c.zip"],
+                          "icons: context action runs on the right-clicked file")
+                }
+                backgroundMenu = icons.menu(for: event(in: icons, at: NSPoint(x: 10, y: icons.bounds.maxY - 2)))
+                check(icons.selectionIndexPaths.isEmpty, "icons: background right-click clears file targets")
+            }
+            check(selectedMenu?.items.contains { $0.title == "Batch Rename…" && $0.image != nil } == true,
+                  "\(mode.rawValue): multi-selection menu has batch actions and icons")
+            check(singleMenu?.items.contains { $0.title == "Extract Here" } == true,
+                  "\(mode.rawValue): archive context offers extraction")
+            check(backgroundMenu?.items.contains { $0.title == "View" && $0.submenu != nil } == true,
+                  "\(mode.rawValue): empty space opens background menu")
+            if let backgroundMenu, let item = backgroundMenu.items.first(where: { $0.title == "Copy Folder Path" }) {
+                backgroundMenu.performActionForItem(at: backgroundMenu.index(of: item))
+                check(NSPasteboard.general.string(forType: .string) == root.path,
+                      "\(mode.rawValue): background actions target the displayed folder")
+            }
+        }
         if failed { exit(1) }
     }
 

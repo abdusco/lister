@@ -42,7 +42,7 @@ import ListerCore
 enum ContextMenuBuilder {
     static func build(hasSelection: Bool, items: [FileItem] = [], handler: @escaping (PaneAction) -> Void) -> NSMenu {
         let canEject = items.contains { VolumeEjector.ejectableVolume($0.url) != nil }
-        let canExtract = items.contains { !$0.isDirectory && ArchiveSupport.isArchive($0.url) }
+        let canExtract = !items.isEmpty && items.allSatisfy { !$0.isDirectory && ArchiveSupport.isArchive($0.url) }
         let menu = NSMenu()
         var destination = menu
         menu.autoenablesItems = false
@@ -97,7 +97,7 @@ enum ContextMenuBuilder {
             tagMenu.addItem(clear)
             tagItem.submenu = tagMenu
             menu.addItem(tagItem)
-            add("Rename…", .rename, key: "")
+            add(items.count > 1 ? "Batch Rename…" : "Rename…", .rename, key: "")
             add("Duplicate", .duplicate)
             add("Copy Path", .copyPath)
             add("Reveal in Finder", .revealInFinder)
@@ -153,6 +153,7 @@ enum ContextMenuBuilder {
             add("Open in Terminal", .openInTerminal)
         }
 
+        MenuIcons.apply(to: menu)
         return menu
     }
 }

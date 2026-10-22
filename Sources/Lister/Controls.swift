@@ -49,7 +49,11 @@ class ActivatingView: NSView, PaneActivating {
     /// Routes a right-click in empty pane space to the same menu the listings
     /// use, so "New Folder" and "Paste" are reachable without selecting a file.
     override func menu(for event: NSEvent) -> NSMenu? {
-        ContextMenuBuilder.build(hasSelection: false) { [weak self] action in
+        onPaneActivate?()
+        if let controller = window?.windowController as? MainWindowController {
+            controller.activePaneRef.selectRows([])
+        }
+        return ContextMenuBuilder.build(hasSelection: false) { [weak self] action in
             guard let self else { return }
             self.onContextAction?(action)
         }
@@ -59,8 +63,22 @@ class ActivatingView: NSView, PaneActivating {
     var onContextAction: ((PaneAction) -> Void)?
 }
 
+protocol TableContextMenuProvider: AnyObject {
+    func tableView(_ tableView: NSTableView, menuFor event: NSEvent) -> NSMenu?
+}
+
+protocol CollectionContextMenuProvider: AnyObject {
+    func collectionView(_ collectionView: NSCollectionView, menuFor event: NSEvent) -> NSMenu?
+}
+
 class ActivatingTableView: NSTableView, PaneActivating {
     var onPaneActivate: (() -> Void)?
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        onPaneActivate?()
+        window?.makeFirstResponder(self)
+        return (delegate as? TableContextMenuProvider)?.tableView(self, menuFor: event)
+    }
 
     @objc func copy(_ sender: Any?) { PaneClipboardCommands.run(.copy, from: self) }
     @objc func cut(_ sender: Any?) { PaneClipboardCommands.run(.cut, from: self) }
@@ -125,6 +143,12 @@ enum PaneKeys {
 
 final class ActivatingCollectionView: NSCollectionView, PaneActivating {
     var onPaneActivate: (() -> Void)?
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        onPaneActivate?()
+        window?.makeFirstResponder(self)
+        return (delegate as? CollectionContextMenuProvider)?.collectionView(self, menuFor: event)
+    }
 
     @objc func copy(_ sender: Any?) { PaneClipboardCommands.run(.copy, from: self) }
     @objc func cut(_ sender: Any?) { PaneClipboardCommands.run(.cut, from: self) }

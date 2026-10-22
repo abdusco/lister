@@ -21,7 +21,7 @@ final class ColumnTableView: ActivatingTableView {
 final class FileColumnsView: NSView, PaneActivating {
     static let columnWidth: CGFloat = 230
 
-    private final class Column: NSObject, NSTableViewDataSource, NSTableViewDelegate {
+    private final class Column: NSObject, NSTableViewDataSource, NSTableViewDelegate, TableContextMenuProvider {
         let url: URL
         var items: [FileItem]
         let table = ColumnTableView()
@@ -82,10 +82,11 @@ final class FileColumnsView: NSView, PaneActivating {
         }
 
         func tableView(_ tableView: NSTableView, menuFor event: NSEvent) -> NSMenu? {
-            let row = tableView.clickedRow
+            let row = tableView.row(at: tableView.convert(event.locationInWindow, from: nil))
             if row >= 0, !tableView.selectedRowIndexes.contains(row) {
                 tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
             }
+            if row < 0 { tableView.deselectAll(nil) }
             return ContextMenuBuilder.build(hasSelection: !tableView.selectedRowIndexes.isEmpty,
                                             items: selectedItems) { [weak self] action in
                 guard let self else { return }
@@ -93,6 +94,8 @@ final class FileColumnsView: NSView, PaneActivating {
                     self.owner.onContextAction?(action, FileItem(url: self.url, values: URLResourceValues()))
                 } else if row >= 0, row < self.items.count {
                     self.owner.onContextAction?(action, self.items[row])
+                } else {
+                    self.owner.onContextAction?(action, FileItem(url: self.url, values: URLResourceValues()))
                 }
             }
         }

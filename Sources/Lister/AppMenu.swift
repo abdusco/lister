@@ -16,6 +16,10 @@ enum AppMenu {
         mainMenu.addItem(goMenu())
         mainMenu.addItem(commandsMenu())
         mainMenu.addItem(windowMenu())
+        // Do not add icons to the top-level menu-bar titles.
+        for item in mainMenu.items {
+            if let submenu = item.submenu { MenuIcons.apply(to: submenu) }
+        }
         NSApp.mainMenu = mainMenu
         HotkeyRegistry.shared.build(from: mainMenu)
     }

@@ -331,6 +331,12 @@ check "eval empty" $'ok\tan expression nothing matches shows nothing'
 check "eval select" $'ok\tSelect FILTER with an expression selects the matches'
 
 hkfix="$(mktemp -d)"
+output="$("$BIN" --verify-context-menus --settle 0.6 2>/dev/null)"
+echo "$output"
+refute "no context menu check fails" $'FAIL\t'
+check "details item menu" $'ok\tdetails: multi-selection menu has batch actions and icons'
+check "icons item menu" $'ok\ticons: unselected right-click targets only that file'
+check "columns archive menu" $'ok\tcolumns: archive context offers extraction'
 output="$("$BIN" --verify-locked-tabs --settle 0.6 2>/dev/null)"
 echo "$output"
 refute "no locked tab check fails" $'FAIL\t'
