@@ -50,7 +50,13 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         window.titlebarAppearsTransparent = false
         window.toolbarStyle = .unified
         window.minSize = NSSize(width: 640, height: 360)
-        window.setFrameAutosaveName("ListerMainWindow")
+        // The last size and position come back on the next launch. With none
+        // saved, the window fills the screen's usable area. Test runs keep out of
+        // it so they cannot leave an off-screen frame behind as the saved one.
+        if restoringSavedPaths {
+            let restored = window.setFrameAutosaveName("ListerMainWindow.v2")
+            if !restored, let visible = NSScreen.main?.visibleFrame { window.setFrame(visible, display: false) }
+        }
 
         super.init(window: window)
         window.delegate = self

@@ -346,6 +346,8 @@ refute "no settings check fails" $'FAIL\t'
 check "settings save at once" $'ok\ta checkbox is saved as soon as it is clicked'
 check "settings reach panes" $'ok\tand reaches the open panes'
 check "settings favourites" $'ok\tfavourites are saved as they are typed, blank lines dropped'
+check "settings cmd-w" $'ok\t⌘W closes Settings'
+check "settings esc" $'ok\tEsc closes Settings'
 
 output="$("$BIN" --function "Go $hkfix" --shoot-settings "$(mktemp -d)/s" --settle 0.6 2>/dev/null)"
 echo "$output"

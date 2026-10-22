@@ -1,6 +1,22 @@
 import AppKit
 import ListerCore
 
+/// The Settings window closes with ⌘W and Esc, like any Mac settings window.
+/// Esc is only seen when nothing else wanted it, so it still cancels key
+/// recording and clears a search field first.
+final class SettingsWindow: NSWindow {
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        if flags == .command, event.charactersIgnoringModifiers == "w" {
+            performClose(nil)
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
+    override func cancelOperation(_ sender: Any?) { performClose(sender) }
+}
+
 /// The Settings window: Opus's Preferences, cut down to the pages that have
 /// something behind them here. See `docs/settings-survey.md` for what Opus has
 /// and what was left out.
@@ -56,7 +72,7 @@ final class PreferencesWindow: NSWindowController {
             item.image = NSImage(systemSymbolName: tab.symbol, accessibilityDescription: tab.title)
             tabController.addTabViewItem(item)
         }
-        let window = NSWindow(contentViewController: tabController)
+        let window = SettingsWindow(contentViewController: tabController)
         window.title = "Settings"
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
         super.init(window: window)

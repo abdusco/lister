@@ -1055,6 +1055,20 @@ enum SelfTest {
         var cleanup = preferences.savedFilters
         cleanup["settings-test"] = nil
         preferences.savedFilters = cleanup
+
+        func key(_ code: UInt16, _ characters: String, _ flags: NSEvent.ModifierFlags) -> NSEvent {
+            NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
+                             windowNumber: PreferencesWindow.current?.window?.windowNumber ?? 0, context: nil,
+                             characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)!
+        }
+        _ = PreferencesWindow.current?.window?.performKeyEquivalent(with: key(13, "w", .command))
+        settle()
+        check(PreferencesWindow.current?.window?.isVisible == false, "⌘W closes Settings")
+        PreferencesWindow.present()
+        settle()
+        PreferencesWindow.current?.window?.cancelOperation(nil)
+        settle()
+        check(PreferencesWindow.current?.window?.isVisible == false, "Esc closes Settings")
         PreferencesWindow.current?.window?.close()
         if failed { exit(1) }
     }
