@@ -377,7 +377,20 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         let left = pane === leftPane
         saveTab(in: pane)
         var tabs = left ? leftTabs : rightTabs
-        guard tabs.count > 1, tabs.indices.contains(index) else { return }
+        guard tabs.indices.contains(index) else { return }
+        if tabs.count == 1 {
+            guard isDualPane else { return }
+            setDualPane(false, closing: left ? "left" : "right")
+            if left {
+                leftTabs = []
+                leftTabIndex = 0
+            } else {
+                rightTabs = []
+                rightTabIndex = 0
+            }
+            refreshTabs()
+            return
+        }
         let oldIndex = left ? leftTabIndex : rightTabIndex
         tabs.remove(at: index)
         let nextIndex = index < oldIndex ? oldIndex - 1 : min(oldIndex, tabs.count - 1)
@@ -395,9 +408,9 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
 
     private func refreshTabs() {
         leftPane.tabBar.update(urls: leftTabs.map(\.url), selected: leftTabIndex,
-                               source: leftPane.isSource, side: "left")
+                               source: leftPane.isSource, side: "left", canCloseLast: isDualPane)
         rightPane.tabBar.update(urls: rightTabs.map(\.url), selected: rightTabIndex,
-                                source: rightPane.isSource, side: "right")
+                                source: rightPane.isSource, side: "right", canCloseLast: isDualPane)
     }
 
     var tabSummary: String {
@@ -547,7 +560,18 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
                 container.isHidden = false
                 splitView.addArrangedSubview(container)
             }
-            if !remember { opened.navigate(to: source.currentURL) }
+            let openedTabs = opened === leftPane ? leftTabs : rightTabs
+            if !remember || openedTabs.isEmpty {
+                let clone = source.captureTab()
+                if opened === leftPane {
+                    leftTabs = [clone]
+                    leftTabIndex = 0
+                } else {
+                    rightTabs = [clone]
+                    rightTabIndex = 0
+                }
+                opened.restoreTab(clone)
+            }
             splitView.adjustSubviews()
             splitView.setPosition(splitView.bounds.width * Preferences.shared.splitFraction, ofDividerAt: 0)
             makeSource(newSource ? opened : source)
@@ -563,6 +587,7 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
             splitView.adjustSubviews()
         }
         Preferences.shared.dualPane = enabled
+        refreshTabs()
     }
 
     @objc func toggleDualPane(_ sender: Any?) { setDualPane(!isDualPane) }

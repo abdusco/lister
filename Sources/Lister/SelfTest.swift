@@ -1548,14 +1548,49 @@ enum SelfTest {
     }
 
     /// Destructive, so it runs on its own: closes tabs down to one, then sends
-    /// Command-W's action, which must leave the last tab and the window alone.
+    /// Closing a pane's last tab collapses it, but the final visible tab stays.
     private static func verifyCloseTab(_ controller: MainWindowController) {
         if NSApp.mainMenu == nil { AppMenu.install() }
+        var failed = false
+        func check(_ condition: Bool, _ message: String) {
+            print("\(condition ? "ok" : "FAIL")\t\(message)")
+            if !condition { failed = true }
+        }
+        func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.4)) }
         while controller.activeTabCount > 1 { controller.closeCurrentTab() }
+        let closed = controller.activePaneRef
+        let remaining = controller.otherPane(besides: closed)
         let handled = NSApp.sendAction(#selector(FileCommandActions.closeTab(_:)), to: controller, from: nil)
-        let kept = controller.activeTabCount == 1 && controller.window?.isVisible == true
-        print("\(handled && kept ? "ok" : "FAIL")\tClose Tab on the last tab keeps the window")
-        if !(handled && kept) { exit(1) }
+        check(handled && !controller.isDualPane && controller.activePaneRef === remaining,
+              "closing the last tab collapses its pane")
+        check(controller.paneDividerCount == 0 && closed.view.superview?.superview == nil,
+              "closing the last tab removes the pane and divider")
+        controller.closeCurrentTab()
+        check(controller.activeTabCount == 1 && controller.window?.isVisible == true,
+              "Close Tab on the last tab keeps the window")
+        remaining.setViewMode(.list)
+        remaining.selectAll()
+        let original = remaining.captureTab()
+        controller.toggleDualPane(nil)
+        settle()
+        let clone = closed.captureTab()
+        check(controller.isDualPane && controller.paneDividerCount == 1,
+              "reopening dual pane restores the closed pane")
+        controller.makeSource(closed)
+        check(controller.activeTabCount == 1, "the reopened pane has exactly one cloned tab")
+        check(clone.url == original.url && clone.viewMode == original.viewMode
+              && clone.sortOrder.key == original.sortOrder.key && clone.filter.pattern == original.filter.pattern
+              && clone.selection == original.selection && clone.back == original.back && clone.forward == original.forward,
+              "the reopened tab clones the current tab state")
+        controller.makeSource(remaining)
+        // Exercise the close-button callback on the inactive pane as well.
+        closed.tabBar.onClose?(0)
+        check(!controller.isDualPane && controller.activePaneRef === remaining,
+              "closing an inactive pane's last tab keeps the source pane")
+        remaining.tabBar.onClose?(0)
+        check(controller.activeTabCount == 1 && controller.window?.isVisible == true,
+              "the last pane keeps its last tab even through the close callback")
+        if failed { exit(1) }
     }
 
     private static func verifyFilter(_ controller: MainWindowController) {

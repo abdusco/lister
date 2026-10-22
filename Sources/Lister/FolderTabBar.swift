@@ -67,7 +67,7 @@ final class FolderTabBar: NSView {
         NSRect(x: bounds.minX, y: bounds.maxY - 0.5, width: bounds.width, height: 0.5).fill()
     }
 
-    func update(urls: [URL], selected: Int, source: Bool, side: String) {
+    func update(urls: [URL], selected: Int, source: Bool, side: String, canCloseLast: Bool = false) {
         addButton.setAccessibilityLabel("New tab in \(side) pane")
         for child in stack.arrangedSubviews {
             stack.removeArrangedSubview(child)
@@ -98,7 +98,7 @@ final class FolderTabBar: NSView {
             close.contentTintColor = .secondaryLabelColor
             close.setAccessibilityLabel("Close \(side) tab \(index + 1)")
             close.tag = index
-            close.isEnabled = urls.count > 1
+            close.isEnabled = urls.count > 1 || canCloseLast
             close.toolTip = "Close Tab"
             let group = FolderTabItem(titleButton: button, closeButton: close,
                                       selected: index == selected, source: source)

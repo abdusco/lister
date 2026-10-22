@@ -224,8 +224,11 @@ refute "all close and select buttons were found" "not found"
 output="$("$BIN" --function "Go $fixture" --function "Go $fixture/Alpha NEWTAB" \
     --verify-close-tab --settle 0.6 2>/dev/null)"
 echo "$output"
-check "Command-W closes tabs but never the last tab or window" \
+check "Command-W protects the last visible tab and window" \
       $'ok\tClose Tab on the last tab keeps the window'
+check "last tab closes its pane" $'ok\tclosing the last tab collapses its pane'
+check "reopened pane clones tab state" $'ok\tthe reopened tab clones the current tab state'
+check "inactive last tab closes its pane" $'ok\tclosing an inactive pane\x27s last tab keeps the source pane'
 
 # Its own tree, so the folders with contents here do not disturb the counts the
 # earlier checks assert on.

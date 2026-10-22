@@ -29,7 +29,7 @@ not started. "Mac idiom" notes where the port should not copy Windows.
 | Dual display, source/destination                | done   | `source_and_destination`, `dual_display`                                                 |
 | Single display                                 | done   | View → Dual Pane; `Set DUAL=on/off/toggle`, `left/right`, `source/dest`, `remember`. Single-display Copy/Move prompts for a folder. Horizontal layout and cross-window source/destination modes remain unimplemented. |
 | Dual display navigation lock                    | todo   | `dual_display__navigation_lock`                                                          |
-| Folder tabs                                     | done   | linked, locked tabs and tab groups are todo (`tabs__*`)                                  |
+| Folder tabs                                     | done   | Closing a pane's last tab switches to single pane; the last visible tab is protected. Reopening dual pane clones the current tab. Linked, locked tabs and tab groups are todo (`tabs__*`). |
 | Folder tree                                     | done   | the sidebar; Opus's tree is per-pane, ours is one sidebar                                |
 | Status bar with Opus's code language            | done   | `status_bar`, `reference__status_bar_codes`                                              |
 | Location bar / breadcrumbs                      | done   | `navigation__breadcrumbs_location_field`                                                 |
