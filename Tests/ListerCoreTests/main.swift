@@ -1627,6 +1627,40 @@ do {
     check(!FavouritesModel.contains("/z", in: paths), "favourites: containment is by normalized path")
 }
 
+// MARK: - Inline rename text
+
+do {
+    typealias T = InlineRenameText
+    checkEqual(T.range(.name, in: "report.final.txt"), NSRange(location: 0, length: 12), "inline rename: stem stops at the last dot")
+    checkEqual(T.range(.ext, in: "report.txt"), NSRange(location: 7, length: 3), "inline rename: extension follows the dot")
+    checkEqual(T.range(.name, in: ".profile"), NSRange(location: 0, length: 8), "inline rename: a leading dot is not an extension")
+    checkEqual(T.range(.name, in: "Folder.d", isDirectory: true), NSRange(location: 0, length: 8), "inline rename: folders select the whole name")
+    checkEqual(T.range(.ext, in: "README"), NSRange(location: 0, length: 6), "inline rename: no extension selects everything")
+    checkEqual(T.range(.endstem, in: "a.txt"), NSRange(location: 1, length: 0), "inline rename: endstem is a cursor before the extension")
+    checkEqual(T.range(.home, in: "a.txt"), NSRange(location: 0, length: 0), "inline rename: home is a cursor at the start")
+
+    let stem = T.range(.name, in: "a.txt")
+    let ext = T.cycled(from: stem, in: "a.txt")
+    checkEqual(ext, NSRange(location: 2, length: 3), "inline rename: F2 moves from stem to extension")
+    checkEqual(T.cycled(from: ext, in: "a.txt"), NSRange(location: 0, length: 5), "inline rename: F2 then selects all")
+    checkEqual(T.cycled(from: NSRange(location: 0, length: 5), in: "a.txt"), stem, "inline rename: F2 wraps to the stem")
+    checkEqual(T.cycled(from: NSRange(location: 1, length: 0), in: "a.txt"), stem, "inline rename: F2 from a cursor starts at the stem")
+
+    checkEqual(T.changeCase("My FILE.Txt", .lower), "my file.txt", "inline rename: lower case")
+    checkEqual(T.changeCase("My file.txt", .upper), "MY FILE.TXT", "inline rename: upper case")
+    checkEqual(T.changeCase("hELLO wORLD-x.txt", .capitalizeWords), "Hello World-X.Txt", "inline rename: capitalize words")
+    checkEqual(T.changeCase("hELLO wORLD.txt", .capitalizeFirst), "Hello world.txt", "inline rename: capitalize first word only")
+    checkEqual(T.changeCase("2024 NOTES", .capitalizeFirst), "2024 Notes", "inline rename: capitalize skips leading digits")
+
+    checkEqual(T.spacesForSeparators("setup_ultima_underworld2_2.1.0.20"), "setup ultima underworld2 2.1.0.20",
+               "inline rename: separators become spaces but version dots stay")
+    checkEqual(T.spacesForSeparators("a.b"), "a b", "inline rename: a dot between letters becomes a space")
+
+    checkEqual(T.borrowing("photo.png", into: "draft.txt", includeExtension: false), "photo.txt", "inline rename: copying keeps the extension")
+    checkEqual(T.borrowing("photo.png", into: "draft.txt", includeExtension: true), "photo.png", "inline rename: Option copies the extension too")
+    checkEqual(T.borrowing("photo.png", into: "draft", includeExtension: false), "photo", "inline rename: copying into an extensionless name")
+}
+
 // MARK: - Summary
 print("\(checks - failures)/\(checks) checks passed")
 if failures > 0 {

@@ -879,7 +879,7 @@ final class FileNameCell: NSTableCellView {
     /// Edits the name in place.
     func beginRename(commit: @escaping (String) -> Void, cancel: @escaping () -> Void) {
         guard let item else { return }
-        renamer.begin(on: label, name: item.name, selectBaseName: !item.isDirectory,
+        renamer.begin(on: label, name: item.name, isDirectory: item.isDirectory,
                       commit: commit, cancel: cancel)
     }
     private var folderSize: ((URL) -> Int64?)?

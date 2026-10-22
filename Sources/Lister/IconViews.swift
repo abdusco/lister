@@ -642,6 +642,6 @@ final class IconItem: NSCollectionViewItem {
 
     /// Edits the name in place.
     func beginRename(name: String, isDirectory: Bool, commit: @escaping (String) -> Void, cancel: @escaping () -> Void) {
-        renamer.begin(on: label, name: name, selectBaseName: !isDirectory, commit: commit, cancel: cancel)
+        renamer.begin(on: label, name: name, isDirectory: isDirectory, commit: commit, cancel: cancel)
     }
 }

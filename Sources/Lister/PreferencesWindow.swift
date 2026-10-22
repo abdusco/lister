@@ -150,13 +150,27 @@ final class GeneralSettingsViewController: NSViewController {
     private let confirmDelete = NSButton(checkboxWithTitle: "Ask before deleting permanently", target: nil, action: nil)
     private let checkboxExit = NSPopUpButton()
     private let checkboxExitLabel = NSTextField(labelWithString: "When turned off:")
+    private let renameSelection = NSPopUpButton()
+    private let renameSelectionLabel = NSTextField(labelWithString: "Default selection:")
+    private let renameRetain = NSButton(checkboxWithTitle: "Keep the cursor position when moving to the next or previous file", target: nil, action: nil)
 
     override func loadView() {
-        let controls = [showHidden, foldersFirst, caseSensitive, folderSizes, expandable, confirmDelete]
+        let controls = [showHidden, foldersFirst, caseSensitive, folderSizes, expandable, confirmDelete, renameRetain]
         for control in controls {
             control.target = self
             control.action = #selector(apply)
         }
+        renameSelection.addItems(withTitles: InlineRenameSelection.allCases.map(\.title))
+        renameSelection.target = self
+        renameSelection.action = #selector(apply)
+        let renameRow = NSStackView(views: [renameSelectionLabel, renameSelection])
+        renameRow.orientation = .horizontal
+        renameRow.alignment = .firstBaseline
+        renameRow.spacing = 8
+        let renaming = NSStackView(views: [renameRow, renameRetain])
+        renaming.orientation = .vertical
+        renaming.alignment = .leading
+        renaming.spacing = 6
         checkboxExit.addItems(withTitles: CheckboxModeExit.allCases.map(\.title))
         checkboxExit.target = self
         checkboxExit.action = #selector(apply)
@@ -171,9 +185,10 @@ final class GeneralSettingsViewController: NSViewController {
         let operations = NSStackView(views: [confirmDelete])
         operations.orientation = .vertical
         operations.alignment = .leading
-        let size = NSSize(width: 520, height: 310)
+        let size = NSSize(width: 520, height: 420)
         let page = SettingsLayout.page([SettingsLayout.header("File Displays"), listing,
                                         SettingsLayout.header("Checkbox Mode"), checkboxRow,
+                                        SettingsLayout.header("Inline Rename"), renaming,
                                         SettingsLayout.header("File Operations"), operations,
                                         SettingsLayout.note("Changes apply to every open window straight away.")],
                                        size: size)
@@ -193,6 +208,8 @@ final class GeneralSettingsViewController: NSViewController {
         expandable.state = preferences.expandableFolders ? .on : .off
         confirmDelete.state = preferences.confirmDelete ? .on : .off
         checkboxExit.selectItem(at: CheckboxModeExit.allCases.firstIndex(of: preferences.checkboxModeExit) ?? 1)
+        renameSelection.selectItem(at: InlineRenameSelection.allCases.firstIndex(of: preferences.inlineRenameSelection) ?? 0)
+        renameRetain.state = preferences.inlineRenameRetainCursor ? .on : .off
     }
 
     @objc private func apply() {
@@ -204,6 +221,8 @@ final class GeneralSettingsViewController: NSViewController {
         preferences.expandableFolders = expandable.state == .on
         preferences.confirmDelete = confirmDelete.state == .on
         preferences.checkboxModeExit = CheckboxModeExit.allCases[max(0, checkboxExit.indexOfSelectedItem)]
+        preferences.inlineRenameSelection = InlineRenameSelection.allCases[max(0, renameSelection.indexOfSelectedItem)]
+        preferences.inlineRenameRetainCursor = renameRetain.state == .on
         PreferencesWindow.pushToWindows()
     }
 

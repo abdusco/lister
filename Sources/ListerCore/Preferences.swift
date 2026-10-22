@@ -124,6 +124,31 @@ public final class Preferences {
         renameHistory = history
     }
 
+    /// What inline rename selects when it starts (Renaming Files ▸ Default selection mode).
+    public var inlineRenameSelection: InlineRenameSelection {
+        get { defaults.string(forKey: "lister.inlineRenameSelection").flatMap(InlineRenameSelection.init(rawValue:)) ?? .name }
+        set { defaults.set(newValue.rawValue, forKey: "lister.inlineRenameSelection") }
+    }
+
+    /// Keep the cursor/selection when Up, Down or Tab moves to another file.
+    public var inlineRenameRetainCursor: Bool {
+        get { defaults.bool(forKey: "lister.inlineRenameRetainCursor") }
+        set { defaults.set(newValue, forKey: "lister.inlineRenameRetainCursor") }
+    }
+
+    /// Names typed into inline rename, newest first.
+    public var inlineRenameNames: [String] {
+        get { defaults.stringArray(forKey: "lister.inlineRenameNames") ?? [] }
+        set { defaults.set(Array(newValue.prefix(30)), forKey: "lister.inlineRenameNames") }
+    }
+
+    public func recordInlineRenameName(_ name: String) {
+        var names = inlineRenameNames
+        names.removeAll { $0 == name }
+        names.insert(name, at: 0)
+        inlineRenameNames = names
+    }
+
     /// Filters saved by name; a quick filter of `?name` applies one.
     public var savedFilters: [String: String] {
         get { (defaults.dictionary(forKey: "lister.savedFilters") as? [String: String]) ?? [:] }

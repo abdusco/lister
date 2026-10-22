@@ -229,7 +229,10 @@ final class OpusRunner {
                 made.numberOnClash = command.has("AUTONUMBER")
                 job = made
             }
-            if let job {
+            if command.has("INLINE") {
+                let mode = command.value(of: "INLINE")?.lowercased() ?? ""
+                pane.renameInline(selection: InlineRenameSelection(rawValue: mode), single: command.has("SINGLE"))
+            } else if let job {
                 pane.renameWithPreset(job)
             } else {
                 pane.perform(.rename, on: nil)

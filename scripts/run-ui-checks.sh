@@ -362,6 +362,19 @@ check "batch inline advances" $'ok\tbatch rename: the editor advances to the nex
 check "batch inline all" $'ok\tbatch rename: every item is renamed in order'
 check "batch inline ends" $'ok\tbatch rename: the run ends after the last item'
 
+output="$("$BIN" --verify-inline-rename-keys --settle 0.3 2>/dev/null)"
+echo "$output"
+refute "no inline rename key check fails" $'FAIL\t'
+check "inline keys stem" $'ok\tinline keys: the stem is selected first'
+check "inline keys F2" $'ok\tinline keys: F2 selects the extension'
+check "inline keys case" $'ok\tinline keys: Control-U upper-cases'
+check "inline keys separators" $'ok\tinline keys: Control-. turns separators into spaces'
+check "inline keys move" $'ok\tinline keys: Down moves the editor to the next file'
+check "inline keys borrow" $'ok\tinline keys: Control-Shift-Down copies the next file\'s name'
+check "inline keys history" $'ok\tinline keys: Control-Up recalls the last typed name'
+check "inline keys escape" $'ok\tinline keys: Escape leaves the other names alone'
+check "inline keys command" $'ok\tinline keys: Rename INLINE=ext selects the extension'
+
 output="$("$BIN" --verify-checkbox-mode --settle 0.3 2>/dev/null)"
 echo "$output"
 refute "no checkbox mode check fails" $'FAIL\t'

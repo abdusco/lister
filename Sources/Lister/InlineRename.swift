@@ -1,26 +1,55 @@
 import AppKit
+import ListerCore
 
 /// Turns a label into an in-place text field for renaming, like Finder: the
 /// base name is selected, Return or clicking away commits, Esc cancels. The
 /// field is a real `NSTextField`, so the usual editing commands, undo and
 /// drag selection all work.
+///
+/// On top of that it carries Opus's inline-rename control keys: F2 cycles the
+/// selection (stem, extension, all), Control-N/F/E/A select parts, Control-L/U/W/P
+/// change case, Control-. turns dots and underscores into spaces, Up/Down/Tab
+/// move to the neighbouring file, Control/Shift-Up/Down walk the history of
+/// typed names, and Control-Shift-Up/Down (or Control-') copy a neighbour's name.
 final class InlineRenamer: NSObject, NSTextFieldDelegate {
+    /// What the pane offers while a rename is open: a neighbouring row's name
+    /// (offset from the current one) and a request to continue on that row.
+    struct Neighbors {
+        var item: (Int) -> (name: String, isDirectory: Bool)?
+        var move: (Int) -> Bool
+    }
+
+    /// Set by the pane before each rename starts; only read while editing.
+    nonisolated(unsafe) static var neighbors: Neighbors?
+    /// One-shot override for the next rename's initial selection (`Rename INLINE=…`).
+    nonisolated(unsafe) static var nextSelection: InlineRenameSelection?
+    /// Selection carried to the next file when "retain cursor position" is on.
+    nonisolated(unsafe) private static var carriedRange: NSRange?
+
     private weak var field: NSTextField?
     private var commit: ((String) -> Void)?
     private var cancel: (() -> Void)?
     private var finished = true
     private var original = ""
+    private var isDirectory = false
     private var restore: (() -> Void)?
+    private var monitor: Any?
+    private var borrowOffset = 0
+    private var historyIndex = -1
+    private var draft = ""
 
     var isEditing: Bool { !finished }
 
-    func begin(on field: NSTextField, name: String, selectBaseName: Bool,
+    func begin(on field: NSTextField, name: String, isDirectory: Bool,
                commit: @escaping (String) -> Void, cancel: @escaping () -> Void) {
         finish(commit: false)
         self.field = field
         original = field.stringValue
         self.commit = commit
         self.cancel = cancel
+        self.isDirectory = isDirectory
+        borrowOffset = 0
+        historyIndex = -1
         finished = false
 
         let wasEditable = field.isEditable, wasSelectable = field.isSelectable
@@ -44,9 +73,21 @@ final class InlineRenamer: NSObject, NSTextFieldDelegate {
         field.delegate = self
         field.window?.makeFirstResponder(field)
         if let editor = field.currentEditor() {
-            let length = selectBaseName ? (name as NSString).deletingPathExtension.count : name.count
-            editor.selectedRange = NSRange(location: 0, length: length)
+            let mode = Self.nextSelection ?? Preferences.shared.inlineRenameSelection
+            Self.nextSelection = nil
+            var range = InlineRenameText.range(mode, in: name, isDirectory: isDirectory)
+            if let carried = Self.carriedRange, Preferences.shared.inlineRenameRetainCursor {
+                let length = (name as NSString).length
+                let location = min(carried.location, length)
+                range = NSRange(location: location, length: min(carried.length, length - location))
+            }
+            Self.carriedRange = nil
+            editor.selectedRange = range
         }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            self?.handle(event) ?? event
+        }
+        Self.active = self
     }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
@@ -70,6 +111,8 @@ final class InlineRenamer: NSObject, NSTextFieldDelegate {
     func finish(commit shouldCommit: Bool) {
         guard !finished, let field else { return }
         finished = true
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
         let text = field.stringValue
         if !shouldCommit { field.stringValue = original }
         restore?()
@@ -79,5 +122,126 @@ final class InlineRenamer: NSObject, NSTextFieldDelegate {
         self.commit = nil
         self.cancel = nil
         if shouldCommit { commit?(text) } else { cancel?() }
+    }
+
+    // MARK: - Control keys
+
+    private enum Key {
+        static let a: UInt16 = 0, f: UInt16 = 3, w: UInt16 = 13, e: UInt16 = 14
+        static let u: UInt16 = 32, l: UInt16 = 37, p: UInt16 = 35, n: UInt16 = 45
+        static let quote: UInt16 = 39, period: UInt16 = 47, tab: UInt16 = 48
+        static let home: UInt16 = 115, f2: UInt16 = 120, down: UInt16 = 125, up: UInt16 = 126
+    }
+
+    /// Test hook: runs a key through the same handler the event monitor uses.
+    /// Returns true when the key was taken.
+    nonisolated(unsafe) static weak var active: InlineRenamer?
+    func simulate(_ event: NSEvent) -> Bool { handle(event) == nil }
+
+    private func handle(_ event: NSEvent) -> NSEvent? {
+        guard !finished, let field, let editor = field.currentEditor() as? NSTextView,
+              field.window?.firstResponder === editor, event.window === field.window else { return event }
+        let flags = event.modifierFlags.intersection([.control, .shift, .option, .command])
+        guard !flags.contains(.command) else { return event }
+        let control = flags.contains(.control), shift = flags.contains(.shift), option = flags.contains(.option)
+        let key = event.keyCode
+
+        switch key {
+        case Key.f2 where flags.isEmpty:
+            let name = editor.string
+            editor.selectedRange = InlineRenameText.cycled(from: editor.selectedRange, in: name, isDirectory: isDirectory)
+            return nil
+        case Key.tab where flags.isEmpty || flags == .shift:
+            return move(shift ? -1 : 1, editor) ? nil : event
+        case Key.up, Key.down:
+            let direction = key == Key.up ? -1 : 1
+            if control && shift { borrow(direction, includeExtension: option, editor); return nil }
+            if (control || shift) && !option { stepHistory(direction, editor); return nil }
+            if flags.isEmpty { return move(direction, editor) ? nil : event }
+            return event
+        case Key.quote where control && !shift:
+            borrow(-1, includeExtension: option, editor)
+            return nil
+        case Key.home where control && shift:
+            replaceAll(original, in: editor)
+            borrowOffset = 0
+            historyIndex = -1
+            editor.selectedRange = InlineRenameText.range(Preferences.shared.inlineRenameSelection, in: original, isDirectory: isDirectory)
+            return nil
+        default:
+            break
+        }
+
+        guard control, !shift, !option else { return event }
+        let name = editor.string
+        switch key {
+        case Key.a: editor.selectedRange = InlineRenameText.range(.all, in: name)
+        case Key.n, Key.f: editor.selectedRange = InlineRenameText.range(.name, in: name, isDirectory: isDirectory)
+        case Key.e: editor.selectedRange = InlineRenameText.range(.ext, in: name, isDirectory: isDirectory)
+        case Key.l: recase(.lower, editor)
+        case Key.u: recase(.upper, editor)
+        case Key.w: recase(.capitalizeWords, editor)
+        case Key.p: recase(.capitalizeFirst, editor)
+        case Key.period: separatorsToSpaces(editor)
+        default: return event
+        }
+        return nil
+    }
+
+    private func replace(_ range: NSRange, with text: String, in editor: NSTextView) {
+        guard editor.shouldChangeText(in: range, replacementString: text) else { return }
+        editor.textStorage?.replaceCharacters(in: range, with: text)
+        editor.didChangeText()
+    }
+
+    private func replaceAll(_ text: String, in editor: NSTextView) {
+        replace(NSRange(location: 0, length: (editor.string as NSString).length), with: text, in: editor)
+    }
+
+    private func recase(_ mode: InlineRenameCase, _ editor: NSTextView) {
+        let selection = editor.selectedRange
+        replaceAll(InlineRenameText.changeCase(editor.string, mode), in: editor)
+        let length = (editor.string as NSString).length
+        let location = min(selection.location, length)
+        editor.selectedRange = NSRange(location: location, length: min(selection.length, length - location))
+    }
+
+    private func separatorsToSpaces(_ editor: NSTextView) {
+        var range = editor.selectedRange
+        if range.length == 0 { range = NSRange(location: 0, length: (editor.string as NSString).length) }
+        let text = (editor.string as NSString).substring(with: range)
+        replace(range, with: InlineRenameText.spacesForSeparators(text), in: editor)
+        editor.selectedRange = range
+    }
+
+    /// Commits this name and continues on the neighbouring file.
+    private func move(_ direction: Int, _ editor: NSTextView) -> Bool {
+        guard let neighbors = Self.neighbors, neighbors.item(direction) != nil else { return false }
+        if Preferences.shared.inlineRenameRetainCursor { Self.carriedRange = editor.selectedRange }
+        guard neighbors.move(direction) else { Self.carriedRange = nil; return false }
+        finish(commit: true)
+        return true
+    }
+
+    private func borrow(_ direction: Int, includeExtension: Bool, _ editor: NSTextView) {
+        guard let neighbor = Self.neighbors?.item(borrowOffset + direction) else { return }
+        borrowOffset += direction
+        let name = InlineRenameText.borrowing(neighbor.name, into: editor.string, includeExtension: includeExtension,
+                                              neighbourIsDirectory: neighbor.isDirectory, currentIsDirectory: isDirectory)
+        replaceAll(name, in: editor)
+        editor.selectedRange = InlineRenameText.range(.name, in: name, isDirectory: isDirectory)
+    }
+
+    /// Up (older) and down (newer) through names typed before; moving past the
+    /// newest brings back what was being typed.
+    private func stepHistory(_ direction: Int, _ editor: NSTextView) {
+        let names = Preferences.shared.inlineRenameNames
+        if historyIndex < 0 { draft = editor.string }
+        let next = historyIndex - direction
+        guard next >= -1, next < names.count else { return }
+        historyIndex = next
+        let name = next < 0 ? draft : names[next]
+        replaceAll(name, in: editor)
+        editor.selectedRange = InlineRenameText.range(.name, in: name, isDirectory: isDirectory)
     }
 }

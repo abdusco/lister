@@ -2141,6 +2141,19 @@ final class PaneView: NSViewController {
         startNextBatchInlineRename()
     }
 
+    /// `Rename INLINE[=mode]`: inline rename on the first selected item. With
+    /// `single`, several selected items open the Rename dialog instead.
+    func renameInline(selection: InlineRenameSelection?, single: Bool) {
+        let targets = selectedItems
+        if single && targets.count > 1 {
+            perform(.rename, on: nil)
+            return
+        }
+        guard let first = targets.first else { return }
+        InlineRenamer.nextSelection = selection
+        if !beginInlineRename(first) { InlineRenamer.nextSelection = nil }
+    }
+
     /// Edits `item`'s name in place, in whichever view mode is showing.
     @discardableResult
     func beginInlineRename(_ item: FileItem, then finished: (() -> Void)? = nil) -> Bool {
@@ -2149,6 +2162,7 @@ final class PaneView: NSViewController {
             guard let index else { return false }
             selectRows(IndexSet(integer: index))
         }
+        let proceed: () -> Void = finished ?? { [weak self] in self?.queueBatchInlineAdvance() }
         let commit: (String) -> Void = { [weak self] text in
             guard let self else { return }
             self.inlineRenameActive = false
@@ -2156,9 +2170,10 @@ final class PaneView: NSViewController {
             let name = text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !name.isEmpty, name != item.name else {
                 self.resumeDeferredExternalRefresh()
-                finished?()
+                proceed()
                 return
             }
+            Preferences.shared.recordInlineRenameName(name)
             let target = item.url.deletingLastPathComponent().appendingPathComponent(name)
             let caseOnly = name.lowercased() == item.name.lowercased()
             if !caseOnly, FileManager.default.fileExists(atPath: target.path) {
@@ -2177,13 +2192,34 @@ final class PaneView: NSViewController {
             }
             self.pendingSelection = [target]
             self.runOperation(FileOperationRequest(kind: .rename, sources: [item.url], newName: name, policy: .stop),
-                              completion: finished)
+                              completion: proceed)
         }
         let cancel: () -> Void = { [weak self] in
             self?.batchInlineQueue.removeAll()
             self?.inlineRenameActive = false
             self?.focusContent()
             self?.resumeDeferredExternalRefresh()
+        }
+        if viewMode == .columns {
+            InlineRenamer.neighbors = nil
+        } else {
+            let url = item.url.standardizedFileURL
+            let neighbour: (Int) -> Int? = { [weak self] offset in
+                guard let items = self?.allItems,
+                      let at = items.firstIndex(where: { $0.url.standardizedFileURL == url }),
+                      items.indices.contains(at + offset) else { return nil }
+                return at + offset
+            }
+            InlineRenamer.neighbors = InlineRenamer.Neighbors(
+                item: { [weak self] offset in
+                    guard let self, let i = neighbour(offset) else { return nil }
+                    return (self.allItems[i].name, self.allItems[i].isDirectory)
+                },
+                move: { [weak self] offset in
+                    guard let self, let i = neighbour(offset) else { return false }
+                    self.batchInlineQueue = [self.allItems[i]]
+                    return true
+                })
         }
         let started: Bool
         switch viewMode {
