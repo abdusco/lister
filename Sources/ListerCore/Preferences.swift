@@ -70,6 +70,16 @@ public final class Preferences {
         ])
     }
 
+    public var dualPane: Bool {
+        get { defaults.object(forKey: "lister.dualPane") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "lister.dualPane") }
+    }
+
+    public var singlePaneRight: Bool {
+        get { defaults.bool(forKey: "lister.singlePaneRight") }
+        set { defaults.set(newValue, forKey: "lister.singlePaneRight") }
+    }
+
     /// Rename presets by name (Rename dialog ▸ presets), and the last ten renames.
     public var renamePresets: [String: BatchRename] {
         get { defaults.data(forKey: "lister.renamePresets").flatMap { try? JSONDecoder().decode([String: BatchRename].self, from: $0) } ?? [:] }

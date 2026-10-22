@@ -66,6 +66,9 @@ public struct OpusSetRequest: Equatable {
     public var state: StateArgument?
     public var tree: Toggle?
     public var dual: Toggle?
+    public var dualCloseSide: String?
+    public var dualRemember = false
+    public var dualNewSource = false
     public var statusBar: Toggle?
     /// `SORTBY=` keeps Opus's own spelling; the caller maps it to a sort key.
     public var sortBy: String?
@@ -118,10 +121,15 @@ public struct OpusSetRequest: Equatable {
         }
         if let value = command.value(of: "DUAL") {
             handled.insert("DUAL")
-            switch value.lowercased() {
-            case "on", "toggle": request.dual = .on
-            case "off": request.unhandled.append("DUAL=off (this window is always dual)")
-            default: request.unhandled.append("DUAL=\(value)")
+            let options = value.lowercased().split(separator: ",").map(String.init)
+            let modes = options.compactMap(Toggle.init(rawValue:))
+            if modes.count == 1, options.allSatisfy({ ["on", "off", "toggle", "left", "right", "remember", "source", "dest"].contains($0) }) {
+                request.dual = modes[0]
+                request.dualCloseSide = options.first { $0 == "left" || $0 == "right" }
+                request.dualRemember = options.contains("remember")
+                request.dualNewSource = options.contains("source")
+            } else {
+                request.unhandled.append("DUAL=\(value)")
             }
         }
         if let value = command.value(of: "STATUSBAR") {

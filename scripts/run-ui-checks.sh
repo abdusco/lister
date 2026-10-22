@@ -336,6 +336,10 @@ check "outline follows focus" $'ok\tthe outline moves to the other pane (switch 
 check "outline on click" $'ok\tclicking the right pane outlines it'
 check "source stays local to window" $'ok\tanother window keeps this window\x27s source pane'
 check "outline stays local to window" $'ok\tswitching back preserves the other window\x27s outline'
+check "single pane fills width" $'ok\tthe single pane fills the available width'
+check "single pane has no hidden destination" $'ok\tsingle pane has no hidden transfer destination'
+check "dual pane remembers paths" $'ok\tremember restores both pane paths'
+check "dual pane default folder" $'ok\tdual display opens the current folder by default'
 output="$("$BIN" --function "Go $hkfix" --verify-hotkeys --settle 0.6 2>/dev/null)"
 echo "$output"
 refute "no hotkey check fails" $'FAIL\t'

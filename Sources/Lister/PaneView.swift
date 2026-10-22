@@ -1596,11 +1596,17 @@ final class PaneView: NSViewController {
         case .paste:
             pasteFromClipboard()
         case .copyToOtherPane:
-            guard let destination = otherPaneProvider?()?.currentURL else { return }
+            guard let destination = otherPaneProvider?()?.currentURL else {
+                promptTransferToFolder(targets, move: false)
+                return
+            }
             runOperation(FileOperationRequest(kind: .copy, sources: targets.map(\.url),
                                               destination: destination, policy: .keepBoth))
         case .moveToOtherPane:
-            guard let destination = otherPaneProvider?()?.currentURL else { return }
+            guard let destination = otherPaneProvider?()?.currentURL else {
+                promptTransferToFolder(targets, move: true)
+                return
+            }
             runOperation(FileOperationRequest(kind: .move, sources: targets.map(\.url),
                                               destination: destination, policy: .keepBoth))
         case .moveToFolder:
@@ -1769,6 +1775,19 @@ final class PaneView: NSViewController {
         panel.message = "Choose a destination folder for “\(item.name)”."
         guard panel.runModal() == .OK, let destination = panel.url else { return }
         runOperation(FileOperationRequest(kind: .move, sources: [item.url],
+                                          destination: destination, policy: .keepBoth))
+    }
+
+    private func promptTransferToFolder(_ items: [FileItem], move: Bool) {
+        guard !items.isEmpty, Interaction.automaticAnswer == nil else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = move ? "Move Here" : "Copy Here"
+        panel.message = "Choose a destination folder for \(items.count) selected item(s)."
+        guard panel.runModal() == .OK, let destination = panel.url else { return }
+        runOperation(FileOperationRequest(kind: move ? .move : .copy, sources: items.map(\.url),
                                           destination: destination, policy: .keepBoth))
     }
 

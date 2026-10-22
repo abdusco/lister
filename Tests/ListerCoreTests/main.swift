@@ -696,6 +696,12 @@ do {
     checkEqual(Format.date(nil, friendly: .normal), "—", "friendly dates: no date is a dash")
 
     func decode(_ text: String) -> OpusSetRequest? { OpusSetRequest.decode(Opus.parse(text).commands[0]) }
+    checkEqual(decode("Set DUAL=off")?.dual, .off, "Set DUAL=off decodes")
+    checkEqual(decode("Set DUAL=toggle")?.dual, .toggle, "Set DUAL=toggle is a real toggle")
+    checkEqual(decode("Set DUAL=off,right")?.dualCloseSide, "right", "Set DUAL closing side decodes")
+    checkEqual(decode("Set DUAL=toggle,remember")?.dualRemember, true, "Set DUAL remember decodes")
+    checkEqual(decode("Set DUAL=on,source")?.dualNewSource, true, "Set DUAL source decodes")
+    checkEqual(decode("Set DUAL=bogus")?.unhandled, ["DUAL=bogus"], "Set DUAL rejects unsupported values")
     checkEqual(decode("Set FRIENDLYDATES=today")?.friendlyDates, .today, "Set FRIENDLYDATES=today decodes")
     checkEqual(decode("Set FRIENDLYDATES=toggle")?.togglesFriendlyDates, true, "Set FRIENDLYDATES=toggle decodes")
     checkEqual(decode("Set FRIENDLYDATES=bogus")?.unhandled, ["FRIENDLYDATES=bogus"], "Set FRIENDLYDATES rejects unknown styles")

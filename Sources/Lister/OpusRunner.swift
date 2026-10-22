@@ -350,6 +350,11 @@ final class OpusRunner {
         } else if command.has("HERE") {
             destination = pane.directoryURL
         } else {
+            if !controller.isDualPane {
+                pane.perform(command.isNamed("Move") ? .moveToOtherPane : .copyToOtherPane, on: nil)
+                report.performed.append("\(command.name): choose destination")
+                return
+            }
             destination = controller.allPanes().first { $0 !== pane }?.directoryURL
         }
 
@@ -502,9 +507,9 @@ final class OpusRunner {
         }
 
         if let dual = request.dual {
-            // This window always shows two panes, so asking for dual display is
-            // satisfied already.
-            _ = dual
+            controller.setDualPane(dual.resolve(current: controller.isDualPane),
+                                   closing: request.dualCloseSide, remember: request.dualRemember,
+                                   newSource: request.dualNewSource)
             applied.append("DUAL")
         }
 

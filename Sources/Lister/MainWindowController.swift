@@ -10,6 +10,8 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
     static let sidebarWidthRange: ClosedRange<CGFloat> = 120...320
 
     private let splitView = NSSplitView()
+    private(set) var isDualPane = true
+    private var changingPaneMode = false
     var findPanel: FindPanelController?
     var syncPanel: SyncPanelController?
     let jobsBar = JobsBar()
@@ -71,6 +73,9 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         buildToolbar()
         buildTabs()
         restorePaths()
+        if restoringSavedPaths, !Preferences.shared.dualPane {
+            setDualPane(false, closing: Preferences.shared.singlePaneRight ? "left" : "right")
+        }
         clampToVisibleScreen()
     }
 
@@ -117,7 +122,7 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
 
         for pane in [leftPane!, rightPane!] {
             pane.otherPaneProvider = { [weak self] in
-                guard let self else { return nil }
+                guard let self, self.isDualPane else { return nil }
                 return pane === self.leftPane ? self.rightPane : self.leftPane
             }
             pane.onRequestNewTab = { [weak self] url in
@@ -179,7 +184,7 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         self.findPanel = findPanel
         let syncPanel = SyncPanelController(
             targetPane: { [unowned self] in self.activePaneRef },
-            otherPane: { [unowned self] in self.leftPane.isSource ? self.rightPane : self.leftPane })
+            otherPane: { [unowned self] in self.isDualPane ? self.otherPane(besides: self.activePaneRef) : nil })
         self.syncPanel = syncPanel
         // The utility panel sits below both panes and collapses out of the
         // layout while hidden.
@@ -230,6 +235,7 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         NotificationCenter.default.addObserver(forName: .paneDidActivate, object: nil, queue: .main) { [weak self] note in
             guard let self, let pane = note.object as? PaneView,
                   pane === self.leftPane || pane === self.rightPane else { return }
+            guard self.isDualPane || pane.view.superview?.isHidden == false else { return }
             self.leftPane.setActive(pane === self.leftPane)
             self.rightPane.setActive(pane === self.rightPane)
             self.refreshTabs()
@@ -441,7 +447,8 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
     }
 
     func splitView(_ splitView: NSSplitView, shouldHideDividerAt dividerIndex: Int) -> Bool {
-        splitView === horizontalSplit && dividerIndex == 0
+        if splitView === self.splitView { return !isDualPane }
+        return splitView === horizontalSplit && dividerIndex == 0
             ? (horizontalSplit?.arrangedSubviews.first?.isHidden ?? false)
             : false
     }
@@ -458,7 +465,7 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
             }
             return
         }
-        guard view === splitView, splitView.bounds.width > 0 else { return }
+        guard view === splitView, isDualPane, !changingPaneMode, splitView.bounds.width > 0 else { return }
         Preferences.shared.splitFraction = Double(splitView.arrangedSubviews[0].frame.width / splitView.bounds.width)
     }
 
@@ -479,6 +486,7 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
     /// Makes `pane` the source, which is Opus's `Set STATE=Source` and the same
     /// thing clicking in the pane does. The other pane becomes the destination.
     func makeSource(_ pane: PaneView) {
+        guard isDualPane || pane === activePaneRef else { return }
         pane.activate()
         pane.focusContent()
         updateTitle()
@@ -518,6 +526,35 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         setSidebar(visible: !isSidebarVisible)
     }
 
+    /// Single display keeps the source unless an explicit closing side is given.
+    /// Retain the hidden pane's tabs so `remember` can bring them back intact.
+    func setDualPane(_ enabled: Bool, closing side: String? = nil, remember: Bool = false, newSource: Bool = false) {
+        guard enabled != isDualPane else { return }
+        changingPaneMode = true
+        defer { changingPaneMode = false }
+        let source = activePaneRef
+        if enabled {
+            let opened = otherPane(besides: source)
+            isDualPane = true
+            for container in splitView.arrangedSubviews { container.isHidden = false }
+            if !remember { opened.navigate(to: source.currentURL) }
+            splitView.adjustSubviews()
+            splitView.setPosition(splitView.bounds.width * Preferences.shared.splitFraction, ofDividerAt: 0)
+            makeSource(newSource ? opened : source)
+        } else {
+            let kept = side == "left" ? rightPane! : (side == "right" ? leftPane! : source)
+            makeSource(kept)
+            isDualPane = false
+            Preferences.shared.singlePaneRight = kept === rightPane
+            leftPane.view.superview?.isHidden = kept !== leftPane
+            rightPane.view.superview?.isHidden = kept !== rightPane
+            splitView.adjustSubviews()
+        }
+        Preferences.shared.dualPane = enabled
+    }
+
+    @objc func toggleDualPane(_ sender: Any?) { setDualPane(!isDualPane) }
+
     func toggleFolderSizes() {
         Preferences.shared.calculateFolderSizes.toggle()
         for pane in allPanes() { pane.reload() }
@@ -545,7 +582,7 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
             horizontal.setPosition(sidebarWidth, ofDividerAt: 0)
         }
 
-        if splitView.bounds.width > 600 {
+        if isDualPane, splitView.bounds.width > 600 {
             splitView.setPosition(splitView.bounds.width * Preferences.shared.splitFraction, ofDividerAt: 0)
         }
 
@@ -561,8 +598,10 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
     /// Called once the window is on screen so focus and pane activation land
     /// after AppKit has finished arranging the view hierarchy.
     func didShowWindow() {
-        leftPane.setActive(true)
-        leftPane.focusContent()
+        let source = isDualPane ? leftPane! : activePaneRef
+        leftPane.setActive(source === leftPane)
+        rightPane.setActive(source === rightPane)
+        source.focusContent()
         if ProcessInfo.processInfo.environment["LISTER_DIAGNOSTICS"] != nil {
             logWindowGeometry()
         }

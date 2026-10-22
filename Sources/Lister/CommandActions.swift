@@ -103,6 +103,9 @@ private func currentController(sender: Any?) -> MainWindowController? {
 extension MainWindowController: NSMenuItemValidation {
     /// Puts a check mark against the active pane's Flat View mode.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(MainWindowController.toggleDualPane(_:)) {
+            item.state = isDualPane ? .on : .off
+        }
         if item.action == #selector(FileCommandActions.setFlatView(_:)),
            let raw = item.representedObject as? String {
             item.state = raw == activePaneRef.flatView.rawValue ? .on : .off
@@ -312,6 +315,7 @@ extension MainWindowController: FileCommandActions {
     @objc func moveToOtherPane(_ sender: Any?) { activePaneRef.perform(.moveToOtherPane, on: nil) }
 
     @objc func goToOtherPane(_ sender: Any?) {
+        guard isDualPane else { return }
         let target = activePaneRef === leftPane ? rightPane : leftPane
         target?.activate()
         target?.focusContent()

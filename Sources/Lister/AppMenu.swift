@@ -179,6 +179,7 @@ enum AppMenu {
         menu.addItem(.separator())
 
         menu.addItem(entry("Show Sidebar", #selector(FileCommandActions.toggleSidebar(_:)), "s", [.command, .option]))
+        menu.addItem(entry("Dual Pane", #selector(MainWindowController.toggleDualPane(_:)), ""))
         menu.addItem(entry("Focus Filter Field", #selector(FileCommandActions.focusFilter(_:)), "f", [.command, .shift]))
         menu.addItem(.separator())
         let fullScreen = menu.addItem(withTitle: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
