@@ -110,6 +110,10 @@ private func currentController(sender: Any?) -> MainWindowController? {
 extension MainWindowController: NSMenuItemValidation {
     /// Puts a check mark against the active pane's Flat View mode.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        // Tab belongs to inline rename while a name is being edited.
+        if item.action == #selector(FileCommandActions.goToOtherPane(_:)), InlineRenamer.isRenaming {
+            return false
+        }
         if item.action == #selector(FileCommandActions.closeTab(_:)) {
             return canCloseCurrentTab
         }

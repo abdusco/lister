@@ -96,6 +96,9 @@ final class InlineRenamer: NSObject, NSTextFieldDelegate {
     func owns(_ client: Any?) -> Bool { !finished && client as AnyObject? === field }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        // Keys the window did not offer to us first (Tab moves the key view,
+        // Control-period can arrive as a cancel command) are still rename keys.
+        if let event = NSApp.currentEvent, event.type == .keyDown, handle(event) == nil { return true }
         switch selector {
         case #selector(NSResponder.insertNewline(_:)):
             finish(commit: true)
@@ -139,6 +142,8 @@ final class InlineRenamer: NSObject, NSTextFieldDelegate {
     /// Test hook: runs a key through the same handler the event monitor uses.
     /// Returns true when the key was taken.
     nonisolated(unsafe) static weak var active: InlineRenamer?
+    static var isRenaming: Bool { active?.isEditing == true }
+
     /// Called by the window before the menu bar sees a key, so Tab and the
     /// Control combinations belong to rename while a name is being edited.
     /// Returns true when the key was taken.
