@@ -70,5 +70,20 @@ extension SelfTest {
         let expected = SystemIntegration.isDefaultFolderViewer
             ? ("Lister opens folders.", "Restore Finder") : ("Finder opens folders.", "Make Lister the Default")
         check(system == expected, "open: Settings shows which app opens folders")
+
+        Preferences.shared.externalOpenTarget = .currentTab
+        let board = NSPasteboard(name: NSPasteboard.Name("lister.selftest.\(UUID().uuidString)"))
+        board.clearContents()
+        board.writeObjects([two as NSURL])
+        var message: NSString?
+        delegate.openInLister(board, userData: nil, error: &message)
+        settle()
+        check(message == nil && same(controller.activePaneRef.directoryURL, beta)
+              && controller.activePaneRef.selectedItems.map(\.name) == ["two.txt"],
+              "open: the Open in Lister service reveals the file")
+        board.clearContents()
+        delegate.openInLister(board, userData: nil, error: &message)
+        check(message != nil, "open: the service reports an empty request")
+        board.releaseGlobally()
     }
 }

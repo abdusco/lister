@@ -338,6 +338,8 @@ check "close keeps app" $'ok\topen: closing a window leaves the app running'
 check "keep running" $'ok\topen: Lister keeps running without windows by default'
 check "dock menu" $'ok\topen: the Dock menu offers a new Lister'
 check "default viewer status" $'ok\topen: Settings shows which app opens folders'
+check "open in lister service" $'ok\topen: the Open in Lister service reveals the file'
+check "service empty" $'ok\topen: the service reports an empty request'
 
 select_state() {
     "$BIN" --function "Go $fixture" "$@" --settle 0.6 2>/dev/null | grep '^state' | grep -o 'selected=[0-9]*'

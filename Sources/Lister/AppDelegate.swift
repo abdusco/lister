@@ -21,6 +21,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         AppMenu.install()
+        NSApp.servicesProvider = self
+        NSUpdateDynamicServices()
         if pendingOpen.isEmpty {
             newWindow(nil)
         } else {
@@ -75,6 +77,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func openDockFolder(_ sender: NSMenuItem) {
         guard let path = sender.representedObject as? String else { return }
         openExternal([URL(fileURLWithPath: path)])
+    }
+
+    // MARK: Services
+
+    /// Services ▸ Open in Lister: folders open, files are revealed.
+    @objc func openInLister(_ pasteboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString?>) {
+        let urls = Self.fileURLs(on: pasteboard)
+        guard !urls.isEmpty else {
+            error.pointee = "No files or folders were passed to Lister." as NSString
+            return
+        }
+        openExternal(urls)
+    }
+
+    /// Services ▸ New Lister Window Here.
+    @objc func openInNewListerWindow(_ pasteboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString?>) {
+        let urls = Self.fileURLs(on: pasteboard)
+        guard !urls.isEmpty else {
+            error.pointee = "No folders were passed to Lister." as NSString
+            return
+        }
+        let request = ExternalOpenRequest(urls: urls, isDirectory: isDirectory)
+        let controller = openWindow(restoringSavedPaths: false)
+        show(request, in: controller, firstInPlace: true)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    static func fileURLs(on pasteboard: NSPasteboard) -> [URL] {
+        (pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
