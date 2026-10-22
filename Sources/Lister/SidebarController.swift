@@ -177,18 +177,17 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     }
 
     /// Highlights the row matching `url` so the sidebar tracks pane navigation.
+    /// A row that already matches stays selected, so clicking a Places entry
+    /// does not jump the highlight to an identical favourite.
     func select(url: URL) {
         let target = url.standardizedFileURL
-        for (sectionIndex, section) in sections.enumerated() {
-            for (entryIndex, entry) in section.entries.enumerated() {
-                guard entry.url.standardizedFileURL == target else { continue }
-                let item: Any = section.entries.count >= 0 ? entry : entry
-                let row = outline.row(forItem: item)
-                if row >= 0 {
-                    outline.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
-                } else {
-                    _ = (sectionIndex, entryIndex)
-                }
+        if outline.selectedRow >= 0,
+           let current = outline.item(atRow: outline.selectedRow) as? SidebarEntry,
+           current.url.standardizedFileURL == target { return }
+        for section in sections {
+            for entry in section.entries where entry.url.standardizedFileURL == target {
+                let row = outline.row(forItem: entry)
+                if row >= 0 { outline.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false) }
                 return
             }
         }
