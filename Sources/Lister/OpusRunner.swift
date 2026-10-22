@@ -422,6 +422,29 @@ final class OpusRunner {
             options(keyword).first { $0.hasPrefix("name:") }.map { String($0.dropFirst(5)) }
         }
 
+        func selectionScope(_ keyword: String) -> SelectRequest.Scope {
+            let values = (command.value(of: keyword) ?? "")
+                .split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+            if values.contains("dirs") || values.contains("folders") { return .dirs }
+            if values.contains("files") { return .files }
+            return .any
+        }
+
+        if command.has("SHOWHIDDEN") {
+            pane.revealHidden(scope: selectionScope("SHOWHIDDEN"))
+            report.performed.append("Select SHOWHIDDEN")
+            return
+        }
+
+        if command.has("HIDESEL") || command.has("HIDEUNSEL") {
+            let keyword = command.has("HIDESEL") ? "HIDESEL" : "HIDEUNSEL"
+            let pattern = command.value(of: "PATTERN") ?? command.positional.first
+            pane.hideSelection(hideSelected: keyword == "HIDESEL",
+                               pattern: pattern, scope: selectionScope(keyword))
+            report.performed.append("Select \(keyword)")
+            return
+        }
+
         if command.has("FILTER") || command.has("FILTERDEF") {
             var text = ""
             if command.has("FILTERDEF"), let range = command.rawArguments.range(of: "FILTERDEF", options: .caseInsensitive) {

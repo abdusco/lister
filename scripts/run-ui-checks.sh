@@ -329,6 +329,18 @@ output="$(select_state --function "Select one.txt" --function "Select SIMILAR")"
 output="$(select_state --function "Select one.txt" --function "Select SAVE" --function "Select NONE" --function "Select RESTORE")"; check "Select SAVE and RESTORE" "selected=1"
 output="$(select_state --function "Select FIRST" --function "Select NEXT")"; check "Select FIRST then NEXT" "selected=1"
 
+output="$("$BIN" --verify-select-visibility --settle 0.3 2>/dev/null)"
+echo "$output"
+refute "no select visibility check fails" $'FAIL\t'
+check "HIDESEL" $'ok\tselect: HIDESEL hides the selection'
+check "SHOWHIDDEN" $'ok\tselect: SHOWHIDDEN reveals items hidden by Select'
+check "HIDEUNSEL" $'ok\tselect: HIDEUNSEL leaves only the selection showing'
+check "SHOWHIDDEN files" $'ok\tselect: SHOWHIDDEN=files reveals files but leaves folders hidden'
+check "SHOWHIDDEN dirs" $'ok\tselect: SHOWHIDDEN=dirs reveals folder items'
+check "HIDESEL pattern" $'ok\tselect: a pattern hides matching items'
+check "HIDESEL dirs" $'ok\tselect: HIDESEL=dirs ignores files'
+check "re-read reveals" $'ok\tselect: re-reading the folder reveals hidden items'
+
 renfix="$(mktemp -d)"
 echo x > "$renfix/one.txt"
 output="$("$BIN" --function "Go $renfix" --verify-rename-presets --settle 0.6 2>/dev/null)"

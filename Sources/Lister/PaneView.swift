@@ -69,6 +69,9 @@ final class PaneView: NSViewController {
     /// collection). They stay until the pane navigates elsewhere.
     private var collection: [FileItem]?
     private var collectionBase: URL?
+    /// Items hidden by `Select HIDESEL` / `HIDEUNSEL`. A re-read reveals them,
+    /// as Opus's manual says.
+    private var hiddenByUser: Set<URL> = []
     var isShowingCollection: Bool { collection != nil && collectionBase == currentURL }
 
     /// What the path bar says: the folder, or the results collection.
@@ -548,6 +551,7 @@ final class PaneView: NSViewController {
 
     func reload(preservingFolderSizes: Bool = false) {
         externalRefreshPending = false
+        hiddenByUser.removeAll()
         if let collection, collectionBase == currentURL {
             sizingJob?.cancel()
             sizingJob = nil
@@ -690,7 +694,7 @@ final class PaneView: NSViewController {
         updatePathBar()
 
         detailsView.setLocationVisible(flatView != .off || isShowingCollection)
-        var items = listing.visibleItems
+        var items = listing.visibleItems.filter { !hiddenByUser.contains($0.url) }
         groups = []
         if let grouping {
             let arranged = FileGrouper.arrange(items, by: grouping)
@@ -787,13 +791,16 @@ final class PaneView: NSViewController {
         let active = filter.hasQuickFilter
         filterOptionsButton.contentTintColor = active ? .controlAccentColor : .secondaryLabelColor
         filterField.textColor = filter.hasInvalidPattern ? .systemRed : .labelColor
+        let userHidden = hiddenByUser.count
         if filter.showEverything {
-            filterCountLabel.stringValue = "Everything"
-            filterCountLabel.toolTip = "Show Everything is on. Click to turn it off."
+            filterCountLabel.stringValue = userHidden > 0 ? "\(userHidden) hidden" : "Everything"
+            filterCountLabel.toolTip = userHidden > 0
+                ? "Click to show the items hidden by Select."
+                : "Show Everything is on. Click to turn it off."
             return
         }
         filterCountLabel.toolTip = "Click to show the hidden items"
-        guard active, let listing else {
+        guard active || userHidden > 0, let listing else {
             filterCountLabel.stringValue = ""
             return
         }
@@ -805,6 +812,7 @@ final class PaneView: NSViewController {
         var parts: [String] = []
         if hiddenFiles > 0 { parts.append("\(hiddenFiles) file\(hiddenFiles == 1 ? "" : "s")") }
         if hiddenFolders > 0 { parts.append("\(hiddenFolders) folder\(hiddenFolders == 1 ? "" : "s")") }
+        if userHidden > 0 { parts.append("\(userHidden) by Select") }
         filterCountLabel.stringValue = parts.isEmpty ? "" : parts.joined(separator: ", ") + " hidden"
     }
 
@@ -1194,6 +1202,59 @@ final class PaneView: NSViewController {
     func deselectAll() {
         selectRows(IndexSet())
     }
+
+    /// Hides selected or unselected items in the current view. `pattern` limits
+    /// the operation to matching names; `scope` is Opus's `=files` / `=dirs`.
+    func hideSelection(hideSelected: Bool, pattern: String?, scope: SelectRequest.Scope) {
+        guard let listing else { return }
+        let selected = Set(selectedItems.map(\.url))
+        func inScope(_ item: FileItem) -> Bool {
+            switch scope {
+            case .any: return true
+            case .files: return !item.isDirectory
+            case .dirs: return item.isDirectory
+            }
+        }
+        let candidates = listing.visibleItems.filter {
+            !hiddenByUser.contains($0.url) && inScope($0)
+        }
+        let query = pattern?.trimmingCharacters(in: .whitespaces) ?? ""
+        let targets: [FileItem]
+        if !query.isEmpty {
+            let matched = Set(SelectionPattern.matches(candidates.map(\.name), pattern: query))
+            targets = candidates.enumerated().compactMap { index, item in
+                let hit = matched.contains(index)
+                return hit == hideSelected ? item : nil
+            }
+        } else {
+            targets = candidates.filter { hideSelected ? selected.contains($0.url) : !selected.contains($0.url) }
+        }
+        guard !targets.isEmpty else { return }
+        hiddenByUser.formUnion(targets.map(\.url))
+        applyListing()
+    }
+
+    /// Reveals items hidden by `Select HIDESEL` / `HIDEUNSEL`, optionally only
+    /// files or folders.
+    func revealHidden(scope: SelectRequest.Scope) {
+        guard !hiddenByUser.isEmpty else { return }
+        let items = listing?.allItems ?? []
+        let byURL = Dictionary(items.map { ($0.url, $0) }, uniquingKeysWith: { first, _ in first })
+        let reveal = hiddenByUser.filter { url in
+            guard let item = byURL[url] else { return true }
+            switch scope {
+            case .any: return true
+            case .files: return !item.isDirectory
+            case .dirs: return item.isDirectory
+            }
+        }
+        guard !reveal.isEmpty else { return }
+        hiddenByUser.subtract(reveal)
+        applyListing()
+    }
+
+    /// Test access: how many items `Select HIDESEL` / `HIDEUNSEL` are hiding.
+    var hiddenSelectionCount: Int { hiddenByUser.count }
 
     func focusContent() {
         switch viewMode {
@@ -1616,7 +1677,11 @@ final class PaneView: NSViewController {
     }
 
     @objc private func countLabelClicked() {
-        if filter.showEverything || filterCountLabel.stringValue.hasSuffix("hidden") { toggleShowEverything() }
+        if !hiddenByUser.isEmpty {
+            revealHidden(scope: .any)
+        } else if filter.showEverything || filterCountLabel.stringValue.hasSuffix("hidden") {
+            toggleShowEverything()
+        }
     }
 
     func syncPreferences() {
