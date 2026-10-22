@@ -9,6 +9,9 @@ final class FolderTabBar: NSView {
     var onSelect: ((Int) -> Void)?
     var onClose: ((Int) -> Void)?
     var onNew: (() -> Void)?
+    var onLock: ((Int, PaneView.TabLock) -> Void)?
+    var onDuplicate: ((Int) -> Void)?
+    private var locks: [PaneView.TabLock] = []
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -67,7 +70,9 @@ final class FolderTabBar: NSView {
         NSRect(x: bounds.minX, y: bounds.maxY - 0.5, width: bounds.width, height: 0.5).fill()
     }
 
-    func update(urls: [URL], selected: Int, source: Bool, side: String, canCloseLast: Bool = false) {
+    func update(urls: [URL], selected: Int, source: Bool, side: String, canCloseLast: Bool = false,
+                locks: [PaneView.TabLock] = []) {
+        self.locks = locks
         addButton.setAccessibilityLabel("New tab in \(side) pane")
         for child in stack.arrangedSubviews {
             stack.removeArrangedSubview(child)
@@ -81,11 +86,12 @@ final class FolderTabBar: NSView {
             button.isBordered = false
             button.font = .systemFont(ofSize: 11)
             button.contentTintColor = .labelColor
-            button.image = Symbol.image("folder", size: 12)
+            let mode = locks.indices.contains(index) ? locks[index] : .unlocked
+            button.image = Symbol.image(mode == .unlocked ? "folder" : "lock.fill", size: 12)
             button.imagePosition = .imageLeading
             button.imageHugsTitle = true
             button.lineBreakMode = .byTruncatingMiddle
-            button.toolTip = url.path
+            button.toolTip = "\(url.path)\n\(mode.title)"
             button.setAccessibilityLabel("\(side.capitalized) tab \(index + 1): \(name)")
             button.translatesAutoresizingMaskIntoConstraints = false
             button.setAccessibilityValue(index == selected ? "selected" : "")
@@ -102,6 +108,33 @@ final class FolderTabBar: NSView {
             close.toolTip = "Close Tab"
             let group = FolderTabItem(titleButton: button, closeButton: close,
                                       selected: index == selected, source: source)
+            let menu = NSMenu()
+            func entry(_ title: String, _ action: Selector, tag: Int = index) -> NSMenuItem {
+                let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+                item.target = self
+                item.tag = tag
+                return item
+            }
+            menu.autoenablesItems = false
+            menu.addItem(entry("New Tab", #selector(newTab)))
+            menu.addItem(entry("Duplicate Tab", #selector(duplicateTab(_:))))
+            menu.addItem(.separator())
+            let lockMenu = NSMenu()
+            for lock in PaneView.TabLock.allCases {
+                let item = entry(lock.title, #selector(lockTab(_:)), tag: index * 4 + lock.rawValue)
+                item.state = mode == lock ? .on : .off
+                lockMenu.addItem(item)
+            }
+            let lockItem = NSMenuItem(title: "Lock Tab", action: nil, keyEquivalent: "")
+            lockItem.submenu = lockMenu
+            menu.addItem(lockItem)
+            menu.addItem(.separator())
+            let closeItem = entry("Close Tab", #selector(closeMenuTab(_:)))
+            closeItem.isEnabled = close.isEnabled
+            menu.addItem(closeItem)
+            group.menu = menu
+            button.menu = menu
+            close.menu = menu
             stack.addArrangedSubview(group)
         }
         layoutSubtreeIfNeeded()
@@ -110,7 +143,18 @@ final class FolderTabBar: NSView {
         }
     }
 
-    @objc private func selectTab(_ sender: NSButton) { onSelect?(sender.tag) }
+    @objc private func selectTab(_ sender: NSButton) {
+        if NSApp.currentEvent?.modifierFlags.contains(.option) == true {
+            let mode = locks.indices.contains(sender.tag) ? locks[sender.tag] : .unlocked
+            onLock?(sender.tag, PaneView.TabLock(rawValue: (mode.rawValue + 1) % 4)!)
+        } else { onSelect?(sender.tag) }
+    }
+    @objc private func lockTab(_ sender: NSMenuItem) {
+        guard let mode = PaneView.TabLock(rawValue: sender.tag % 4) else { return }
+        onLock?(sender.tag / 4, mode)
+    }
+    @objc private func duplicateTab(_ sender: NSMenuItem) { onDuplicate?(sender.tag) }
+    @objc private func closeMenuTab(_ sender: NSMenuItem) { onClose?(sender.tag) }
     @objc private func closeTab(_ sender: NSButton) { onClose?(sender.tag) }
     @objc private func newTab() { onNew?() }
 }

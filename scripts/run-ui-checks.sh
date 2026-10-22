@@ -331,6 +331,13 @@ check "eval empty" $'ok\tan expression nothing matches shows nothing'
 check "eval select" $'ok\tSelect FILTER with an expression selects the matches'
 
 hkfix="$(mktemp -d)"
+output="$("$BIN" --verify-locked-tabs --settle 0.6 2>/dev/null)"
+echo "$output"
+refute "no locked tab check fails" $'FAIL\t'
+check "locked navigation" $'ok\tlocked navigation opens an unlocked tab'
+check "reuse unlocked tabs" $'ok\treuse lock navigates in an existing unlocked tab'
+check "tab home" $'ok\tclicking the active allow-changes tab restores its home'
+check "background context submenus" $'ok\tbackground context menu offers View and Sort By submenus'
 output="$("$BIN" --verify-trash-undo --settle 0.6 2>/dev/null)"
 echo "$output"
 refute "no Trash undo check fails" $'FAIL\t'

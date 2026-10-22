@@ -44,6 +44,7 @@ enum ContextMenuBuilder {
         let canEject = items.contains { VolumeEjector.ejectableVolume($0.url) != nil }
         let canExtract = items.contains { !$0.isDirectory && ArchiveSupport.isArchive($0.url) }
         let menu = NSMenu()
+        var destination = menu
         menu.autoenablesItems = false
 
         func add(_ title: String, _ action: PaneAction, enabled: Bool = true, key: String = "") {
@@ -51,13 +52,28 @@ enum ContextMenuBuilder {
             item.target = MenuTarget.shared
             item.isEnabled = enabled
             item.representedObject = ActionBox(action: action, handler: handler)
-            menu.addItem(item)
+            destination.addItem(item)
         }
+
+        func submenu(_ title: String, populate: () -> Void) {
+            let parent = destination
+            let child = NSMenu(title: title)
+            child.autoenablesItems = false
+            let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            item.submenu = child
+            parent.addItem(item)
+            destination = child
+            populate()
+            destination = parent
+        }
+        let canPaste = NSPasteboard.general.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
 
         if hasSelection {
             add("Open", .open)
-            add("Open in New Tab", .openInNewTab)
-            add("Open With", .openWith)
+            if !items.isEmpty && items.allSatisfy(\.isDirectory) {
+                add("Open in New Tab", .openInNewTab)
+            }
+            if items.contains(where: { !$0.isDirectory }) { add("Open With…", .openWith) }
             menu.addItem(.separator())
             add("Get Info", .getInfo)
             add("Change Attributes…", .attributes)
@@ -89,6 +105,7 @@ enum ContextMenuBuilder {
             menu.addItem(.separator())
             add("Copy", .copy, key: "c")
             add("Cut", .cut, key: "x")
+            add("Paste", .paste, enabled: canPaste, key: "v")
             add("Move to Folder…", .moveToFolder)
             add("Copy to Other Pane", .copyToOtherPane)
             add("Move to Other Pane", .moveToOtherPane)
@@ -117,11 +134,23 @@ enum ContextMenuBuilder {
         } else {
             add("New Folder", .newFolder)
             add("Paste", .paste)
+            menu.items.last?.isEnabled = canPaste
+            menu.addItem(.separator())
+            submenu("View") {
+                for mode in ViewMode.allCases { add(mode.displayName, .changeView(mode)) }
+            }
+            submenu("Sort By") {
+                for key in SortKey.allCases { add(key.displayName, .sortBy(key)) }
+            }
             menu.addItem(.separator())
             add("Select All", .selectAll)
             add("Invert Selection", .invertSelection)
             menu.addItem(.separator())
             add("Refresh", .refresh)
+            menu.addItem(.separator())
+            add("Copy Folder Path", .copyPath)
+            add("Reveal in Finder", .revealInFinder)
+            add("Open in Terminal", .openInTerminal)
         }
 
         return menu

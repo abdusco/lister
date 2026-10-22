@@ -95,6 +95,22 @@ final class PaneView: NSViewController {
         selectionByFolder[currentURL] = Set(selectedItems.map(\.url))
     }
 
+    enum TabLock: Int, CaseIterable {
+        case unlocked, locked, allowChanges, reuseUnlocked
+
+        var title: String {
+            switch self {
+            case .unlocked: return "Unlocked"
+            case .locked: return "Locked"
+            case .allowChanges: return "Locked (Allow Folder Changes)"
+            case .reuseUnlocked: return "Locked (Reuse Unlocked Tab)"
+            }
+        }
+    }
+    var tabLock: TabLock = .unlocked
+    var tabHome: URL?
+    var onLockedNavigation: ((URL) -> Void)?
+
     struct TabState {
         var url: URL
         var back: [URL] = []
@@ -104,13 +120,15 @@ final class PaneView: NSViewController {
         var filter: FileFilter
         var selection: Set<URL> = []
         var flatView: FlatView = .off
+        var lock: TabLock = .unlocked
+        var home: URL?
     }
 
     func captureTab() -> TabState {
         TabState(url: currentURL, back: backStack, forward: forwardStack,
                  viewMode: viewMode, sortOrder: sortOrder, filter: filter,
                  selection: pendingSelection ?? Set(selectedItems.map(\.url)),
-                 flatView: flatView)
+                  flatView: flatView, lock: tabLock, home: tabHome)
     }
 
     /// Trades everything a pane shows with `other` without reading the disk:
@@ -123,6 +141,8 @@ final class PaneView: NSViewController {
         let theirs = Set(other.selectedItems.map(\.url))
 
         swap(&currentURL, &other.currentURL)
+        swap(&tabLock, &other.tabLock)
+        swap(&tabHome, &other.tabHome)
         swap(&backStack, &other.backStack)
         swap(&forwardStack, &other.forwardStack)
         swap(&listing, &other.listing)
@@ -149,6 +169,8 @@ final class PaneView: NSViewController {
     }
 
     func restoreTab(_ state: TabState) {
+        tabLock = state.lock
+        tabHome = state.home
         currentURL = state.url
         backStack = state.back
         forwardStack = state.forward
@@ -440,6 +462,7 @@ final class PaneView: NSViewController {
 
     func navigate(to url: URL, recordHistory: Bool = true) {
         var target = PathUtil.normalize(url)
+        if redirectLockedNavigation(target) { return }
         if let (archive, relative) = ArchiveSupport.split(target) {
             guard ArchiveSupport.isUnpacked(archive) else {
                 unpackArchive(archive) { [weak self] in self?.navigate(to: url, recordHistory: recordHistory) }
@@ -877,7 +900,14 @@ final class PaneView: NSViewController {
 
     // MARK: - History
 
+    private func redirectLockedNavigation(_ target: URL) -> Bool {
+        guard target != currentURL, tabLock == .locked || tabLock == .reuseUnlocked else { return false }
+        onLockedNavigation?(target)
+        return true
+    }
+
     func goBack() {
+        if let previous = backStack.last, redirectLockedNavigation(previous) { return }
         guard let previous = backStack.popLast() else { return }
         rememberSelection()
         forwardStack.append(currentURL)
@@ -889,6 +919,7 @@ final class PaneView: NSViewController {
     }
 
     func goForward() {
+        if let next = forwardStack.last, redirectLockedNavigation(next) { return }
         guard let next = forwardStack.popLast() else { return }
         rememberSelection()
         backStack.append(currentURL)
@@ -1532,11 +1563,13 @@ final class PaneView: NSViewController {
         case .open:
             if let item, selection.isEmpty { open(item) } else { openSelection() }
         case .openInNewTab:
-            onRequestNewTab?(currentURL)
+            let folders = targets.filter(\.isDirectory)
+            if folders.isEmpty { onRequestNewTab?(currentURL) }
+            else { for folder in folders { onRequestNewTab?(folder.url) } }
         case .openWith:
             openWith(targets)
         case .revealInFinder:
-            NSWorkspace.shared.activateFileViewerSelecting(targets.map(\.url))
+            NSWorkspace.shared.activateFileViewerSelecting(targets.isEmpty ? [currentURL] : targets.map(\.url))
         case .openInTerminal:
             openInTerminal()
         case .eject:

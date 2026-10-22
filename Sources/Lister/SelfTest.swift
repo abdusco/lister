@@ -52,6 +52,7 @@ enum SelfTest {
         case verifyFilter
         case verifyCloseTab
         case verifyTrashUndo
+        case verifyLockedTabs
         case verifyFolderSizes
         case verifyFriendlyDates
         case verifyFlatView
@@ -144,6 +145,9 @@ enum SelfTest {
                 requested = true
             case "--verify-trash-undo":
                 options.steps.append(.verifyTrashUndo)
+                requested = true
+            case "--verify-locked-tabs":
+                options.steps.append(.verifyLockedTabs)
                 requested = true
             case "--verify-folder-sizes":
                 options.steps.append(.verifyFolderSizes)
@@ -250,6 +254,8 @@ enum SelfTest {
                 verifyCloseTab(controller)
             case .verifyTrashUndo:
                 verifyTrashUndo(controller)
+            case .verifyLockedTabs:
+                verifyLockedTabs(controller)
             case .verifyFolderSizes:
                 verifyFolderSizes(controller)
             case .verifyArchives:
@@ -1596,6 +1602,66 @@ enum SelfTest {
         remaining.tabBar.onClose?(0)
         check(controller.activeTabCount == 1 && controller.window?.isVisible == true,
               "the last pane keeps its last tab even through the close callback")
+        if failed { exit(1) }
+    }
+
+    private static func verifyLockedTabs(_ controller: MainWindowController) {
+        var failed = false
+        func check(_ value: Bool, _ message: String) {
+            print("\(value ? "ok" : "FAIL")\t\(message)")
+            if !value { failed = true }
+        }
+        let pane = controller.activePaneRef
+        let home = URL(fileURLWithPath: "/usr")
+        let away = URL(fileURLWithPath: "/Applications")
+        pane.navigate(to: home)
+        controller.setTabLock(in: pane, index: 0, mode: .locked)
+        let count = controller.activeTabCount
+        pane.navigate(to: away)
+        check(controller.activeTabCount == count + 1 && pane.directoryURL == away && pane.tabLock == .unlocked,
+              "locked navigation opens an unlocked tab")
+        pane.tabBar.onSelect?(0)
+        check(pane.directoryURL == home && pane.tabLock == .locked, "locked tab keeps its original folder")
+        controller.setTabLock(in: pane, index: 0, mode: .reuseUnlocked)
+        pane.navigate(to: away)
+        check(controller.activeTabCount == count + 1 && pane.directoryURL == away,
+              "reuse lock navigates in an existing unlocked tab")
+        pane.tabBar.onSelect?(0)
+        controller.setTabLock(in: pane, index: 0, mode: .allowChanges)
+        pane.navigate(to: away)
+        check(pane.directoryURL == away && controller.activeTabCount == count + 1,
+              "allow-changes lock navigates without creating tabs")
+        pane.tabBar.onSelect?(0)
+        check(pane.directoryURL == home, "clicking the active allow-changes tab restores its home")
+        pane.tabBar.onSelect?(1)
+        pane.tabBar.onSelect?(0)
+        check(pane.tabLock == .allowChanges && pane.tabHome == home, "tab lock and home survive tab switching")
+        controller.setTabLock(in: pane, index: 0, mode: .unlocked)
+        pane.navigate(to: away)
+        check(pane.directoryURL == away && pane.tabHome == nil, "unlocking restores ordinary navigation")
+        controller.setTabLock(in: pane, index: 0, mode: .locked)
+        let beforeBack = controller.activeTabCount
+        pane.goBack()
+        check(controller.activeTabCount == beforeBack + 1 && pane.directoryURL == home,
+              "history navigation also respects locked tabs")
+        pane.tabBar.onSelect?(0)
+        controller.setTabLock(in: pane, index: 0, mode: .reuseUnlocked)
+        for index in 1..<controller.activeTabCount {
+            controller.setTabLock(in: pane, index: index, mode: .locked)
+        }
+        let beforeFallback = controller.activeTabCount
+        pane.navigate(to: home)
+        check(controller.activeTabCount == beforeFallback + 1 && pane.tabLock == .unlocked,
+              "reuse lock creates a tab when all other tabs are locked")
+        pane.tabBar.onDuplicate?(0)
+        check(pane.tabLock == .unlocked && pane.tabHome == nil && pane.directoryURL == away,
+              "duplicating a locked tab creates an unlocked copy")
+        let menu = ContextMenuBuilder.build(hasSelection: false) { _ in }
+        check(menu.items.contains { $0.title == "View" && $0.submenu?.items.count == ViewMode.allCases.count }
+              && menu.items.contains { $0.title == "Sort By" && $0.submenu != nil },
+              "background context menu offers View and Sort By submenus")
+        // Leave the final tab locked so a requested capture shows its indicator.
+        pane.tabBar.onLock?(controller.activeTabCount - 1, .locked)
         if failed { exit(1) }
     }
 

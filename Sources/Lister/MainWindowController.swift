@@ -167,6 +167,25 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
                 guard let self, let pane else { return }
                 self.closeTab(in: pane, index: index)
             }
+            pane.tabBar.onLock = { [weak self, weak pane] index, mode in
+                guard let self, let pane else { return }
+                self.setTabLock(in: pane, index: index, mode: mode)
+            }
+            pane.tabBar.onDuplicate = { [weak self, weak pane] index in
+                guard let self, let pane else { return }
+                self.selectTab(in: pane, index: index)
+                self.newTab(in: pane)
+            }
+            pane.onLockedNavigation = { [weak self, weak pane] url in
+                guard let self, let pane else { return }
+                let tabs = pane === self.leftPane ? self.leftTabs : self.rightTabs
+                if pane.tabLock == .reuseUnlocked, let index = tabs.firstIndex(where: { $0.lock == .unlocked }) {
+                    self.selectTab(in: pane, index: index)
+                    pane.navigate(to: url)
+                } else {
+                    self.newTab(in: pane, url: url)
+                }
+            }
         }
 
         let leftContainer = paneContainer(for: leftPane)
@@ -332,6 +351,8 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         state.back = []
         state.forward = []
         state.selection = []
+        state.lock = .unlocked
+        state.home = nil
         if pane === leftPane {
             leftTabs.append(state)
             leftTabIndex = leftTabs.count - 1
@@ -383,11 +404,30 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         }
     }
 
+    func setTabLock(in pane: PaneView, index: Int, mode: PaneView.TabLock) {
+        saveTab(in: pane)
+        var tabs = pane === leftPane ? leftTabs : rightTabs
+        guard tabs.indices.contains(index) else { return }
+        if tabs[index].lock == .unlocked || mode == .unlocked {
+            tabs[index].home = mode == .unlocked ? nil : tabs[index].url
+        }
+        tabs[index].lock = mode
+        if pane === leftPane { leftTabs = tabs } else { rightTabs = tabs }
+        if index == (pane === leftPane ? leftTabIndex : rightTabIndex) {
+            pane.tabLock = mode
+            pane.tabHome = tabs[index].home
+        }
+        refreshTabs()
+    }
+
     private func selectTab(in pane: PaneView, index: Int) {
         let left = pane === leftPane
         let tabs = left ? leftTabs : rightTabs
         guard tabs.indices.contains(index) else { return }
         let current = left ? leftTabIndex : rightTabIndex
+        if index == current, pane.tabLock == .allowChanges, let home = pane.tabHome {
+            pane.navigate(to: home)
+        }
         if index != current {
             saveTab(in: pane)
             if left { leftTabIndex = index } else { rightTabIndex = index }
@@ -432,9 +472,9 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
 
     private func refreshTabs() {
         leftPane.tabBar.update(urls: leftTabs.map(\.url), selected: leftTabIndex,
-                               source: leftPane.isSource, side: "left", canCloseLast: isDualPane)
+                               source: leftPane.isSource, side: "left", canCloseLast: isDualPane, locks: leftTabs.map(\.lock))
         rightPane.tabBar.update(urls: rightTabs.map(\.url), selected: rightTabIndex,
-                                source: rightPane.isSource, side: "right", canCloseLast: isDualPane)
+                                source: rightPane.isSource, side: "right", canCloseLast: isDualPane, locks: rightTabs.map(\.lock))
     }
 
     var tabSummary: String {
