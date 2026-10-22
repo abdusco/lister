@@ -1313,7 +1313,10 @@ final class PaneView: NSViewController {
         runArchiveJob({
             let report = AttributeEngine.apply(final, to: targets)
             if !report.failures.isEmpty { throw AttributeFailure(message: report.failures.joined(separator: "\n")) }
-        }, failureTitle: "Some attributes could not be changed", then: { [weak self] in self?.reload() })
+        }, failureTitle: "Some attributes could not be changed", then: { [weak self] in
+            self?.reload()
+            (self?.view.window?.windowController as? MainWindowController)?.fileInfo.refresh()
+        })
     }
 
     /// Runs archive work off the main thread; a failure shows its reason.
@@ -1846,7 +1849,10 @@ final class PaneView: NSViewController {
     }
 
     private func showInfo(for items: [FileItem]) {
-        FinderInfo.show(items.map(\.url))
+        guard !items.isEmpty,
+              let controller = view.window?.windowController as? MainWindowController else { return }
+        controller.fileInfo.changeAttributes = { [weak self] urls in self?.changeAttributes(urls: urls) }
+        controller.fileInfo.present(items.map(\.url), relativeTo: view.window)
     }
 
     private func confirmAndRun(kind: FileOperationKind, targets: [FileItem]) {

@@ -35,6 +35,7 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
 
     private let operations = FileOperations()
     let fileUndo = FileUndo()
+    let fileInfo = FileInfoPanel()
 
     override var undoManager: UndoManager? { fileUndo.manager }
 

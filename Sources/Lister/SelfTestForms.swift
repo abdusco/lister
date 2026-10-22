@@ -8,23 +8,6 @@ extension SelfTest {
             print("\(value ? "ok" : "FAIL")\t\(message)")
             if !value { failed = true }
         }
-        let infoURLs = [URL(fileURLWithPath: "/tmp/first.txt"),
-                        URL(fileURLWithPath: "/tmp/quotes\" and\nnewline.txt")]
-        let displayBounds: [Int32] = [-1440, 25, 0, 875]
-        let infoParameters = FinderInfo.event(for: infoURLs, screenBounds: displayBounds).paramDescriptor(forKeyword: AEKeyword(keyDirectObject))
-        let infoPaths = infoParameters?.atIndex(1)
-        check(infoPaths?.numberOfItems == 2 && infoPaths?.atIndex(1)?.stringValue == infoURLs[0].path
-              && infoPaths?.atIndex(2)?.stringValue == infoURLs[1].path,
-              "Get Info passes every selected path without source interpolation")
-        check((1...4).map { infoParameters?.atIndex(2)?.atIndex($0)?.int32Value ?? 0 } == displayBounds,
-              "Get Info passes the active display's usable bounds to Finder")
-        check(FinderInfo.screenBounds(for: NSRect(x: -1440, y: 25, width: 1440, height: 850), desktopTop: 900) == displayBounds,
-              "Get Info converts left-hand displays to Finder coordinates")
-        check(FinderInfo.screenBounds(for: NSRect(x: 0, y: 925, width: 1440, height: 850), desktopTop: 900) == [0, -875, 1440, -25],
-              "Get Info converts upper displays to Finder coordinates")
-        var scriptError: NSDictionary?
-        check(NSAppleScript(source: FinderInfo.source)?.compileAndReturnError(&scriptError) == true,
-              "Get Info's in-process Finder script compiles")
         func tab(_ window: NSWindow, backwards: Bool = false) {
             let event = NSEvent.keyEvent(with: .keyDown, location: .zero,
                                          modifierFlags: backwards ? .shift : [], timestamp: 0,
@@ -64,6 +47,59 @@ extension SelfTest {
             }
             check(expected.isSubset(of: backward), "\(name): Shift-Tab reaches every visible keyboard control")
         }
+
+        let infoFixture = FileManager.default.temporaryDirectory.appendingPathComponent("ListerInfo-\(UUID().uuidString)")
+        do {
+            try FileManager.default.createDirectory(at: infoFixture, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: infoFixture) }
+            let files = [infoFixture.appendingPathComponent("first.txt"), infoFixture.appendingPathComponent("quotes\" and\nnewline.txt")]
+            try Data("abc".utf8).write(to: files[0])
+            try Data("12345".utf8).write(to: files[1])
+            let frameName = "ListerInfoTest-\(UUID().uuidString)"
+            defer { NSWindow.removeFrame(usingName: frameName) }
+            let info = FileInfoPanel(frameName: frameName)
+            defer { info.close() }
+            info.present(files, relativeTo: controller.window)
+            check(info.urls == files && info.summaryText.contains("2 files") && info.summaryText.contains("8 bytes"),
+                  "Get Info summarizes the complete selection and combined size")
+            if let window = info.window, let root = window.contentView {
+                audit(root, window: window, name: "Get Info")
+                window.setContentSize(window.contentMinSize)
+                root.layoutSubtreeIfNeeded()
+                let controls = FormKeyLoop.controls(in: root)
+                let table = controls.compactMap { $0 as? NSTableView }.first
+                let summary = controls.compactMap { $0 as? NSTextView }.first
+                check((summary?.bounds.width ?? 0) > 100 && (summary?.bounds.height ?? 0) > 0
+                      && summary?.string.contains("8 bytes") == true,
+                      "Get Info renders its selectable metadata summary")
+                check(table?.numberOfRows == files.count, "Get Info lists every selected item")
+                check(controls.allSatisfy {
+                    let visible = $0.enclosingScrollView ?? $0
+                    return root.bounds.insetBy(dx: -1, dy: -1).contains(visible.convert(visible.bounds, to: root))
+                }, "Get Info controls fit at minimum window size")
+                var attributeTargets: [URL] = []
+                info.changeAttributes = { attributeTargets = $0 }
+                controls.compactMap { $0 as? NSButton }.first { $0.title == "Change Attributes…" }?.performClick(nil)
+                check(attributeTargets == files, "Get Info edits attributes for the entire inspected selection")
+                window.setFrameOrigin(NSPoint(x: window.frame.minX + 20, y: window.frame.minY + 20))
+                let movedFrame = window.frame
+                info.close()
+                info.present(files, relativeTo: controller.window)
+                check(window.frame == movedFrame, "Get Info keeps its position after closing and reopening")
+                window.saveFrame(usingName: frameName)
+                info.close()
+                let restored = FileInfoPanel(frameName: frameName)
+                restored.present(files, relativeTo: controller.window)
+                check(restored.window?.frame == movedFrame, "Get Info restores its saved position and size in a new inspector")
+                restored.close()
+            }
+            info.present([files[0]], relativeTo: controller.window)
+            check(info.summaryText.contains(files[0].path) && info.summaryText.contains("3 bytes"),
+                  "Get Info updates when a different selection is inspected")
+            try FileManager.default.removeItem(at: files[0])
+            info.refresh()
+            check(info.summaryText.contains("could not be read"), "Get Info reports files that became unavailable")
+        } catch { check(false, "Get Info fixture: \(error.localizedDescription)") }
 
         let rename = BatchRenameDialog(names: ["a.txt", "b.txt"], others: [])
         let panel = rename.makeWindow()
