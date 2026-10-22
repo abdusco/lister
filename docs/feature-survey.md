@@ -55,10 +55,10 @@ not started. "Mac idiom" notes where the port should not copy Windows.
 | `Select` command arguments | part | the manual lists 55; we handle ALL, INVERT, NONE, PATTERN, DESELECT, ADD. Still to do: ALLDIRS, ALLFILES, CASE, REGEXP, DATE, SIZE, TYPE, RANGE, DUPES, SIMILAR, SOURCETODEST, DESTTOSOURCE, FIRST/LAST/NEXT/PREV, SAVE/RESTORE, HIDESEL/HIDEUNSEL |
 | Checkbox mode, single-click mode | todo | `selecting_with_the_mouse_and_keyboard__*` |
 | Sort by column | done | |
-| Grouping | todo | `sorting_and_grouping` |
+| Grouping | done (Details view) | `sorting_and_grouping` |
 | Manual sorting | todo | `manual_sorting` |
 | Folder formats (per-folder columns/sort/view) | partial: auto-remembered view+sort, format lock | `folder_options__*`; a good Mac fit as per-folder view settings |
-| Expandable folders | todo | `expandable_folders`; NSOutlineView |
+| Expandable folders | done (Details view) | `expandable_folders`; NSOutlineView |
 | Flat View | part | Mixed and Mixed (No Folders); Grouped, and the Recreate/Same Folder copy choice, todo |
 | Folder sizes | done | `folder_sizes` |
 
@@ -83,17 +83,17 @@ other pane).
 |---|---|---|
 | Copy, move, delete, new folder | done | |
 | Drag and drop | part | |
-| Copy queues, ghost files, jobs bar | todo | `copy_queues`, `the_jobs_bar` |
+| Copy queues, ghost files, jobs bar | partial (serial queue and jobs bar; no ghost files) | `copy_queues`, `the_jobs_bar` |
 | Confirm replace dialog | part | `the_confirm_file_replace_dialog` |
-| Synchronize / copy updated files | todo | `copying_updated_files__synchronize` |
+| Synchronize / copy updated files | done (panel; no copy-updated-files option) | `copying_updated_files__synchronize` |
 | Secure delete | todo | (no modern Mac equivalent; low value) |
 | Undo | part | `tracking_and_undoing_file_operations` |
 | Batch rename | part | modes, capitalization, numbering with `[#]`, clash detection, preview done. Still to do: presets, macros and the macro builder, scripts, rename with metadata, sub-folders, "Rename matching filenames as one", "Hide unaffected items" (`renaming_files__advanced_rename__*`) |
 | Inline rename | done | `inline_rename` |
-| Attributes, timestamps (`SetAttr`) | todo | `changing_attributes`, `time_shifting` |
-| Archives (zip, 7z, rar, tar) | todo | `creating_archives`, `virtual_file_system__archives`; Mac idiom: `ditto`/Archive Utility formats plus libarchive |
+| Attributes, timestamps (`SetAttr`) | done (locked/hidden, times, Finder comment) | `changing_attributes`, `time_shifting` |
+| Archives (zip, 7z, rar, tar) | done (browse by unpacking, add, extract; read-only inside) | `creating_archives`, `virtual_file_system__archives`; Mac idiom: `ditto`/Archive Utility formats plus libarchive |
 | Metadata editing | todo | `editing_metadata__*` |
-| Labels, file descriptions | todo | `labels`, `file_descriptions`; Mac idiom: Finder tags |
+| Labels, file descriptions | done (Finder tags, Finder comments) | `labels`, `file_descriptions`; Mac idiom: Finder tags |
 | Filtered operations | todo | `filtered_operations__*` |
 | UAC / administrator mode | n/a | |
 
@@ -127,7 +127,7 @@ system folders have no counterpart.
 | User-defined commands and buttons | todo | `creating_your_own_buttons__*` |
 | File types (actions, context menus) | todo | `file_types__*`; Mac idiom: Launch Services plus user-defined open-with |
 | Scripting (JScript, VBScript) | n/a | Windows Script Host; a JavaScript engine (JavaScriptCore) is possible |
-| Evaluator | todo | `evaluator`, 27 pages; needed by filters, status bar, conditions |
+| Evaluator | partial (expressions, if/else, ternary, ~40 functions; no loops, maps, arrays) | `evaluator`, 27 pages; needed by filters, status bar, conditions |
 
 Internal commands (`reference__command_reference__internal_commands__*`):
 done in some form: Clipboard, Close, Copy, CreateFolder, Delete, Go, Properties,
