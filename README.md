@@ -80,8 +80,9 @@ Copy TO="/Volumes/Archive" HERE
 `OpusCommandLanguage` parses functions into commands and `@` modifiers;
 `OpusGoRequest` and `OpusPathPattern` decode destinations and path patterns;
 `OpusRunner` executes them against the window. Anything not implemented is
-reported rather than silently ignored — the "Run Function" palette (⌘⇧L) shows
-what ran, what was skipped and what is not supported yet.
+reported rather than silently ignored — the Run Function sheet (⌘⇧L) shows
+what ran, what was skipped and what is not supported yet. The command palette
+(⇧⌘P) searches every menu command, with fuzzy matching and frequency ranking.
 
 See `docs/opus-reference.md` for what the reference installation does and does
 not tell us about the command set.

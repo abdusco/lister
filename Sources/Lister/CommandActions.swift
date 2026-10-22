@@ -87,6 +87,7 @@ import ListerCore
 
     func toggleFolderSizes(_ sender: Any?)
     func openInTerminal(_ sender: Any?)
+    func showCommandPalette(_ sender: Any?)
     func runFunction(_ sender: Any?)
     func showPreferences(_ sender: Any?)
 }
@@ -373,8 +374,12 @@ extension MainWindowController: FileCommandActions {
     @objc func toggleFolderSizes(_ sender: Any?) { toggleFolderSizes() }
     @objc func openInTerminal(_ sender: Any?) { activePaneRef.perform(.openInTerminal, on: nil) }
 
-    @objc func runFunction(_ sender: Any?) {
+    @objc func showCommandPalette(_ sender: Any?) {
         CommandPalette.present(for: self)
+    }
+
+    @objc func runFunction(_ sender: Any?) {
+        RunFunctionSheet.present(for: self)
     }
 
     @objc func showPreferences(_ sender: Any?) {
@@ -458,5 +463,6 @@ final class CommandFallback: NSResponder, FileCommandActions {
     @objc func goToOtherPane(_ sender: Any?) {}
     @objc func toggleFolderSizes(_ sender: Any?) {}
     @objc func openInTerminal(_ sender: Any?) {}
+    @objc func showCommandPalette(_ sender: Any?) {}
     @objc func runFunction(_ sender: Any?) {}
 }

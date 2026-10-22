@@ -240,6 +240,7 @@ enum AppMenu {
         let item = NSMenuItem()
         let menu = NSMenu(title: "Tools")
 
+        menu.addItem(entry("Command Palette…", #selector(FileCommandActions.showCommandPalette(_:)), "p", [.command, .shift]))
         menu.addItem(entry("Run Function…", #selector(FileCommandActions.runFunction(_:)), "l", [.command, .shift]))
         menu.addItem(.separator())
         menu.addItem(entry("Find Files…", #selector(FileCommandActions.findFiles(_:)), "f"))

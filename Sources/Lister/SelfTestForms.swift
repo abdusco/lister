@@ -238,7 +238,7 @@ extension SelfTest {
         audit(prompt.window.contentView!, window: prompt.window, name: "Single-field prompts")
         prompt.window.orderOut(nil)
 
-        let palette = CommandPalette(controller: controller)
+        let palette = RunFunctionSheet(controller: controller)
         let sheet = NSWindow(contentViewController: palette)
         sheet.autorecalculatesKeyViewLoop = false
         audit(palette.view, window: sheet, name: "Run Function")

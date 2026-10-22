@@ -69,6 +69,7 @@ public final class Preferences {
         static let autoFormats = "lister.autoFolderFormats"
         static let recentFolders = "lister.recentFolders"
         static let checkboxModeExit = "lister.checkboxModeExit"
+        static let commandUsage = "lister.commandUsage"
     }
 
     private func register() {
@@ -150,6 +151,23 @@ public final class Preferences {
 
     public func clearRecentFolders() {
         recentFolders = []
+    }
+
+    /// Command-palette usage, used for frequency ranking. It stays in the same
+    /// preferences suite as the rest of the settings so a self-test can use a
+    /// scratch suite and never touch real usage.
+    public var commandUsage: CommandUsageBook {
+        get {
+            defaults.data(forKey: Key.commandUsage)
+                .flatMap { try? JSONDecoder().decode(CommandUsageBook.self, from: $0) } ?? CommandUsageBook()
+        }
+        set { defaults.set(try? JSONEncoder().encode(newValue), forKey: Key.commandUsage) }
+    }
+
+    public func recordCommandUsage(_ id: String, at date: Date = Date()) {
+        var book = commandUsage
+        book.record(id, at: date)
+        commandUsage = book
     }
 
     /// Formats remembered per folder (Folders ▸ Automatic Formats).

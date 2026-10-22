@@ -52,6 +52,8 @@ enum MenuIcons {
         case "Unlocked": return "lock.open"
         case "Close Tab", "Close Window": return "xmark"
         case "Settings…": return "gearshape"
+        case "Command Palette…": return "command"
+        case "Run Function…": return "terminal"
         case "Full Disk Access…": return "lock.shield"
         case "Navigation Lock": return "link.circle"
         case "Recent Folders": return "clock.arrow.circlepath"

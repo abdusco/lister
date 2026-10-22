@@ -1553,6 +1553,48 @@ do {
     try? fm.removeItem(at: alias)
 }
 
+// MARK: - Command palette search
+
+do {
+    let commands = [
+        CommandSearchItem(id: "newFolder", title: "New Folder", detail: "File", keywords: "create directory"),
+        CommandSearchItem(id: "findFiles", title: "Find Files", detail: "Tools"),
+        CommandSearchItem(id: "refresh", title: "Refresh", detail: "View"),
+        CommandSearchItem(id: "reverse", title: "Reverse Sort Order", detail: "View ▸ Sort"),
+        CommandSearchItem(id: "selectAll", title: "Select All", detail: "Edit"),
+        CommandSearchItem(id: "icons", title: "Icons", detail: "View"),
+        CommandSearchItem(id: "checkbox", title: "Checkbox Mode", detail: "View"),
+    ]
+
+    let initials = CommandSearch.rank(commands, query: "nf")
+    checkEqual(initials.first?.item.id, "newFolder", "palette: initials find New Folder")
+    check(initials.first?.item.title == "New Folder", "palette: a fuzzy match keeps the command's title")
+
+    let path = CommandSearch.rank(commands, query: "view icons")
+    checkEqual(path.first?.item.id, "icons", "palette: words can match title and menu path")
+
+    let sort = CommandSearch.rank(commands, query: "reverse sort")
+    checkEqual(sort.first?.item.id, "reverse", "palette: every word must match somewhere")
+
+    let mixed = CommandSearch.rank(commands, query: "chk mode")
+    checkEqual(mixed.first?.item.id, "checkbox", "palette: skipped characters and words both match")
+
+    check(CommandSearch.rank(commands, query: "zzzz").isEmpty, "palette: no match returns nothing")
+
+    let now = Date(timeIntervalSince1970: 1_000_000)
+    var usage = CommandUsageBook()
+    for _ in 0..<6 { usage.record("refresh", at: now) }
+    let frequent = CommandSearch.rank(commands, query: "re", usage: usage)
+    checkEqual(frequent.first?.item.id, "refresh", "palette: frequency breaks a fuzzy-score tie")
+
+    let empty = CommandSearch.rank(commands, query: "", usage: usage)
+    checkEqual(empty.first?.item.id, "refresh", "palette: the empty query starts with the most-used command")
+    checkEqual(empty.count, commands.count, "palette: the empty query lists every command")
+
+    usage.reset()
+    checkEqual(usage.usage(for: "refresh").count, 0, "palette usage can be cleared")
+}
+
 // MARK: - Summary
 print("\(checks - failures)/\(checks) checks passed")
 if failures > 0 {

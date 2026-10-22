@@ -376,6 +376,29 @@ check "checkbox toggle" $'ok\tcheckbox: CHECKBOXMODE=toggle enables it again'
 check "checkbox list" $'ok\tcheckbox: list mode also shows checkboxes'
 check "checkbox icons" $'ok\tcheckbox: icon mode also shows checkboxes'
 
+output="$("$BIN" --verify-command-palette --settle 0.3 2>/dev/null)"
+echo "$output"
+refute "no command palette check fails" $'FAIL\t'
+check "palette menu" $'ok\tTools has a Command Palette command'
+check "palette shortcut" $'ok\tCommand Palette uses Shift-Command-P'
+check "palette indexed" $'ok\tthe palette indexes the whole menu'
+check "palette file command" $'ok\ta file command is in the palette'
+check "palette view command" $'ok\ta view command is in the palette'
+check "palette submenu" $'ok\ta submenu command is in the palette'
+check "palette pane command" $'ok\ta file-display-only command is in the palette'
+check "palette excludes itself" $'ok\tthe palette does not list itself'
+check "palette shows keys" $'ok\tthe palette shows the command key'
+check "palette shows command key" $'ok\tthe palette shows a plain Command key'
+check "palette fuzzy initials" $'ok\tfuzzy initials select New Folder'
+check "palette path search" $'ok\tthe menu path is searchable too'
+check "palette aliases" $'ok\tcommon alternate words reach the command'
+check "palette no match" $'ok\ta query with no match shows no commands'
+check "palette frequency" $'ok\tfrequently used commands rank ahead of equal matches'
+check "palette empty frequency" $'ok\tan empty search starts with the most-used command'
+check "palette dispatch" $'ok\ta palette command runs through the responder chain'
+check "palette sheet" $'ok\tthe palette opens as a sheet'
+check "palette focus" $'ok\tthe search field takes keyboard focus'
+
 renfix="$(mktemp -d)"
 echo x > "$renfix/one.txt"
 output="$("$BIN" --function "Go $renfix" --verify-rename-presets --settle 0.6 2>/dev/null)"

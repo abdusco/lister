@@ -403,8 +403,9 @@ in the script because they are not derivable from the PE headers.
 | `Set` decoding against the real grammar | `Sources/ListerCore/OpusSet.swift` |
 | path patterns, `@ifsel` | `Sources/ListerCore/OpusConditions.swift` |
 | execution against the window | `Sources/Lister/OpusRunner.swift` |
-| command palette (⌘⇧L) | `Sources/Lister/CommandPalette.swift` |
-| unit checks | `Tests/ListerCoreTests/main.swift` (110 checks) |
+| Run Function sheet (⌘⇧L) | `Sources/Lister/RunFunctionSheet.swift` |
+| command palette (⇧⌘P) | `Sources/Lister/CommandPalette.swift` |
+| unit checks | `Tests/ListerCoreTests/main.swift` (511 checks) |
 
 Implemented commands: `Go`, `Copy`, `Move`, `Delete`, `Rename`, `CreateFolder`,
 `Properties`, `Select`, `Set`, `Refresh`, `Close`, `Clipboard`, `Copy DUPLICATE`. Everything else is reported as

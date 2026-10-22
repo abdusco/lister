@@ -45,6 +45,7 @@ not started. "Mac idiom" notes where the port should not copy Windows.
 | Utility panel (find, jobs, etc.)                | part   | docked Find, Synchronize and Jobs panels exist; Opus's shared utility-panel tabs and other tools are todo                                                                          |
 | Layouts, styles, themes                         | todo   | `layouts`, `styles`, `themes`                                                            |
 | Toolbars, dynamic toolbars                      | part   | toolbar exists and can be reordered/customized; user-defined buttons and dynamic toolbars are todo |
+| Command palette                                 | done   | Tools → Command Palette (⇧⌘P); indexes every menu command plus file-display-only keys, searches titles, menu paths and initials, ranks repeats by frequency, and persists usage with the other preferences |
 
 ## Selecting, sorting, grouping
 

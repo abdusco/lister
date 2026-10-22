@@ -61,6 +61,7 @@ enum SelfTest {
         case verifySelectVisibility
         case verifyBatchInlineRename
         case verifyCheckboxMode
+        case verifyCommandPalette
         case verifyFolderSizes
         case verifyFriendlyDates
         case verifyFlatView
@@ -180,6 +181,9 @@ enum SelfTest {
                 requested = true
             case "--verify-checkbox-mode":
                 options.steps.append(.verifyCheckboxMode)
+                requested = true
+            case "--verify-command-palette":
+                options.steps.append(.verifyCommandPalette)
                 requested = true
             case "--verify-folder-sizes":
                 options.steps.append(.verifyFolderSizes)
@@ -305,6 +309,8 @@ enum SelfTest {
                 verifyBatchInlineRename(controller)
             case .verifyCheckboxMode:
                 verifyCheckboxMode(controller)
+            case .verifyCommandPalette:
+                verifyCommandPalette(controller)
             case .verifyFolderSizes:
                 verifyFolderSizes(controller)
             case .verifyArchives:
