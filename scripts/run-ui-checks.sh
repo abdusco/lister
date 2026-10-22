@@ -401,6 +401,10 @@ check "group off" $'ok\tno grouping restores the plain list'
 check "expand folder" $'ok\texpanding a folder lists its contents beneath it'
 check "expand position" $'ok\tthe contents sit right under the folder'
 check "collapse folder" $'ok\tcollapsing a folder hides its contents'
+check "arrow expand" $'ok\tRight opens the selected folder'
+check "arrow leaves" $'ok\tRight on an open folder is left for other uses'
+check "arrow parent" $'ok\tLeft on an item inside selects its folder'
+check "arrow collapse" $'ok\tLeft on an open folder closes it'
 
 clipfix="$(mktemp -d)"
 mkdir -p "$clipfix/Alpha"; echo x > "$clipfix/one.txt"; echo y > "$clipfix/two.txt"

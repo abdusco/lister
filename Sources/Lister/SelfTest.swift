@@ -557,6 +557,13 @@ enum SelfTest {
             pane.expandSelection(false)
             settle()
             check(pane.allItems.count == total, "collapsing a folder hides its contents")
+            pane.selectRows(IndexSet(integer: alpha))
+            check(pane.expandWithArrow(right: true) && pane.allItems.count == total + 1, "Right opens the selected folder")
+            check(!pane.expandWithArrow(right: true), "Right on an open folder is left for other uses")
+            pane.selectRows(IndexSet(integer: alpha + 1))
+            check(pane.expandWithArrow(right: false) && pane.selectedItems.map(\.name) == ["Alpha"], "Left on an item inside selects its folder")
+            check(pane.expandWithArrow(right: false) && pane.allItems.count == total, "Left on an open folder closes it")
+            check(!pane.expandWithArrow(right: false) || pane.selectedItems.isEmpty == false, "Left at the top level does nothing harmful")
         } else {
             check(false, "fixture has an Alpha folder")
         }

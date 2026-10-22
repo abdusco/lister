@@ -1350,6 +1350,29 @@ final class PaneView: NSViewController {
         reFilterLocally()
     }
 
+    /// Left and Right in the Details view, as in Finder's list: Right opens the
+    /// selected folder, Left closes it, or on anything else selects the folder
+    /// it is in. Returns false when the key is not for this (so it passes on).
+    func expandWithArrow(right: Bool) -> Bool {
+        guard expandableFolders, viewMode == .details, grouping == nil, flatView == .off,
+              selectedItems.count == 1, let item = selectedItems.first else { return false }
+        let path = item.url.standardizedFileURL.path
+        let isFolder = item.isBrowsable && item.isDirectory
+        if right {
+            guard isFolder, !expandedFolders.contains(path) else { return false }
+            expandSelection(true)
+            return true
+        }
+        if isFolder, expandedFolders.contains(path) {
+            expandSelection(false)
+            return true
+        }
+        let parent = item.url.deletingLastPathComponent().standardizedFileURL.path
+        guard let index = allItems.firstIndex(where: { $0.url.standardizedFileURL.path == parent }) else { return false }
+        selectRows(IndexSet(integer: index))
+        return true
+    }
+
     /// Alt+Down and Alt+Up: opens or closes the selected folders.
     func expandSelection(_ expand: Bool) {
         guard expandableFolders, viewMode == .details else { return }

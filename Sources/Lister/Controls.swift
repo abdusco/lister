@@ -101,6 +101,12 @@ enum PaneKeys {
         let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
         let pane = controller.activePaneRef
 
+        if modifiers.isEmpty, event.keyCode == 123 || event.keyCode == 124,
+           pane.expandWithArrow(right: event.keyCode == 124) {
+            return true
+        }
+        if modifiers.isEmpty, event.keyCode == 123 || event.keyCode == 124 { return false }
+
         switch (event.keyCode, modifiers) {
         case (49, []):
             controller.toggleQuickLook(nil)
