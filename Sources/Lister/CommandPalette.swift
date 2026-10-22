@@ -7,7 +7,7 @@ import ListerCore
 /// Return would insert a newline instead of running. Opus resolves this with a
 /// dedicated run key; here Return runs and Shift-Return (or Option-Return)
 /// inserts a line break.
-private final class FunctionTextView: NSTextView {
+private final class FunctionTextView: FormTextView {
     var onRun: (() -> Void)?
 
     override func insertNewline(_ sender: Any?) {
@@ -51,6 +51,7 @@ final class CommandPalette: NSViewController {
         let sheet = NSWindow(contentViewController: palette)
         sheet.title = "Run Function"
         sheet.styleMask = [.titled]
+        sheet.autorecalculatesKeyViewLoop = false
         parent.beginSheet(sheet)
     }
 
@@ -119,6 +120,7 @@ final class CommandPalette: NSViewController {
         ])
 
         view = root
+        FormKeyLoop.install(in: root, order: [textView, closeButton, runButton])
         preferredContentSize = root.frame.size
     }
 

@@ -54,6 +54,7 @@ enum SelfTest {
         case verifyTrashUndo
         case verifyLockedTabs
         case verifyContextMenus
+        case verifyFormTabbing
         case verifyFolderSizes
         case verifyFriendlyDates
         case verifyFlatView
@@ -152,6 +153,9 @@ enum SelfTest {
                 requested = true
             case "--verify-context-menus":
                 options.steps.append(.verifyContextMenus)
+                requested = true
+            case "--verify-form-tabbing":
+                options.steps.append(.verifyFormTabbing)
                 requested = true
             case "--verify-folder-sizes":
                 options.steps.append(.verifyFolderSizes)
@@ -262,6 +266,8 @@ enum SelfTest {
                 verifyLockedTabs(controller)
             case .verifyContextMenus:
                 verifyContextMenus(controller)
+            case .verifyFormTabbing:
+                verifyFormTabbing(controller)
             case .verifyFolderSizes:
                 verifyFolderSizes(controller)
             case .verifyArchives:

@@ -75,13 +75,19 @@ final class SetAttrDialog {
         return grid
     }
 
-    /// Shows the dialog; returns the request to apply, or nil when cancelled.
-    func run() -> SetAttrRequest? {
+    func makeAlert() -> NSAlert {
         let alert = NSAlert()
         alert.messageText = items.count == 1 ? "Attributes of “\(items[0].lastPathComponent)”" : "Attributes of \(items.count) items"
         alert.addButton(withTitle: "Change")
         alert.addButton(withTitle: "Cancel")
         alert.accessoryView = accessory()
+        FormKeyLoop.prepare(alert)
+        return alert
+    }
+
+    /// Shows the dialog; returns the request to apply, or nil when cancelled.
+    func run() -> SetAttrRequest? {
+        let alert = makeAlert()
         guard Interaction.confirm(alert) else { return nil }
         return request()
     }

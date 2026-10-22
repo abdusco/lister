@@ -66,6 +66,7 @@ final class FindPanelController: NSView {
         if !running { locationField.stringValue = location.path }
         isHidden = false
         setShrunk(false)
+        FormKeyLoop.install(in: self)
         window?.makeFirstResponder(nameField)
     }
 

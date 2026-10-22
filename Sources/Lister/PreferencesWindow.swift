@@ -75,6 +75,7 @@ final class PreferencesWindow: NSWindowController {
         let window = SettingsWindow(contentViewController: tabController)
         window.title = "Settings"
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+        window.autorecalculatesKeyViewLoop = false
         super.init(window: window)
         window.center()
     }
@@ -133,6 +134,7 @@ private enum SettingsLayout {
         for view in views where view is NSScrollView || view is NSStackView && view !== stack {
             view.trailingAnchor.constraint(equalTo: stack.trailingAnchor).isActive = true
         }
+        FormKeyLoop.install(in: root)
         return root
     }
 }
@@ -206,7 +208,7 @@ final class GeneralSettingsViewController: NSViewController {
 // MARK: - Favourites
 
 final class FavouritesSettingsViewController: NSViewController, NSTextViewDelegate {
-    private let textView = NSTextView()
+    private let textView = FormTextView()
 
     override func loadView() {
         let scroll = NSScrollView()

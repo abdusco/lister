@@ -303,6 +303,7 @@ extension MainWindowController: FileCommandActions {
         field.stringValue = activePaneRef.directoryURL.path
         alert.accessoryView = field
         alert.window.initialFirstResponder = field
+        FormKeyLoop.prepare(alert)
 
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         let raw = field.stringValue.trimmingCharacters(in: .whitespaces)

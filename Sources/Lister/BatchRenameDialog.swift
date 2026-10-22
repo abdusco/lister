@@ -70,6 +70,10 @@ final class BatchRenameDialog: NSObject, NSTableViewDataSource, NSTableViewDeleg
         ])
         panel.defaultButtonCell = renameButton.cell as? NSButtonCell
         panel.initialFirstResponder = specField
+        panel.autorecalculatesKeyViewLoop = false
+        FormKeyLoop.install(in: content, order: [presetPopup, specField, findField, replaceField, modePopup, capitalizationPopup,
+                          caseSensitive, ignoreExtension, applyAlways, numberClashes, numbering,
+                          startField, stepField, table, cancel, renameButton])
         panel.center()
         if Interaction.automaticAnswer == nil { panel.setFrameAutosaveName("ListerRename.v1") }
         self.panel = panel
@@ -269,6 +273,12 @@ final class BatchRenameDialog: NSObject, NSTableViewDataSource, NSTableViewDeleg
         let wildcard = modePopup.indexOfSelectedItem <= 0
         wildcardRow.isHidden = !wildcard
         replaceRow.isHidden = wildcard
+        panel?.initialFirstResponder = wildcard ? specField : findField
+        if wildcard, findField.currentEditor() != nil || replaceField.currentEditor() != nil {
+            panel?.makeFirstResponder(specField)
+        } else if !wildcard, specField.currentEditor() != nil {
+            panel?.makeFirstResponder(findField)
+        }
         caseSensitive.isEnabled = true
 
         entries = settings.plan(for: names, others: others)

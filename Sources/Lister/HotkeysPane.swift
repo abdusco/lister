@@ -155,6 +155,7 @@ final class HotkeysViewController: NSViewController, NSTableViewDataSource, NSTa
         ])
         rebuildCategories()
         reloadRows()
+        FormKeyLoop.install(in: view)
     }
 
     override func viewDidDisappear() {

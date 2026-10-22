@@ -22,6 +22,7 @@ enum Interaction {
         if let automaticAnswer {
             return automaticAnswer
         }
+        FormKeyLoop.prepare(alert)
         return alert.runModal() == .alertFirstButtonReturn
     }
 }

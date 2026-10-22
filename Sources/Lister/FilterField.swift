@@ -51,6 +51,9 @@ final class FilterField: NSSearchField, NSSearchFieldDelegate {
         case #selector(NSResponder.insertNewline(_:)):
             onReturnFocus?()
             return true
+        case #selector(NSResponder.insertTab(_:)), #selector(NSResponder.insertBacktab(_:)):
+            onReturnFocus?()
+            return true
         default:
             return false
         }

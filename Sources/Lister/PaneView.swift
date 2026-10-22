@@ -1113,6 +1113,7 @@ final class PaneView: NSViewController {
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
         alert.accessoryView = field
         alert.window.initialFirstResponder = field
+        FormKeyLoop.prepare(alert)
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         selectMatching(field.stringValue, action: action)
     }

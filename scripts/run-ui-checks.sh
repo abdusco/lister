@@ -335,6 +335,15 @@ check "eval empty" $'ok\tan expression nothing matches shows nothing'
 check "eval select" $'ok\tSelect FILTER with an expression selects the matches'
 
 hkfix="$(mktemp -d)"
+output="$("$BIN" --verify-form-tabbing --settle 0.3 2>/dev/null)"
+echo "$output"
+refute "no form tabbing check fails" $'FAIL\t'
+check "Find to Replace tabbing" $'ok\tfindReplace: Tab moves from Find to Replace'
+check "Replace to Find reverse tabbing" $'ok\tfindReplace: Shift-Tab moves from Replace to Find'
+check "Settings reverse tabbing" $'ok\tSettings General: Shift-Tab reaches every visible keyboard control'
+check "attributes tabbing" $'ok\tAttributes: Tab reaches every visible keyboard control'
+check "Find Files tabbing" $'ok\tFind Files: Tab reaches every visible keyboard control'
+check "Synchronize reverse tabbing" $'ok\tSynchronize: Shift-Tab reaches every visible keyboard control'
 output="$("$BIN" --verify-context-menus --settle 0.6 2>/dev/null)"
 echo "$output"
 refute "no context menu check fails" $'FAIL\t'
