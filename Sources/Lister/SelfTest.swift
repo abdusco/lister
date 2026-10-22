@@ -670,6 +670,9 @@ enum SelfTest {
     }
 
     private static func verifyJobs(_ controller: MainWindowController) {
+        let delay = controller.jobsBar.presentationDelay
+        controller.jobsBar.presentationDelay = 0
+        defer { controller.jobsBar.presentationDelay = delay }
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
         var failed = false
         func check(_ condition: Bool, _ message: String) {
@@ -1803,8 +1806,16 @@ enum SelfTest {
         Interaction.automaticAnswer = true // Only this test's disposable files.
         Preferences.shared.confirmDelete = true
         let prompts = Interaction.confirmationCount
+        let presentations = controller.jobsBar.presentationCount
+        // Deterministically exercise cancellation of a pending progress strip.
+        let delay = controller.jobsBar.presentationDelay
+        controller.jobsBar.presentationDelay = 5
         pane.perform(.trash, on: nil)
+        check(controller.jobsBar.isHidden, "quick Trash does not immediately resize the file display")
         waitForJobs()
+        check(controller.jobsBar.isHidden && controller.jobsBar.presentationCount == presentations,
+              "completed quick Trash never flashes the jobs bar")
+        controller.jobsBar.presentationDelay = delay
         check(files.allSatisfy { !fm.fileExists(atPath: $0.path) }, "Trash removes selected files immediately")
         check(Interaction.confirmationCount == prompts, "Trash does not ask for confirmation")
         check(controller.fileUndo.manager.canUndo, "Trash registers a window undo action")

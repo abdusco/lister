@@ -350,6 +350,7 @@ output="$("$BIN" --verify-trash-undo --settle 0.6 2>/dev/null)"
 echo "$output"
 refute "no Trash undo check fails" $'FAIL\t'
 check "Trash skips confirmation" $'ok\tTrash does not ask for confirmation'
+check "quick Trash does not flash progress" $'ok\tcompleted quick Trash never flashes the jobs bar'
 check "Trash undo restores contents" $'ok\tUndo restores every trashed file and its contents'
 check "Trash redo" $'ok\tRedo moves the restored files back to Trash'
 check "Trash undo after redo" $'ok\tUndo works again after Redo'

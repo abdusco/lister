@@ -102,6 +102,10 @@ final class JobQueue {
 /// The strip at the bottom of the Lister that lists running and waiting jobs.
 /// It takes no room while the queue is empty.
 final class JobsBar: NSStackView {
+    /// Fast operations should not briefly resize both file displays.
+    var presentationDelay: TimeInterval = 0.3
+    private var pendingPresentation: DispatchWorkItem?
+    private(set) var presentationCount = 0
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         orientation = .vertical
@@ -118,6 +122,24 @@ final class JobsBar: NSStackView {
 
     private func refresh() {
         let jobs = JobQueue.shared.jobs
+        if jobs.isEmpty {
+            pendingPresentation?.cancel()
+            pendingPresentation = nil
+            isHidden = true
+        } else if isHidden && presentationDelay > 0 {
+            guard pendingPresentation == nil else { return }
+            let work = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                self.pendingPresentation = nil
+                guard !JobQueue.shared.jobs.isEmpty else { return }
+                self.presentationCount += 1
+                self.isHidden = false
+                self.refresh()
+            }
+            pendingPresentation = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + presentationDelay, execute: work)
+            return
+        }
         arrangedSubviews.forEach { removeArrangedSubview($0); $0.removeFromSuperview() }
         isHidden = jobs.isEmpty
         for job in jobs {
