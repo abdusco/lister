@@ -76,6 +76,7 @@ opens a tab.
 | Tab | Controls |
 |---|---|
 | General | Show hidden files · Folders before files · Case-sensitive sorting · Show folder sizes · Expandable folders · Ask before deleting permanently. Trash is immediate and undoable. |
+| System | Default folder viewer (Lister/Finder) · Reveal files from other apps in Lister (`NSFileViewer`) · Open folders from other apps in current tab / new tab / new window · Keep running without windows · Open at login. Opus's "Launching Opus" page, Mac idiom; see `docs/default-file-manager.md` |
 | Favourites | Sidebar favourite folders, one path per line |
 | Saved | Saved filters (remove) · Rename presets (remove) · Forget folder formats |
 | Hotkeys | The Keys page above |
