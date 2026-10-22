@@ -228,7 +228,9 @@ final class GeneralSettingsViewController: NSViewController {
 
     /// Test hook: flips a control as a click would.
     func click(_ name: String) {
-        let box: NSButton? = ["hidden": showHidden, "expandable": expandable, "confirm": confirmDelete][name]
+        let box: NSButton? = ["hidden": showHidden, "expandable": expandable, "confirm": confirmDelete,
+                              "foldersFirst": foldersFirst, "caseSensitive": caseSensitive,
+                              "folderSizes": folderSizes][name]
         guard let box else { return }
         _ = view
         box.state = box.state == .on ? .off : .on

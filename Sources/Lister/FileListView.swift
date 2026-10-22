@@ -284,17 +284,35 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
     }
 
     func setLocationVisible(_ visible: Bool) {
-        tableView.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier(DetailsColumn.location.rawValue))?.isHidden = !visible
+        guard let column = tableView.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier(DetailsColumn.location.rawValue)),
+              column.isHidden == visible else { return }
+        column.isHidden = !visible
     }
 
     func update(items: [FileItem], baseURL: URL, sortOrder: ListingSort, groups: [ItemGroup] = []) {
+        let wasGrouped = !self.groups.isEmpty
         self.items = items
         self.groups = groups
         self.baseURL = baseURL
         self.sortOrder = sortOrder
         applySortIndicator()
         rebuildRows()
-        tableView.reloadData()
+        // reloadData throws every cell away and builds new ones, which made a
+        // re-sort or a Settings toggle slow. Refreshing the rows on screen
+        // reuses their cells instead.
+        guard !wasGrouped, groups.isEmpty, tableView.numberOfRows > 0 else {
+            tableView.reloadData()
+            return
+        }
+        if tableView.numberOfRows != rows.count { tableView.noteNumberOfRowsChanged() }
+        var loaded = IndexSet()
+        tableView.enumerateAvailableRowViews { _, row in if row >= 0, row < self.rows.count { loaded.insert(row) } }
+        guard !loaded.isEmpty else { return }
+        tableView.reloadData(forRowIndexes: loaded, columnIndexes: IndexSet(integersIn: 0..<tableView.numberOfColumns))
+        for row in loaded {
+            guard let view = tableView.rowView(atRow: row, makeIfNecessary: false) as? TintedTableRowView else { continue }
+            view.isPreviewed = itemIndex(row: row).map { previewURLs.contains(self.items[$0].url) } ?? false
+        }
     }
 
     // MARK: Expandable folders
@@ -615,8 +633,13 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
     // MARK: Views
 
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-        let view = TintedTableRowView()
+        // Reused like the cells: a fresh row view on every reload also threw
+        // away the cells inside it, which made each refresh rebuild the table.
+        let identifier = NSUserInterfaceItemIdentifier("row")
+        let view = tableView.makeView(withIdentifier: identifier, owner: self) as? TintedTableRowView ?? TintedTableRowView()
+        view.identifier = identifier
         view.index = row
+        view.isPreviewed = false
         if let itemRow = itemIndex(row: row) {
             view.isPreviewed = previewURLs.contains(items[itemRow].url)
         }

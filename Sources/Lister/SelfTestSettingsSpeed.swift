@@ -33,11 +33,21 @@ extension SelfTest {
         let unrelated = seconds { general.click("confirm") }
         print("info\tunrelated checkbox: \(Int(unrelated * 1000)) ms")
         check(unrelated < 0.05, "a setting that does not concern the listing applies at once")
-        let related = seconds { general.click("hidden") }
-        print("info\tshow hidden checkbox: \(Int(related * 1000)) ms")
-        check(related < 0.5, "a listing setting applies promptly")
         general.click("confirm")
-        general.click("hidden")
+        // A listing setting refreshes the cells on screen instead of building
+        // new ones; the redraw that follows the click is counted too.
+        var slowest: TimeInterval = 0
+        for name in ["hidden", "foldersFirst", "caseSensitive", "folderSizes", "expandable"] {
+            let time = seconds {
+                general.click(name)
+                controller.window?.displayIfNeeded()
+            }
+            print("info\t\(name) checkbox with redraw: \(Int(time * 1000)) ms")
+            slowest = max(slowest, time)
+            general.click(name)
+            settle(0.3)
+        }
+        check(slowest < 0.2, "a listing setting applies promptly")
         PreferencesWindow.current?.window?.close()
         if failed { exit(1) }
     }

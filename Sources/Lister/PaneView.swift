@@ -765,7 +765,8 @@ final class PaneView: NSViewController {
             // from a listing and often not when it was built by hand.
             let wanted = Set(selection.map { $0.standardizedFileURL.path })
             let shown = viewMode == .details ? detailItems : items
-            selectRows(IndexSet(shown.indices.filter { wanted.contains(shown[$0].url.standardizedFileURL.path) }))
+            selectRows(wanted.isEmpty ? IndexSet()
+                : IndexSet(shown.indices.filter { wanted.contains(shown[$0].url.standardizedFileURL.path) }))
         }
         startPendingRename()
         advanceBatchInlineIfReady()
