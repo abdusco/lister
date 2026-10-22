@@ -20,7 +20,7 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
     let jobsBar = JobsBar()
     /// Outermost split: sidebar | panes.
     private var horizontalSplit: NSSplitView?
-    private let sidebarController = SidebarController()
+    let sidebarController = SidebarController()
     private(set) var leftPane: PaneView!
     private(set) var rightPane: PaneView!
     /// The pane that receives commands. Opus calls this the *source* pane; the

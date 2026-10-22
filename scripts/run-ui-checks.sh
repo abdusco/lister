@@ -269,6 +269,10 @@ output="$("$BIN" --verify-sidebar --settle 1.2 2>/dev/null)"
 echo "$output"
 check "the sidebar starts narrow" $'ok\tthe sidebar starts at its narrow width'
 check "the sidebar stays narrow as the window grows" $'ok\tthe sidebar stays narrow when the window grows'
+check "dropping folders adds favourites" $'ok\tfavourites: dropping folders appends them to the list'
+check "dragging reorders favourites" $'ok\tfavourites: dragging one row past another reorders the list'
+check "favourites show their own icons" $'ok\tfavourites: a row uses the folder\'s own icon'
+check "removing a favourite keeps the rest" $'ok\tfavourites: removing one drops only that entry'
 
 # Left gets two tabs (so tab exchange is visible) and a folder with a different
 # item count from the right pane's /Applications.

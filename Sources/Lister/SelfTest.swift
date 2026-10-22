@@ -625,6 +625,39 @@ enum SelfTest {
         check(initial >= narrow && initial <= narrow + 10, "the sidebar starts at its narrow width")
         check(grownWidth > windowWidth, "the window grew (to \(Int(grownWidth)) pt)")
         check(afterGrowing <= narrow + 10, "the sidebar stays narrow when the window grows (\(Int(afterGrowing)) pt)")
+
+        // Favourites: dropping folders adds them, dragging reorders them, and
+        // Delete/context-menu removal takes them out. The scratch preferences
+        // suite keeps this out of the person's real list.
+        let sidebar = controller.sidebarController
+        let originalFavourites = Preferences.shared.favourites
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("lister-favourites-\(UUID().uuidString)")
+        let first = root.appendingPathComponent("First")
+        let second = root.appendingPathComponent("Second")
+        try? FileManager.default.createDirectory(at: first, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: second, withIntermediateDirectories: true)
+        defer {
+            Preferences.shared.favourites = originalFavourites
+            controller.reloadSidebar()
+            try? FileManager.default.removeItem(at: root)
+        }
+
+        sidebar.addFavourites([first])
+        sidebar.addFavourites([second])
+        check(Preferences.shared.favourites.suffix(2) == [first.path, second.path],
+              "favourites: dropping folders appends them to the list")
+        let count = Preferences.shared.favourites.count
+        sidebar.moveFavourite(path: second.path, to: count - 2)
+        check(Preferences.shared.favourites.suffix(2) == [second.path, first.path],
+              "favourites: dragging one row past another reorders the list")
+        let icon = sidebar.favouriteIconForTesting(path: second.path)
+        let expected = NSWorkspace.shared.icon(forFile: second.path)
+        check(icon?.tiffRepresentation == expected.tiffRepresentation,
+              "favourites: a row uses the folder's own icon")
+        sidebar.removeFavourite(first)
+        check(!Preferences.shared.favourites.contains(first.path),
+              "favourites: removing one drops only that entry")
         if failed { exit(1) }
     }
 

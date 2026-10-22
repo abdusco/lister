@@ -1595,6 +1595,38 @@ do {
     checkEqual(usage.usage(for: "refresh").count, 0, "palette usage can be cleared")
 }
 
+// MARK: - Favourites
+
+do {
+    let paths = ["/a", "/b", "/c"]
+    checkEqual(FavouritesModel.adding(["/d"], to: paths), ["/a", "/b", "/c", "/d"],
+               "favourites: a dropped folder is appended")
+    checkEqual(FavouritesModel.adding(["/d"], to: paths, at: 1), ["/a", "/d", "/b", "/c"],
+               "favourites: a dropped folder can be inserted at a position")
+    checkEqual(FavouritesModel.adding(["/b", "/b/", "/a/"], to: paths), paths,
+               "favourites: duplicates are ignored after normalization")
+    checkEqual(FavouritesModel.adding(["/d", "/e"], to: paths, at: 99), ["/a", "/b", "/c", "/d", "/e"],
+               "favourites: an out-of-range insertion point appends")
+
+    checkEqual(FavouritesModel.removing("/b", from: paths), ["/a", "/c"],
+               "favourites: removing a folder keeps the rest")
+    checkEqual(FavouritesModel.removing("/b/", from: paths), ["/a", "/c"],
+               "favourites: removal compares normalized paths")
+
+    checkEqual(FavouritesModel.moving("/a", to: 2, in: paths), ["/b", "/c", "/a"],
+               "favourites: dragging a row down reorders it")
+    checkEqual(FavouritesModel.moving("/c", to: 0, in: paths), ["/c", "/a", "/b"],
+               "favourites: dragging a row up reorders it")
+    checkEqual(FavouritesModel.moving("/z", to: 0, in: paths), paths,
+               "favourites: moving an unknown path changes nothing")
+    checkEqual(FavouritesModel.moving("/b", to: 99, in: paths), ["/a", "/c", "/b"],
+               "favourites: a move clamps to the end")
+
+    checkEqual(FavouritesModel.index(of: "/b/", in: paths), 1,
+               "favourites: an index lookup ignores a trailing slash")
+    check(!FavouritesModel.contains("/z", in: paths), "favourites: containment is by normalized path")
+}
+
 // MARK: - Summary
 print("\(checks - failures)/\(checks) checks passed")
 if failures > 0 {

@@ -117,10 +117,10 @@ public enum SidebarModel {
 
     public static func sections() -> [SidebarSection] {
         var result: [SidebarSection] = []
-        let favourites = favourites(paths: Preferences.shared.favourites)
-        if !favourites.isEmpty {
-            result.append(SidebarSection(id: "favourites", title: "Favourites", entries: favourites))
-        }
+        // Keep the section even when empty: its header and the space below it
+        // are where people drop folders to add them.
+        result.append(SidebarSection(id: "favourites", title: "Favourites",
+                                     entries: favourites(paths: Preferences.shared.favourites)))
         result.append(SidebarSection(id: "places", title: "Places", entries: specialFolders()))
         result.append(SidebarSection(id: "volumes", title: "Volumes", entries: volumes()))
         return result
