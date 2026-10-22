@@ -375,6 +375,12 @@ check "inline keys history" $'ok\tinline keys: Control-Up recalls the last typed
 check "inline keys escape" $'ok\tinline keys: Escape leaves the other names alone'
 check "inline keys command" $'ok\tinline keys: Rename INLINE=ext selects the extension'
 
+output="$("$BIN" --verify-settings-speed --settle 0.3 2>/dev/null)"
+echo "$output"
+refute "no settings speed check fails" $'FAIL\t'
+check "settings unrelated fast" $'ok\ta setting that does not concern the listing applies at once'
+check "settings listing prompt" $'ok\ta listing setting applies promptly'
+
 output="$("$BIN" --verify-checkbox-mode --settle 0.3 2>/dev/null)"
 echo "$output"
 refute "no checkbox mode check fails" $'FAIL\t'

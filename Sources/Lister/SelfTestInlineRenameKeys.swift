@@ -87,6 +87,40 @@ extension SelfTest {
         editor()?.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
         settle(0.2)
 
+        // Holding Down through a long list must keep the edited row on screen
+        // at every step, not only once the keys stop.
+        let tall = fm.temporaryDirectory.appendingPathComponent("inline-scroll-\(UUID().uuidString)")
+        try? fm.createDirectory(at: tall, withIntermediateDirectories: true)
+        for number in 0..<120 {
+            fm.createFile(atPath: tall.appendingPathComponent(String(format: "file-%03d.txt", number)).path, contents: Data())
+        }
+        defer { try? fm.removeItem(at: tall) }
+        pane.navigate(to: tall)
+        settle(0.5)
+        if let top = pane.allItems.first { pane.beginInlineRename(top) }
+        settle(0.2)
+        var offscreen = 0
+        for _ in 0..<60 {
+            press(down)
+            guard let field = editor(), let table = field.superview(ofType: NSTableView.self) else { offscreen += 1; continue }
+            let rect = table.convert(field.bounds, from: field)
+            if !table.visibleRect.contains(rect) { offscreen += 1 }
+        }
+        check(offscreen == 0, "inline keys: the edited row stays in view while moving down (\(offscreen) steps off screen)")
+        editor()?.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        settle(0.2)
+
         if failed { exit(1) }
+    }
+}
+
+private extension NSView {
+    func superview<T: NSView>(ofType type: T.Type) -> T? {
+        var view: NSView? = superview
+        while let current = view {
+            if let match = current as? T { return match }
+            view = current.superview
+        }
+        return nil
     }
 }

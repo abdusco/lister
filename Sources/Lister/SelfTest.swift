@@ -61,6 +61,7 @@ enum SelfTest {
         case verifySelectVisibility
         case verifyBatchInlineRename
         case verifyInlineRenameKeys
+        case verifySettingsSpeed
         case verifyCheckboxMode
         case verifyCommandPalette
         case verifyPopupFocus
@@ -189,6 +190,9 @@ enum SelfTest {
                 requested = true
             case "--verify-inline-rename-keys":
                 options.steps.append(.verifyInlineRenameKeys)
+                requested = true
+            case "--verify-settings-speed":
+                options.steps.append(.verifySettingsSpeed)
                 requested = true
             case "--verify-checkbox-mode":
                 options.steps.append(.verifyCheckboxMode)
@@ -323,6 +327,8 @@ enum SelfTest {
                 verifyBatchInlineRename(controller)
             case .verifyInlineRenameKeys:
                 verifyInlineRenameKeys(controller)
+            case .verifySettingsSpeed:
+                verifySettingsSpeed(controller)
             case .verifyCheckboxMode:
                 verifyCheckboxMode(controller)
             case .verifyCommandPalette:

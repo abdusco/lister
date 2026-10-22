@@ -1961,14 +1961,26 @@ final class PaneView: NSViewController {
         }
     }
 
+    private var syncedFolderSizes = Preferences.shared.calculateFolderSizes
+
     func syncPreferences() {
-        filter.showHidden = Preferences.shared.showHidden
+        let preferences = Preferences.shared
+        // Most Settings toggles do not concern the listing at all; rebuilding
+        // every pane for them is what made a checkbox click feel slow.
+        let changed = filter.showHidden != preferences.showHidden
+            || sortOrder.foldersFirst != preferences.foldersFirst
+            || sortOrder.caseSensitive != preferences.caseSensitiveSort
+            || expandableFolders != preferences.expandableFolders
+            || syncedFolderSizes != preferences.calculateFolderSizes
+        syncedFolderSizes = preferences.calculateFolderSizes
+        guard changed else { return }
+        filter.showHidden = preferences.showHidden
         // The sort key and view mode belong to the folder's format now; only the
         // global sort options are shared.
-        sortOrder.foldersFirst = Preferences.shared.foldersFirst
-        sortOrder.caseSensitive = Preferences.shared.caseSensitiveSort
-        if expandableFolders != Preferences.shared.expandableFolders {
-            setExpandableFolders(Preferences.shared.expandableFolders)
+        sortOrder.foldersFirst = preferences.foldersFirst
+        sortOrder.caseSensitive = preferences.caseSensitiveSort
+        if expandableFolders != preferences.expandableFolders {
+            setExpandableFolders(preferences.expandableFolders)
         } else {
             reFilterLocally()
         }
