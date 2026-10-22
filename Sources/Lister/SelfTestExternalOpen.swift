@@ -65,5 +65,10 @@ extension SelfTest {
               "open: Lister keeps running without windows by default")
         let menu = delegate.applicationDockMenu(NSApp)
         check(menu?.items.first?.title == "New Lister", "open: the Dock menu offers a new Lister")
+
+        let system = SystemSettingsViewController().defaultSummary
+        let expected = SystemIntegration.isDefaultFolderViewer
+            ? ("Lister opens folders.", "Restore Finder") : ("Finder opens folders.", "Make Lister the Default")
+        check(system == expected, "open: Settings shows which app opens folders")
     }
 }

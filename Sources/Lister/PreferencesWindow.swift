@@ -248,8 +248,20 @@ final class SystemSettingsViewController: NSViewController {
     private let openTarget = NSPopUpButton()
     private let openTargetLabel = NSTextField(labelWithString: "Open folders from other apps in:")
     private let keepRunning = NSButton(checkboxWithTitle: "Keep running after the last window closes", target: nil, action: nil)
+    private let defaultStatus = NSTextField(labelWithString: "")
+    private let defaultButton = NSButton(title: "Make Lister the Default", target: nil, action: nil)
+    private let fileViewer = NSButton(checkboxWithTitle: "Reveal files from other apps in Lister (\"Show in Finder\")", target: nil, action: nil)
 
     override func loadView() {
+        defaultButton.target = self
+        defaultButton.action = #selector(toggleDefault)
+        defaultButton.setAccessibilityLabel("Default folder viewer")
+        fileViewer.target = self
+        fileViewer.action = #selector(toggleFileViewer)
+        let defaultRow = NSStackView(views: [defaultStatus, defaultButton])
+        defaultRow.orientation = .horizontal
+        defaultRow.alignment = .centerY
+        defaultRow.spacing = 12
         openTarget.addItems(withTitles: ExternalOpenTarget.allCases.map(\.title))
         openTarget.target = self
         openTarget.action = #selector(apply)
@@ -260,7 +272,9 @@ final class SystemSettingsViewController: NSViewController {
         openRow.alignment = .firstBaseline
         openRow.spacing = 8
         let size = NSSize(width: 520, height: 420)
-        view = SettingsLayout.page([SettingsLayout.header("Opening"), openRow,
+        view = SettingsLayout.page([SettingsLayout.header("Default File Manager"), defaultRow, fileViewer,
+                                    SettingsLayout.note("Folders opened anywhere in macOS go to the default folder viewer. The Desktop, the Trash, Open and Save panels, and apps that call Finder directly stay with Finder."),
+                                    SettingsLayout.header("Opening"), openRow,
                                     SettingsLayout.note("Applies to folders opened from Finder, the Dock, the open command and lister:// links. A file opens its folder with the file selected."),
                                     SettingsLayout.header("Application"), keepRunning,
                                     SettingsLayout.note("Clicking the Dock icon opens a new Lister when none is open.")],
@@ -275,6 +289,34 @@ final class SystemSettingsViewController: NSViewController {
         let preferences = Preferences.shared
         openTarget.selectItem(at: ExternalOpenTarget.allCases.firstIndex(of: preferences.externalOpenTarget) ?? 0)
         keepRunning.state = preferences.keepRunningWithoutWindows ? .on : .off
+        let isDefault = SystemIntegration.isDefaultFolderViewer
+        defaultStatus.stringValue = isDefault ? "Lister opens folders." : "Finder opens folders."
+        defaultButton.title = isDefault ? "Restore Finder" : "Make Lister the Default"
+        fileViewer.state = SystemIntegration.isFileViewer ? .on : .off
+    }
+
+    @objc private func toggleDefault() {
+        let makeLister = !SystemIntegration.isDefaultFolderViewer
+        defaultButton.isEnabled = false
+        SystemIntegration.setDefaultFolderViewer(makeLister) { [weak self] error in
+            guard let self else { return }
+            self.defaultButton.isEnabled = true
+            self.reload()
+            if let error, Interaction.automaticAnswer == nil {
+                NSAlert(error: error).runModal()
+            }
+        }
+    }
+
+    /// Test hook: what the default-viewer row says, without changing anything.
+    var defaultSummary: (status: String, button: String) {
+        _ = view
+        return (defaultStatus.stringValue, defaultButton.title)
+    }
+
+    @objc private func toggleFileViewer() {
+        SystemIntegration.isFileViewer = fileViewer.state == .on
+        reload()
     }
 
     @objc private func apply() {

@@ -337,6 +337,7 @@ check "open bad link" $'ok\topen: a link without a path is ignored'
 check "close keeps app" $'ok\topen: closing a window leaves the app running'
 check "keep running" $'ok\topen: Lister keeps running without windows by default'
 check "dock menu" $'ok\topen: the Dock menu offers a new Lister'
+check "default viewer status" $'ok\topen: Settings shows which app opens folders'
 
 select_state() {
     "$BIN" --function "Go $fixture" "$@" --settle 0.6 2>/dev/null | grep '^state' | grep -o 'selected=[0-9]*'
