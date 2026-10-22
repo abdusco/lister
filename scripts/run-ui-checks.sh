@@ -340,6 +340,9 @@ check "SHOWHIDDEN dirs" $'ok\tselect: SHOWHIDDEN=dirs reveals folder items'
 check "HIDESEL pattern" $'ok\tselect: a pattern hides matching items'
 check "HIDESEL dirs" $'ok\tselect: HIDESEL=dirs ignores files'
 check "re-read reveals" $'ok\tselect: re-reading the folder reveals hidden items'
+check "NONE clears" $'ok\tselect: NONE clears the selection'
+check "RESELECT" $'ok\tselect: RESELECT restores what the last command deselected'
+check "MAKEVISIBLE" $'ok\tselect: MAKEVISIBLE keeps the selection'
 
 renfix="$(mktemp -d)"
 echo x > "$renfix/one.txt"

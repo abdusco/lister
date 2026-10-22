@@ -486,12 +486,19 @@ final class OpusRunner {
             let flags = options("RESTORE")
             pane.restoreSelection(named: savedName("RESTORE"), ignorePath: flags.contains("ignorepath"),
                                   keepSelection: flags.contains("nodeselect"))
+        } else if command.has("RESELECT") {
+            pane.reselect()
         } else {
             let request = SelectRequest.decode(command)
             let hasCriterion = request.pattern != nil || request.scope != .any || request.date != nil
                 || request.size != nil || request.range != nil || request.similar || request.similarBase
                 || request.relation != nil
             guard hasCriterion else {
+                if command.has("MAKEVISIBLE") {
+                    pane.makeSelectionVisible()
+                    report.performed.append("Select MAKEVISIBLE")
+                    return
+                }
                 report.unsupported.append("Select with no recognised argument")
                 return
             }
@@ -504,6 +511,7 @@ final class OpusRunner {
                 pane.applySelect(request)
             }
         }
+        if command.has("MAKEVISIBLE") { pane.makeSelectionVisible() }
         report.performed.append("Select")
     }
 

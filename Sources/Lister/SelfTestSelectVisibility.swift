@@ -57,6 +57,15 @@ extension SelfTest {
         settle()
         check(pane.hiddenSelectionCount == 0, "select: re-reading the folder reveals hidden items")
 
+        pane.deselectAll()
+        pane.selectMatching("one", action: .select)
+        _ = runner.run("Select NONE")
+        check(pane.selectedItems.isEmpty, "select: NONE clears the selection")
+        _ = runner.run("Select RESELECT")
+        check(pane.selectedItems.map(\.name) == ["one.txt"], "select: RESELECT restores what the last command deselected")
+        _ = runner.run("Select NOPATTERN MAKEVISIBLE")
+        check(pane.selectedItems.map(\.name) == ["one.txt"], "select: MAKEVISIBLE keeps the selection")
+
         if failed { exit(1) }
     }
 }

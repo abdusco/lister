@@ -72,6 +72,8 @@ final class PaneView: NSViewController {
     /// Items hidden by `Select HIDESEL` / `HIDEUNSEL`. A re-read reveals them,
     /// as Opus's manual says.
     private var hiddenByUser: Set<URL> = []
+    /// What the previous selection command removed, for `Select RESELECT`.
+    private var lastDeselected: Set<URL> = []
     var isShowingCollection: Bool { collection != nil && collectionBase == currentURL }
 
     /// What the path bar says: the folder, or the results collection.
@@ -552,6 +554,7 @@ final class PaneView: NSViewController {
     func reload(preservingFolderSizes: Bool = false) {
         externalRefreshPending = false
         hiddenByUser.removeAll()
+        lastDeselected.removeAll()
         if let collection, collectionBase == currentURL {
             sizingJob?.cancel()
             sizingJob = nil
@@ -1109,12 +1112,32 @@ final class PaneView: NSViewController {
     }
 
     func selectRows(_ indexes: IndexSet) {
+        let before = Set(selectedItems.map(\.url))
         switch viewMode {
         case .details: detailsView.selectRows(indexes)
         case .list: listView.selectRows(indexes)
         case .icons: iconsView.selectRows(indexes)
         case .columns: columnsView.selectRows(indexes)
         }
+        lastDeselected = before.subtracting(selectedItems.map(\.url))
+    }
+
+    /// `Select RESELECT`: restore the items the previous selection command
+    /// removed, when they are still in the listing.
+    func reselect() {
+        guard !lastDeselected.isEmpty else { return }
+        let wanted = Set(lastDeselected.map { $0.standardizedFileURL.path })
+        let items = allItems
+        selectRows(IndexSet(items.indices.filter { wanted.contains(items[$0].url.standardizedFileURL.path) }))
+    }
+
+    /// `Select MAKEVISIBLE`: scroll the first selected item into view without
+    /// changing the selection.
+    func makeSelectionVisible() {
+        let selected = Set(selectedItems.map { $0.url.standardizedFileURL.path })
+        guard !selected.isEmpty else { return }
+        let items = allItems
+        selectRows(IndexSet(items.indices.filter { selected.contains(items[$0].url.standardizedFileURL.path) }))
     }
 
     /// Applies a pattern to the listing: the Select by Pattern sheet and Opus's
