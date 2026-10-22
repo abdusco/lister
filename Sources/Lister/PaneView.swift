@@ -21,6 +21,10 @@ final class PaneView: NSViewController {
     private var statusAreaHeight: NSLayoutConstraint!
     private let contentHost = ActivatingView()
     private let findBar = FindBar()
+    private let directoryWatcher = DirectoryWatcher()
+    private var externalRefreshWork: DispatchWorkItem?
+    private var externalRefreshPending = false
+    private var inlineRenameActive = false
     private var findSnapshot: Set<URL> = []
     private var lastFind = ""
     private var findMatches: [Int] = []
@@ -205,11 +209,14 @@ final class PaneView: NSViewController {
 
     deinit {
         NotificationCenter.default.removeObserver(self)
+        externalRefreshWork?.cancel()
+        directoryWatcher.stop()
     }
 
     // MARK: - View
 
     override func loadView() {
+        directoryWatcher.onChange = { [weak self] in self?.directoryDidChange() }
         let container = ActivatingView()
         container.wantsLayer = true
         container.onPaneActivate = { [weak self] in self?.activate() }
@@ -517,7 +524,8 @@ final class PaneView: NSViewController {
     /// Test hook: the last reason an archive could not be opened.
     private(set) var archiveFailure: String?
 
-    func reload() {
+    func reload(preservingFolderSizes: Bool = false) {
+        externalRefreshPending = false
         if let collection, collectionBase == currentURL {
             sizingJob?.cancel()
             sizingJob = nil
@@ -534,7 +542,7 @@ final class PaneView: NSViewController {
         // which arrives sorted without totals and would then never be re-sorted.
         sizingJob?.cancel()
         sizingJob = nil
-        folderSizes = [:]
+        if !preservingFolderSizes { folderSizes = [:] }
         let url = currentURL
         let order = sortOrder
         let filter = self.filter
@@ -700,7 +708,53 @@ final class PaneView: NSViewController {
         }
 
         updateFilterIndicators()
+        updateDirectoryWatch()
         NotificationCenter.default.post(name: .paneDidNavigate, object: self)
+    }
+
+    // MARK: - External changes
+
+    /// Follow the folder currently shown. Results collections have no single
+    /// directory to watch, so they keep the listing they were built from.
+    private func updateDirectoryWatch() {
+        guard !isShowingCollection else {
+            directoryWatcher.stop()
+            return
+        }
+        directoryWatcher.watch(currentURL)
+    }
+
+    private func directoryDidChange() {
+        externalRefreshPending = true
+        externalRefreshWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.refreshFromDisk() }
+        externalRefreshWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
+    }
+
+    /// A change from another process: reload in place without dropping the
+    /// selection or recalculating every folder total already on screen.
+    private func refreshFromDisk() {
+        guard externalRefreshPending else { return }
+        guard !isShowingCollection else {
+            externalRefreshPending = false
+            return
+        }
+        // Reloading during an in-place rename would destroy its field editor.
+        // The change is applied when the interaction finishes.
+        guard !inlineRenameActive, !isFinding else { return }
+        if pendingSelection == nil {
+            pendingSelection = Set(selectedItems.map(\.url))
+        }
+        reload(preservingFolderSizes: true)
+    }
+
+    /// Test access: whether the current folder is being watched.
+    var isWatchingDirectory: Bool { directoryWatcher.isWatching }
+
+    private func resumeDeferredExternalRefresh() {
+        guard externalRefreshPending, !inlineRenameActive, !isFinding else { return }
+        refreshFromDisk()
     }
 
     /// The count of what the quick filter hides, and a tint on the options
@@ -1179,6 +1233,7 @@ final class PaneView: NSViewController {
         }
         findSnapshot = []
         focusContent()
+        resumeDeferredExternalRefresh()
     }
 
     /// F3 and Shift-F3: on to the next match of the last Find.
@@ -1693,9 +1748,14 @@ final class PaneView: NSViewController {
             selectRows(IndexSet(integer: index))
         }
         let commit: (String) -> Void = { [weak self] text in
-            self?.focusContent()
+            guard let self else { return }
+            self.inlineRenameActive = false
+            self.focusContent()
             let name = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !name.isEmpty, name != item.name, let self else { return }
+            guard !name.isEmpty, name != item.name else {
+                self.resumeDeferredExternalRefresh()
+                return
+            }
             let target = item.url.deletingLastPathComponent().appendingPathComponent(name)
             let caseOnly = name.lowercased() == item.name.lowercased()
             if !caseOnly, FileManager.default.fileExists(atPath: target.path) {
@@ -1714,13 +1774,20 @@ final class PaneView: NSViewController {
             self.pendingSelection = [target]
             self.runOperation(FileOperationRequest(kind: .rename, sources: [item.url], newName: name, policy: .stop))
         }
-        let cancel: () -> Void = { [weak self] in self?.focusContent() }
-        switch viewMode {
-        case .details: return index.map { detailsView.beginRename(at: $0, commit: commit, cancel: cancel) } ?? false
-        case .list: return index.map { listView.beginRename(at: $0, commit: commit, cancel: cancel) } ?? false
-        case .icons: return index.map { iconsView.beginRename(at: $0, commit: commit, cancel: cancel) } ?? false
-        case .columns: return columnsView.beginRename(item: item, commit: commit, cancel: cancel)
+        let cancel: () -> Void = { [weak self] in
+            self?.inlineRenameActive = false
+            self?.focusContent()
+            self?.resumeDeferredExternalRefresh()
         }
+        let started: Bool
+        switch viewMode {
+        case .details: started = index.map { detailsView.beginRename(at: $0, commit: commit, cancel: cancel) } ?? false
+        case .list: started = index.map { listView.beginRename(at: $0, commit: commit, cancel: cancel) } ?? false
+        case .icons: started = index.map { iconsView.beginRename(at: $0, commit: commit, cancel: cancel) } ?? false
+        case .columns: started = columnsView.beginRename(item: item, commit: commit, cancel: cancel)
+        }
+        if started { inlineRenameActive = true }
+        return started
     }
 
     /// Creates the folder at once and lets the person name it in place.

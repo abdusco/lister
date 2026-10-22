@@ -596,6 +596,21 @@ check "alias drop" $'ok\tdrag: Command-Option creates an alias at the drop targe
 check "breadcrumb targets parent" $'ok\tdrag: a parent breadcrumb accepts drops into that folder'
 check "drag out of a folder" $'ok\tdrag: a breadcrumb drop moves a file out of a folder'
 
+output="$("$BIN" --verify-external-refresh --settle 0.6 2>/dev/null)"
+echo "$output"
+refute "no external refresh checks fail" $'FAIL\t'
+check "pane watches its folder" $'ok\trefresh: the pane watches the folder it shows'
+check "external addition appears" $'ok\trefresh: a file added by another process appears without Refresh'
+check "addition keeps selection" $'ok\trefresh: an external addition keeps the selection'
+check "external rename appears" $'ok\trefresh: an external rename is reflected'
+check "rename keeps selection" $'ok\trefresh: an external rename keeps the selection'
+check "external removal appears" $'ok\trefresh: an external removal disappears'
+check "removal keeps selection" $'ok\trefresh: an external removal keeps the selection'
+check "find defers refresh" $'ok\trefresh: external changes wait while find-as-you-type is open'
+check "find applies deferred refresh" $'ok\trefresh: the deferred external change is applied after find closes'
+check "parent changes ignored" $'ok\trefresh: a pane ignores changes in folders above the one shown'
+check "navigation moves the watch" $'ok\trefresh: navigation moves the watch to the new folder'
+
 echo
 if (( failures > 0 )); then
     echo "$failures check(s) failed"

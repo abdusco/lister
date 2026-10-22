@@ -1,0 +1,100 @@
+import AppKit
+import ListerCore
+
+extension SelfTest {
+    static func verifyExternalRefresh(_ controller: MainWindowController) {
+        var failed = false
+        func check(_ value: Bool, _ message: String) {
+            print("\(value ? "ok" : "FAIL")\t\(message)")
+            if !value { failed = true }
+        }
+        func settle(_ seconds: TimeInterval) {
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds))
+        }
+        func wait(_ condition: @autoclosure () -> Bool, timeout: TimeInterval = 4) -> Bool {
+            let deadline = Date(timeIntervalSinceNow: timeout)
+            while !condition(), Date() < deadline {
+                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+            }
+            return condition()
+        }
+        func external(_ tool: String, _ arguments: [String]) {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: tool)
+            process.arguments = arguments
+            do { try process.run() } catch {
+                check(false, "external \(tool): \(error.localizedDescription)")
+                return
+            }
+            process.waitUntilExit()
+            check(process.terminationStatus == 0, "external \(tool) succeeded")
+        }
+
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("lister-refresh-\(UUID().uuidString)")
+        do {
+            try fm.createDirectory(at: root, withIntermediateDirectories: true)
+            try Data("existing".utf8).write(to: root.appendingPathComponent("existing.txt"))
+        } catch {
+            check(false, "refresh fixture: \(error.localizedDescription)")
+            exit(1)
+        }
+        defer { try? fm.removeItem(at: root) }
+
+        let pane = controller.activePaneRef
+        pane.setViewMode(.details)
+        pane.navigate(to: root)
+        settle(0.6)
+        check(pane.isWatchingDirectory, "refresh: the pane watches the folder it shows")
+
+        pane.selectRows(IndexSet(integer: pane.allItems.firstIndex { $0.name == "existing.txt" } ?? 0))
+        check(pane.selectedItems.map(\.name) == ["existing.txt"], "refresh: a file can be selected before the external change")
+
+        // Another process adds, renames and removes a file.
+        external("/usr/bin/touch", [root.appendingPathComponent("added.txt").path])
+        check(wait(pane.allItems.contains { $0.name == "added.txt" }),
+              "refresh: a file added by another process appears without Refresh")
+        check(pane.selectedItems.map(\.name) == ["existing.txt"],
+              "refresh: an external addition keeps the selection")
+
+        let added = root.appendingPathComponent("added.txt")
+        let renamed = root.appendingPathComponent("renamed.txt")
+        external("/bin/mv", [added.path, renamed.path])
+        check(wait(pane.allItems.contains { $0.name == "renamed.txt" }
+                   && !pane.allItems.contains { $0.name == "added.txt" }),
+              "refresh: an external rename is reflected")
+        check(pane.selectedItems.map(\.name) == ["existing.txt"],
+              "refresh: an external rename keeps the selection")
+
+        external("/bin/rm", [renamed.path])
+        check(wait(!pane.allItems.contains { $0.name == "renamed.txt" }),
+              "refresh: an external removal disappears")
+        check(pane.selectedItems.map(\.name) == ["existing.txt"],
+              "refresh: an external removal keeps the selection")
+
+        // A dangling find bar must not be reset under the person's typing.
+        pane.beginFind(initial: "")
+        external("/usr/bin/touch", [root.appendingPathComponent("while-finding.txt").path])
+        settle(1.0)
+        check(!pane.allItems.contains { $0.name == "while-finding.txt" },
+              "refresh: external changes wait while find-as-you-type is open")
+        pane.commitFind()
+        check(wait(pane.allItems.contains { $0.name == "while-finding.txt" }),
+              "refresh: the deferred external change is applied after find closes")
+        try? fm.removeItem(at: root.appendingPathComponent("while-finding.txt"))
+
+        let nested = root.appendingPathComponent("Nested")
+        try? fm.createDirectory(at: nested, withIntermediateDirectories: true)
+        pane.navigate(to: nested)
+        settle(0.6)
+        external("/usr/bin/touch", [root.appendingPathComponent("parent-only.txt").path])
+        settle(1.0)
+        check(!pane.allItems.contains { $0.name == "parent-only.txt" },
+              "refresh: a pane ignores changes in folders above the one shown")
+        external("/usr/bin/touch", [nested.appendingPathComponent("inside.txt").path])
+        check(wait(pane.allItems.contains { $0.name == "inside.txt" }),
+              "refresh: navigation moves the watch to the new folder")
+
+        if failed { exit(1) }
+    }
+}
