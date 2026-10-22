@@ -29,22 +29,22 @@ not started. "Mac idiom" notes where the port should not copy Windows.
 | Dual display, source/destination                | done   | `source_and_destination`, `dual_display`                                                 |
 | Single display                                 | done   | View → Dual Pane; `Set DUAL=on/off/toggle`, `left/right`, `source/dest`, `remember`. Single-display Copy/Move prompts for a folder. Horizontal layout and cross-window source/destination modes remain unimplemented. |
 | Dual display navigation lock                    | done   | `dual_display__navigation_lock`; bases reset on tab changes, with reset/off/ignore when a counterpart is missing |
-| Folder tabs                                     | done   | Closing a pane's last tab switches to single pane; the last visible tab is protected. Reopening dual pane clones the current tab. Linked, locked tabs and tab groups are todo (`tabs__*`). |
+| Folder tabs                                     | done   | Closing a pane's last tab switches to single pane; the last visible tab is protected. Reopening dual pane clones the current tab. Four lock modes are implemented. Linked tabs and tab groups remain todo (`tabs__*`). |
 | Folder tree                                     | done   | the sidebar; Opus's tree is per-pane, ours is one sidebar                                |
 | Status bar with Opus's code language            | done   | `status_bar`, `reference__status_bar_codes`                                              |
 | Location bar / breadcrumbs                      | done   | `navigation__breadcrumbs_location_field`                                                 |
 | Back / forward / up                             | done   |                                                                                          |
 | Favorites, SmartFavorites, recent/history lists | part   | favourites in the sidebar; `navigation__recent_and_history_lists`, `smartfavorites` todo |
-| Paired folders, aliases, home folder            | todo   |                                                                                          |
+| Paired folders, aliases, home folder            | part   | home folder and Opus path aliases work; paired folders (`navigation__paired_folders`) remain todo |
 | Drive buttons and lists                         | part   | volumes in the sidebar                                                                   |
 | View modes (details, list, icons)               | part   | `view_modes` also has thumbnails, tiles, power mode                                      |
-| Filter bar                                      | part   | options, file types, hide files/folders done; Evaluator, saved filters todo              |
-| Find-as-you-type                                | todo   | `find-as-you-type_field`                                                                 |
+| Filter bar                                      | part   | options, file types, hide files/folders, evaluator expressions, saved filters and `?name` quick filters done; a full filter builder is todo |
+| Find-as-you-type                                | done   | `find-as-you-type_field`; find, `:` name select and `#` range modes |
 | Viewer pane                                     | todo   | Quick Look is the Mac idiom; an in-window pane is todo                                   |
 | Metadata pane                                   | todo   | `metadata_pane`                                                                          |
-| Utility panel (find, jobs, etc.)                | todo   | `utility_panel`                                                                          |
+| Utility panel (find, jobs, etc.)                | part   | docked Find, Synchronize and Jobs panels exist; Opus's shared utility-panel tabs and other tools are todo                                                                          |
 | Layouts, styles, themes                         | todo   | `layouts`, `styles`, `themes`                                                            |
-| Toolbars, dynamic toolbars                      | part   | toolbar exists; user-editable toolbars todo                                              |
+| Toolbars, dynamic toolbars                      | part   | toolbar exists and can be reordered/customized; user-defined buttons and dynamic toolbars are todo |
 
 ## Selecting, sorting, grouping
 
@@ -53,7 +53,7 @@ not started. "Mac idiom" notes where the port should not copy Windows.
 | Select all / none / invert                     | done                                            |                                                                                                                                                                                                                                                    |
 | Select by pattern, deselect                    | done                                            | `simple_wildcard_selection`                                                                                                                                                                                                                        |
 | Advanced selection (size, date, type, filters) | todo                                            | `advanced_selection`                                                                                                                                                                                                                               |
-| `Select` command arguments                     | part                                            | the manual lists 55; we handle ALL, INVERT, NONE, PATTERN, DESELECT, ADD. Still to do: ALLDIRS, ALLFILES, CASE, REGEXP, DATE, SIZE, TYPE, RANGE, DUPES, SIMILAR, SOURCETODEST, DESTTOSOURCE, FIRST/LAST/NEXT/PREV, SAVE/RESTORE, HIDESEL/HIDEUNSEL |
+| `Select` command arguments                     | part                                            | handles ALL, INVERT, NONE, PATTERN/EXACT/REGEXP/CASE, ALLDIRS/ALLFILES/TYPE, DATE, SIZE, RANGE, SIMILAR, SIMILARBASE, SOURCETODEST, DESTTOSOURCE, DESELECT/DESELECTNOMATCH/DESELECTOTHERTYPE, FIRST/LAST/NEXT/PREV, SAVE/RESTORE and FILTER. Still to do: HIDESEL/HIDEUNSEL, NOPATTERN, RESELECT, MAKEVISIBLE, NEXT=mark/row/sortfield, DUPES |
 | Checkbox mode, single-click mode               | todo                                            | `selecting_with_the_mouse_and_keyboard__*`                                                                                                                                                                                                         |
 | Sort by column                                 | done                                            |                                                                                                                                                                                                                                                    |
 | Grouping                                       | done (Details view)                             | `sorting_and_grouping`                                                                                                                                                                                                                             |
@@ -75,7 +75,7 @@ other pane).
 | Quick filter                     | done   |                                                                                                                                                            |
 | Show Everything                  | done   | `show_everything`                                                                                                                                          |
 | Toolbar filter fields            | todo   |                                                                                                                                                            |
-| Find Files (simple and advanced) | todo   | `find_files`, `find_files__advanced_find`; the next one planned. Spotlight (`NSMetadataQuery`) is the Mac counterpart of "Windows search" and "Everything" |
+| Find Files (simple and advanced) | part   | `find_files`; Simple mode is done: name/wildcard/regex/any-word, text, kind, date, size, exclude, subfolders, hidden, Refine and results collection. Advanced filter expressions and Spotlight (`NSMetadataQuery`) are todo |
 | Duplicate file finder            | part   | selects duplicates in the pane; the real one searches folders and reports (`additional_functionality__duplicate_file_finder`)                              |
 
 ## File operations (`file_operations__*`)
@@ -83,13 +83,13 @@ other pane).
 | Feature                            | Status                                                     | Notes                                                                                                                                                                                                                                                                          |
 | ---------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Copy, move, delete, new folder     | done                                                       |                                                                                                                                                                                                                                                                                |
-| Drag and drop                      | part                                                       |                                                                                                                                                                                                                                                                                |
+| Drag and drop                      | done                                                       | across panes, folder rows, pane background and breadcrumbs; modifier copy/move/alias; spring-loaded folders and translucent feedback. Tab spring-loading and customizable file-type menus remain todo |
 | Copy queues, ghost files, jobs bar | partial (serial queue and jobs bar; no ghost files)        | `copy_queues`, `the_jobs_bar`                                                                                                                                                                                                                                                  |
 | Confirm replace dialog             | part                                                       | `the_confirm_file_replace_dialog`                                                                                                                                                                                                                                              |
 | Synchronize / copy updated files   | done (panel; no copy-updated-files option)                 | `copying_updated_files__synchronize`                                                                                                                                                                                                                                           |
 | Secure delete                      | todo                                                       | (no modern Mac equivalent; low value)                                                                                                                                                                                                                                          |
 | Undo                               | part                                                       | Session-only sequential ⌘Z/⌘⇧Z for Trash, rename (including batch/cyclic renames), move, copy, duplicate and new folder. Undo never overwrites an occupied path. Replaced destinations are kept in Trash for restoration. No Undo List/Log UI or metadata undo yet (`tracking_and_undoing_file_operations`). |
-| Batch rename                       | part                                                       | modes, capitalization, numbering with `[#]`, clash detection, preview done. Still to do: presets, macros and the macro builder, scripts, rename with metadata, sub-folders, "Rename matching filenames as one", "Hide unaffected items" (`renaming_files__advanced_rename__*`) |
+| Batch rename                       | part                                                       | modes, capitalization, numbering with `[#]`, clash detection, preview, presets and recent-rename history done. Still to do: macros and the macro builder, scripts, rename with metadata, sub-folders, "Rename matching filenames as one", "Hide unaffected items" (`renaming_files__advanced_rename__*`) |
 | Inline rename                      | done                                                       | `inline_rename`                                                                                                                                                                                                                                                                |
 | Attributes, timestamps (`SetAttr`) | done (locked/hidden, times, Finder comment)                | `changing_attributes`, `time_shifting`                                                                                                                                                                                                                                         |
 | Archives (zip, 7z, rar, tar)       | done (browse by unpacking, add, extract; read-only inside) | `creating_archives`, `virtual_file_system__archives`; Mac idiom: `ditto`/Archive Utility formats plus libarchive                                                                                                                                                               |
@@ -100,10 +100,10 @@ other pane).
 
 ## Virtual file system (`basic_concepts__virtual_file_system__*`)
 
-Archives (browse as folders), FTP/SFTP (`ftp`), MTP, libraries, collections
-(`file_collections`, stored queries), system virtual folders. All todo. The Mac
-fit: archives as folders and SFTP/SMB are the useful ones; MTP, libraries and
-system folders have no counterpart.
+Archives are implemented (browse by unpacking, create, extract). FTP/SFTP
+(`ftp`), MTP, libraries, collections (`file_collections`, stored queries) and
+system virtual folders remain todo. The Mac fit: SFTP/SMB are the useful next
+ones; MTP, libraries and system folders have no counterpart.
 
 ## Additional functionality (`additional_functionality__*`)
 
@@ -112,7 +112,7 @@ system folders have no counterpart.
 | Image viewer (QuickShow, marking), image conversion                    | todo (Quick Look covers preview) |
 | Split / join files                                                     | todo                             |
 | Print folder                                                           | todo                             |
-| Links and junctions                                                    | todo (symlinks and aliases)      |
+| Links and junctions                                                    | part (symlinks and aliases)      | symlinks and aliases are shown, opened and created by Command-Option drag; a create-link command and link editing are todo |
 | Filetype summary                                                       | todo                             |
 | CLI                                                                    | todo                             |
 | System-wide hotkeys, floating toolbars                                 | todo                             |
@@ -131,10 +131,10 @@ system folders have no counterpart.
 | Evaluator                                                 | partial (expressions, if/else, ternary, ~40 functions; no loops, maps, arrays) | `evaluator`, 27 pages; needed by filters, status bar, conditions        |
 
 Internal commands (`reference__command_reference__internal_commands__*`):
-done in some form: Clipboard, Close, Copy, CreateFolder, Delete, Go, Properties,
-Rename, Select, Set. Not started: CLI, ContextMenu, Favorites, FileType, Find,
-GetSizes, Help, Image, Join, Marker, Play, Prefs, Print, Recent, SetAttr, Show,
-Split, Toolbar, Undo.
+done in some form: Clipboard, Close, Copy, CreateFolder, Delete, Find, Go,
+Properties, Rename, Select, Set, SetAttr, Undo. Not started: CLI, ContextMenu,
+Favorites, FileType, GetSizes, Help, Image, Join, Marker, Play, Prefs, Print,
+Recent, Show, Split, Toolbar.
 
 ## Preferences (`preferences__preferences_categories__*`)
 
@@ -146,12 +146,11 @@ other archives. We have one Settings window covering a small part.
 
 ## Suggested order
 
-1. **Find Files** (simple and advanced) on Spotlight, with a results lister.
-2. The rest of `Select` (it is a documented argument list, cheap and testable).
-3. Folder formats, grouping and Show Everything.
-4. Expandable folders.
-5. Archives as folders (browse and extract), then Add to Archive.
-6. Copy queues / jobs bar and Synchronize.
-7. SetAttr and timestamps; labels as Finder tags.
-8. The Evaluator, then saved filters, advanced selection and filtered operations.
-9. Rename presets and the macro builder.
+1. Advanced Find: filter-clause expressions and a Spotlight-backed search path.
+2. The rest of `Select` (`HIDESEL`/`HIDEUNSEL`, `NOPATTERN`, `RESELECT`,
+   `MAKEVISIBLE`, and the `NEXT` variants).
+3. Paired folders, recent/history lists, linked tabs and tab groups.
+4. User-editable toolbars, user-defined commands and file types.
+5. Metadata editing, advanced selection and filtered operations.
+6. SFTP/SMB and other remote virtual folders.
+7. Image viewer, split/join, print folder and filetype summary.
