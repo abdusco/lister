@@ -67,6 +67,10 @@ final class PaneView: NSViewController {
     private var sizingJob: FolderSizingJob?
     private var historyCursorInvoked = false
     private var loadGeneration = 0
+    /// True while a directory read is in flight. External-change events that
+    /// arrive meanwhile are coalesced into one refresh after it finishes,
+    /// rather than starting overlapping reads that discard each other.
+    private var reloadInFlight = false
     private(set) var flatView: FlatView = .off
     private var pendingSelection: Set<URL>?
     /// Find results shown in place of a folder listing (Opus's results
@@ -584,6 +588,7 @@ final class PaneView: NSViewController {
         if let collection, collectionBase == currentURL {
             sizingJob?.cancel()
             sizingJob = nil
+            reloadInFlight = false
             let sorted = FileSorter.sort(collection, by: sortOrder, folderSizes: folderSizes)
             listing = DirectoryListing(url: currentURL, allItems: sorted,
                                        visibleItems: filter.apply(to: sorted, flat: true),
@@ -604,14 +609,17 @@ final class PaneView: NSViewController {
         let flat = flatView
         loadGeneration += 1
         let generation = loadGeneration
+        reloadInFlight = true
         model.load(url: url, order: order, filter: filter, flat: flat) { [weak self] result in
             guard let self, self.currentURL == result.url, self.loadGeneration == generation else { return }
+            self.reloadInFlight = false
             guard self.filter == filter, self.sortOrder == order, self.flatView == flat else {
                 self.reload()
                 return
             }
             self.listing = result
             self.applyListing()
+            if self.externalRefreshPending { self.scheduleExternalRefresh() }
         }
     }
 
@@ -783,6 +791,10 @@ final class PaneView: NSViewController {
 
     private func directoryDidChange() {
         externalRefreshPending = true
+        scheduleExternalRefresh()
+    }
+
+    private func scheduleExternalRefresh() {
         externalRefreshWork?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.refreshFromDisk() }
         externalRefreshWork = work
@@ -792,7 +804,7 @@ final class PaneView: NSViewController {
     /// A change from another process: reload in place without dropping the
     /// selection or recalculating every folder total already on screen.
     private func refreshFromDisk() {
-        guard externalRefreshPending else { return }
+        guard externalRefreshPending, !reloadInFlight else { return }
         guard !isShowingCollection else {
             externalRefreshPending = false
             return
