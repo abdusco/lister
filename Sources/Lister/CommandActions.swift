@@ -53,6 +53,9 @@ import ListerCore
     func sortByDate(_ sender: Any?)
     func sortByKind(_ sender: Any?)
     func reverseSort(_ sender: Any?)
+    func toggleCheckboxMode(_ sender: Any?)
+    func selectionToCheckboxes(_ sender: Any?)
+    func checkboxesToSelection(_ sender: Any?)
     func toggleHidden(_ sender: Any?)
     func toggleShowEverything(_ sender: Any?)
     func toggleFormatLock(_ sender: Any?)
@@ -119,6 +122,9 @@ extension MainWindowController: NSMenuItemValidation {
         }
         if item.action == #selector(MainWindowController.toggleDualPane(_:)) {
             item.state = isDualPane ? .on : .off
+        }
+        if item.action == #selector(FileCommandActions.toggleCheckboxMode(_:)) {
+            item.state = activePaneRef.checkboxMode ? .on : .off
         }
         if item.action == #selector(MainWindowController.toggleNavigationLock(_:)) {
             item.state = isNavigationLockOn ? .on : .off
@@ -255,6 +261,10 @@ extension MainWindowController: FileCommandActions {
         order.ascending.toggle()
         activePaneRef.setSortOrder(order)
     }
+
+    @objc func toggleCheckboxMode(_ sender: Any?) { activePaneRef.toggleCheckboxMode() }
+    @objc func selectionToCheckboxes(_ sender: Any?) { activePaneRef.selectionToCheckboxes() }
+    @objc func checkboxesToSelection(_ sender: Any?) { activePaneRef.checkboxesToSelection() }
 
     @objc func toggleHidden(_ sender: Any?) {
         activePaneRef.toggleHidden()
@@ -416,6 +426,9 @@ final class CommandFallback: NSResponder, FileCommandActions {
     @objc func sortByDate(_ sender: Any?) {}
     @objc func sortByKind(_ sender: Any?) {}
     @objc func reverseSort(_ sender: Any?) {}
+    @objc func toggleCheckboxMode(_ sender: Any?) {}
+    @objc func selectionToCheckboxes(_ sender: Any?) {}
+    @objc func checkboxesToSelection(_ sender: Any?) {}
     @objc func toggleHidden(_ sender: Any?) {}
     @objc func toggleShowEverything(_ sender: Any?) {}
     @objc func toggleFormatLock(_ sender: Any?) {}

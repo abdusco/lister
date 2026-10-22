@@ -358,6 +358,24 @@ check "batch inline advances" $'ok\tbatch rename: the editor advances to the nex
 check "batch inline all" $'ok\tbatch rename: every item is renamed in order'
 check "batch inline ends" $'ok\tbatch rename: the run ends after the last item'
 
+output="$("$BIN" --verify-checkbox-mode --settle 0.3 2>/dev/null)"
+echo "$output"
+refute "no checkbox mode check fails" $'FAIL\t'
+check "checkbox enables" $'ok\tcheckbox: Set CHECKBOXMODE=on enables it'
+check "checkbox visible" $'ok\tcheckbox: every row has a visible checkbox'
+check "checkbox space" $'ok\tcheckbox: Space checks the selected row'
+check "checkbox select all" $'ok\tcheckbox: Select All checks every item'
+check "checkbox invert" $'ok\tcheckbox: Invert Selection changes the check states'
+check "checkboxes to selection" $'ok\tcheckbox: Checkboxes to Selection selects the checked rows'
+check "selection to checkboxes" $'ok\tcheckbox: Selection to Checkboxes copies the selection'
+check "checkbox off clears" $'ok\tcheckbox: turning it off clears the checks'
+check "checkbox off selects" $'ok\tcheckbox: turning it off selects the checked items'
+check "checkbox hidden" $'ok\tcheckbox: the checkboxes disappear'
+check "checkbox mouse down" $'ok\tcheckbox: a checkbox toggles on mouse-down, not mouse-up'
+check "checkbox toggle" $'ok\tcheckbox: CHECKBOXMODE=toggle enables it again'
+check "checkbox list" $'ok\tcheckbox: list mode also shows checkboxes'
+check "checkbox icons" $'ok\tcheckbox: icon mode also shows checkboxes'
+
 renfix="$(mktemp -d)"
 echo x > "$renfix/one.txt"
 output="$("$BIN" --function "Go $renfix" --verify-rename-presets --settle 0.6 2>/dev/null)"
@@ -595,12 +613,17 @@ echo "$output"
 check "a colon opens the bar" $'ok\ta colon opens the bar'
 check "the listing clears the bar" $'ok\tthe listing stops above the open bar'
 check "the listing recovers the space" $'ok\tthe listing takes the space back when the bar closes'
-check "select mode selects as you type" $'ok\tselect mode selects the files that match as you type'
-check "return keeps the selection" $'ok\tReturn leaves the matching files selected'
-check "tilde inverts" $'ok\ta tilde selects what does not match'
-check "escape restores" $'ok\tEscape puts the earlier selection back'
-check "range mode" $'ok\trange mode selects by index'
-check "find mode" $'ok\ttyping a letter finds and selects the first match'
+check "select mode previews" $'ok\tselect mode previews matches without disturbing the selection'
+check "preview edge" $'ok\tthe preview is drawn only on matching rows'
+check "return applies preview" $'ok\tReturn applies the previewed selection'
+check "tilde inverts" $'ok\ta tilde previews what does not match and keeps the old selection'
+check "escape restores" $'ok\tEscape leaves the earlier selection untouched'
+check "range mode" $'ok\trange mode previews by index'
+check "range applies" $'ok\trange mode applies the previewed rows'
+check "find mode" $'ok\ttyping a letter previews the first match'
+check "find applies" $'ok\tReturn selects the match'
+check "shift adds" $'ok\tShift-Return adds the preview to the selection'
+check "option-shift removes" $'ok\tOption-Shift-Return removes the preview from the selection'
 
 output="$("$BIN" --function "Go $fixture" --verify-quicklook --settle 0.6 2>/dev/null)"
 echo "$output"

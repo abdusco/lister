@@ -22,6 +22,21 @@ public enum ViewMode: String, Codable, CaseIterable, Sendable {
 ///
 /// Stored in `UserDefaults` under a dedicated suite key prefix so the clone can
 /// coexist with other defaults on a developer machine.
+/// What happens to checked items when Checkbox Mode is turned off.
+public enum CheckboxModeExit: String, CaseIterable, Sendable {
+    case clear
+    case select
+    case addToSelection
+
+    public var title: String {
+        switch self {
+        case .clear: return "Dismiss the checked items"
+        case .select: return "Select the checked items"
+        case .addToSelection: return "Add the checked items to the selection"
+        }
+    }
+}
+
 public final class Preferences {
     /// The app's preferences. Replaceable so a self-test run can use a scratch
     /// suite instead of writing into the person's real settings.
@@ -53,6 +68,7 @@ public final class Preferences {
         static let statusBarDefinition = "lister.statusBarDefinition"
         static let autoFormats = "lister.autoFolderFormats"
         static let recentFolders = "lister.recentFolders"
+        static let checkboxModeExit = "lister.checkboxModeExit"
     }
 
     private func register() {
@@ -69,6 +85,13 @@ public final class Preferences {
             Key.confirmDelete: true,
             Key.useTrash: true,
         ])
+    }
+
+    /// Default follows Finder's useful convention: checked rows become the
+    /// selection so a subsequent operation does not lose them.
+    public var checkboxModeExit: CheckboxModeExit {
+        get { defaults.string(forKey: Key.checkboxModeExit).flatMap(CheckboxModeExit.init(rawValue:)) ?? .select }
+        set { defaults.set(newValue.rawValue, forKey: Key.checkboxModeExit) }
     }
 
     public var dualPane: Bool {

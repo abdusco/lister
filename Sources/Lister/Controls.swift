@@ -86,12 +86,28 @@ protocol CollectionContextMenuProvider: AnyObject {
 /// stripe lets pane-level feedback show through while rows still alternate.
 final class TintedTableRowView: NSTableRowView {
     var index = 0
+    var isPreviewed = false {
+        didSet { needsDisplay = true }
+    }
 
     override func drawBackground(in dirtyRect: NSRect) {
-        guard !isSelected, index % 2 == 1 else { return }
-        let tint = NSColor.alternatingContentBackgroundColors.last ?? .controlBackgroundColor
-        tint.withAlphaComponent(0.5).setFill()
-        dirtyRect.fill()
+        if !isSelected, index % 2 == 1 {
+            let tint = NSColor.alternatingContentBackgroundColors.last ?? .controlBackgroundColor
+            tint.withAlphaComponent(0.5).setFill()
+            dirtyRect.fill()
+        }
+        drawPreviewEdge()
+    }
+
+    override func drawSelection(in dirtyRect: NSRect) {
+        super.drawSelection(in: dirtyRect)
+        drawPreviewEdge()
+    }
+
+    private func drawPreviewEdge() {
+        guard isPreviewed else { return }
+        NSColor.controlAccentColor.setFill()
+        NSRect(x: 1, y: 0, width: 5, height: bounds.height).fill()
     }
 }
 
@@ -132,6 +148,17 @@ class ActivatingTableView: NSTableView, PaneActivating {
         onPaneActivate?()
         if PaneKeys.handle(event) { return }
         super.keyDown(with: event)
+    }
+}
+
+/// A checkbox that changes state as soon as the mouse goes down. AppKit's
+/// standard button waits for mouse-up, which makes rapid checkbox selection in
+/// a file display feel unresponsive.
+final class ImmediateCheckboxButton: NSButton {
+    override func mouseDown(with event: NSEvent) {
+        guard isEnabled else { return }
+        state = state == .on ? .off : .on
+        sendAction(action, to: target)
     }
 }
 

@@ -68,6 +68,8 @@ public struct OpusSetRequest: Equatable {
     public var dual: Toggle?
     /// `NAVLOCK=`: replicate navigation from one file display to the other.
     public var navigationLock: Toggle?
+    /// `CHECKBOXMODE=`: use checkboxes instead of selection for operations.
+    public var checkboxMode: Toggle?
     public var dualCloseSide: String?
     public var dualRemember = false
     public var dualNewSource = false
@@ -133,6 +135,11 @@ public struct OpusSetRequest: Equatable {
             } else {
                 request.unhandled.append("DUAL=\(value)")
             }
+        }
+        if let value = command.value(of: "CHECKBOXMODE") {
+            handled.insert("CHECKBOXMODE")
+            request.checkboxMode = Toggle(rawValue: value.lowercased())
+            if request.checkboxMode == nil { request.unhandled.append("CHECKBOXMODE=\(value)") }
         }
         if let value = command.value(of: "NAVLOCK") {
             handled.insert("NAVLOCK")

@@ -23,6 +23,12 @@ extension MainWindowController: QLPreviewPanelDataSource, QLPreviewPanelDelegate
 
     /// Space, or Quick Look in the File menu: opens the panel, or closes it.
     @objc func toggleQuickLook(_ sender: Any?) {
+        // In checkbox mode Space checks and unchecks the selected rows, as in
+        // Opus, instead of opening Quick Look.
+        if activePaneRef.checkboxMode, !activePaneRef.selectedItems.isEmpty {
+            activePaneRef.toggleCheckedForSelection()
+            return
+        }
         guard let panel = QLPreviewPanel.shared() else { return }
         if QLPreviewPanel.sharedPreviewPanelExists(), panel.isVisible {
             panel.orderOut(nil)

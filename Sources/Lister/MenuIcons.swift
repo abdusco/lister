@@ -55,6 +55,8 @@ enum MenuIcons {
         case "Full Disk Access…": return "lock.shield"
         case "Navigation Lock": return "link.circle"
         case "Recent Folders": return "clock.arrow.circlepath"
+        case "Checkbox Mode": return "checkmark.square"
+        case "Selection to Checkboxes", "Checkboxes to Selection": return "checkmark.square"
         case "Back": return "chevron.left"
         case "Forward": return "chevron.right"
         case "Up": return "arrow.up"

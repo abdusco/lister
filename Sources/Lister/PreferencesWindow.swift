@@ -148,6 +148,8 @@ final class GeneralSettingsViewController: NSViewController {
     private let folderSizes = NSButton(checkboxWithTitle: "Show folder sizes", target: nil, action: nil)
     private let expandable = NSButton(checkboxWithTitle: "Open folders in place in the Details view (expandable folders)", target: nil, action: nil)
     private let confirmDelete = NSButton(checkboxWithTitle: "Ask before deleting permanently", target: nil, action: nil)
+    private let checkboxExit = NSPopUpButton()
+    private let checkboxExitLabel = NSTextField(labelWithString: "When turned off:")
 
     override func loadView() {
         let controls = [showHidden, foldersFirst, caseSensitive, folderSizes, expandable, confirmDelete]
@@ -155,6 +157,13 @@ final class GeneralSettingsViewController: NSViewController {
             control.target = self
             control.action = #selector(apply)
         }
+        checkboxExit.addItems(withTitles: CheckboxModeExit.allCases.map(\.title))
+        checkboxExit.target = self
+        checkboxExit.action = #selector(apply)
+        let checkboxRow = NSStackView(views: [checkboxExitLabel, checkboxExit])
+        checkboxRow.orientation = .horizontal
+        checkboxRow.alignment = .firstBaseline
+        checkboxRow.spacing = 8
         let listing = NSStackView(views: [showHidden, foldersFirst, caseSensitive, folderSizes, expandable])
         listing.orientation = .vertical
         listing.alignment = .leading
@@ -162,8 +171,9 @@ final class GeneralSettingsViewController: NSViewController {
         let operations = NSStackView(views: [confirmDelete])
         operations.orientation = .vertical
         operations.alignment = .leading
-        let size = NSSize(width: 520, height: 230)
+        let size = NSSize(width: 520, height: 310)
         let page = SettingsLayout.page([SettingsLayout.header("File Displays"), listing,
+                                        SettingsLayout.header("Checkbox Mode"), checkboxRow,
                                         SettingsLayout.header("File Operations"), operations,
                                         SettingsLayout.note("Changes apply to every open window straight away.")],
                                        size: size)
@@ -182,6 +192,7 @@ final class GeneralSettingsViewController: NSViewController {
         folderSizes.state = preferences.calculateFolderSizes ? .on : .off
         expandable.state = preferences.expandableFolders ? .on : .off
         confirmDelete.state = preferences.confirmDelete ? .on : .off
+        checkboxExit.selectItem(at: CheckboxModeExit.allCases.firstIndex(of: preferences.checkboxModeExit) ?? 1)
     }
 
     @objc private func apply() {
@@ -192,6 +203,7 @@ final class GeneralSettingsViewController: NSViewController {
         preferences.calculateFolderSizes = folderSizes.state == .on
         preferences.expandableFolders = expandable.state == .on
         preferences.confirmDelete = confirmDelete.state == .on
+        preferences.checkboxModeExit = CheckboxModeExit.allCases[max(0, checkboxExit.indexOfSelectedItem)]
         PreferencesWindow.pushToWindows()
     }
 

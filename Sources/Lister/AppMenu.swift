@@ -127,6 +127,8 @@ enum AppMenu {
         menu.addItem(entry("Invert Selection", #selector(FileCommandActions.invertSelection(_:)), "a", [.command, .option]))
         menu.addItem(entry("Select by Pattern…", #selector(FileCommandActions.selectByPattern(_:)), "=", [.command]))
         menu.addItem(entry("Deselect by Pattern…", #selector(FileCommandActions.deselectByPattern(_:)), "-", [.command]))
+        menu.addItem(entry("Selection to Checkboxes", #selector(FileCommandActions.selectionToCheckboxes(_:)), ""))
+        menu.addItem(entry("Checkboxes to Selection", #selector(FileCommandActions.checkboxesToSelection(_:)), ""))
         menu.addItem(.separator())
         menu.addItem(entry("Select Items Missing from Other Pane", #selector(FileCommandActions.selectUnmatched(_:)), ""))
         menu.addItem(entry("Select Items Newer than Other Pane", #selector(FileCommandActions.selectNewer(_:)), ""))
@@ -174,6 +176,7 @@ enum AppMenu {
         menu.addItem(.separator())
 
         menu.addItem(entry("Show Hidden Files", #selector(FileCommandActions.toggleHidden(_:)), "h", [.command, .shift]))
+        menu.addItem(entry("Checkbox Mode", #selector(FileCommandActions.toggleCheckboxMode(_:)), "c", [.command, .option, .shift]))
         menu.addItem(entry("Show Everything", #selector(FileCommandActions.toggleShowEverything(_:)), "e", [.command, .option]))
         menu.addItem(entry("Format Lock", #selector(FileCommandActions.toggleFormatLock(_:)), ""))
         let flat = NSMenuItem(title: "Flat View", action: nil, keyEquivalent: "")

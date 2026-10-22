@@ -30,6 +30,10 @@ final class PaneView: NSViewController {
     private var findSnapshot: Set<URL> = []
     private var lastFind = ""
     private var findMatches: [Int] = []
+    /// Rows the find bar would select. They are previewed with a left edge
+    /// until Return commits them, so the real selection is never lost while
+    /// the person is still deciding.
+    private var previewRows = IndexSet()
     /// The listing views' bottom edges, raised while the find bar is open so it
     /// sits below the last row instead of covering it.
     private var contentBottoms: [NSLayoutConstraint] = []
@@ -74,6 +78,10 @@ final class PaneView: NSViewController {
     private var hiddenByUser: Set<URL> = []
     /// What the previous selection command removed, for `Select RESELECT`.
     private var lastDeselected: Set<URL> = []
+    /// Opus's checkbox mode: file operations use checked items and selection
+    /// commands change their check state.
+    private(set) var checkboxMode = false
+    private var checkedURLs: Set<URL> = []
     var isShowingCollection: Bool { collection != nil && collectionBase == currentURL }
 
     /// What the path bar says: the folder, or the results collection.
@@ -340,7 +348,9 @@ final class PaneView: NSViewController {
             findBar.bottomAnchor.constraint(equalTo: contentHost.bottomAnchor),
         ])
         findBar.onChange = { [weak self] in self?.findTextChanged($0) }
-        findBar.onCommit = { [weak self] in self?.endFind(keepingSelection: true) }
+        findBar.onCommit = { [weak self] modifiers in
+            self?.endFind(keepingSelection: true, modifiers: modifiers)
+        }
         findBar.onCancel = { [weak self] in self?.endFind(keepingSelection: false) }
 
         paneDropFeedback.translatesAutoresizingMaskIntoConstraints = false
@@ -435,6 +445,10 @@ final class PaneView: NSViewController {
             self?.toggleExpansion(of: item)
         }
         view.onSortRequested = { [weak self] order in self?.setSortOrder(order) }
+        view.onToggleCheck = { [weak self] item in
+            self?.activate()
+            self?.toggleChecked(item)
+        }
         view.onContextAction = { [weak self] action, item in
             self?.activate()
             self?.perform(action, on: item)
@@ -445,6 +459,10 @@ final class PaneView: NSViewController {
         view.tableView.fileDropTarget = dropTarget(on: view.tableView) { [weak view] point in view?.dropLocation(at: point) }
         view.onPaneActivate = { [weak self] in self?.activate() }
         view.onOpen = { [weak self] item in self?.open(item) }
+        view.onToggleCheck = { [weak self] item in
+            self?.activate()
+            self?.toggleChecked(item)
+        }
         view.onContextAction = { [weak self] action, item in
             self?.activate()
             self?.perform(action, on: item)
@@ -455,6 +473,10 @@ final class PaneView: NSViewController {
         view.collectionView.fileDropTarget = dropTarget(on: view.collectionView) { [weak view] point in view?.dropLocation(at: point) }
         view.onPaneActivate = { [weak self] in self?.activate() }
         view.onOpen = { [weak self] item in self?.open(item) }
+        view.onToggleCheck = { [weak self] item in
+            self?.activate()
+            self?.toggleChecked(item)
+        }
         view.onContextAction = { [weak self] action, item in
             self?.activate()
             self?.perform(action, on: item)
@@ -469,6 +491,10 @@ final class PaneView: NSViewController {
         }
         view.onPaneActivate = { [weak self] in self?.activate() }
         view.onOpen = { [weak self] item in self?.open(item) }
+        view.onToggleCheck = { [weak self] item in
+            self?.activate()
+            self?.toggleChecked(item)
+        }
         view.onContextAction = { [weak self] action, item in
             self?.activate()
             self?.perform(action, on: item)
@@ -711,6 +737,7 @@ final class PaneView: NSViewController {
             (detailItems, depths) = expanding(items)
         }
         startFolderSizing(for: items)
+        syncCheckboxSettings()
         detailsView.setExpansion(enabled: expansionOn, expanded: expandedFolders, depths: depths)
         detailsView.update(items: detailItems, baseURL: currentURL, sortOrder: sortOrder, groups: groups)
         listView.update(items: items, baseURL: currentURL)
@@ -833,6 +860,10 @@ final class PaneView: NSViewController {
             menu.addItem(item)
         }
         option("Show Everything", \.showEverything)
+        let checkboxes = NSMenuItem(title: "Checkbox Mode", action: #selector(toggleCheckboxMode), keyEquivalent: "")
+        checkboxes.target = self
+        checkboxes.state = checkboxMode ? .on : .off
+        menu.addItem(checkboxes)
         menu.addItem(.separator())
         option("Ignore Diacritics", \.ignoreDiacritics)
         option("Match Any Word", \.matchAnyWord)
@@ -1054,6 +1085,104 @@ final class PaneView: NSViewController {
         }
     }
 
+    var checkedItems: [FileItem] {
+        allItems.filter { checkedURLs.contains($0.url) }
+    }
+
+    var checkedCount: Int { checkedItems.count }
+
+    /// Test access: whether the cells are showing checkboxes.
+    var isShowingCheckboxes: Bool { checkboxMode }
+
+    func setCheckboxMode(_ enabled: Bool) {
+        guard checkboxMode != enabled else { return }
+        if !enabled {
+            let checked = checkedURLs
+            checkboxMode = false
+            checkedURLs.removeAll()
+            syncCheckboxSettings()
+            let items = allItems
+            let checkedRows = IndexSet(items.indices.filter { checked.contains(items[$0].url) })
+            switch Preferences.shared.checkboxModeExit {
+            case .clear:
+                break
+            case .select:
+                selectRows(checkedRows)
+            case .addToSelection:
+                let selected = Set(selectedItems.map(\.url))
+                let kept = IndexSet(items.indices.filter { selected.contains(items[$0].url) })
+                selectRows(kept.union(checkedRows))
+            }
+            refreshCheckboxDisplay()
+            refreshStatusBar()
+            syncCheckboxToolbar()
+            return
+        }
+        checkboxMode = true
+        syncCheckboxSettings()
+        refreshCheckboxDisplay()
+        refreshStatusBar()
+        syncCheckboxToolbar()
+    }
+
+    private func syncCheckboxToolbar() {
+        (view.window?.windowController as? MainWindowController)?.syncCheckboxToolbar()
+    }
+
+    @objc func toggleCheckboxMode() { setCheckboxMode(!checkboxMode) }
+
+    func toggleChecked(_ item: FileItem) {
+        if checkedURLs.contains(item.url) {
+            checkedURLs.remove(item.url)
+        } else {
+            checkedURLs.insert(item.url)
+        }
+        refreshCheckboxDisplay()
+    }
+
+    /// Space in checkbox mode toggles every selected row.
+    func toggleCheckedForSelection() {
+        let selected = selectedItems
+        guard !selected.isEmpty else { return }
+        for item in selected {
+            if checkedURLs.contains(item.url) { checkedURLs.remove(item.url) }
+            else { checkedURLs.insert(item.url) }
+        }
+        refreshCheckboxDisplay()
+    }
+
+    func selectionToCheckboxes() {
+        checkedURLs = Set(selectedItems.map(\.url))
+        if !checkboxMode { checkboxMode = true }
+        syncCheckboxSettings()
+        refreshCheckboxDisplay()
+    }
+
+    func checkboxesToSelection() {
+        let checked = Set(checkedURLs)
+        let items = allItems
+        selectRows(IndexSet(items.indices.filter { checked.contains(items[$0].url) }))
+    }
+
+    private func syncCheckboxSettings() {
+        detailsView.showsCheckboxes = checkboxMode
+        detailsView.checkedURLs = checkedURLs
+        listView.showsCheckboxes = checkboxMode
+        listView.checkedURLs = checkedURLs
+        iconsView.showsCheckboxes = checkboxMode
+        iconsView.checkedURLs = checkedURLs
+        columnsView.showsCheckboxes = checkboxMode
+        columnsView.checkedURLs = checkedURLs
+    }
+
+    private func refreshCheckboxDisplay() {
+        syncCheckboxSettings()
+        detailsView.refreshAppearance()
+        listView.refreshAppearance()
+        iconsView.refreshAppearance()
+        columnsView.refreshAppearance()
+    }
+
     var allItems: [FileItem] {
         switch viewMode {
         case .details: return detailsView.allItems
@@ -1087,6 +1216,11 @@ final class PaneView: NSViewController {
     }
 
     func selectAll() {
+        if checkboxMode {
+            checkedURLs = Set(allItems.map(\.url))
+            refreshCheckboxDisplay()
+            return
+        }
         switch viewMode {
         case .details: detailsView.selectAll()
         case .list: listView.selectAll()
@@ -1096,6 +1230,12 @@ final class PaneView: NSViewController {
     }
 
     func invertSelection() {
+        if checkboxMode {
+            let everything = allItems
+            checkedURLs = Set(everything.filter { !checkedURLs.contains($0.url) }.map(\.url))
+            refreshCheckboxDisplay()
+            return
+        }
         let selected = Set(selectedItems.map(\.url))
         let everything = allItems
         let inverted = IndexSet(everything.enumerated().compactMap { selected.contains($0.element.url) ? nil : $0.offset })
@@ -1107,9 +1247,14 @@ final class PaneView: NSViewController {
     func selectMatching(expression: String) {
         let items = allItems
         var rows = IndexSet(items.indices.filter { ItemEvaluation.matches(expression, items[$0]) })
-        let current = Set(selectedItems.map(\.url))
+        let current = Set((checkboxMode ? checkedItems : selectedItems).map(\.url))
         rows.formUnion(IndexSet(items.indices.filter { current.contains(items[$0].url) }))
-        selectRows(rows)
+        if checkboxMode {
+            checkedURLs = Set(rows.map { items[$0].url })
+            refreshCheckboxDisplay()
+        } else {
+            selectRows(rows)
+        }
     }
 
     func selectRows(_ indexes: IndexSet) {
@@ -1144,23 +1289,37 @@ final class PaneView: NSViewController {
     /// Applies a pattern to the listing: the Select by Pattern sheet and Opus's
     /// `Select PATTERN=`.
     func selectMatching(_ pattern: String, action: SelectionPattern.Action) {
-        let matched = SelectionPattern.matches(allItems.map(\.name), pattern: pattern)
-        let selected = Set(selectedItems.map(\.url))
-        let current = IndexSet(allItems.enumerated().compactMap { selected.contains($0.element.url) ? $0.offset : nil })
-        selectRows(SelectionPattern.apply(action, matched: matched, to: current))
+        let items = allItems
+        let matched = SelectionPattern.matches(items.map(\.name), pattern: pattern)
+        let selected = Set((checkboxMode ? checkedItems : selectedItems).map(\.url))
+        let current = IndexSet(items.enumerated().compactMap { selected.contains($0.element.url) ? $0.offset : nil })
+        let result = SelectionPattern.apply(action, matched: matched, to: current)
+        if checkboxMode {
+            checkedURLs = Set(result.map { items[$0].url })
+            refreshCheckboxDisplay()
+        } else {
+            selectRows(result)
+        }
     }
 
     /// Applies a decoded `Select` request. `reference` is the pane whose names
     /// `SOURCETODEST` / `DESTTOSOURCE` compare against.
     func applySelect(_ request: SelectRequest, reference: PaneView? = nil) {
         let items = allItems
-        let selected = Set(selectedItems.map(\.url))
+        let source = checkboxMode ? checkedItems : selectedItems
+        let selected = Set(source.map(\.url))
         var context = SelectContext(items: items, selection: IndexSet(items.indices.filter { selected.contains(items[$0].url) }))
         if let reference {
             context.referenceNames = reference.allItems.map(\.name)
-            context.referenceSelectedNames = reference.selectedItems.map(\.name)
+            context.referenceSelectedNames = (reference.checkboxMode ? reference.checkedItems : reference.selectedItems).map(\.name)
         }
-        selectRows(SelectEngine.apply(request, to: context))
+        let result = SelectEngine.apply(request, to: context)
+        if checkboxMode {
+            checkedURLs = Set(result.map { items[$0].url })
+            refreshCheckboxDisplay()
+        } else {
+            selectRows(result)
+        }
     }
 
     func moveSelection(_ move: SelectEngine.Move, keepSelection: Bool) {
@@ -1176,7 +1335,7 @@ final class PaneView: NSViewController {
     private static var namedSelections: [String: [URL]] = [:]
 
     func saveSelection(named name: String?) {
-        let urls = selectedItems.map(\.url)
+        let urls = (checkboxMode ? checkedItems : selectedItems).map(\.url)
         if let name { Self.namedSelections[name] = urls } else { savedSelection = urls }
     }
 
@@ -1188,10 +1347,15 @@ final class PaneView: NSViewController {
             ignorePath ? wanted.contains(items[$0].name) : wanted.contains(items[$0].url.standardizedFileURL.path)
         })
         if keepSelection {
-            let selected = Set(selectedItems.map(\.url))
+            let selected = Set((checkboxMode ? checkedItems : selectedItems).map(\.url))
             restored.formUnion(IndexSet(items.indices.filter { selected.contains(items[$0].url) }))
         }
-        selectRows(restored)
+        if checkboxMode {
+            checkedURLs = Set(restored.map { items[$0].url })
+            refreshCheckboxDisplay()
+        } else {
+            selectRows(restored)
+        }
     }
 
     /// Selects what differs from the other pane, so a copy can follow.
@@ -1224,6 +1388,11 @@ final class PaneView: NSViewController {
 
     /// Deselects everything, which is Opus's `Select NONE`.
     func deselectAll() {
+        if checkboxMode {
+            checkedURLs.removeAll()
+            refreshCheckboxDisplay()
+            return
+        }
         selectRows(IndexSet())
     }
 
@@ -1312,34 +1481,69 @@ final class PaneView: NSViewController {
         case .find:
             lastFind = text
             findMatches = FindAsYouType.find(names, text: text)
-            if let first = FindAsYouType.step(findMatches, from: nil, forward: true) {
-                selectRows(IndexSet(integer: first))
-            } else {
-                deselectAll()
-            }
+            previewRows = IndexSet(findMatches)
             findBar.setHint(text.isEmpty ? "" : "\(findMatches.count) match\(findMatches.count == 1 ? "" : "es")")
         case .select:
-            let rows = FindAsYouType.select(names, body: body)
-            selectRows(rows)
-            findBar.setHint(body.isEmpty ? "type a name or pattern" : "\(rows.count) selected")
+            previewRows = FindAsYouType.select(names, body: body)
+            findBar.setHint(body.isEmpty ? "type a name or pattern" : "\(previewRows.count) selected")
         case .range:
             let selected = Set(selectedItems.map(\.url))
             let focus = items.firstIndex { findSnapshot.contains($0.url) || selected.contains($0.url) } ?? 0
-            let rows = FindAsYouType.range(body, count: items.count, focus: focus)
-            selectRows(rows)
-            findBar.setHint(body.isEmpty ? "e.g. 5-10, +10, -5" : "\(rows.count) selected")
+            previewRows = FindAsYouType.range(body, count: items.count, focus: focus)
+            findBar.setHint(body.isEmpty ? "e.g. 5-10, +10, -5" : "\(previewRows.count) selected")
+        }
+        let urls = Set(previewRows.compactMap { items.indices.contains($0) ? items[$0].url : nil })
+        detailsView.setPreview(urls)
+        listView.setPreview(urls)
+        iconsView.setPreview(urls)
+        columnsView.setPreview(urls)
+        if !previewRows.isEmpty { scrollToPreview() }
+    }
+
+    private func clearPreview() {
+        previewRows = IndexSet()
+        let empty = Set<URL>()
+        detailsView.setPreview(empty)
+        listView.setPreview(empty)
+        iconsView.setPreview(empty)
+        columnsView.setPreview(empty)
+    }
+
+    private func scrollToPreview() {
+        guard !previewRows.isEmpty else { return }
+        switch viewMode {
+        case .details: detailsView.scrollToRows(previewRows)
+        case .list: listView.scrollToRows(previewRows)
+        case .icons: iconsView.scrollToRows(previewRows)
+        case .columns: columnsView.scrollToRows(previewRows)
         }
     }
 
-    /// Return keeps what the bar selected. Escape puts the earlier selection
-    /// back, which is a choice made here; Opus's documentation does not say.
-    private func endFind(keepingSelection keep: Bool) {
+    /// Test access: how many rows the find bar is previewing.
+    var previewedRowCount: Int { previewRows.count }
+
+    /// Return applies what the bar previewed. Shift adds it to the existing
+    /// selection, Option-Shift removes it, and Escape leaves the selection
+    /// exactly as it was when the bar opened.
+    private func endFind(keepingSelection keep: Bool, modifiers: NSEvent.ModifierFlags = []) {
         findBar.hide()
         setFindBarSpace(false)
-        if !keep {
+        if keep {
             let items = allItems
-            selectRows(IndexSet(items.indices.filter { findSnapshot.contains(items[$0].url) }))
+            let preview = IndexSet(previewRows.filter { $0 < items.count })
+            let selected = Set(selectedItems.map(\.url))
+            let current = IndexSet(items.indices.filter { selected.contains(items[$0].url) })
+            let result: IndexSet
+            if modifiers.contains(.shift) && modifiers.contains(.option) {
+                result = current.subtracting(preview)
+            } else if modifiers.contains(.shift) {
+                result = current.union(preview)
+            } else {
+                result = preview
+            }
+            selectRows(result)
         }
+        clearPreview()
         findSnapshot = []
         focusContent()
         resumeDeferredExternalRefresh()
@@ -1362,7 +1566,9 @@ final class PaneView: NSViewController {
         findTextChanged(text)
     }
 
-    func commitFind() { endFind(keepingSelection: true) }
+    func commitFind(modifiers: NSEvent.ModifierFlags = []) {
+        endFind(keepingSelection: true, modifiers: modifiers)
+    }
     func cancelFind() { endFind(keepingSelection: false) }
 
     func focusFilter() {
@@ -1725,7 +1931,8 @@ final class PaneView: NSViewController {
 
     func perform(_ action: PaneAction, on item: FileItem?) {
         let selection = selectedItems
-        let targets = selection.isEmpty ? (item.map { [$0] } ?? []) : selection
+        let operationSelection = checkboxMode && !checkedItems.isEmpty ? checkedItems : selection
+        let targets = operationSelection.isEmpty ? (item.map { [$0] } ?? []) : operationSelection
 
         switch action {
         case .open:

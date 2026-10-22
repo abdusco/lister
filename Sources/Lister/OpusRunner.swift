@@ -548,6 +548,11 @@ final class OpusRunner {
             applied.append("DUAL")
         }
 
+        if let checkbox = request.checkboxMode {
+            pane.setCheckboxMode(checkbox.resolve(current: pane.checkboxMode))
+            applied.append("CHECKBOXMODE=\(checkbox.rawValue)")
+        }
+
         if let navLock = request.navigationLock {
             let enabled = navLock.resolve(current: controller.isNavigationLockOn)
             if controller.setNavigationLock(enabled) {

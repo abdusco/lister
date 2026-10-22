@@ -132,6 +132,10 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
     var onContextAction: ((PaneAction, FileItem) -> Void)?
     /// Fired when the filter field text changes.
     var onFilterChanged: ((String) -> Void)?
+    var showsCheckboxes = false
+    var checkedURLs: Set<URL> = []
+    var onToggleCheck: ((FileItem) -> Void)?
+    var previewURLs: Set<URL> = []
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -584,7 +588,34 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
         let view = TintedTableRowView()
         view.index = row
+        if let itemRow = itemIndex(row: row) {
+            view.isPreviewed = previewURLs.contains(items[itemRow].url)
+        }
         return view
+    }
+
+    func setPreview(_ urls: Set<URL>) {
+        previewURLs = urls
+        for row in 0..<tableView.numberOfRows {
+            guard let view = tableView.rowView(atRow: row, makeIfNecessary: false) as? TintedTableRowView,
+                  let itemRow = itemIndex(row: row) else { continue }
+            view.isPreviewed = urls.contains(items[itemRow].url)
+        }
+    }
+
+    func scrollToRows(_ rows: IndexSet) {
+        guard let first = rows.first, let row = itemRows[first] else { return }
+        tableView.scrollRowToVisible(row)
+    }
+
+    /// Test access: whether an item's row is showing the find preview edge.
+    func isPreviewing(named name: String) -> Bool {
+        guard let item = items.firstIndex(where: { $0.name == name }),
+              let row = itemRows[item],
+              let view = tableView.rowView(atRow: row, makeIfNecessary: false) as? TintedTableRowView else {
+            return false
+        }
+        return view.isPreviewed
     }
 
 
@@ -611,6 +642,9 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
             }
             cell.configure(item: item, folderSize: { [weak self] in self?.folderSizes[$0] },
                            requestSize: { [weak self] in self?.onFolderSizeRequested?($0) })
+            cell.setCheckbox(visible: showsCheckboxes, checked: checkedURLs.contains(item.url)) { [weak self] in
+                self?.onToggleCheck?(item)
+            }
             if expansionEnabled {
                 let path = item.url.standardizedFileURL.path
                 let state: FileNameCell.Expansion = item.isBrowsable && item.isDirectory
@@ -731,7 +765,20 @@ final class FileNameCell: NSTableCellView {
         disclosureLeading = disclosure.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2)
         iconLeading = icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 3)
 
+        checkButton.controlSize = .small
+        checkButton.target = self
+        checkButton.action = #selector(checkClicked)
+        checkButton.translatesAutoresizingMaskIntoConstraints = false
+        checkButton.isHidden = true
+        addSubview(checkButton)
+        checkboxLeading = checkButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2)
+
         NSLayoutConstraint.activate([
+            checkboxLeading,
+            checkButton.centerYAnchor.constraint(equalTo: centerYAnchor),
+            checkButton.widthAnchor.constraint(equalToConstant: 14),
+            checkButton.heightAnchor.constraint(equalToConstant: 14),
+
             disclosureLeading,
             disclosure.centerYAnchor.constraint(equalTo: centerYAnchor),
             disclosure.widthAnchor.constraint(equalToConstant: 14),
@@ -753,14 +800,45 @@ final class FileNameCell: NSTableCellView {
     required init?(coder: NSCoder) { fatalError("not used") }
 
     private let disclosure = NSButton()
+    private let checkButton = ImmediateCheckboxButton(checkboxWithTitle: "", target: nil, action: nil)
     private let dots = TagDotsView()
     private var iconLeading: NSLayoutConstraint!
     private var disclosureLeading: NSLayoutConstraint!
+    private var checkboxLeading: NSLayoutConstraint!
     private var onToggleExpansion: (() -> Void)?
+    private var onToggleCheck: (() -> Void)?
+    private var showsCheckbox = false
+    private var expansionDepth = 0
+    private var expansionReserve = false
 
     @objc private func disclosureClicked(_ sender: NSButton) {
         onToggleExpansion?()
     }
+
+    @objc private func checkClicked(_ sender: NSButton) {
+        onToggleCheck?()
+    }
+
+    private func applyIndent() {
+        let base = 2 + CGFloat(expansionDepth) * 16
+        let checkboxShift: CGFloat = showsCheckbox ? 18 : 0
+        checkboxLeading.constant = base
+        disclosureLeading.constant = base + checkboxShift
+        iconLeading.constant = 3 + checkboxShift + (expansionReserve ? 16 : 0) + CGFloat(expansionDepth) * 16
+    }
+
+    /// Shows or hides the checkbox without disturbing the item's name.
+    func setCheckbox(visible: Bool, checked: Bool, toggle: (() -> Void)?) {
+        showsCheckbox = visible
+        onToggleCheck = toggle
+        checkButton.isHidden = !visible
+        checkButton.state = checked ? .on : .off
+        applyIndent()
+    }
+
+    /// Test access: the checkbox state drawn in this row.
+    var checkboxVisibleForTesting: Bool { !checkButton.isHidden }
+    var checkboxCheckedForTesting: Bool { checkButton.state == .on }
 
     /// What the glyph in front of a folder shows when expandable folders are on.
     enum Expansion { case none, collapsed, expanded }
@@ -772,8 +850,9 @@ final class FileNameCell: NSTableCellView {
         disclosure.isHidden = state == .none
         disclosure.image = Symbol.image(state == .expanded ? "chevron.down" : "chevron.right", size: 9)
         disclosure.setAccessibilityLabel(state == .expanded ? "Collapse folder" : "Expand folder")
-        disclosureLeading.constant = 2 + CGFloat(depth) * 16
-        iconLeading.constant = 3 + (reserve ? 16 : 0) + CGFloat(depth) * 16
+        expansionDepth = depth
+        expansionReserve = reserve
+        applyIndent()
     }
 
     private var item: FileItem?

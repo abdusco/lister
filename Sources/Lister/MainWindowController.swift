@@ -513,6 +513,7 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         window?.subtitle = Format.abbreviatedPath(pane.directoryURL)
         sidebarController.select(url: pane.directoryURL)
         syncToolbarViewMode()
+        syncCheckboxToolbar()
     }
 
     private func updateStatusForActivePane() {
@@ -900,6 +901,7 @@ extension MainWindowController: NSToolbarDelegate {
         static let refresh = NSToolbarItem.Identifier("refresh")
         static let swap = NSToolbarItem.Identifier("swap")
         static let navLock = NSToolbarItem.Identifier("navLock")
+        static let checkbox = NSToolbarItem.Identifier("checkbox")
         static let viewMode = NSToolbarItem.Identifier("viewMode")
         static let flexible = NSToolbarItem.Identifier.flexibleSpace
     }
@@ -907,7 +909,7 @@ extension MainWindowController: NSToolbarDelegate {
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         [ItemID.back, ItemID.forward, ItemID.up, ItemID.refresh,
          ItemID.flexible,
-         ItemID.viewMode, ItemID.newFolder, ItemID.delete,
+         ItemID.viewMode, ItemID.checkbox, ItemID.newFolder, ItemID.delete,
          ItemID.copyToOther, ItemID.moveToOther, ItemID.swap, ItemID.navLock]
     }
 
@@ -946,6 +948,7 @@ extension MainWindowController: NSToolbarDelegate {
         case ItemID.moveToOther: configure("arrow.right.doc.on.clipboard", "Move", #selector(tbMoveToOther), tooltip: "Move to Other Pane")
         case ItemID.swap: configure("arrow.left.arrow.right", "Swap", #selector(tbSwap), tooltip: "Swap Panes")
         case ItemID.navLock: configure("link.circle", "Nav Lock", #selector(tbNavLock), tooltip: "Navigation Lock")
+        case ItemID.checkbox: configure("checkmark.square", "Checkboxes", #selector(tbCheckbox), tooltip: "Checkbox Mode")
 
         case ItemID.viewMode:
             // A group rather than an embedded NSSegmentedControl: the toolbar
@@ -998,6 +1001,14 @@ extension MainWindowController: NSToolbarDelegate {
     @objc private func tbMoveToOther() { activePaneRef.perform(.moveToOtherPane, on: nil) }
     @objc private func tbSwap() { swapPanes() }
     @objc private func tbNavLock() { toggleNavigationLock(nil) }
+    @objc private func tbCheckbox() { activePaneRef.toggleCheckboxMode() }
+
+    /// Keeps the toolbar's checkbox button reflecting the active pane.
+    func syncCheckboxToolbar() {
+        guard let item = window?.toolbar?.items.first(where: { $0.itemIdentifier == ItemID.checkbox }) else { return }
+        item.image = Symbol.image(activePaneRef.checkboxMode ? "checkmark.square.fill" : "checkmark.square", size: 15)
+        item.toolTip = activePaneRef.checkboxMode ? "Checkbox Mode (On)" : "Checkbox Mode"
+    }
 
     /// Test hook: clicks the toolbar's view-mode button for `mode`.
     func clickToolbarViewMode(_ mode: ViewMode) -> Bool {

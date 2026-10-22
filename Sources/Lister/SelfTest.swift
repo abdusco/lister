@@ -60,6 +60,7 @@ enum SelfTest {
         case verifyNavigationLock
         case verifySelectVisibility
         case verifyBatchInlineRename
+        case verifyCheckboxMode
         case verifyFolderSizes
         case verifyFriendlyDates
         case verifyFlatView
@@ -177,6 +178,9 @@ enum SelfTest {
             case "--verify-batch-inline-rename":
                 options.steps.append(.verifyBatchInlineRename)
                 requested = true
+            case "--verify-checkbox-mode":
+                options.steps.append(.verifyCheckboxMode)
+                requested = true
             case "--verify-folder-sizes":
                 options.steps.append(.verifyFolderSizes)
                 requested = true
@@ -200,6 +204,7 @@ enum SelfTest {
                 options.steps.append(.verifyHotkeys)
             case "--verify-settings":
                 options.steps.append(.verifySettings)
+                requested = true
             case "--verify-jobs":
                 options.steps.append(.verifyJobs)
             case "--verify-grouping":
@@ -298,6 +303,8 @@ enum SelfTest {
                 verifySelectVisibility(controller)
             case .verifyBatchInlineRename:
                 verifyBatchInlineRename(controller)
+            case .verifyCheckboxMode:
+                verifyCheckboxMode(controller)
             case .verifyFolderSizes:
                 verifyFolderSizes(controller)
             case .verifyArchives:
@@ -1508,33 +1515,57 @@ enum SelfTest {
         check(pane.listingBottomInset == 28, "the listing stops above the open bar")
         pane.typeIntoFindBar(":.txt")
         settle()
-        check(selected() == ["one.txt", "two.txt"], "select mode selects the files that match as you type")
+        check(selected().isEmpty && pane.previewedRowCount == 2,
+              "select mode previews matches without disturbing the selection")
+        check(pane.detailsView.isPreviewing(named: "one.txt")
+              && !pane.detailsView.isPreviewing(named: "Alpha"),
+              "the preview is drawn only on matching rows")
         pane.commitFind()
         settle()
         check(!pane.isFinding, "Return closes the bar")
         check(pane.listingBottomInset == 0, "the listing takes the space back when the bar closes")
-        check(selected() == ["one.txt", "two.txt"], "Return leaves the matching files selected")
+        check(selected() == ["one.txt", "two.txt"], "Return applies the previewed selection")
 
         pane.beginFind(initial: ":")
         pane.typeIntoFindBar(":~.txt")
         settle()
-        check(!selected().contains("one.txt") && !selected().isEmpty, "a tilde selects what does not match")
+        let nonText = pane.allItems.filter { !$0.name.lowercased().contains(".txt") }.count
+        check(selected() == ["one.txt", "two.txt"] && pane.previewedRowCount == nonText,
+              "a tilde previews what does not match and keeps the old selection")
         pane.cancelFind()
         settle()
-        check(selected() == ["one.txt", "two.txt"], "Escape puts the earlier selection back")
+        check(selected() == ["one.txt", "two.txt"], "Escape leaves the earlier selection untouched")
 
         pane.beginFind(initial: "#")
         pane.typeIntoFindBar("#1-2")
         settle()
-        check(pane.selectedItems.count == 2, "range mode selects by index")
+        check(selected() == ["one.txt", "two.txt"] && pane.previewedRowCount == 2,
+              "range mode previews by index")
         pane.commitFind()
+        check(selected().count == 2, "range mode applies the previewed rows")
 
         pane.deselectAll()
         pane.beginFind(initial: "t")
         pane.typeIntoFindBar("tw")
         settle()
-        check(selected() == ["two.txt"], "typing a letter finds and selects the first match")
+        check(selected().isEmpty && pane.previewedRowCount == 1,
+              "typing a letter previews the first match")
         pane.commitFind()
+        check(selected() == ["two.txt"], "Return selects the match")
+
+        pane.deselectAll()
+        pane.selectMatching("two", action: .select)
+        pane.beginFind(initial: ":")
+        pane.typeIntoFindBar(":one")
+        settle()
+        check(selected() == ["two.txt"], "the old selection stays while the preview is shown")
+        pane.commitFind(modifiers: .shift)
+        check(selected() == ["one.txt", "two.txt"], "Shift-Return adds the preview to the selection")
+        pane.beginFind(initial: ":")
+        pane.typeIntoFindBar(":one")
+        settle()
+        pane.commitFind(modifiers: [.shift, .option])
+        check(selected() == ["two.txt"], "Option-Shift-Return removes the preview from the selection")
         check(press("*"), "an asterisk goes to the filter field")
         pane.deselectAll()
         if failed { exit(1) }

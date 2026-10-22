@@ -74,6 +74,10 @@ final class FileListView: NSView, NSTableViewDataSource, NSTableViewDelegate, Pa
 
     var onOpen: ((FileItem) -> Void)?
     var onContextAction: ((PaneAction, FileItem) -> Void)?
+    var showsCheckboxes = false
+    var checkedURLs: Set<URL> = []
+    var onToggleCheck: ((FileItem) -> Void)?
+    var previewURLs: Set<URL> = []
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -207,6 +211,26 @@ final class FileListView: NSView, NSTableViewDataSource, NSTableViewDelegate, Pa
         }
     }
 
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        let view = TintedTableRowView()
+        view.index = row
+        if row < items.count { view.isPreviewed = previewURLs.contains(items[row].url) }
+        return view
+    }
+
+    func setPreview(_ urls: Set<URL>) {
+        previewURLs = urls
+        for row in 0..<tableView.numberOfRows {
+            guard let view = tableView.rowView(atRow: row, makeIfNecessary: false) as? TintedTableRowView,
+                  row < items.count else { continue }
+            view.isPreviewed = urls.contains(items[row].url)
+        }
+    }
+
+    func scrollToRows(_ rows: IndexSet) {
+        if let first = rows.first { tableView.scrollRowToVisible(first) }
+    }
+
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         guard row < items.count else { return nil }
         let identifier = NSUserInterfaceItemIdentifier("listCell")
@@ -216,7 +240,11 @@ final class FileListView: NSView, NSTableViewDataSource, NSTableViewDelegate, Pa
         } else {
             cell = FileNameCell(identifier: identifier)
         }
-        cell.configure(item: items[row])
+        let item = items[row]
+        cell.configure(item: item)
+        cell.setCheckbox(visible: showsCheckboxes, checked: checkedURLs.contains(item.url)) { [weak self] in
+            self?.onToggleCheck?(item)
+        }
         return cell
     }
 }
@@ -239,6 +267,10 @@ final class FileIconsView: NSView, NSCollectionViewDataSource, NSCollectionViewD
 
     var onOpen: ((FileItem) -> Void)?
     var onContextAction: ((PaneAction, FileItem) -> Void)?
+    var showsCheckboxes = false
+    var checkedURLs: Set<URL> = []
+    var onToggleCheck: ((FileItem) -> Void)?
+    private var previewURLs: Set<URL> = []
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -246,6 +278,20 @@ final class FileIconsView: NSView, NSCollectionViewDataSource, NSCollectionViewD
     }
 
     required init?(coder: NSCoder) { super.init(coder: coder); build() }
+
+    func setPreview(_ urls: Set<URL>) {
+        previewURLs = urls
+        let selection = collectionView.selectionIndexPaths
+        collectionView.reloadData()
+        collectionView.selectionIndexPaths = selection
+    }
+
+    func scrollToRows(_ rows: IndexSet) {
+        if let first = rows.first {
+            collectionView.scrollToItems(at: [IndexPath(item: first, section: 0)],
+                                         scrollPosition: .nearestHorizontalEdge)
+        }
+    }
 
     private func build() {
         translatesAutoresizingMaskIntoConstraints = false
@@ -344,6 +390,10 @@ final class FileIconsView: NSView, NSCollectionViewDataSource, NSCollectionViewD
         if indexPath.item < items.count {
             let item = items[indexPath.item]
             cell.configure(item: item)
+            cell.setCheckbox(visible: showsCheckboxes, checked: checkedURLs.contains(item.url)) { [weak self] in
+                self?.onToggleCheck?(item)
+            }
+            cell.setPreviewed(previewURLs.contains(item.url))
             cell.onActivate = { [weak self] in
                 self?.onPaneActivate?()
                 self?.onOpen?(item)
@@ -418,9 +468,12 @@ final class IconItem: NSCollectionViewItem {
     private let icon = NSImageView()
     private let label = NSTextField(labelWithString: "")
     private let selectionBackground = NSView()
+    private let previewEdge = NSView()
+    private let checkButton = ImmediateCheckboxButton(checkboxWithTitle: "", target: nil, action: nil)
 
     var onActivate: (() -> Void)?
     var onContextAction: ((PaneAction) -> Void)?
+    private var onToggleCheck: (() -> Void)?
 
     override func loadView() {
         view = NSView()
@@ -445,7 +498,30 @@ final class IconItem: NSCollectionViewItem {
         view.addSubview(label)
         textField = label
 
+        checkButton.controlSize = .small
+        checkButton.target = self
+        checkButton.action = #selector(checkClicked)
+        checkButton.translatesAutoresizingMaskIntoConstraints = false
+        checkButton.isHidden = true
+        view.addSubview(checkButton)
+
+        previewEdge.wantsLayer = true
+        previewEdge.layer?.backgroundColor = NSColor.controlAccentColor.cgColor
+        previewEdge.translatesAutoresizingMaskIntoConstraints = false
+        previewEdge.isHidden = true
+        view.addSubview(previewEdge)
+
         NSLayoutConstraint.activate([
+            previewEdge.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 1),
+            previewEdge.topAnchor.constraint(equalTo: view.topAnchor, constant: 2),
+            previewEdge.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -2),
+            previewEdge.widthAnchor.constraint(equalToConstant: 5),
+
+            checkButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 5),
+            checkButton.topAnchor.constraint(equalTo: view.topAnchor, constant: 5),
+            checkButton.widthAnchor.constraint(equalToConstant: 14),
+            checkButton.heightAnchor.constraint(equalToConstant: 14),
+
             icon.topAnchor.constraint(equalTo: view.topAnchor, constant: 6),
             icon.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             icon.widthAnchor.constraint(equalToConstant: 52),
@@ -461,6 +537,24 @@ final class IconItem: NSCollectionViewItem {
             selectionBackground.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -2),
         ])
     }
+
+    @objc private func checkClicked(_ sender: NSButton) {
+        onToggleCheck?()
+    }
+
+    func setCheckbox(visible: Bool, checked: Bool, toggle: (() -> Void)?) {
+        onToggleCheck = toggle
+        checkButton.isHidden = !visible
+        checkButton.state = checked ? .on : .off
+    }
+
+    func setPreviewed(_ previewed: Bool) {
+        previewEdge.isHidden = !previewed
+    }
+
+    /// Test access: the checkbox state drawn on this icon.
+    var checkboxVisibleForTesting: Bool { !checkButton.isHidden }
+    var previewedForTesting: Bool { !previewEdge.isHidden }
 
     override var isSelected: Bool {
         didSet { updateSelectionAppearance() }

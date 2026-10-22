@@ -10,7 +10,7 @@ final class FindBar: NSView, NSTextFieldDelegate {
     private let tint = NSView()
 
     var onChange: ((String) -> Void)?
-    var onCommit: (() -> Void)?
+    var onCommit: ((NSEvent.ModifierFlags) -> Void)?
     var onCancel: (() -> Void)?
 
     override init(frame: NSRect) {
@@ -117,9 +117,11 @@ final class FindBar: NSView, NSTextFieldDelegate {
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
         switch selector {
-        case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)),
-             #selector(NSResponder.insertTab(_:)), #selector(NSResponder.insertBacktab(_:)):
-            onCommit?()
+        case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)):
+            onCommit?(NSApp.currentEvent?.modifierFlags ?? [])
+            return true
+        case #selector(NSResponder.insertTab(_:)), #selector(NSResponder.insertBacktab(_:)):
+            onCommit?([])
             return true
         case #selector(NSResponder.cancelOperation(_:)):
             onCancel?()

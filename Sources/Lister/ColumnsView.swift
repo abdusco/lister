@@ -75,12 +75,24 @@ final class FileColumnsView: NSView, PaneActivating {
 
         func numberOfRows(in tableView: NSTableView) -> Int { items.count }
 
+        func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+            let view = TintedTableRowView()
+            view.index = row
+            if row < items.count { view.isPreviewed = owner.previewURLs.contains(items[row].url) }
+            return view
+        }
+
         func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
             guard row < items.count else { return nil }
             let identifier = NSUserInterfaceItemIdentifier("columnCell")
             let cell = (tableView.makeView(withIdentifier: identifier, owner: self) as? FileNameCell)
                 ?? FileNameCell(identifier: identifier)
-            cell.configure(item: items[row])
+            let item = items[row]
+            cell.configure(item: item)
+            cell.setCheckbox(visible: owner.showsCheckboxes,
+                             checked: owner.checkedURLs.contains(item.url)) { [weak owner] in
+                owner?.onToggleCheck?(item)
+            }
             return cell
         }
 
@@ -147,6 +159,10 @@ final class FileColumnsView: NSView, PaneActivating {
     var onPaneActivate: (() -> Void)?
     var onOpen: ((FileItem) -> Void)?
     var onContextAction: ((PaneAction, FileItem) -> Void)?
+    var showsCheckboxes = false
+    var checkedURLs: Set<URL> = []
+    var onToggleCheck: ((FileItem) -> Void)?
+    var previewURLs: Set<URL> = []
     /// How a folder's contents are listed for a new column.
     var loader: ((URL) -> [FileItem])?
 
@@ -370,6 +386,22 @@ final class FileColumnsView: NSView, PaneActivating {
         guard let column = focusedColumn else { return }
         column.table.selectRowIndexes(indexes, byExtendingSelection: false)
         if let row = indexes.first { column.table.scrollRowToVisible(row) }
+    }
+
+    func setPreview(_ urls: Set<URL>) {
+        previewURLs = urls
+        for column in columns {
+            for row in 0..<column.table.numberOfRows {
+                guard let view = column.table.rowView(atRow: row, makeIfNecessary: false) as? TintedTableRowView,
+                      row < column.items.count else { continue }
+                view.isPreviewed = urls.contains(column.items[row].url)
+            }
+        }
+    }
+
+    func scrollToRows(_ rows: IndexSet) {
+        guard let first = rows.first, let column = focusedColumn else { return }
+        column.table.scrollRowToVisible(first)
     }
 
     func focusTable() {

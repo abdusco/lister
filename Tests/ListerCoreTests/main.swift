@@ -709,6 +709,8 @@ do {
     checkEqual(decode("Set NAVLOCK=on")?.navigationLock, .on, "Set NAVLOCK=on decodes")
     checkEqual(decode("Set NAVLOCK=toggle")?.navigationLock, .toggle, "Set NAVLOCK=toggle decodes")
     checkEqual(decode("Set NAVLOCK=bogus")?.unhandled, ["NAVLOCK=bogus"], "Set NAVLOCK rejects unsupported values")
+    checkEqual(decode("Set CHECKBOXMODE=on")?.checkboxMode, .on, "Set CHECKBOXMODE=on decodes")
+    checkEqual(decode("Set CHECKBOXMODE=toggle")?.checkboxMode, .toggle, "Set CHECKBOXMODE=toggle decodes")
     checkEqual(decode("Set FRIENDLYDATES=today")?.friendlyDates, .today, "Set FRIENDLYDATES=today decodes")
     checkEqual(decode("Set FRIENDLYDATES=toggle")?.togglesFriendlyDates, true, "Set FRIENDLYDATES=toggle decodes")
     checkEqual(decode("Set FRIENDLYDATES=bogus")?.unhandled, ["FRIENDLYDATES=bogus"], "Set FRIENDLYDATES rejects unknown styles")
