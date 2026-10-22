@@ -962,6 +962,7 @@ enum SelfTest {
         check(controller.activePaneRef === panes[1] && panes[1].showsActiveOutline,
               "the remaining pane becomes the source with an outline")
         check(panes[1].view.bounds.width > 700, "the single pane fills the available width")
+        check(controller.paneDividerCount == 0, "single pane removes the middle divider from the layout")
         controller.goToOtherPane(nil)
         check(controller.activePaneRef === panes[1], "Tab does not focus a hidden pane")
         check(panes[1].otherPaneProvider?() == nil, "single pane has no hidden transfer destination")
@@ -969,10 +970,12 @@ enum SelfTest {
         settle()
         check(controller.isDualPane && panes.allSatisfy { $0.view.superview?.isHidden == false },
               "toggle restores both panes")
+        check(controller.paneDividerCount == 1, "dual pane restores the middle divider")
         check(panes.map(\.currentURL) == paths, "remember restores both pane paths")
         check(abs(Preferences.shared.splitFraction - savedSplit) < 0.03,
               "single pane preserves the dual split ratio")
         _ = runner.run("Set DUAL=off,right")
+        check(controller.paneDividerCount == 0, "single left pane also removes the middle divider")
         _ = runner.run("Set DUAL=on,source")
         settle()
         check(controller.isDualPane && panes[1].isSource && !panes[0].isSource,

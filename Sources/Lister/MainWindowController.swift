@@ -10,6 +10,9 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
     static let sidebarWidthRange: ClosedRange<CGFloat> = 120...320
 
     private let splitView = NSSplitView()
+    private var leftPaneContainer: NSView!
+    private var rightPaneContainer: NSView!
+    var paneDividerCount: Int { max(0, splitView.arrangedSubviews.count - 1) }
     private(set) var isDualPane = true
     private var changingPaneMode = false
     var findPanel: FindPanelController?
@@ -144,6 +147,8 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
 
         let leftContainer = paneContainer(for: leftPane)
         let rightContainer = paneContainer(for: rightPane)
+        leftPaneContainer = leftContainer
+        rightPaneContainer = rightContainer
 
         splitView.isVertical = true
         splitView.translatesAutoresizingMaskIntoConstraints = false
@@ -536,7 +541,12 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         if enabled {
             let opened = otherPane(besides: source)
             isDualPane = true
-            for container in splitView.arrangedSubviews { container.isHidden = false }
+            // Rebuild in left/right order even when the right pane was kept.
+            for container in splitView.arrangedSubviews { container.removeFromSuperview() }
+            for container in [leftPaneContainer!, rightPaneContainer!] {
+                container.isHidden = false
+                splitView.addArrangedSubview(container)
+            }
             if !remember { opened.navigate(to: source.currentURL) }
             splitView.adjustSubviews()
             splitView.setPosition(splitView.bounds.width * Preferences.shared.splitFraction, ofDividerAt: 0)
@@ -548,6 +558,8 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
             Preferences.shared.singlePaneRight = kept === rightPane
             leftPane.view.superview?.isHidden = kept !== leftPane
             rightPane.view.superview?.isHidden = kept !== rightPane
+            let closed = kept === leftPane ? rightPaneContainer! : leftPaneContainer!
+            closed.removeFromSuperview()
             splitView.adjustSubviews()
         }
         Preferences.shared.dualPane = enabled
