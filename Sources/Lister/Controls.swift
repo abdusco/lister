@@ -83,7 +83,9 @@ protocol CollectionContextMenuProvider: AnyObject {
 }
 
 /// AppKit's alternating-row colours are opaque. Drawing our own translucent
-/// stripe lets pane-level feedback show through while rows still alternate.
+/// stripe lets pane-level feedback show through and keeps the contrast subtle
+/// in both appearances; the system's light/dark alternating colours were far
+/// too strong over the pane background.
 final class TintedTableRowView: NSTableRowView {
     var index = 0
     var isPreviewed = false {
@@ -92,8 +94,7 @@ final class TintedTableRowView: NSTableRowView {
 
     override func drawBackground(in dirtyRect: NSRect) {
         if !isSelected, index % 2 == 1 {
-            let tint = NSColor.alternatingContentBackgroundColors.last ?? .controlBackgroundColor
-            tint.withAlphaComponent(0.5).setFill()
+            NSColor.labelColor.withAlphaComponent(0.035).setFill()
             dirtyRect.fill()
         }
         drawPreviewEdge()
