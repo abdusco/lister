@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 import UniformTypeIdentifiers
 
 /// Lister's place in macOS: the default folder viewer and the file viewer
@@ -41,5 +42,16 @@ enum SystemIntegration {
                                   kCFPreferencesAnyApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
             CFPreferencesSynchronize(kCFPreferencesAnyApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
         }
+    }
+
+    // MARK: Login item
+
+    /// Whether Lister opens at login. `requiresApproval` means the person still
+    /// has to allow it in System Settings ▸ General ▸ Login Items.
+    static var launchAtLoginStatus: SMAppService.Status { SMAppService.mainApp.status }
+
+    static func setLaunchAtLogin(_ on: Bool) throws {
+        if on { try SMAppService.mainApp.register() }
+        else { try SMAppService.mainApp.unregister() }
     }
 }

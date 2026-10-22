@@ -1,5 +1,6 @@
 import AppKit
 import ListerCore
+import ServiceManagement
 
 /// The Settings window closes with ⌘W and Esc, like any Mac settings window.
 /// Esc is only seen when nothing else wanted it, so it still cancels key
@@ -248,6 +249,7 @@ final class SystemSettingsViewController: NSViewController {
     private let openTarget = NSPopUpButton()
     private let openTargetLabel = NSTextField(labelWithString: "Open folders from other apps in:")
     private let keepRunning = NSButton(checkboxWithTitle: "Keep running after the last window closes", target: nil, action: nil)
+    private let launchAtLogin = NSButton(checkboxWithTitle: "Open Lister at login", target: nil, action: nil)
     private let defaultStatus = NSTextField(labelWithString: "")
     private let defaultButton = NSButton(title: "Make Lister the Default", target: nil, action: nil)
     private let fileViewer = NSButton(checkboxWithTitle: "Reveal files from other apps in Lister (\"Show in Finder\")", target: nil, action: nil)
@@ -258,6 +260,8 @@ final class SystemSettingsViewController: NSViewController {
         defaultButton.setAccessibilityLabel("Default folder viewer")
         fileViewer.target = self
         fileViewer.action = #selector(toggleFileViewer)
+        launchAtLogin.target = self
+        launchAtLogin.action = #selector(toggleLaunchAtLogin)
         let defaultRow = NSStackView(views: [defaultStatus, defaultButton])
         defaultRow.orientation = .horizontal
         defaultRow.alignment = .centerY
@@ -276,7 +280,7 @@ final class SystemSettingsViewController: NSViewController {
                                     SettingsLayout.note("Folders opened anywhere in macOS go to the default folder viewer. The Desktop, the Trash, Open and Save panels, and apps that call Finder directly stay with Finder."),
                                     SettingsLayout.header("Opening"), openRow,
                                     SettingsLayout.note("Applies to folders opened from Finder, the Dock, the open command and lister:// links. A file opens its folder with the file selected."),
-                                    SettingsLayout.header("Application"), keepRunning,
+                                    SettingsLayout.header("Application"), keepRunning, launchAtLogin,
                                     SettingsLayout.note("Clicking the Dock icon opens a new Lister when none is open.")],
                                    size: size)
         preferredContentSize = size
@@ -293,6 +297,24 @@ final class SystemSettingsViewController: NSViewController {
         defaultStatus.stringValue = isDefault ? "Lister opens folders." : "Finder opens folders."
         defaultButton.title = isDefault ? "Restore Finder" : "Make Lister the Default"
         fileViewer.state = SystemIntegration.isFileViewer ? .on : .off
+        switch SystemIntegration.launchAtLoginStatus {
+        case .enabled: launchAtLogin.state = .on; launchAtLogin.title = "Open Lister at login"
+        case .requiresApproval: launchAtLogin.state = .mixed; launchAtLogin.title = "Open Lister at login (allow it in System Settings ▸ Login Items)"
+        default: launchAtLogin.state = .off; launchAtLogin.title = "Open Lister at login"
+        }
+    }
+
+    @objc private func toggleLaunchAtLogin() {
+        let wanted = SystemIntegration.launchAtLoginStatus == .notRegistered || SystemIntegration.launchAtLoginStatus == .notFound
+        do {
+            try SystemIntegration.setLaunchAtLogin(wanted)
+        } catch {
+            if Interaction.automaticAnswer == nil { NSAlert(error: error).runModal() }
+        }
+        if SystemIntegration.launchAtLoginStatus == .requiresApproval {
+            SMAppService.openSystemSettingsLoginItems()
+        }
+        reload()
     }
 
     @objc private func toggleDefault() {
