@@ -499,6 +499,25 @@ enum SelfTest {
         check((preview?.frame.height ?? 0) >= 120, "the minimum rename size preserves a usable preview")
         resizable.set(spec: "*.bak/*.doc")
         check(resizable.previewNames == ["a.doc", "b.doc"], "rename preview still updates after resizing")
+        for mode in [BatchRename.Mode.findReplace, .regex] {
+            var settings = BatchRename()
+            settings.mode = mode
+            settings.oldPattern = "bak"
+            settings.newPattern = "doc"
+            resizable.load(settings)
+            panel.contentView?.layoutSubtreeIfNeeded()
+            let fields = panel.contentView.map { descendants($0).compactMap { $0 as? NSTextField } } ?? []
+            let find = fields.first { $0.placeholderString == "Find" }
+            let replace = fields.first { $0.placeholderString == "Replace with" }
+            if let find, let replace, let content = panel.contentView {
+                let findRect = find.convert(find.bounds, to: content)
+                let replaceRect = replace.convert(replace.bounds, to: content)
+                check(!find.isHiddenOrHasHiddenAncestor && !replace.isHiddenOrHasHiddenAncestor
+                      && findRect.width >= 400 && replaceRect.width >= 400
+                      && !findRect.intersects(replaceRect) && abs(findRect.minX - replaceRect.minX) < 1,
+                      "\(mode): Find and Replace have separate full-width rows at minimum size")
+            } else { check(false, "\(mode): Find and Replace fields exist") }
+        }
 
         // Headless: select everything and Rename; the folder must be untouched.
         let pane = controller.leftPane!

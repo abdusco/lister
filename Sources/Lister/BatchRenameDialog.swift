@@ -178,9 +178,24 @@ final class BatchRenameDialog: NSObject, NSTableViewDataSource, NSTableViewDeleg
         wildcardRow.setViews([label("New name:"), specField], in: .leading)
         wildcardRow.orientation = .horizontal
         wildcardRow.spacing = 8
-        replaceRow.setViews([label("Find:"), findField, label("Replace:"), replaceField], in: .leading)
-        replaceRow.orientation = .horizontal
+        let findLabel = label("Find:")
+        let replaceLabel = label("Replace:")
+        let findInputRow = row([findLabel, findField])
+        let replaceInputRow = row([replaceLabel, replaceField])
+        replaceRow.setViews([findInputRow, replaceInputRow], in: .leading)
+        findLabel.widthAnchor.constraint(equalTo: replaceLabel.widthAnchor).isActive = true
+        replaceRow.orientation = .vertical
+        replaceRow.alignment = .leading
         replaceRow.spacing = 8
+        for inputRow in [findInputRow, replaceInputRow] {
+            inputRow.widthAnchor.constraint(equalTo: replaceRow.widthAnchor).isActive = true
+        }
+        for field in [findField, replaceField] {
+            field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+            field.widthAnchor.constraint(greaterThanOrEqualToConstant: 240).isActive = true
+        }
+        findField.setAccessibilityLabel("Find")
+        replaceField.setAccessibilityLabel("Replace")
         replaceRow.isHidden = true
 
         let nameColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("old"))
