@@ -15,40 +15,67 @@ requirement, so a grant survives rebuilds. While no identity exists the build
 still falls back to ad-hoc signing, prints a warning, and permissions will keep
 resetting.
 
-Changing the bundle ID or the signing certificate once more creates a new
-identity as far as macOS is concerned; grant access once after the switch.
+Changing the bundle ID, signing certificate, or the app's on-disk path creates a
+new identity as far as macOS is concerned; grant access once after the switch.
+Keep running the same `build/Lister.app` (or copy it to one fixed location such
+as `/Applications/Lister.app`) rather than moving it between folders.
 
 ## Option A: a free local identity (recommended for this app)
 
 This is enough for a locally built application. It is not suitable for giving
 the app to other people.
 
+Run:
+
+```sh
+./scripts/create-signing-identity.py
+```
+
+The script creates a 10-year self-signed **Code Signing** certificate named
+`Lister Development`, imports it and its private key into the login keychain,
+and tries to mark it trusted for code signing. It generates the key in a
+temporary directory protected for the duration of the command; the `.p12`
+intermediate uses a random one-time password and is deleted afterwards.
+
+macOS may show an authorization prompt while trust settings are changed.
+Approve it if you want the certificate listed by
+`security find-identity -v -p codesigning`. If that prompt is canceled, the
+identity is still imported and `build.sh` signs with it by certificate hash;
+it simply will not appear in the “valid identities” list. Re-running the
+script reports that the certificate already exists.
+
+Use `--force` to replace it, `--name` to use another name, or
+`--keychain` to target a different keychain.
+
+Then rebuild:
+
+```sh
+./build.sh
+```
+
+It should print one of:
+
+```text
+signed with Lister Development
+signed with Lister Development (certificate <hash>)
+```
+
+In both cases the designated requirement is stable across builds.
+
+The certificate and its private key live in
+`~/Library/Keychains/login.keychain-db`, protected by your login password.
+
+### Doing it by hand
+
 1. Open **Keychain Access** and select the **login** keychain.
 2. Choose **Keychain Access ▸ Certificate Assistant ▸ Create a Certificate…**
-3. Enter:
-   - **Name:** `Lister Development`
-   - **Identity Type:** Self Signed Root
-   - **Certificate Type:** Code Signing
-4. Create it. If Keychain Access marks it as not trusted, open the certificate,
-   expand **Trust**, set **When using this certificate** to **Always Trust** for
-   Code Signing, and authenticate.
-5. Confirm that macOS offers it for signing:
-
-   ```sh
-   security find-identity -v -p codesigning
-   ```
-
-   The list must contain `"Lister Development"`.
-6. Rebuild:
-
-   ```sh
-   ./build.sh
-   ```
-
-   It should print `signed with Lister Development`.
-
-The certificate and its private key now live in
-`~/Library/Keychains/login.keychain-db`, protected by your login password.
+3. Enter name `Lister Development`, identity type **Self Signed Root**, and
+   certificate type **Code Signing**.
+4. Create it. If it is marked as not trusted and you want it trusted, open the
+   certificate, expand **Trust**, set **Code Signing** to **Always Trust**, and
+   authenticate.
+5. Check with `security find-identity -v -p codesigning`, or rebuild anyway;
+   `build.sh` falls back to the certificate hash.
 
 ## Option B: an Apple Development or Developer ID certificate
 

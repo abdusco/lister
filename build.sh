@@ -73,18 +73,28 @@ if security find-identity -v -p codesigning 2>/dev/null | grep -F "\"$SIGN_IDENT
     codesign --force --sign "$SIGN_IDENTITY" --identifier "$BUNDLE_ID" \
         --timestamp=none "$APP" >/dev/null
     echo "signed with $SIGN_IDENTITY"
-elif [[ -n "${LISTER_SIGN_IDENTITY:-}" ]]; then
-    echo "error: code-signing identity '$SIGN_IDENTITY' was not found" >&2
-    echo "       see docs/signing.md, or unset LISTER_SIGN_IDENTITY for ad-hoc signing" >&2
-    exit 1
 else
-    # Fall back so a clean checkout still runs. This mode will re-prompt for
-    # privacy access after each rebuild.
-    if codesign --force --sign - --identifier "$BUNDLE_ID" --timestamp=none "$APP" >/dev/null 2>&1; then
-        echo "warning: no 'Lister Development' identity; using an ad-hoc signature"
-        echo "         privacy permissions will reset after each rebuild (docs/signing.md)"
+    # A self-signed certificate that is not marked trusted is absent from
+    # `find-identity -v`, but codesign can still use it by certificate hash.
+    CERT_HASH="$(security find-certificate -c "$SIGN_IDENTITY" -a -Z 2>/dev/null \
+        | awk '/SHA-1 hash:/{print $3; exit}')"
+    if [[ -n "$CERT_HASH" ]]; then
+        codesign --force --sign "$CERT_HASH" --identifier "$BUNDLE_ID" \
+            --timestamp=none "$APP" >/dev/null
+        echo "signed with $SIGN_IDENTITY (certificate $CERT_HASH)"
+    elif [[ -n "${LISTER_SIGN_IDENTITY:-}" ]]; then
+        echo "error: code-signing identity '$SIGN_IDENTITY' was not found" >&2
+        echo "       see docs/signing.md, or unset LISTER_SIGN_IDENTITY for ad-hoc signing" >&2
+        exit 1
     else
-        echo "note: ad-hoc codesign unavailable; app will still run locally"
+        # Fall back so a clean checkout still runs. This mode will re-prompt for
+        # privacy access after each rebuild.
+        if codesign --force --sign - --identifier "$BUNDLE_ID" --timestamp=none "$APP" >/dev/null 2>&1; then
+            echo "warning: no 'Lister Development' identity; using an ad-hoc signature"
+            echo "         privacy permissions will reset after each rebuild (docs/signing.md)"
+        else
+            echo "note: ad-hoc codesign unavailable; app will still run locally"
+        fi
     fi
 fi
 
