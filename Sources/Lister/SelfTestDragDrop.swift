@@ -131,6 +131,19 @@ extension SelfTest {
         check(list.dropLocation(named: "Folder")?.highlight == .row,
               "drag: folder rows use a row highlight")
 
+        let outside = root.appendingPathComponent("outside.txt")
+        try? Data("outside".utf8).write(to: outside)
+        let blankRect = table.visibleRect
+        let background = TestDraggingInfo(
+            urls: [outside],
+            location: table.convert(NSPoint(x: blankRect.midX, y: blankRect.maxY - 5), to: nil),
+            operation: all, window: controller.window, source: table)
+        check(table.draggingUpdated(background) == .move && pane.isShowingPaneDropFeedback,
+              "drag: a background drop shows the pane-level outline")
+        table.draggingExited(background)
+        check(!pane.isShowingPaneDropFeedback, "drag: leaving the pane hides its drop outline")
+        try? fm.removeItem(at: outside)
+
         guard let destinationSlot = list.dropLocation(named: "Folder") else {
             check(false, "drag: folder row is addressable"); exit(1)
         }

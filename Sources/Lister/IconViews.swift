@@ -94,6 +94,7 @@ final class FileListView: NSView, NSTableViewDataSource, NSTableViewDelegate, Pa
         tableView.delegate = self
         tableView.allowsMultipleSelection = true
         tableView.usesAlternatingRowBackgroundColors = false
+        tableView.backgroundColor = .clear
         tableView.style = .plain
         tableView.target = self
         tableView.doubleAction = #selector(doubleClicked)
@@ -166,6 +167,7 @@ final class FileListView: NSView, NSTableViewDataSource, NSTableViewDelegate, Pa
         guard row < items.count else { return nil }
         return items[row].url as NSURL
     }
+
 
     func dropLocation(named name: String) -> FileDropLocation? {
         guard let index = items.firstIndex(where: { $0.name == name }) else { return nil }

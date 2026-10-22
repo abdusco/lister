@@ -64,6 +64,62 @@ enum FileDragPolicy {
     }
 }
 
+/// Translucent tint behind every listing. This is below the table so alpha row
+/// stripes and clear table backgrounds blend over it exactly once.
+final class PaneDropTintView: NSView {
+    var isActive = false {
+        didSet {
+            guard isActive != oldValue else { return }
+            isHidden = !isActive
+            needsDisplay = true
+        }
+    }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        isHidden = true
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard isActive else { return }
+        NSColor.controlAccentColor.withAlphaComponent(0.10).setFill()
+        bounds.fill()
+    }
+}
+
+/// Visual-only outline above every listing. It passes all hit testing through
+/// so the table or collection below still receives the drag.
+final class PaneDropFeedbackView: NSView {
+    var isActive = false {
+        didSet {
+            guard isActive != oldValue else { return }
+            isHidden = !isActive
+            needsDisplay = true
+        }
+    }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        isHidden = true
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard isActive else { return }
+        NSColor.controlAccentColor.setStroke()
+        let border = NSBezierPath(rect: bounds.insetBy(dx: 1, dy: 1))
+        border.lineWidth = 2
+        border.stroke()
+    }
+}
+
 /// Installed on the real listing controls, not a mouse-intercepting overlay.
 final class FileDropTarget {
     weak var view: NSView?
@@ -71,7 +127,10 @@ final class FileDropTarget {
     let perform: ([URL], URL, FileOperationKind) -> Void
     /// Opens a hovered folder. Returns false when it cannot be opened.
     var springOpen: ((URL) -> Bool)?
+    /// Reports whether a pane-background drop is active, for the pane overlay.
+    var onPaneFeedback: ((Bool) -> Void)?
     private(set) var highlight: FileDropLocation?
+    private var paneFeedback = false
     private var springURL: URL?
     private var springWork: DispatchWorkItem?
 
@@ -81,6 +140,9 @@ final class FileDropTarget {
         self.location = location
         self.perform = perform
         view.registerForDraggedTypes([.fileURL])
+        // AppKit's default table feedback highlights the whole table for a
+        // background drop. Lister draws row and pane feedback itself.
+        (view as? NSTableView)?.draggingDestinationFeedbackStyle = .none
         (view as? NSTableView)?.setDraggingSourceOperationMask(FileDragPolicy.supported, forLocal: true)
         (view as? NSTableView)?.setDraggingSourceOperationMask(FileDragPolicy.supported, forLocal: false)
         (view as? NSCollectionView)?.setDraggingSourceOperationMask(FileDragPolicy.supported, forLocal: true)
@@ -119,6 +181,7 @@ final class FileDropTarget {
             highlight = target
             view?.needsDisplay = true
         }
+        setPaneFeedback(target.highlight == .pane)
         scheduleSpringLoad(target)
         if let event = NSApp.currentEvent { view?.autoscroll(with: event) }
         return operation
@@ -140,6 +203,7 @@ final class FileDropTarget {
             self.springURL = nil
             if springOpen(target.url) {
                 self.highlight = nil
+                self.setPaneFeedback(false)
                 self.view?.needsDisplay = true
             }
         }
@@ -162,17 +226,16 @@ final class FileDropTarget {
 
     func clear() {
         cancelSpringLoad()
+        setPaneFeedback(false)
         guard highlight != nil else { return }
         highlight = nil
         view?.needsDisplay = true
     }
 
-    /// Pane tint is drawn before a table's rows, so translucent alternating
-    /// row backgrounds blend over it instead of hiding it behind solid grey.
-    func drawPaneTint() {
-        guard let highlight, highlight.highlight == .pane, let view else { return }
-        NSColor.controlAccentColor.withAlphaComponent(0.10).setFill()
-        view.visibleRect.fill()
+    private func setPaneFeedback(_ active: Bool) {
+        guard paneFeedback != active else { return }
+        paneFeedback = active
+        onPaneFeedback?(active)
     }
 
     /// The outline must be drawn after the rows, otherwise it is covered by
@@ -184,11 +247,6 @@ final class FileDropTarget {
         let border = NSBezierPath(rect: view.visibleRect.insetBy(dx: 1, dy: 1))
         border.lineWidth = 2
         border.stroke()
-    }
-
-    func drawPaneHighlight() {
-        drawPaneTint()
-        drawPaneBorder()
     }
 
     func drawRowHighlight() {
@@ -206,7 +264,7 @@ final class FileDropTarget {
     }
 
     func draw() {
-        drawPaneHighlight()
+        drawPaneBorder()
         drawRowHighlight()
     }
 }

@@ -40,6 +40,7 @@ final class FileColumnsView: NSView, PaneActivating {
             table.rowHeight = 22
             table.allowsMultipleSelection = true
             table.usesAlternatingRowBackgroundColors = false
+            table.backgroundColor = .clear
             table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
             table.style = .fullWidth
             table.dataSource = self
@@ -90,6 +91,7 @@ final class FileColumnsView: NSView, PaneActivating {
         func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
             row < items.count ? items[row].url as NSURL : nil
         }
+
 
         func tableView(_ tableView: NSTableView, menuFor event: NSEvent) -> NSMenu? {
             let row = tableView.row(at: tableView.convert(event.locationInWindow, from: nil))
@@ -163,9 +165,7 @@ final class FileColumnsView: NSView, PaneActivating {
     override func draggingEnded(_ sender: NSDraggingInfo) { fileDropTarget?.clear() }
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool { fileDropTarget?.accept(sender) ?? false }
     override func draw(_ dirtyRect: NSRect) {
-        fileDropTarget?.drawPaneTint()
         super.draw(dirtyRect)
-        fileDropTarget?.drawPaneBorder()
         fileDropTarget?.drawRowHighlight()
     }
 

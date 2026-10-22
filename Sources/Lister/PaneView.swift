@@ -21,6 +21,8 @@ final class PaneView: NSViewController {
     private var statusAreaHeight: NSLayoutConstraint!
     private let contentHost = ActivatingView()
     private let findBar = FindBar()
+    private let paneDropTint = PaneDropTintView()
+    private let paneDropFeedback = PaneDropFeedbackView()
     private let directoryWatcher = DirectoryWatcher()
     private var externalRefreshWork: DispatchWorkItem?
     private var externalRefreshPending = false
@@ -289,7 +291,9 @@ final class PaneView: NSViewController {
             guard let self else { return nil }
             return FileDropLocation(url: self.currentURL, rect: self.contentHost.visibleRect)
         }
-        pathBar.fileDropTarget = dropTarget(on: pathBar) { [weak self] point in self?.pathBar.dropLocation(at: point) }
+        pathBar.fileDropTarget = dropTarget(on: pathBar, paneOverlay: false) { [weak self] point in
+            self?.pathBar.dropLocation(at: point)
+        }
 
         detailsView = FileDetailsView()
         listView = FileListView()
@@ -299,6 +303,15 @@ final class PaneView: NSViewController {
         wire(view: listView)
         wire(view: iconsView)
         wire(columns: columnsView)
+
+        paneDropTint.translatesAutoresizingMaskIntoConstraints = false
+        contentHost.addSubview(paneDropTint)
+        NSLayoutConstraint.activate([
+            paneDropTint.topAnchor.constraint(equalTo: contentHost.topAnchor),
+            paneDropTint.bottomAnchor.constraint(equalTo: contentHost.bottomAnchor),
+            paneDropTint.leadingAnchor.constraint(equalTo: contentHost.leadingAnchor),
+            paneDropTint.trailingAnchor.constraint(equalTo: contentHost.trailingAnchor),
+        ])
 
         for child in [detailsView!, listView!, iconsView!, columnsView!] as [NSView] {
             contentHost.addSubview(child)
@@ -324,6 +337,15 @@ final class PaneView: NSViewController {
         findBar.onChange = { [weak self] in self?.findTextChanged($0) }
         findBar.onCommit = { [weak self] in self?.endFind(keepingSelection: true) }
         findBar.onCancel = { [weak self] in self?.endFind(keepingSelection: false) }
+
+        paneDropFeedback.translatesAutoresizingMaskIntoConstraints = false
+        contentHost.addSubview(paneDropFeedback)
+        NSLayoutConstraint.activate([
+            paneDropFeedback.topAnchor.constraint(equalTo: contentHost.topAnchor),
+            paneDropFeedback.bottomAnchor.constraint(equalTo: contentHost.bottomAnchor),
+            paneDropFeedback.leadingAnchor.constraint(equalTo: contentHost.leadingAnchor),
+            paneDropFeedback.trailingAnchor.constraint(equalTo: contentHost.trailingAnchor),
+        ])
 
         // The status bar and its separator live in a container whose height can
         // collapse, which is what `Set STATUSBAR=Off` needs. Hiding the views
@@ -751,6 +773,8 @@ final class PaneView: NSViewController {
 
     /// Test access: whether the current folder is being watched.
     var isWatchingDirectory: Bool { directoryWatcher.isWatching }
+    /// Test access: whether the pane-level drop outline is visible.
+    var isShowingPaneDropFeedback: Bool { paneDropFeedback.isActive }
 
     private func resumeDeferredExternalRefresh() {
         guard externalRefreshPending, !inlineRenameActive, !isFinding else { return }
@@ -2003,9 +2027,16 @@ final class PaneView: NSViewController {
 
     // MARK: - Drag destination
 
-    private func dropTarget(on view: NSView, location: @escaping (NSPoint) -> FileDropLocation?) -> FileDropTarget {
+    private func dropTarget(on view: NSView, paneOverlay: Bool = true,
+                            location: @escaping (NSPoint) -> FileDropLocation?) -> FileDropTarget {
         let target = FileDropTarget(view: view, location: location) { [weak self] urls, destination, kind in
             self?.acceptDrop(urls: urls, destination: destination, kind: kind)
+        }
+        if paneOverlay {
+            target.onPaneFeedback = { [weak self] active in
+                self?.paneDropTint.isActive = active
+                self?.paneDropFeedback.isActive = active
+            }
         }
         target.springOpen = { [weak self] url in
             guard let self,

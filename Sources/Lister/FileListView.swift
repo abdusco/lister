@@ -587,6 +587,7 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         return view
     }
 
+
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         if case .header(let group)? = row < rows.count ? rows[row] : nil {
             let header = GroupHeaderView()
