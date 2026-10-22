@@ -1844,20 +1844,7 @@ final class PaneView: NSViewController {
     }
 
     private func showInfo(for items: [FileItem]) {
-        guard let item = items.first else { return }
-        let alert = NSAlert()
-        alert.messageText = item.name
-        var lines: [String] = []
-        lines.append("Kind: \(item.kind)")
-        lines.append("Where: \(item.url.deletingLastPathComponent().path)")
-        if !item.isDirectory { lines.append("Size: \(Format.bytes(item.size))") }
-        lines.append("Modified: \(Format.date(item.modified))")
-        lines.append("Created: \(Format.date(item.created))")
-        if let relative = Format.relativeDate(item.modified) { lines.append("Modified \(relative)") }
-        lines.append("Path: \(item.url.path)")
-        alert.informativeText = lines.joined(separator: "\n")
-        alert.addButton(withTitle: "OK")
-        alert.runModal()
+        FinderInfo.show(items.map(\.url))
     }
 
     private func confirmAndRun(kind: FileOperationKind, targets: [FileItem]) {

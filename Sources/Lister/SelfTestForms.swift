@@ -8,6 +8,10 @@ extension SelfTest {
             print("\(value ? "ok" : "FAIL")\t\(message)")
             if !value { failed = true }
         }
+        let infoURLs = [URL(fileURLWithPath: "/tmp/first.txt"),
+                        URL(fileURLWithPath: "/tmp/quotes\" and\nnewline.txt")]
+        let infoArguments = FinderInfo.arguments(for: infoURLs)
+        check(Array(infoArguments.suffix(2)) == infoURLs.map(\.path), "Get Info passes every selected path without source interpolation")
         func tab(_ window: NSWindow, backwards: Bool = false) {
             let event = NSEvent.keyEvent(with: .keyDown, location: .zero,
                                          modifierFlags: backwards ? .shift : [], timestamp: 0,
