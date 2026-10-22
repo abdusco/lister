@@ -228,7 +228,8 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         }
 
         NotificationCenter.default.addObserver(forName: .paneDidActivate, object: nil, queue: .main) { [weak self] note in
-            guard let self, let pane = note.object as? PaneView else { return }
+            guard let self, let pane = note.object as? PaneView,
+                  pane === self.leftPane || pane === self.rightPane else { return }
             self.leftPane.setActive(pane === self.leftPane)
             self.rightPane.setActive(pane === self.rightPane)
             self.refreshTabs()

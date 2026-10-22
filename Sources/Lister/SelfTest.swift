@@ -941,6 +941,17 @@ enum SelfTest {
         panes[1].activate()
         settle()
         check(outlined() == [false, true], "clicking the right pane outlines it")
+        let other = MainWindowController(restoringSavedPaths: false)
+        let otherPanes = other.allPanes()
+        otherPanes[1].activate()
+        settle()
+        check(panes.map(\.isSource) == [false, true], "another window keeps this window's source pane")
+        check(outlined() == [false, true], "another window keeps this window's outline")
+        panes[0].activate()
+        settle()
+        check(otherPanes.map(\.isSource) == [false, true], "switching back preserves the other window's source pane")
+        check(otherPanes.map(\.showsActiveOutline) == [false, true], "switching back preserves the other window's outline")
+        check(panes.map(\.isSource) == [true, false], "the focused window still switches its source pane")
         if failed { exit(1) }
     }
 
