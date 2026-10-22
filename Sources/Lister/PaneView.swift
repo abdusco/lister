@@ -1195,7 +1195,8 @@ final class PaneView: NSViewController {
         guard isActivePane != active else { return }
         isActivePane = active
         view.layer?.borderWidth = active ? 2 : 0
-        view.layer?.borderColor = active ? NSColor.controlAccentColor.withAlphaComponent(0.55).cgColor : nil
+        view.layer?.cornerRadius = active ? 6 : 0
+        view.layer?.borderColor = active ? NSColor.controlAccentColor.cgColor : nil
         // {ls} reports which pane is the source, so the bar follows focus.
         refreshStatusBar()
     }

@@ -54,8 +54,10 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         // saved, the window fills the screen's usable area. Test runs keep out of
         // it so they cannot leave an off-screen frame behind as the saved one.
         if restoringSavedPaths {
-            let restored = window.setFrameAutosaveName("ListerMainWindow.v2")
-            if !restored, let visible = NSScreen.main?.visibleFrame { window.setFrame(visible, display: false) }
+            let name = "ListerMainWindow.v2"
+            let hasSavedFrame = UserDefaults.standard.string(forKey: "NSWindow Frame \(name)") != nil
+            if !hasSavedFrame, let visible = NSScreen.main?.visibleFrame { window.setFrame(visible, display: false) }
+            window.setFrameAutosaveName(name)
         }
 
         super.init(window: window)
