@@ -234,7 +234,7 @@ enum SelfTest {
         // Checks change sort order, view mode, folder sizes and so on. Those are
         // persisted, so run against a scratch suite that starts empty each time
         // rather than the person's real settings.
-        let suite = "dev.local.lister.selftest"
+        let suite = "dev.abdus.app.lister.selftest"
         UserDefaults().removePersistentDomain(forName: suite)
         if let scratch = UserDefaults(suiteName: suite) {
             Preferences.shared = Preferences(defaults: scratch)
