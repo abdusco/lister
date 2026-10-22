@@ -8,7 +8,7 @@ import ListerCore
 ///
 /// On top of that it carries Opus's inline-rename control keys: F2 cycles the
 /// selection (stem, extension, all), Control-N/F/E/A select parts, Control-L/U/W/P
-/// change case, Control-. turns dots and underscores into spaces, Up/Down/Tab
+/// change case, Up/Down/Tab
 /// move to the neighbouring file, Control/Shift-Up/Down walk the history of
 /// typed names, and Control-Shift-Up/Down (or Control-') copy a neighbour's name.
 final class InlineRenamer: NSObject, NSTextFieldDelegate {
@@ -96,8 +96,8 @@ final class InlineRenamer: NSObject, NSTextFieldDelegate {
     func owns(_ client: Any?) -> Bool { !finished && client as AnyObject? === field }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
-        // Keys the window did not offer to us first (Tab moves the key view,
-        // Control-period can arrive as a cancel command) are still rename keys.
+        // Keys the window did not offer to us first (Tab moves the key view)
+        // are still rename keys.
         if let event = NSApp.currentEvent, event.type == .keyDown, handle(event) == nil { return true }
         switch selector {
         case #selector(NSResponder.insertNewline(_:)):
@@ -135,7 +135,7 @@ final class InlineRenamer: NSObject, NSTextFieldDelegate {
     private enum Key {
         static let a: UInt16 = 0, f: UInt16 = 3, w: UInt16 = 13, e: UInt16 = 14
         static let u: UInt16 = 32, l: UInt16 = 37, p: UInt16 = 35, n: UInt16 = 45
-        static let quote: UInt16 = 39, period: UInt16 = 47, tab: UInt16 = 48
+        static let quote: UInt16 = 39, tab: UInt16 = 48
         static let home: UInt16 = 115, f2: UInt16 = 120, down: UInt16 = 125, up: UInt16 = 126
     }
 
@@ -197,7 +197,6 @@ final class InlineRenamer: NSObject, NSTextFieldDelegate {
         case Key.u: recase(.upper, editor)
         case Key.w: recase(.capitalizeWords, editor)
         case Key.p: recase(.capitalizeFirst, editor)
-        case Key.period: separatorsToSpaces(editor)
         default: return event
         }
         return nil
@@ -219,14 +218,6 @@ final class InlineRenamer: NSObject, NSTextFieldDelegate {
         let length = (editor.string as NSString).length
         let location = min(selection.location, length)
         editor.reveal(NSRange(location: location, length: min(selection.length, length - location)))
-    }
-
-    private func separatorsToSpaces(_ editor: NSTextView) {
-        var range = editor.selectedRange
-        if range.length == 0 { range = NSRange(location: 0, length: (editor.string as NSString).length) }
-        let text = (editor.string as NSString).substring(with: range)
-        replace(range, with: InlineRenameText.spacesForSeparators(text), in: editor)
-        editor.reveal(range)
     }
 
     /// Commits this name and continues on the neighbouring file. The pane

@@ -21,7 +21,7 @@ extension SelfTest {
             _ = InlineRenamer.active?.simulate(event)
         }
         let f2: UInt16 = 120, up: UInt16 = 126, down: UInt16 = 125, home: UInt16 = 115
-        let keyU: UInt16 = 32, keyL: UInt16 = 37, keyE: UInt16 = 14, keyDot: UInt16 = 47
+        let keyU: UInt16 = 32, keyL: UInt16 = 37, keyE: UInt16 = 14
 
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent("inline-keys-\(UUID().uuidString)")
@@ -53,10 +53,6 @@ extension SelfTest {
         check(editor()?.string == "A.TXT", "inline keys: Control-U upper-cases")
         press(keyL, .control)
         check(editor()?.string == "a.txt", "inline keys: Control-L lower-cases")
-        editor()?.string = "x_y.z.txt"
-        editor()?.selectedRange = NSRange(location: 0, length: 5)
-        press(keyDot, .control)
-        check(editor()?.string == "x y z.txt", "inline keys: Control-. turns separators into spaces")
         editor()?.string = "x.txt"
 
         press(down)

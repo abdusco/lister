@@ -1652,10 +1652,6 @@ do {
     checkEqual(T.changeCase("hELLO wORLD.txt", .capitalizeFirst), "Hello world.txt", "inline rename: capitalize first word only")
     checkEqual(T.changeCase("2024 NOTES", .capitalizeFirst), "2024 Notes", "inline rename: capitalize skips leading digits")
 
-    checkEqual(T.spacesForSeparators("setup_ultima_underworld2_2.1.0.20"), "setup ultima underworld2 2.1.0.20",
-               "inline rename: separators become spaces but version dots stay")
-    checkEqual(T.spacesForSeparators("a.b"), "a b", "inline rename: a dot between letters becomes a space")
-
     checkEqual(T.borrowing("photo.png", into: "draft.txt", includeExtension: false), "photo.txt", "inline rename: copying keeps the extension")
     checkEqual(T.borrowing("photo.png", into: "draft.txt", includeExtension: true), "photo.png", "inline rename: Option copies the extension too")
     checkEqual(T.borrowing("photo.png", into: "draft", includeExtension: false), "photo", "inline rename: copying into an extensionless name")

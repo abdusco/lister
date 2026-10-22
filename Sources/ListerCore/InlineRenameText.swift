@@ -85,24 +85,6 @@ public enum InlineRenameText {
         }
     }
 
-    /// Ctrl+. : dots and underscores become spaces, except a dot with digits
-    /// on both sides ("2.1.0"). Applied to `text`, which is the selection.
-    public static func spacesForSeparators(_ text: String) -> String {
-        let characters = Array(text)
-        var result = ""
-        for (index, character) in characters.enumerated() {
-            if character == "_" {
-                result.append(" ")
-            } else if character == ".",
-                      !(index > 0 && characters[index - 1].isNumber && index + 1 < characters.count && characters[index + 1].isNumber) {
-                result.append(" ")
-            } else {
-                result.append(character)
-            }
-        }
-        return result
-    }
-
     /// Copies a neighbouring file's name over `current`. Without
     /// `includeExtension` only the stem is taken and `current`'s extension is
     /// kept.

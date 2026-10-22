@@ -412,7 +412,18 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         guard let cell = tableView.view(atColumn: tableView.column(withIdentifier: NSUserInterfaceItemIdentifier(DetailsColumn.name.rawValue)),
                                         row: row, makeIfNecessary: true) as? FileNameCell else { return false }
         cell.beginRename(commit: commit, cancel: cancel)
+        keepRowInView(row)
         return true
+    }
+
+    /// Holding Down through a run of rename rows must keep the edited row on
+    /// screen; scroll now and again once the editor has taken focus.
+    private func keepRowInView(_ row: Int) {
+        tableView.scrollToVisible(tableView.rect(ofRow: row))
+        DispatchQueue.main.async { [weak self] in
+            guard let self, row < self.tableView.numberOfRows else { return }
+            self.tableView.scrollToVisible(self.tableView.rect(ofRow: row))
+        }
     }
 
     /// Selects the items at these positions in the arranged item list.

@@ -181,6 +181,11 @@ final class FileListView: NSView, NSTableViewDataSource, NSTableViewDelegate, Pa
         tableView.layoutSubtreeIfNeeded()
         guard let cell = tableView.view(atColumn: 0, row: index, makeIfNecessary: true) as? FileNameCell else { return false }
         cell.beginRename(commit: commit, cancel: cancel)
+        tableView.scrollToVisible(tableView.rect(ofRow: index))
+        DispatchQueue.main.async { [weak self] in
+            guard let self, index < self.tableView.numberOfRows else { return }
+            self.tableView.scrollToVisible(self.tableView.rect(ofRow: index))
+        }
         return true
     }
     func selectRows(_ indexes: IndexSet) {
