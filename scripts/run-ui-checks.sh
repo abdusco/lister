@@ -329,6 +329,11 @@ check "eval select" $'ok\tSelect FILTER with an expression selects the matches'
 
 hkfix="$(mktemp -d)"
 echo x > "$hkfix/one.txt"
+output="$("$BIN" --function "Go $hkfix" --verify-focus-outline --settle 0.6 2>/dev/null)"
+echo "$output"
+refute "no focus outline check fails" $'FAIL\t'
+check "outline follows focus" $'ok\tthe outline moves to the other pane (switch 3)'
+check "outline on click" $'ok\tclicking the right pane outlines it'
 output="$("$BIN" --function "Go $hkfix" --verify-hotkeys --settle 0.6 2>/dev/null)"
 echo "$output"
 refute "no hotkey check fails" $'FAIL\t'

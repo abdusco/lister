@@ -1192,7 +1192,8 @@ final class PaneView: NSViewController {
     }
 
     func setActive(_ active: Bool) {
-        guard isActivePane != active else { return }
+        // No early exit on "unchanged": `activate()` flips the flag first, so the
+        // outline must be applied here regardless.
         isActivePane = active
         view.layer?.borderWidth = active ? 2 : 0
         view.layer?.cornerRadius = active ? 6 : 0
@@ -1202,6 +1203,9 @@ final class PaneView: NSViewController {
     }
 
     var isSource: Bool { isActivePane }
+
+    /// Test hook: whether the pane is drawn with the active outline.
+    var showsActiveOutline: Bool { (view.layer?.borderWidth ?? 0) > 0 }
 
     // MARK: - View mode / sorting / filtering
 

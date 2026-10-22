@@ -63,6 +63,7 @@ enum SelfTest {
         case verifyGrouping
         case verifyJobs
         case verifyHotkeys
+        case verifyFocusOutline
         case shootSettings(String)
         case verifySettings
         case verifySync
@@ -157,6 +158,8 @@ enum SelfTest {
                 options.steps.append(.verifyAttributes)
             case "--verify-sync":
                 options.steps.append(.verifySync)
+            case "--verify-focus-outline":
+                options.steps.append(.verifyFocusOutline)
             case "--verify-hotkeys":
                 options.steps.append(.verifyHotkeys)
             case "--verify-settings":
@@ -257,6 +260,8 @@ enum SelfTest {
                 verifySync(controller)
             case .shootSettings(let prefix):
                 shootSettings(prefix)
+            case .verifyFocusOutline:
+                verifyFocusOutline(controller)
             case .verifyHotkeys:
                 verifyHotkeys(controller)
             case .verifySettings:
@@ -911,6 +916,32 @@ enum SelfTest {
             grab.waitUntilExit()
         }
         window.close()
+    }
+
+    private static func verifyFocusOutline(_ controller: MainWindowController) {
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
+        var failed = false
+        func check(_ condition: Bool, _ message: String) {
+            print("\(condition ? "ok" : "FAIL")\t\(message)")
+            if !condition { failed = true }
+        }
+        func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3)) }
+        let panes = controller.allPanes()
+        func outlined() -> [Bool] { panes.map(\.showsActiveOutline) }
+        check(outlined().filter { $0 }.count == 1, "one pane has the outline at the start")
+        for round in 1...3 {
+            let before = outlined()
+            controller.goToOtherPane(nil)
+            settle()
+            check(outlined() == before.map { !$0 }, "the outline moves to the other pane (switch \(round))")
+        }
+        panes[0].activate()
+        settle()
+        check(outlined() == [true, false], "clicking the left pane outlines it")
+        panes[1].activate()
+        settle()
+        check(outlined() == [false, true], "clicking the right pane outlines it")
+        if failed { exit(1) }
     }
 
     private static func verifyHotkeys(_ controller: MainWindowController) {
