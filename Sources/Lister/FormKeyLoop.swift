@@ -85,7 +85,14 @@ enum FormKeyLoop {
         let inputs = controls(in: accessory)
         alert.window.autorecalculatesKeyViewLoop = false
         install(in: accessory, order: inputs + alert.buttons)
-        if let first = inputs.first { alert.window.initialFirstResponder = first }
+        if let first = inputs.first {
+            alert.window.initialFirstResponder = first
+            // `initialFirstResponder` is only consulted while the alert is being
+            // ordered in; make the first input the responder now as well, so a
+            // prompt is ready for typing the moment it appears.
+            alert.window.makeFirstResponder(first)
+            (first as? NSTextField)?.selectText(nil)
+        }
     }
 }
 

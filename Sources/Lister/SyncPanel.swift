@@ -60,6 +60,7 @@ final class SyncPanelController: NSView, NSTableViewDataSource, NSTableViewDeleg
         isHidden = false
         setShrunk(false)
         FormKeyLoop.install(in: self)
+        window?.makeFirstResponder(leftField)
         clearPlan()
     }
 

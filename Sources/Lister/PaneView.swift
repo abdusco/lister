@@ -1371,8 +1371,9 @@ final class PaneView: NSViewController {
         selectRows(IndexSet(items.enumerated().compactMap { extras.contains($0.element.url) ? $0.offset : nil }))
     }
 
-    func promptSelectPattern(_ action: SelectionPattern.Action) {
-        if Interaction.automaticAnswer != nil { return }
+    /// Builds the Select by Pattern prompt. Kept separate so the keyboard-focus
+    /// check can exercise the real alert without running it.
+    func makeSelectPatternAlert(_ action: SelectionPattern.Action) -> (alert: NSAlert, field: NSTextField) {
         let alert = NSAlert()
         alert.messageText = action == .remove ? "Deselect by Pattern" : "Select by Pattern"
         alert.informativeText = "Type part of a name, or a pattern such as *.jpg. Separate several with commas."
@@ -1380,10 +1381,15 @@ final class PaneView: NSViewController {
         alert.addButton(withTitle: "Cancel")
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
         alert.accessoryView = field
-        alert.window.initialFirstResponder = field
         FormKeyLoop.prepare(alert)
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        selectMatching(field.stringValue, action: action)
+        return (alert, field)
+    }
+
+    func promptSelectPattern(_ action: SelectionPattern.Action) {
+        if Interaction.automaticAnswer != nil { return }
+        let prompt = makeSelectPatternAlert(action)
+        guard prompt.alert.runModal() == .alertFirstButtonReturn else { return }
+        selectMatching(prompt.field.stringValue, action: action)
     }
 
     /// Deselects everything, which is Opus's `Select NONE`.

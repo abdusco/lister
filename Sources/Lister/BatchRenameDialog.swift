@@ -82,6 +82,7 @@ final class BatchRenameDialog: NSObject, NSTableViewDataSource, NSTableViewDeleg
 
     func runModal() -> Bool {
         let panel = makeWindow()
+        if let first = panel.initialFirstResponder { panel.makeFirstResponder(first) }
         let response = NSApp.runModal(for: panel)
         panel.orderOut(nil)
         return response == .OK && !hasProblem && !changes.isEmpty

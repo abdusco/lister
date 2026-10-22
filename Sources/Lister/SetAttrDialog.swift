@@ -125,6 +125,7 @@ final class SetAttrDialog: NSObject, NSWindowDelegate {
     func run() -> SetAttrRequest? {
         let panel = makeWindow()
         if let answer = Interaction.automaticAnswer { return answer ? request() : nil }
+        if let first = panel.initialFirstResponder { panel.makeFirstResponder(first) }
         let response = NSApp.runModal(for: panel)
         panel.orderOut(nil)
         guard response == .OK else { return nil }

@@ -376,6 +376,14 @@ check "checkbox toggle" $'ok\tcheckbox: CHECKBOXMODE=toggle enables it again'
 check "checkbox list" $'ok\tcheckbox: list mode also shows checkboxes'
 check "checkbox icons" $'ok\tcheckbox: icon mode also shows checkboxes'
 
+output="$("$BIN" --verify-popup-focus --settle 0.3 2>/dev/null)"
+echo "$output"
+refute "no popup focus check fails" $'FAIL\t'
+check "select pattern focus" $'ok\tSelect by Pattern focuses its first input'
+check "deselect pattern focus" $'ok\tDeselect by Pattern focuses its first input'
+check "go to folder focus" $'ok\tGo to Folder focuses its first input'
+check "confirm focus" $'ok\tInteraction.confirm focuses a prompt input'
+
 output="$("$BIN" --verify-command-palette --settle 0.3 2>/dev/null)"
 echo "$output"
 refute "no command palette check fails" $'FAIL\t'

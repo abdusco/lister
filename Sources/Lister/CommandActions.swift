@@ -327,7 +327,8 @@ extension MainWindowController: FileCommandActions {
         Preferences.shared.clearRecentFolders()
     }
 
-    @objc func goToFolder(_ sender: Any?) {
+    /// Builds the Go to Folder prompt so its first-input focus can be checked.
+    func makeGoToFolderAlert() -> (alert: NSAlert, field: NSTextField) {
         let alert = NSAlert()
         alert.messageText = "Go to Folder"
         alert.informativeText = "Enter a path. `~` expands to your home folder."
@@ -337,10 +338,14 @@ extension MainWindowController: FileCommandActions {
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 380, height: 24))
         field.stringValue = activePaneRef.directoryURL.path
         alert.accessoryView = field
-        alert.window.initialFirstResponder = field
         FormKeyLoop.prepare(alert)
+        return (alert, field)
+    }
 
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+    @objc func goToFolder(_ sender: Any?) {
+        let prompt = makeGoToFolderAlert()
+        let field = prompt.field
+        guard prompt.alert.runModal() == .alertFirstButtonReturn else { return }
         let raw = field.stringValue.trimmingCharacters(in: .whitespaces)
         guard !raw.isEmpty else { return }
 
