@@ -115,9 +115,67 @@ extension SelfTest {
             form.close()
         }
         let attrs = SetAttrDialog(items: [])
-        let alert = attrs.makeAlert()
-        audit(alert.window.contentView!, window: alert.window, name: "Attributes")
-        alert.window.orderOut(nil)
+        let attributesWindow = attrs.makeWindow()
+        audit(attributesWindow.contentView!, window: attributesWindow, name: "Attributes")
+        attributesWindow.setContentSize(attributesWindow.contentMinSize)
+        attributesWindow.contentView?.layoutSubtreeIfNeeded()
+        let attributeControls = FormKeyLoop.controls(in: attributesWindow.contentView!)
+        let visibleControls = attributeControls.filter { !$0.isHiddenOrHasHiddenAncestor }
+        check(visibleControls.allSatisfy {
+            let rect = $0.convert($0.bounds, to: attributesWindow.contentView)
+            return rect.width > 0 && rect.height > 0 && attributesWindow.contentView!.bounds.insetBy(dx: -1, dy: -1).contains(rect)
+        }, "Attributes: every control fits at minimum window size")
+        check(attributeControls.compactMap { $0 as? NSDatePicker }.allSatisfy { !$0.isEnabled },
+              "Attributes: timestamps stay disabled until explicitly selected")
+        if let modified = attributeControls.compactMap({ $0 as? NSButton }).first(where: { $0.title == "Set last modified time" }) {
+            modified.performClick(nil)
+            check(attributeControls.compactMap { $0 as? NSDatePicker }.last?.isEnabled == true,
+                  "Attributes: clicking the timestamp option enables its editor")
+        }
+        attributesWindow.orderOut(nil)
+
+        let fixture = FileManager.default.temporaryDirectory.appendingPathComponent("ListerAttributes-\(UUID().uuidString)")
+        do {
+            try FileManager.default.createDirectory(at: fixture, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: fixture) }
+            let files = [fixture.appendingPathComponent("first.txt"), fixture.appendingPathComponent("second.txt")]
+            for file in files { try Data("attributes".utf8).write(to: file) }
+            _ = AttributeEngine.setFinderComment("existing comment", on: files[0])
+            let dialog = SetAttrDialog(items: files)
+            let window = dialog.makeWindow()
+            defer { window.orderOut(nil) }
+            let controls = FormKeyLoop.controls(in: window.contentView!)
+            check(dialog.request().description == nil, "Attributes: mixed comments are preserved by default")
+            let oldAnswer = Interaction.automaticAnswer
+            Interaction.automaticAnswer = nil
+            DispatchQueue.main.async {
+                for title in ["Hidden", "Change Finder comment"] {
+                    controls.compactMap { $0 as? NSButton }.first { $0.title == title }?.performClick(nil)
+                }
+                controls.compactMap { $0 as? NSButton }.first { $0.title == "Apply Changes" }?.performClick(nil)
+            }
+            let request = dialog.run()
+            Interaction.automaticAnswer = oldAnswer
+            check(request?.description == "", "Attributes: Apply can explicitly clear mixed comments")
+            if let request {
+                let report = AttributeEngine.apply(request, to: files)
+                check(report.failures.isEmpty && files.allSatisfy(AttributeEngine.isHidden),
+                      "Attributes: clicked controls apply to every selected file")
+                check(files.allSatisfy { AttributeEngine.finderComment(of: $0) == nil },
+                      "Attributes: comments are cleared on every selected file")
+                var reveal = SetAttrRequest()
+                reveal.turnOff = "h"
+                _ = AttributeEngine.apply(reveal, to: [files[0]])
+                let mixed = SetAttrDialog(items: files)
+                let mixedWindow = mixed.makeWindow()
+                defer { mixedWindow.orderOut(nil) }
+                check(!mixed.request().turnOn.contains("h") && !mixed.request().turnOff.contains("h"),
+                      "Attributes: mixed hidden flags are unchanged until chosen")
+                let hidden = FormKeyLoop.controls(in: mixedWindow.contentView!).compactMap { $0 as? NSButton }.first { $0.title == "Hidden" }
+                hidden?.performClick(nil)
+                check(mixed.request().turnOn.contains("h"), "Attributes: clicking a mixed attribute enables it")
+            } else { check(false, "Attributes: Apply returns the edited request") }
+        } catch { check(false, "Attributes fixture: \(error.localizedDescription)") }
 
         let prompt = NSAlert()
         prompt.messageText = "Form navigation test"

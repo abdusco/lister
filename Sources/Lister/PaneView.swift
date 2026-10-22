@@ -1309,14 +1309,16 @@ final class PaneView: NSViewController {
             change = chosen
         }
         let final = change
+        guard final.changesAnything else { return }
         runArchiveJob({
             let report = AttributeEngine.apply(final, to: targets)
-            if let first = report.failures.first { throw AttributeFailure(message: first) }
-        }, then: { [weak self] in self?.reload() })
+            if !report.failures.isEmpty { throw AttributeFailure(message: report.failures.joined(separator: "\n")) }
+        }, failureTitle: "Some attributes could not be changed", then: { [weak self] in self?.reload() })
     }
 
     /// Runs archive work off the main thread; a failure shows its reason.
-    func runArchiveJob(_ work: @escaping @Sendable () throws -> Void, then finish: @escaping () -> Void) {
+    func runArchiveJob(_ work: @escaping @Sendable () throws -> Void,
+                       failureTitle: String = "The archive operation failed", then finish: @escaping () -> Void) {
         statusBar.update(message: "Working…")
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             var failure: Error?
@@ -1328,7 +1330,7 @@ final class PaneView: NSViewController {
                         self?.archiveFailure = outcome.localizedDescription
                         if Interaction.automaticAnswer == nil {
                             let alert = NSAlert()
-                            alert.messageText = "The archive operation failed"
+                            alert.messageText = failureTitle
                             alert.informativeText = outcome.localizedDescription
                             alert.runModal()
                         }
