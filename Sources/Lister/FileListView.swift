@@ -818,7 +818,7 @@ final class FileNameCell: NSTableCellView {
     required init?(coder: NSCoder) { fatalError("not used") }
 
     private let disclosure = NSButton()
-    private let checkButton = ImmediateCheckboxButton(checkboxWithTitle: "", target: nil, action: nil)
+    private let checkButton = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     private let dots = TagDotsView()
     private var iconLeading: NSLayoutConstraint!
     private var disclosureLeading: NSLayoutConstraint!

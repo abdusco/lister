@@ -152,17 +152,6 @@ class ActivatingTableView: NSTableView, PaneActivating {
     }
 }
 
-/// A checkbox that changes state as soon as the mouse goes down. AppKit's
-/// standard button waits for mouse-up, which makes rapid checkbox selection in
-/// a file display feel unresponsive.
-final class ImmediateCheckboxButton: NSButton {
-    override func mouseDown(with event: NSEvent) {
-        guard isEnabled else { return }
-        state = state == .on ? .off : .on
-        sendAction(action, to: target)
-    }
-}
-
 /// Copy, cut and paste reach the file displays through the responder chain, so
 /// the same menu items still work in text fields.
 enum PaneClipboardCommands {

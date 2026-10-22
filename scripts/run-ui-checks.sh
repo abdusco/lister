@@ -371,7 +371,7 @@ check "selection to checkboxes" $'ok\tcheckbox: Selection to Checkboxes copies t
 check "checkbox off clears" $'ok\tcheckbox: turning it off clears the checks'
 check "checkbox off selects" $'ok\tcheckbox: turning it off selects the checked items'
 check "checkbox hidden" $'ok\tcheckbox: the checkboxes disappear'
-check "checkbox mouse down" $'ok\tcheckbox: a checkbox toggles on mouse-down, not mouse-up'
+check "checkbox click" $'ok\tcheckbox: a checkbox click toggles it and sends its action'
 check "checkbox toggle" $'ok\tcheckbox: CHECKBOXMODE=toggle enables it again'
 check "checkbox before switch" $'ok\tcheckbox: the row is checked before switching views'
 check "checkbox list" $'ok\tcheckbox: list mode also shows checkboxes'

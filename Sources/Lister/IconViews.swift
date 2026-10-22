@@ -492,7 +492,7 @@ final class IconItem: NSCollectionViewItem {
     private let label = NSTextField(labelWithString: "")
     private let selectionBackground = NSView()
     private let previewEdge = NSView()
-    private let checkButton = ImmediateCheckboxButton(checkboxWithTitle: "", target: nil, action: nil)
+    private let checkButton = NSButton(checkboxWithTitle: "", target: nil, action: nil)
 
     var onActivate: (() -> Void)?
     var onContextAction: ((PaneAction) -> Void)?

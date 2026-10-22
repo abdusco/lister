@@ -63,15 +63,14 @@ extension SelfTest {
               "checkbox: turning it off selects the checked items")
         check(cell()?.checkboxVisibleForTesting == false, "checkbox: the checkboxes disappear")
 
+        // The checkbox is a standard AppKit button again, so it actuates on
+        // mouse-up like every other control in the window.
         let probe = CheckboxActionProbe()
-        let button = ImmediateCheckboxButton(checkboxWithTitle: "", target: probe,
-                                             action: #selector(CheckboxActionProbe.fire(_:)))
-        let event = NSEvent.mouseEvent(with: .leftMouseDown, location: .zero, modifierFlags: [],
-                                       timestamp: 0, windowNumber: controller.window?.windowNumber ?? 0,
-                                       context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
-        button.mouseDown(with: event)
+        let button = NSButton(checkboxWithTitle: "", target: probe,
+                              action: #selector(CheckboxActionProbe.fire(_:)))
+        button.performClick(nil)
         check(button.state == .on && probe.fired,
-              "checkbox: a checkbox toggles on mouse-down, not mouse-up")
+              "checkbox: a checkbox click toggles it and sends its action")
 
         _ = runner.run("Set CHECKBOXMODE=toggle")
         check(pane.isShowingCheckboxes, "checkbox: CHECKBOXMODE=toggle enables it again")
