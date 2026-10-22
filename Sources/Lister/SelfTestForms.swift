@@ -10,10 +10,18 @@ extension SelfTest {
         }
         let infoURLs = [URL(fileURLWithPath: "/tmp/first.txt"),
                         URL(fileURLWithPath: "/tmp/quotes\" and\nnewline.txt")]
-        let infoPaths = FinderInfo.event(for: infoURLs).paramDescriptor(forKeyword: AEKeyword(keyDirectObject))?.atIndex(1)
+        let displayBounds: [Int32] = [-1440, 25, 0, 875]
+        let infoParameters = FinderInfo.event(for: infoURLs, screenBounds: displayBounds).paramDescriptor(forKeyword: AEKeyword(keyDirectObject))
+        let infoPaths = infoParameters?.atIndex(1)
         check(infoPaths?.numberOfItems == 2 && infoPaths?.atIndex(1)?.stringValue == infoURLs[0].path
               && infoPaths?.atIndex(2)?.stringValue == infoURLs[1].path,
               "Get Info passes every selected path without source interpolation")
+        check((1...4).map { infoParameters?.atIndex(2)?.atIndex($0)?.int32Value ?? 0 } == displayBounds,
+              "Get Info passes the active display's usable bounds to Finder")
+        check(FinderInfo.screenBounds(for: NSRect(x: -1440, y: 25, width: 1440, height: 850), desktopTop: 900) == displayBounds,
+              "Get Info converts left-hand displays to Finder coordinates")
+        check(FinderInfo.screenBounds(for: NSRect(x: 0, y: 925, width: 1440, height: 850), desktopTop: 900) == [0, -875, 1440, -25],
+              "Get Info converts upper displays to Finder coordinates")
         var scriptError: NSDictionary?
         check(NSAppleScript(source: FinderInfo.source)?.compileAndReturnError(&scriptError) == true,
               "Get Info's in-process Finder script compiles")
