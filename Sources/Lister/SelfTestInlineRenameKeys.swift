@@ -60,14 +60,16 @@ extension SelfTest {
         editor()?.string = "x.txt"
 
         press(down)
+        check(editor()?.string == "b.txt", "inline keys: Down moves the editor to the next file at once")
         settle()
         check(fm.fileExists(atPath: root.appendingPathComponent("x.txt").path), "inline keys: Down commits the name")
-        check(editor()?.string == "b.txt", "inline keys: Down moves the editor to the next file")
+        check(editor()?.string == "b.txt", "inline keys: the editor survives the rename's reload")
 
+        press(up, [.control, .shift])
+        check(editor()?.string == "x.txt", "inline keys: Control-Shift-Up copies the previous file's new name")
+        press(down, [.control, .shift])
         press(down, [.control, .shift])
         check(editor()?.string == "c.txt", "inline keys: Control-Shift-Down copies the next file's name")
-        press(down, [.control, .shift])
-        check(editor()?.string == "x.txt", "inline keys: repeating walks further down the list")
         press(home, [.control, .shift])
         check(editor()?.string == "b.txt", "inline keys: Control-Shift-Home restores the original name")
         press(up, .control)

@@ -106,6 +106,7 @@ final class ListerWindow: NSWindow {
     var onFilterShortcut: ((NSEvent) -> Bool)?
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if InlineRenamer.handleKeyEquivalent(event) { return true }
         if onFilterShortcut?(event) == true { return true }
         return super.performKeyEquivalent(with: event)
     }

@@ -728,6 +728,14 @@ final class PaneView: NSViewController {
 
     private func applyListing() {
         guard let listing else { return }
+        // A rebuilt table would destroy the open editor; the rename's own
+        // reload arrives while the next row is already being edited.
+        if inlineRenameActive {
+            listingDeferred = true
+            return
+        }
+        listingDeferred = false
+        inlineRenamedNames.removeAll()
         updatePathBar()
 
         detailsView.setLocationVisible(flatView != .off || isShowingCollection)
@@ -2102,6 +2110,19 @@ final class PaneView: NSViewController {
     /// Remaining items in a Batch Inline Rename run.
     private var batchInlineQueue: [FileItem] = []
     private var pendingBatchInlineAdvance = false
+    private var listingDeferred = false
+    /// New names given during a run of Up/Down moves, before the listing shows them.
+    private var inlineRenamedNames: [String: String] = [:]
+    /// The row Up/Down/Tab asked to edit next, picked up when the commit runs.
+    private var inlineChainNext: FileItem?
+
+    private func flushDeferredListing() {
+        guard listingDeferred else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.listingDeferred, !self.inlineRenameActive else { return }
+            self.applyListing()
+        }
+    }
 
     /// Renames several selected items one after another in their rows. Each
     /// accepted name advances to the next item; Escape stops the run.
@@ -2165,12 +2186,15 @@ final class PaneView: NSViewController {
         let proceed: () -> Void = finished ?? { [weak self] in self?.queueBatchInlineAdvance() }
         let commit: (String) -> Void = { [weak self] text in
             guard let self else { return }
+            let next = self.inlineChainNext
+            self.inlineChainNext = nil
             self.inlineRenameActive = false
             self.focusContent()
             let name = text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !name.isEmpty, name != item.name else {
                 self.resumeDeferredExternalRefresh()
                 proceed()
+                if let next { self.beginInlineRename(next) } else { self.flushDeferredListing() }
                 return
             }
             Preferences.shared.recordInlineRenameName(name)
@@ -2190,15 +2214,19 @@ final class PaneView: NSViewController {
                 }
                 return
             }
-            self.pendingSelection = [target]
+            if next == nil { self.pendingSelection = [target] }
+            self.inlineRenamedNames[item.name] = name
             self.runOperation(FileOperationRequest(kind: .rename, sources: [item.url], newName: name, policy: .stop),
                               completion: proceed)
+            if let next { self.beginInlineRename(next) }
         }
         let cancel: () -> Void = { [weak self] in
             self?.batchInlineQueue.removeAll()
+            self?.inlineChainNext = nil
             self?.inlineRenameActive = false
             self?.focusContent()
             self?.resumeDeferredExternalRefresh()
+            self?.flushDeferredListing()
         }
         if viewMode == .columns {
             InlineRenamer.neighbors = nil
@@ -2213,11 +2241,13 @@ final class PaneView: NSViewController {
             InlineRenamer.neighbors = InlineRenamer.Neighbors(
                 item: { [weak self] offset in
                     guard let self, let i = neighbour(offset) else { return nil }
-                    return (self.allItems[i].name, self.allItems[i].isDirectory)
+                    let neighbor = self.allItems[i]
+                    return (self.inlineRenamedNames[neighbor.name] ?? neighbor.name, neighbor.isDirectory)
                 },
                 move: { [weak self] offset in
                     guard let self, let i = neighbour(offset) else { return false }
-                    self.batchInlineQueue = [self.allItems[i]]
+                    self.batchInlineQueue.removeAll()
+                    self.inlineChainNext = self.allItems[i]
                     return true
                 })
         }
