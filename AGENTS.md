@@ -20,6 +20,9 @@ the next task.
 - Preserve the stable bundle id (`dev.abdus.app.lister`) and signing setup. See
   `docs/signing.md`.
 - Commit each feature or fix separately. Do not mix unrelated changes.
+- Write commit messages in Conventional Commits style: `type: lowercase summary`
+  with no trailing period (`feat`, `fix`, `perf`, `test`, `docs`, `refactor`,
+  `chore`), matching `git log`.
 
 ## Build and check
 
