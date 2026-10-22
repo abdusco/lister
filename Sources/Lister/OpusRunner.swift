@@ -268,6 +268,10 @@ final class OpusRunner {
             pane.changeAttributes(request, urls: urls)
             report.performed.append(command.name)
 
+        case "prefs":
+            PreferencesWindow.present(page: command.value(of: "PAGE") ?? command.positional.first)
+            report.performed.append(command.name)
+
         case "select":
             executeSelect(command, pane: pane, into: &report)
 

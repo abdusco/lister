@@ -1,106 +1,160 @@
 import AppKit
 import ListerCore
 
-/// Modeless settings window.
+/// The Settings window: Opus's Preferences, cut down to the pages that have
+/// something behind them here. See `docs/settings-survey.md` for what Opus has
+/// and what was left out.
 ///
-/// Preferences are written straight to `UserDefaults`, and panes pick the
-/// changes up through `syncPreferences()`.
+/// Settings are written straight to `UserDefaults` as they change, so there is
+/// no Apply or OK: changes are pushed into every open window immediately, as on
+/// the Opus pages that carry the auto-apply mark.
 final class PreferencesWindow: NSWindowController {
     private static var shared: PreferencesWindow?
 
-    private let showHidden = NSButton(checkboxWithTitle: "Show hidden files", target: nil, action: nil)
-    private let foldersFirst = NSButton(checkboxWithTitle: "Folders before files", target: nil, action: nil)
-    private let caseSensitive = NSButton(checkboxWithTitle: "Case-sensitive sorting", target: nil, action: nil)
-    private let folderSizes = NSButton(checkboxWithTitle: "Show folder sizes", target: nil, action: nil)
-    private let confirmDelete = NSButton(checkboxWithTitle: "Ask before deleting", target: nil, action: nil)
-    private let hideSidebar = NSButton(checkboxWithTitle: "Hide sidebar by default on new windows", target: nil, action: nil)
-    private let favouritesView = NSTextView()
+    static let tabs: [(id: String, title: String, symbol: String)] = [
+        ("general", "General", "gearshape"),
+        ("favourites", "Favourites", "star"),
+        ("saved", "Saved", "tray.full"),
+        ("hotkeys", "Hotkeys", "keyboard"),
+    ]
 
-    static func present() {
+    private let tabController = NSTabViewController()
+
+    /// Opens Settings, optionally on a page (`Prefs PAGE=` in Opus).
+    static func present(page: String? = nil) {
         let controller = shared ?? PreferencesWindow()
         shared = controller
-        controller.reload()
+        if let page, let index = tabs.firstIndex(where: { $0.id == page.lowercased() }) {
+            controller.tabController.selectedTabViewItemIndex = index
+        }
         controller.window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    static var current: PreferencesWindow? { shared }
+
+    var selectedPage: String { Self.tabs[max(tabController.selectedTabViewItemIndex, 0)].id }
+
+    func viewController(for page: String) -> NSViewController? {
+        guard let index = Self.tabs.firstIndex(where: { $0.id == page }) else { return nil }
+        return tabController.tabViewItems[index].viewController
+    }
+
     init() {
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 420),
-                              styleMask: [.titled, .closable],
-                              backing: .buffered,
-                              defer: false)
+        tabController.tabStyle = .toolbar
+        for tab in Self.tabs {
+            let controller: NSViewController
+            switch tab.id {
+            case "general": controller = GeneralSettingsViewController()
+            case "favourites": controller = FavouritesSettingsViewController()
+            case "saved": controller = SavedSettingsViewController()
+            default: controller = HotkeysViewController()
+            }
+            controller.title = tab.title
+            let item = NSTabViewItem(viewController: controller)
+            item.label = tab.title
+            item.image = NSImage(systemSymbolName: tab.symbol, accessibilityDescription: tab.title)
+            tabController.addTabViewItem(item)
+        }
+        let window = NSWindow(contentViewController: tabController)
         window.title = "Settings"
+        window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
         super.init(window: window)
-        build()
+        window.center()
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    private func build() {
-        guard let window else { return }
-
-        let generalTitle = header("General")
-        let viewTitle = header("Listing")
-
-        for checkbox in [showHidden, foldersFirst, caseSensitive, folderSizes, confirmDelete, hideSidebar] {
-            checkbox.target = self
-            checkbox.action = #selector(apply)
+    /// Pushes changed preferences into every open window so nothing needs a relaunch.
+    static func pushToWindows() {
+        let preferences = Preferences.shared
+        for window in NSApp.windows {
+            guard let controller = window.windowController as? MainWindowController else { continue }
+            controller.toggleSidebarIfNeeded(preferences)
+            for pane in controller.allPanes() { pane.syncPreferences() }
         }
-
-        let generalGrid = NSGridView(views: [
-            [showHidden],
-            [foldersFirst],
-            [caseSensitive],
-            [folderSizes],
-            [confirmDelete],
-            [hideSidebar],
-        ])
-        generalGrid.rowSpacing = 6
-        generalGrid.columnSpacing = 8
-        generalGrid.column(at: 0).xPlacement = .leading
-
-        let favouritesTitle = header("Favourites")
-        let hint = NSTextField(wrappingLabelWithString: "One folder path per line. These appear at the top of the sidebar.")
-        hint.font = .systemFont(ofSize: 11)
-        hint.textColor = .secondaryLabelColor
-
-        let scroll = NSScrollView()
-        scroll.hasVerticalScroller = true
-        scroll.borderType = .bezelBorder
-        scroll.translatesAutoresizingMaskIntoConstraints = false
-        scroll.heightAnchor.constraint(equalToConstant: 110).isActive = true
-
-        favouritesView.isEditable = true
-        favouritesView.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
-        favouritesView.autoresizingMask = [.width]
-        scroll.documentView = favouritesView
-
-        let stack = NSStackView(views: [generalTitle, generalGrid,
-                                        viewTitle, favouritesTitle, hint, scroll])
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 8
-        stack.edgeInsets = NSEdgeInsets(top: 16, left: 20, bottom: 16, right: 20)
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        stack.setHuggingPriority(.defaultLow, for: .horizontal)
-        stack.setCustomSpacing(16, after: generalGrid)
-
-        let content = NSView()
-        content.addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: content.topAnchor),
-            stack.bottomAnchor.constraint(equalTo: content.bottomAnchor),
-            stack.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-        ])
-        window.contentView = content
     }
+}
 
-    private func header(_ title: String) -> NSTextField {
+// MARK: - Layout helpers
+
+private enum SettingsLayout {
+    static func header(_ title: String) -> NSTextField {
         let label = NSTextField(labelWithString: title)
         label.font = .boldSystemFont(ofSize: 13)
         return label
     }
+
+    static func note(_ text: String) -> NSTextField {
+        let label = NSTextField(wrappingLabelWithString: text)
+        label.font = .systemFont(ofSize: 11)
+        label.textColor = .secondaryLabelColor
+        return label
+    }
+
+    /// A page: the views stacked from the top with equal side padding, the width
+    /// following the window.
+    static func page(_ views: [NSView], size: NSSize) -> NSView {
+        let stack = NSStackView(views: views)
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 8
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        for (index, view) in views.enumerated() where index > 0 {
+            if let label = view as? NSTextField, label.font == .boldSystemFont(ofSize: 13) {
+                stack.setCustomSpacing(18, after: views[index - 1])
+            }
+        }
+        let root = NSView(frame: NSRect(origin: .zero, size: size))
+        root.addSubview(stack)
+        let margin: CGFloat = 20
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: root.topAnchor, constant: margin),
+            stack.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: margin),
+            stack.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -margin),
+            stack.bottomAnchor.constraint(lessThanOrEqualTo: root.bottomAnchor, constant: -margin),
+        ])
+        for view in views where view is NSScrollView || view is NSStackView && view !== stack {
+            view.trailingAnchor.constraint(equalTo: stack.trailingAnchor).isActive = true
+        }
+        return root
+    }
+}
+
+// MARK: - General
+
+final class GeneralSettingsViewController: NSViewController {
+    private let showHidden = NSButton(checkboxWithTitle: "Show hidden files", target: nil, action: nil)
+    private let foldersFirst = NSButton(checkboxWithTitle: "Folders before files", target: nil, action: nil)
+    private let caseSensitive = NSButton(checkboxWithTitle: "Case-sensitive sorting", target: nil, action: nil)
+    private let folderSizes = NSButton(checkboxWithTitle: "Show folder sizes", target: nil, action: nil)
+    private let expandable = NSButton(checkboxWithTitle: "Open folders in place in the Details view (expandable folders)", target: nil, action: nil)
+    private let confirmDelete = NSButton(checkboxWithTitle: "Ask before deleting", target: nil, action: nil)
+
+    override func loadView() {
+        let controls = [showHidden, foldersFirst, caseSensitive, folderSizes, expandable, confirmDelete]
+        for control in controls {
+            control.target = self
+            control.action = #selector(apply)
+        }
+        let listing = NSStackView(views: [showHidden, foldersFirst, caseSensitive, folderSizes, expandable])
+        listing.orientation = .vertical
+        listing.alignment = .leading
+        listing.spacing = 6
+        let operations = NSStackView(views: [confirmDelete])
+        operations.orientation = .vertical
+        operations.alignment = .leading
+        let size = NSSize(width: 520, height: 230)
+        let page = SettingsLayout.page([SettingsLayout.header("File Displays"), listing,
+                                        SettingsLayout.header("File Operations"), operations,
+                                        SettingsLayout.note("Changes apply to every open window straight away.")],
+                                       size: size)
+        view = page
+        preferredContentSize = size
+        reload()
+    }
+
+    override func viewWillAppear() { reload() }
 
     private func reload() {
         let preferences = Preferences.shared
@@ -108,9 +162,8 @@ final class PreferencesWindow: NSWindowController {
         foldersFirst.state = preferences.foldersFirst ? .on : .off
         caseSensitive.state = preferences.caseSensitiveSort ? .on : .off
         folderSizes.state = preferences.calculateFolderSizes ? .on : .off
+        expandable.state = preferences.expandableFolders ? .on : .off
         confirmDelete.state = preferences.confirmDelete ? .on : .off
-        hideSidebar.state = .off
-        favouritesView.string = preferences.favourites.joined(separator: "\n")
     }
 
     @objc private func apply() {
@@ -119,23 +172,200 @@ final class PreferencesWindow: NSWindowController {
         preferences.foldersFirst = foldersFirst.state == .on
         preferences.caseSensitiveSort = caseSensitive.state == .on
         preferences.calculateFolderSizes = folderSizes.state == .on
+        preferences.expandableFolders = expandable.state == .on
         preferences.confirmDelete = confirmDelete.state == .on
+        PreferencesWindow.pushToWindows()
+    }
 
-        let lines = favouritesView.string
-            .split(separator: "\n")
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-        if !lines.isEmpty {
-            preferences.favourites = lines.map { PathUtil.normalize(path: $0).path }
-        }
+    /// Test hook: flips a control as a click would.
+    func click(_ name: String) {
+        let box: NSButton? = ["hidden": showHidden, "expandable": expandable, "confirm": confirmDelete][name]
+        guard let box else { return }
+        _ = view
+        box.state = box.state == .on ? .off : .on
+        apply()
+    }
+}
 
-        // Push changes into every open window so nothing needs a relaunch.
+// MARK: - Favourites
+
+final class FavouritesSettingsViewController: NSViewController, NSTextViewDelegate {
+    private let textView = NSTextView()
+
+    override func loadView() {
+        let scroll = NSScrollView()
+        scroll.hasVerticalScroller = true
+        scroll.borderType = .bezelBorder
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 160).isActive = true
+        textView.isEditable = true
+        textView.isRichText = false
+        textView.isAutomaticQuoteSubstitutionEnabled = false
+        textView.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+        textView.autoresizingMask = [.width]
+        textView.delegate = self
+        scroll.documentView = textView
+        let size = NSSize(width: 520, height: 300)
+        view = SettingsLayout.page([SettingsLayout.header("Favourites"),
+                                    SettingsLayout.note("One folder path per line. They appear at the top of the sidebar."),
+                                    scroll], size: size)
+        preferredContentSize = size
+        reload()
+    }
+
+    override func viewWillAppear() { reload() }
+
+    private func reload() { textView.string = Preferences.shared.favourites.joined(separator: "\n") }
+
+    func textDidChange(_ notification: Notification) { commit() }
+
+    /// Saves the list and refreshes the sidebars.
+    func commit() {
+        let lines = textView.string.split(separator: "\n")
+            .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        Preferences.shared.favourites = lines.map { PathUtil.normalize(path: $0).path }
         for window in NSApp.windows {
-            guard let controller = window.windowController as? MainWindowController else { continue }
-            controller.toggleSidebarIfNeeded(preferences)
-            for pane in controller.allPanes() {
-                pane.syncPreferences()
-            }
+            (window.windowController as? MainWindowController)?.reloadSidebar()
         }
     }
+
+    func setText(_ text: String) { _ = view; textView.string = text; commit() }
+}
+
+// MARK: - Saved
+
+/// The things the person has saved by name, with a way to delete them: saved
+/// filters, rename presets and the remembered folder formats.
+final class SavedSettingsViewController: NSViewController {
+    private let filters = NameListView(title: "Saved filters", note: "Applied by typing ?name in a filter field.")
+    private let presets = NameListView(title: "Rename presets", note: "Chosen from the Rename dialog or with Rename PRESET=name.")
+    private let formatsLabel = NSTextField(labelWithString: "")
+    private let clearFormats = NSButton(title: "Forget Folder Formats", target: nil, action: nil)
+
+    override func loadView() {
+        filters.onRemove = { [weak self] name in
+            var all = Preferences.shared.savedFilters
+            all[name] = nil
+            Preferences.shared.savedFilters = all
+            self?.reload()
+        }
+        presets.onRemove = { [weak self] name in
+            var all = Preferences.shared.renamePresets
+            all[name] = nil
+            Preferences.shared.renamePresets = all
+            self?.reload()
+        }
+        clearFormats.target = self
+        clearFormats.action = #selector(forgetFormats)
+        formatsLabel.textColor = .secondaryLabelColor
+        formatsLabel.font = .systemFont(ofSize: 11)
+        let formats = NSStackView(views: [clearFormats, formatsLabel])
+        formats.orientation = .horizontal
+        formats.spacing = 10
+        let size = NSSize(width: 520, height: 420)
+        view = SettingsLayout.page([filters.view, presets.view,
+                                    SettingsLayout.header("Folder formats"), formats,
+                                    SettingsLayout.note("Lister remembers the view, sort and grouping of the last 200 folders you changed.")],
+                                   size: size)
+        for list in [filters.view, presets.view] {
+            list.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20).isActive = true
+        }
+        preferredContentSize = size
+        reload()
+    }
+
+    override func viewWillAppear() { reload() }
+
+    func reload() {
+        filters.names = Preferences.shared.savedFilters.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        presets.names = Preferences.shared.renamePresets.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        let count = Preferences.shared.autoFormats.count
+        formatsLabel.stringValue = "\(count) remembered"
+        clearFormats.isEnabled = count > 0
+    }
+
+    @objc private func forgetFormats() {
+        let alert = NSAlert()
+        alert.messageText = "Forget the remembered folder formats?"
+        alert.informativeText = "Folders go back to the view and sort you have now."
+        alert.addButton(withTitle: "Forget")
+        alert.addButton(withTitle: "Cancel")
+        guard Interaction.confirm(alert) else { return }
+        forgetFormatsNow()
+    }
+
+    func forgetFormatsNow() {
+        Preferences.shared.autoFormats = AutoFolderFormats()
+        reload()
+    }
+
+    func removeFilter(_ name: String) { _ = view; filters.removeNamed(name) }
+    var filterNames: [String] { _ = view; return filters.names }
+}
+
+/// A titled list of names with a Remove button.
+final class NameListView: NSObject, NSTableViewDataSource, NSTableViewDelegate {
+    var names: [String] = [] { didSet { table.reloadData(); removeButton.isEnabled = table.selectedRow >= 0 } }
+    var onRemove: ((String) -> Void)?
+    private let table = NSTableView()
+    private let removeButton = NSButton(title: "Remove", target: nil, action: nil)
+    let view: NSStackView
+
+    init(title: String, note: String) {
+        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("name"))
+        table.addTableColumn(column)
+        table.headerView = nil
+        table.rowHeight = 20
+        table.usesAlternatingRowBackgroundColors = true
+        let scroll = NSScrollView()
+        scroll.documentView = table
+        scroll.hasVerticalScroller = true
+        scroll.borderType = .bezelBorder
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        scroll.heightAnchor.constraint(equalToConstant: 90).isActive = true
+        let hint = SettingsLayout.note(note)
+        view = NSStackView(views: [SettingsLayout.header(title), scroll, NSStackView(views: [removeButton, hint])])
+        super.init()
+        table.dataSource = self
+        table.delegate = self
+        removeButton.target = self
+        removeButton.action = #selector(removeSelected)
+        removeButton.isEnabled = false
+        view.orientation = .vertical
+        view.alignment = .leading
+        view.spacing = 6
+        scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor).isActive = true
+        if let row = view.arrangedSubviews.last as? NSStackView {
+            row.orientation = .horizontal
+            row.spacing = 10
+        }
+    }
+
+    func numberOfRows(in tableView: NSTableView) -> Int { max(names.count, 1) }
+
+    func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { !names.isEmpty }
+
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        let label = NSTextField(labelWithString: names.isEmpty ? "None saved" : names[row])
+        label.font = .systemFont(ofSize: 12)
+        label.textColor = names.isEmpty ? .tertiaryLabelColor : .labelColor
+        label.translatesAutoresizingMaskIntoConstraints = false
+        let cell = NSTableCellView()
+        cell.addSubview(label)
+        NSLayoutConstraint.activate([
+            label.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 4),
+            label.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -4),
+            label.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+        ])
+        return cell
+    }
+
+    func tableViewSelectionDidChange(_ notification: Notification) { removeButton.isEnabled = table.selectedRow >= 0 }
+
+    @objc private func removeSelected() {
+        guard table.selectedRow >= 0, table.selectedRow < names.count else { return }
+        onRemove?(names[table.selectedRow])
+    }
+
+    func removeNamed(_ name: String) { onRemove?(name) }
 }

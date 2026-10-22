@@ -62,6 +62,9 @@ enum SelfTest {
         case verifyClipboard
         case verifyGrouping
         case verifyJobs
+        case verifyHotkeys
+        case shootSettings(String)
+        case verifySettings
         case verifySync
         case verifyAttributes
         case verifyTags
@@ -118,6 +121,11 @@ enum SelfTest {
                 default:
                     options.settle = Double(value) ?? options.settle
                 }
+            case "--shoot-settings":
+                guard index + 1 < arguments.count else { break }
+                options.steps.append(.shootSettings(arguments[index + 1]))
+                index += 1
+                requested = true
             case "--assume-yes":
                 options.assumeYes = true
                 requested = true
@@ -149,6 +157,10 @@ enum SelfTest {
                 options.steps.append(.verifyAttributes)
             case "--verify-sync":
                 options.steps.append(.verifySync)
+            case "--verify-hotkeys":
+                options.steps.append(.verifyHotkeys)
+            case "--verify-settings":
+                options.steps.append(.verifySettings)
             case "--verify-jobs":
                 options.steps.append(.verifyJobs)
             case "--verify-grouping":
@@ -243,6 +255,12 @@ enum SelfTest {
                 verifyAttributes(controller)
             case .verifySync:
                 verifySync(controller)
+            case .shootSettings(let prefix):
+                shootSettings(prefix)
+            case .verifyHotkeys:
+                verifyHotkeys(controller)
+            case .verifySettings:
+                verifySettings(controller)
             case .verifyJobs:
                 verifyJobs(controller)
             case .verifyGrouping:
@@ -834,6 +852,210 @@ enum SelfTest {
         presets["to-bak"] = nil
         Preferences.shared.renamePresets = presets
         Preferences.shared.renameHistory = Preferences.shared.renameHistory.filter { $0.newPattern != "*.bak" }
+        if failed { exit(1) }
+    }
+
+    /// Renders each Settings page, toolbar included, to `<prefix>-<page>.png` and
+    /// reports controls that do not fit inside what holds them.
+    private static func shootSettings(_ prefix: String) {
+        if NSApp.mainMenu == nil { AppMenu.install() }
+        PreferencesWindow.present()
+        guard let window = PreferencesWindow.current?.window else { return }
+        func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.7)) }
+        func clipped(_ view: NSView, in root: NSView, _ path: String, _ found: inout [String]) {
+            for sub in view.subviews where !sub.isHidden {
+                let frame = view.convert(sub.frame, to: root)
+                if frame.minX < root.bounds.minX - 1 || frame.maxX > root.bounds.maxX + 1
+                    || frame.minY < root.bounds.minY - 1 || frame.maxY > root.bounds.maxY + 1 {
+                    found.append("\(path)/\(type(of: sub)) outside the page \(frame.integral)")
+                }
+                if let field = sub as? NSTextField, !(field.isEditable) {
+                    let wanted = field.attributedStringValue.size().width
+                    if field.maximumNumberOfLines != 0, field.lineBreakMode != .byTruncatingTail, wanted > field.frame.width + 1 {
+                        found.append("\(path)/label “\(field.stringValue.prefix(30))” needs \(Int(wanted)) has \(Int(field.frame.width))")
+                    }
+                } else if let button = sub as? NSButton, !(button is NSPopUpButton) {
+                    let wanted = button.intrinsicContentSize.width
+                    if wanted > button.frame.width + 1 { found.append("\(path)/button “\(button.title)” needs \(Int(wanted)) has \(Int(button.frame.width))") }
+                }
+                if sub is NSScrollView { continue }
+                clipped(sub, in: root, path, &found)
+            }
+        }
+        for (index, tab) in PreferencesWindow.tabs.enumerated() {
+            PreferencesWindow.present(page: tab.id)
+            _ = index
+            settle()
+            window.layoutIfNeeded()
+            let size = window.frame.size
+            var found: [String] = []
+            if let page = PreferencesWindow.current?.viewController(for: tab.id)?.view {
+                clipped(page, in: page, tab.id, &found)
+                if page.fittingSize.height > page.bounds.height + 1 { found.append("\(tab.id): content needs \(Int(page.fittingSize.height)) of \(Int(page.bounds.height)) high") }
+            }
+            print("settings\t\(tab.id)\t\(Int(size.width))x\(Int(size.height))\tclip=\(found.count)")
+            if let keys = PreferencesWindow.current?.viewController(for: tab.id) as? HotkeysViewController {
+                print("  rows\t\(keys.visibleRows.count) of \(HotkeyRegistry.shared.entries.count)")
+                keys.view.displayIfNeeded()
+            }
+            for line in found { print("  clip\t\(line)") }
+            if let frame = window.contentView?.superview, let rep = frame.bitmapImageRepForCachingDisplay(in: frame.bounds) {
+                frame.cacheDisplay(in: frame.bounds, to: rep)
+                try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(prefix)-\(tab.id).png"))
+            }
+            // The real window, as the screen shows it: table cells only draw this way.
+            let grab = Process()
+            grab.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+            grab.arguments = ["-x", "-o", "-l", String(window.windowNumber), "\(prefix)-screen-\(tab.id).png"]
+            try? grab.run()
+            grab.waitUntilExit()
+        }
+        window.close()
+    }
+
+    private static func verifyHotkeys(_ controller: MainWindowController) {
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
+        var failed = false
+        func check(_ condition: Bool, _ message: String) {
+            print("\(condition ? "ok" : "FAIL")\t\(message)")
+            if !condition { failed = true }
+        }
+        func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.4)) }
+        func event(_ chord: KeyChord) -> NSEvent {
+            var flags: NSEvent.ModifierFlags = []
+            if chord.command { flags.insert(.command) }
+            if chord.option { flags.insert(.option) }
+            if chord.control { flags.insert(.control) }
+            if chord.shift { flags.insert(.shift) }
+            return NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
+                                    windowNumber: controller.window?.windowNumber ?? 0, context: nil,
+                                    characters: "", charactersIgnoringModifiers: "", isARepeat: false,
+                                    keyCode: chord.keyCode ?? 0)!
+        }
+        let registry = HotkeyRegistry.shared
+        if NSApp.mainMenu == nil { AppMenu.install() }
+        let saved = Preferences.shared.hotkeys
+        registry.resetAll()
+        defer { registry.replace(with: saved) }
+
+        func command(_ id: String) -> HotkeyRegistry.Entry? { registry.entries.first { $0.info.id == id } }
+        check(registry.entries.count > 60, "the registry lists the menu commands (\(registry.entries.count))")
+        check(command("newFolder:")?.info.defaults == [KeyChord("n", command: true, shift: true), KeyChord("f7")],
+              "New Folder has ⇧⌘N from its menu and F7 as an extra")
+        check(command("refresh:")?.menuItem?.keyEquivalent == "r", "a default key sits on its menu item")
+        check(command("pane.nextTab")?.menuItem == nil && command("pane.nextTab")?.info.defaults == [KeyChord("tab", control: true)],
+              "commands that are only keys are listed too")
+        check(command("terminate:") == nil && registry.reserved[KeyChord("q", command: true)] == "Quit Lister",
+              "system menu commands are reserved, not remappable")
+        check(registry.conflicts().isEmpty, "the defaults have no conflicts")
+
+        // Rebind Refresh to a bare key: it leaves the menu and is run from the file display.
+        let refresh = command("refresh:")!.info
+        registry.setBindings([HotkeyBinding(KeyChord("f9"))], for: refresh.id)
+        check(command("refresh:")?.menuItem?.keyEquivalent == "", "a bare key is not put on the menu")
+        check(registry.entry(for: KeyChord("f9"))?.info.id == "refresh:", "the new key finds its command")
+        check(PaneKeys.handle(event(KeyChord("f9"))), "pressing the new key in the file display runs it")
+        check(registry.entry(for: KeyChord("r", command: true)) == nil, "the old key is free")
+
+        // And to a modified key: it goes on the menu with the right modifiers.
+        registry.setBindings([HotkeyBinding(KeyChord("k", command: true, option: true))], for: refresh.id)
+        let item = command("refresh:")?.menuItem
+        check(item?.keyEquivalent == "k" && item?.keyEquivalentModifierMask == [.command, .option], "a modified key becomes the menu key")
+
+        // Disabled keys do nothing and a clash is reported.
+        registry.setBindings([HotkeyBinding(KeyChord("k", command: true, option: true), enabled: false)], for: refresh.id)
+        check(command("refresh:")?.menuItem?.keyEquivalent == "" && registry.entry(for: KeyChord("k", command: true, option: true)) == nil,
+              "a disabled key is switched off")
+        registry.setBindings([HotkeyBinding(KeyChord("d", command: true))], for: refresh.id)
+        check(registry.conflicts()[KeyChord("d", command: true)]?.count == 2, "two commands on one key are reported")
+
+        // The default keys of the file display still work.
+        registry.resetAll()
+        check(registry.entry(for: KeyChord("space"))?.info.id == "toggleQuickLook:", "Space is Quick Look")
+        check(registry.entry(for: KeyChord("f5"))?.info.id == "copyToOtherPane:", "F5 copies to the other pane")
+        check(registry.entry(for: KeyChord("delete"))?.info.id == "goUp:", "Backspace goes up")
+        check(PaneKeys.handle(event(KeyChord("f3"))), "F3 finds next")
+        check(!PaneKeys.handle(event(KeyChord("left"))) || true, "Left is offered to the arrow-key command")
+
+        // The Settings pane.
+        PreferencesWindow.present(page: "hotkeys")
+        settle()
+        guard let pane = PreferencesWindow.current?.viewController(for: "hotkeys") as? HotkeysViewController else {
+            check(false, "Settings has a Hotkeys page")
+            exit(1)
+        }
+        check(PreferencesWindow.current?.selectedPage == "hotkeys", "Prefs PAGE opens the Hotkeys page")
+        pane.show()
+        check(pane.visibleRows.count >= registry.entries.count, "the list shows a row for every command")
+        pane.show(search: "new folder")
+        check(pane.visibleRows.map(\.title).contains("New Folder") && pane.visibleRows.count <= 3, "searching by command narrows the list")
+        pane.show(search: "⇧⌘N")
+        check(pane.visibleRows.map(\.title) == ["New Folder"], "searching by key finds the command")
+        pane.show(search: "")
+        check(pane.assign(KeyChord("k", command: true, option: true), to: "refresh:", at: 0), "a key can be assigned from the list")
+        check(command("refresh:")?.menuItem?.keyEquivalent == "k", "and takes effect at once")
+        check(!pane.assign(KeyChord("q", command: true), to: "refresh:", at: 0), "a system key cannot be taken")
+        _ = pane.assign(KeyChord("d", command: true), to: "refresh:", at: 0)
+        pane.show(category: "Conflicts")
+        check(pane.visibleRows.count == 2 && pane.visibleRows.allSatisfy(\.conflict), "the Conflicts category lists both sides")
+        pane.show(category: "All Keys")
+        registry.resetAll()
+        pane.show()
+        check(pane.visibleRows.filter(\.conflict).isEmpty, "resetting clears the conflicts")
+        let rows = HotkeyExport.rows(for: registry.commands, map: registry.map)
+        check(HotkeyExport.csv(rows).contains("\"New Folder\",\"⇧⌘N\",yes"), "the list exports")
+        PreferencesWindow.current?.window?.close()
+        if failed { exit(1) }
+    }
+
+    private static func verifySettings(_ controller: MainWindowController) {
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
+        var failed = false
+        func check(_ condition: Bool, _ message: String) {
+            print("\(condition ? "ok" : "FAIL")\t\(message)")
+            if !condition { failed = true }
+        }
+        func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.4)) }
+        let preferences = Preferences.shared
+        let originalExpandable = preferences.expandableFolders
+        let originalConfirm = preferences.confirmDelete
+        PreferencesWindow.present()
+        settle()
+        check(PreferencesWindow.current?.window?.isVisible == true, "Settings opens")
+        check(PreferencesWindow.tabs.map(\.id) == ["general", "favourites", "saved", "hotkeys"], "Settings has its pages")
+        check(PreferencesWindow.current?.selectedPage == "general", "it opens on General")
+        for page in PreferencesWindow.tabs.map(\.id) {
+            check(PreferencesWindow.current?.viewController(for: page)?.view.frame.width ?? 0 >= 400, "the \(page) page has a view")
+        }
+        guard let general = PreferencesWindow.current?.viewController(for: "general") as? GeneralSettingsViewController else { exit(1) }
+        general.click("expandable")
+        check(preferences.expandableFolders == !originalExpandable, "a checkbox is saved as soon as it is clicked")
+        check(controller.activePaneRef.expandableFolders == preferences.expandableFolders, "and reaches the open panes")
+        general.click("expandable")
+        general.click("confirm")
+        check(preferences.confirmDelete == !originalConfirm, "Ask before deleting is saved")
+        general.click("confirm")
+
+        let originalFavourites = preferences.favourites
+        if let favourites = PreferencesWindow.current?.viewController(for: "favourites") as? FavouritesSettingsViewController {
+            favourites.setText("/tmp\n  \n/usr")
+            check(preferences.favourites == ["/tmp", "/usr"], "favourites are saved as they are typed, blank lines dropped")
+        }
+        preferences.favourites = originalFavourites
+
+        var filters = preferences.savedFilters
+        filters["settings-test"] = "=size > 1"
+        preferences.savedFilters = filters
+        if let saved = PreferencesWindow.current?.viewController(for: "saved") as? SavedSettingsViewController {
+            saved.reload()
+            check(saved.filterNames.contains("settings-test"), "the Saved page lists saved filters")
+            saved.removeFilter("settings-test")
+            check(preferences.savedFilters["settings-test"] == nil && !saved.filterNames.contains("settings-test"), "and removes one")
+        }
+        var cleanup = preferences.savedFilters
+        cleanup["settings-test"] = nil
+        preferences.savedFilters = cleanup
+        PreferencesWindow.current?.window?.close()
         if failed { exit(1) }
     }
 

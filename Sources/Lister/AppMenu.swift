@@ -17,6 +17,7 @@ enum AppMenu {
         mainMenu.addItem(commandsMenu())
         mainMenu.addItem(windowMenu())
         NSApp.mainMenu = mainMenu
+        HotkeyRegistry.shared.build(from: mainMenu)
     }
 
     // MARK: - Menus

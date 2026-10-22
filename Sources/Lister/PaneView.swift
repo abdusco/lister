@@ -1320,7 +1320,7 @@ final class PaneView: NSViewController {
 
     /// Opus's expandable folders: folders open inline in the Details view, their
     /// contents indented beneath them.
-    var expandableFolders = true
+    var expandableFolders = Preferences.shared.expandableFolders
     private(set) var expandedFolders: Set<String> = []
 
     private func expanding(_ items: [FileItem]) -> ([FileItem], [String: Int]) {
@@ -1510,7 +1510,11 @@ final class PaneView: NSViewController {
         // global sort options are shared.
         sortOrder.foldersFirst = Preferences.shared.foldersFirst
         sortOrder.caseSensitive = Preferences.shared.caseSensitiveSort
-        reFilterLocally()
+        if expandableFolders != Preferences.shared.expandableFolders {
+            setExpandableFolders(Preferences.shared.expandableFolders)
+        } else {
+            reFilterLocally()
+        }
     }
 
     // MARK: - Commands

@@ -520,6 +520,8 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         _ = preferences
     }
 
+    func reloadSidebar() { sidebarController.reload() }
+
     /// Positions the sidebar divider and the pane divider from saved settings,
     /// clamped so the window is never left in an unusable layout.
     func applySavedGeometry() {

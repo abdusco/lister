@@ -104,6 +104,21 @@ public final class Preferences {
         set { defaults.set(try? JSONEncoder().encode(newValue), forKey: Key.autoFormats) }
     }
 
+    /// The person's changes to the default hotkeys.
+    public var hotkeys: HotkeyMap {
+        get {
+            defaults.data(forKey: "lister.hotkeys")
+                .flatMap { try? JSONDecoder().decode(HotkeyMap.self, from: $0) } ?? HotkeyMap()
+        }
+        set { defaults.set(try? JSONEncoder().encode(newValue), forKey: "lister.hotkeys") }
+    }
+
+    /// Whether folders can be opened in place in the Details view.
+    public var expandableFolders: Bool {
+        get { defaults.object(forKey: "lister.expandableFolders") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "lister.expandableFolders") }
+    }
+
     public var showHidden: Bool {
         get { defaults.bool(forKey: Key.showHidden) }
         set { defaults.set(newValue, forKey: Key.showHidden) }

@@ -1118,6 +1118,53 @@ do {
     check(eval("Nonsense(1)") == nil, "eval: unknown functions are errors")
 }
 
+// MARK: - Hotkeys
+
+do {
+    checkEqual(KeyChord("N", command: true, shift: true).display, "⇧⌘N", "hotkey: modifiers read ⌃⌥⇧⌘ then the key")
+    checkEqual(KeyChord("f5").display, "F5", "hotkey: function keys")
+    checkEqual(KeyChord("delete", command: true).display, "⌘⌫", "hotkey: special keys use their glyphs")
+    checkEqual(KeyChord.parse("cmd+shift+n"), KeyChord("n", command: true, shift: true), "hotkey: parse")
+    checkEqual(KeyChord.parse(KeyChord("left", option: true, control: true).spelled), KeyChord("left", option: true, control: true), "hotkey: spelled text parses back")
+    check(KeyChord.parse("cmd+nonsense") == nil, "hotkey: an unknown key is rejected")
+    checkEqual(KeyChord.keyName(forCode: 96), "f5", "hotkey: key code to name")
+    checkEqual(KeyChord.keyName(forCode: 76), "return", "hotkey: keypad Enter is Return")
+    checkEqual(KeyChord("a").keyCode, 0, "hotkey: name to key code")
+    check(!KeyChord("f5").hasMenuModifier && !KeyChord("a", shift: true).hasMenuModifier && KeyChord("a", command: true).hasMenuModifier, "hotkey: bare keys are not menu keys")
+    check(KeyChord.knownKeys.allSatisfy { KeyChord($0).keyCode != nil }, "hotkey: every key name has a code")
+
+    let commands = [
+        HotkeyCommandInfo(id: "copy", title: "Copy", category: "Go", defaults: [KeyChord("f5"), KeyChord("5", command: true)]),
+        HotkeyCommandInfo(id: "move", title: "Move", category: "Go", defaults: [KeyChord("f6")]),
+        HotkeyCommandInfo(id: "none", title: "Unbound", category: "Go", defaults: []),
+    ]
+    var map = HotkeyMap()
+    check(map.conflicts(in: commands).isEmpty, "hotkey: defaults do not conflict")
+    checkEqual(map.bindings(for: "copy", defaults: commands[0].defaults).count, 2, "hotkey: an unchanged command has its defaults")
+    map.set([HotkeyBinding(KeyChord("f6"))], for: "copy", defaults: commands[0].defaults)
+    checkEqual(map.conflicts(in: commands)[KeyChord("f6")]?.sorted(), ["copy", "move"], "hotkey: two commands on one key conflict")
+    map.set([HotkeyBinding(KeyChord("f6"), enabled: false)], for: "copy", defaults: commands[0].defaults)
+    check(map.conflicts(in: commands).isEmpty, "hotkey: a disabled key does not conflict")
+    map.set(commands[1].defaults.map { HotkeyBinding($0) }, for: "move", defaults: commands[1].defaults)
+    check(!map.isCustomized("move"), "hotkey: setting the defaults again is not an override")
+    map.set([], for: "move", defaults: commands[1].defaults)
+    checkEqual(map.bindings(for: "move", defaults: commands[1].defaults).count, 0, "hotkey: every key can be removed")
+    check(map.usage(of: commands)[KeyChord("f6")] == nil, "hotkey: a removed key is free")
+
+    let data = map.exportedJSON()
+    check(data != nil && HotkeyMap.imported(from: data!) == map, "hotkey: the list round-trips through JSON")
+    check(HotkeyMap.imported(from: Data("nope".utf8)) == nil, "hotkey: a bad file is not imported")
+    map.reset("copy")
+    check(!map.isCustomized("copy"), "hotkey: reset restores the defaults")
+    map.resetAll()
+    check(map.isEmpty, "hotkey: reset all")
+
+    let rows = HotkeyExport.rows(for: commands, map: HotkeyMap())
+    checkEqual(rows.count, 4, "hotkey export: a row per key, and one for a command with none")
+    check(HotkeyExport.csv(rows).hasPrefix("Category,Command,Key,Enabled\n\"Go\",\"Copy\",\"F5\",yes"), "hotkey export: CSV")
+    check(HotkeyExport.text(rows).contains("(none)"), "hotkey export: text marks unbound commands")
+}
+
 // MARK: - Evaluator filters
 
 do {

@@ -327,6 +327,31 @@ check "saved filter" $'ok\t?name applies a saved filter'
 check "eval empty" $'ok\tan expression nothing matches shows nothing'
 check "eval select" $'ok\tSelect FILTER with an expression selects the matches'
 
+hkfix="$(mktemp -d)"
+echo x > "$hkfix/one.txt"
+output="$("$BIN" --function "Go $hkfix" --verify-hotkeys --settle 0.6 2>/dev/null)"
+echo "$output"
+refute "no hotkey check fails" $'FAIL\t'
+check "hotkey registry" $'ok\tNew Folder has ⇧⌘N from its menu and F7 as an extra'
+check "hotkey rebind bare" $'ok\tpressing the new key in the file display runs it'
+check "hotkey rebind menu" $'ok\ta modified key becomes the menu key'
+check "hotkey disabled" $'ok\ta disabled key is switched off'
+check "hotkey conflict" $'ok\ttwo commands on one key are reported'
+check "hotkey reserved" $'ok\ta system key cannot be taken'
+check "hotkey conflicts list" $'ok\tthe Conflicts category lists both sides'
+
+output="$("$BIN" --function "Go $hkfix" --verify-settings --settle 0.6 2>/dev/null)"
+echo "$output"
+refute "no settings check fails" $'FAIL\t'
+check "settings save at once" $'ok\ta checkbox is saved as soon as it is clicked'
+check "settings reach panes" $'ok\tand reaches the open panes'
+check "settings favourites" $'ok\tfavourites are saved as they are typed, blank lines dropped'
+
+output="$("$BIN" --function "Go $hkfix" --shoot-settings "$(mktemp -d)/s" --settle 0.6 2>/dev/null)"
+echo "$output"
+check "settings pages do not clip" $'settings\tgeneral'
+refute "settings controls fit" $'  clip\t'
+
 tagfix="$(mktemp -d)"
 echo x > "$tagfix/one.txt"
 output="$("$BIN" --function "Go $tagfix" --verify-tags --settle 0.6 2>/dev/null)"

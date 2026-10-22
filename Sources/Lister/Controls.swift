@@ -101,60 +101,23 @@ enum PaneKeys {
         let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
         let pane = controller.activePaneRef
 
-        if modifiers.isEmpty, event.keyCode == 123 || event.keyCode == 124,
-           pane.expandWithArrow(right: event.keyCode == 124) {
-            return true
+        // Keys the person has bound (or the defaults) run their command; a
+        // command that declines, like an arrow key with nothing to expand,
+        // leaves the key to the view.
+        if let chord = HotkeyRegistry.chord(for: event), let entry = HotkeyRegistry.shared.entry(for: chord) {
+            return entry.run(controller)
         }
         if modifiers.isEmpty, event.keyCode == 123 || event.keyCode == 124 { return false }
 
-        switch (event.keyCode, modifiers) {
-        case (49, []):
-            controller.toggleQuickLook(nil)
-        case (36, []), (76, []):
-            controller.openSelection(nil)
-        case (51, []):
-            controller.goUp(nil)
-        case (126, [.command]):
-            controller.goUp(nil)
-        case (125, [.option]):
-            pane.expandSelection(true)
-        case (126, [.option]):
-            pane.expandSelection(false)
-        case (125, [.command]):
-            controller.openSelection(nil)
-        case (123, [.command]):
-            controller.goBack(nil)
-        case (124, [.command]):
-            controller.goForward(nil)
-        case (48, []), (48, [.shift]):
-            controller.goToOtherPane(nil)
-        case (48, [.control]):
-            controller.cycleTab()
-        case (120, []):
-            controller.renameSelection(nil)
-        case (96, []):
-            controller.copyToOtherPane(nil)
-        case (97, []):
-            controller.moveToOtherPane(nil)
-        case (98, []):
-            controller.newFolder(nil)
-        case (100, []):
-            controller.trashSelection(nil)
-        case (99, []):
-            pane.findNext(forward: true)
-        case (99, [.shift]):
-            pane.findNext(forward: false)
-        default:
-            guard modifiers.subtracting(.shift).isEmpty,
-                  let text = event.characters, text.count == 1,
-                  let scalar = text.unicodeScalars.first,
-                  !CharacterSet.controlCharacters.contains(scalar),
-                  !(0xF700...0xF8FF).contains(scalar.value) else { return false }
-            if text == "*" {
-                controller.focusFilter(nil)
-            } else {
-                pane.beginFind(initial: text)
-            }
+        guard modifiers.subtracting(.shift).isEmpty,
+              let text = event.characters, text.count == 1,
+              let scalar = text.unicodeScalars.first,
+              !CharacterSet.controlCharacters.contains(scalar),
+              !(0xF700...0xF8FF).contains(scalar.value) else { return false }
+        if text == "*" {
+            controller.focusFilter(nil)
+        } else {
+            pane.beginFind(initial: text)
         }
         return true
     }
