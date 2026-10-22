@@ -57,6 +57,7 @@ enum SelfTest {
         case verifyFormTabbing
         case verifyDragDrop
         case verifyExternalRefresh
+        case verifyNavigationLock
         case verifyFolderSizes
         case verifyFriendlyDates
         case verifyFlatView
@@ -164,6 +165,9 @@ enum SelfTest {
                 requested = true
             case "--verify-external-refresh":
                 options.steps.append(.verifyExternalRefresh)
+                requested = true
+            case "--verify-navlock":
+                options.steps.append(.verifyNavigationLock)
                 requested = true
             case "--verify-folder-sizes":
                 options.steps.append(.verifyFolderSizes)
@@ -280,6 +284,8 @@ enum SelfTest {
                 verifyDragDrop(controller)
             case .verifyExternalRefresh:
                 verifyExternalRefresh(controller)
+            case .verifyNavigationLock:
+                verifyNavigationLock(controller)
             case .verifyFolderSizes:
                 verifyFolderSizes(controller)
             case .verifyArchives:

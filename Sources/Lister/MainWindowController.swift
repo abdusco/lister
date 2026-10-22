@@ -33,6 +33,15 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
     private var leftTabIndex = 0
     private var rightTabIndex = 0
 
+    /// Opus's Navigation Lock. The two folders shown when it was switched on
+    /// are the sync base; later navigation is replayed relative to them.
+    private(set) var isNavigationLockOn = false
+    private var navigationLockLeftBase: URL?
+    private var navigationLockRightBase: URL?
+    private var applyingNavigationLock = false
+    private(set) var navigationLockDesynced = false
+    private var navigationLockAlertVisible = false
+
     private let operations = FileOperations()
     let fileUndo = FileUndo()
     let fileInfo = FileInfoPanel()
@@ -299,6 +308,7 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
             self.saveTab(in: pane)
             self.refreshTabs()
             if pane === self.activePaneRef { self.updateTitle() }
+            self.applyNavigationLock(from: pane)
         }
     }
 
@@ -328,6 +338,7 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         toolbar.allowsUserCustomization = true
         window.toolbar = toolbar
         window.toolbar?.autosavesConfiguration = true
+        syncNavigationLockState()
     }
 
     private func buildTabs() {
@@ -364,6 +375,7 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         pane.restoreTab(state)
         makeSource(pane)
         refreshTabs()
+        resetNavigationLockSync()
         updateTitle()
     }
 
@@ -439,6 +451,7 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         }
         makeSource(pane)
         refreshTabs()
+        resetNavigationLockSync()
     }
 
     private func closeTab(in pane: PaneView, index: Int) {
@@ -473,6 +486,7 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         if index == oldIndex { pane.restoreTab(tabs[nextIndex]) }
         makeSource(pane)
         refreshTabs()
+        resetNavigationLockSync()
     }
 
     private func refreshTabs() {
@@ -588,6 +602,7 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         swap(&leftTabs, &rightTabs)
         swap(&leftTabIndex, &rightTabIndex)
         refreshTabs()
+        resetNavigationLockSync()
         activePaneRef.focusContent()
         updateTitle()
     }
@@ -619,6 +634,7 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         guard enabled != isDualPane else { return }
         changingPaneMode = true
         defer { changingPaneMode = false }
+        if !enabled { _ = setNavigationLock(false) }
         let source = activePaneRef
         if enabled {
             let opened = otherPane(besides: source)
@@ -657,9 +673,121 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         }
         Preferences.shared.dualPane = enabled
         refreshTabs()
+        syncNavigationLockState()
     }
 
     @objc func toggleDualPane(_ sender: Any?) { setDualPane(!isDualPane) }
+
+    // MARK: - Navigation Lock
+
+    /// Switches Navigation Lock on or off, returning false when there is no
+    /// second file display to mirror.
+    @discardableResult
+    func setNavigationLock(_ enabled: Bool) -> Bool {
+        guard !enabled || isDualPane else { return false }
+        if enabled {
+            if !isNavigationLockOn {
+                navigationLockLeftBase = leftPane.directoryURL
+                navigationLockRightBase = rightPane.directoryURL
+            }
+            isNavigationLockOn = true
+        } else {
+            isNavigationLockOn = false
+            navigationLockLeftBase = nil
+            navigationLockRightBase = nil
+            navigationLockDesynced = false
+        }
+        syncNavigationLockState()
+        return true
+    }
+
+    @objc func toggleNavigationLock(_ sender: Any?) {
+        guard setNavigationLock(!isNavigationLockOn) else { NSSound.beep(); return }
+    }
+
+    /// Makes the folders currently shown the new sync positions. This is the
+    /// "reset" action from Opus's out-of-sync message.
+    func resetNavigationLockSync() {
+        guard isNavigationLockOn, isDualPane else { return }
+        navigationLockLeftBase = leftPane.directoryURL
+        navigationLockRightBase = rightPane.directoryURL
+        navigationLockDesynced = false
+        syncNavigationLockState()
+    }
+
+    private func syncNavigationLockState() {
+        if let item = window?.toolbar?.items.first(where: { $0.itemIdentifier == ItemID.navLock }) {
+            item.image = Symbol.image(isNavigationLockOn ? "link.circle.fill" : "link.circle", size: 15)
+            item.toolTip = isNavigationLockOn ? "Navigation Lock (On)" : "Navigation Lock"
+            item.isEnabled = isDualPane
+        }
+    }
+
+    private func applyNavigationLock(from pane: PaneView) {
+        guard isNavigationLockOn, isDualPane, !applyingNavigationLock,
+              let leftBase = navigationLockLeftBase,
+              let rightBase = navigationLockRightBase else { return }
+        let shown = pane.directoryURL
+        guard !pane.isShowingCollection,
+              ArchiveSupport.owner(of: shown) == nil else { return }
+        let base = pane === leftPane ? leftBase : rightBase
+        let targetBase = pane === leftPane ? rightBase : leftBase
+        guard let relative = Self.relativePathComponents(of: shown, from: base) else {
+            navigationLockDidDesync()
+            return
+        }
+        let target = relative.reduce(targetBase) { $0.appendingPathComponent($1) }
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: target.path, isDirectory: &isDirectory),
+              isDirectory.boolValue else {
+            navigationLockDidDesync()
+            return
+        }
+        let other = otherPane(besides: pane)
+        guard other.directoryURL != target else {
+            navigationLockDesynced = false
+            return
+        }
+        navigationLockDesynced = false
+        applyingNavigationLock = true
+        other.navigate(to: target)
+        applyingNavigationLock = false
+    }
+
+    private static func relativePathComponents(of url: URL, from base: URL) -> [String]? {
+        let baseParts = base.standardizedFileURL.pathComponents
+        let parts = url.standardizedFileURL.pathComponents
+        guard parts.count >= baseParts.count,
+              Array(parts.prefix(baseParts.count)) == baseParts else { return nil }
+        return Array(parts.dropFirst(baseParts.count))
+    }
+
+    private func navigationLockDidDesync() {
+        navigationLockDesynced = true
+        guard Interaction.automaticAnswer == nil, let window, !navigationLockAlertVisible else { return }
+        navigationLockAlertVisible = true
+        let alert = NSAlert()
+        alert.messageText = "Navigation Lock is out of sync"
+        alert.informativeText = """
+            The other file display has no folder matching the new location. \
+            Reset the sync position, turn Navigation Lock off, or continue out of sync.
+            """
+        alert.addButton(withTitle: "Reset Sync Position")
+        alert.addButton(withTitle: "Turn Off Navigation Lock")
+        alert.addButton(withTitle: "Ignore")
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard let self else { return }
+            self.navigationLockAlertVisible = false
+            switch response {
+            case .alertFirstButtonReturn:
+                self.resetNavigationLockSync()
+            case .alertSecondButtonReturn:
+                _ = self.setNavigationLock(false)
+            default:
+                break
+            }
+        }
+    }
 
     func toggleFolderSizes() {
         Preferences.shared.calculateFolderSizes.toggle()
@@ -767,6 +895,7 @@ extension MainWindowController: NSToolbarDelegate {
         static let delete = NSToolbarItem.Identifier("delete")
         static let refresh = NSToolbarItem.Identifier("refresh")
         static let swap = NSToolbarItem.Identifier("swap")
+        static let navLock = NSToolbarItem.Identifier("navLock")
         static let viewMode = NSToolbarItem.Identifier("viewMode")
         static let flexible = NSToolbarItem.Identifier.flexibleSpace
     }
@@ -775,7 +904,7 @@ extension MainWindowController: NSToolbarDelegate {
         [ItemID.back, ItemID.forward, ItemID.up, ItemID.refresh,
          ItemID.flexible,
          ItemID.viewMode, ItemID.newFolder, ItemID.delete,
-         ItemID.copyToOther, ItemID.moveToOther, ItemID.swap]
+         ItemID.copyToOther, ItemID.moveToOther, ItemID.swap, ItemID.navLock]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -812,6 +941,7 @@ extension MainWindowController: NSToolbarDelegate {
         case ItemID.copyToOther: configure("doc.on.doc", "Copy", #selector(tbCopyToOther), tooltip: "Copy to Other Pane")
         case ItemID.moveToOther: configure("arrow.right.doc.on.clipboard", "Move", #selector(tbMoveToOther), tooltip: "Move to Other Pane")
         case ItemID.swap: configure("arrow.left.arrow.right", "Swap", #selector(tbSwap), tooltip: "Swap Panes")
+        case ItemID.navLock: configure("link.circle", "Nav Lock", #selector(tbNavLock), tooltip: "Navigation Lock")
 
         case ItemID.viewMode:
             // A group rather than an embedded NSSegmentedControl: the toolbar
@@ -863,6 +993,7 @@ extension MainWindowController: NSToolbarDelegate {
     @objc private func tbCopyToOther() { activePaneRef.perform(.copyToOtherPane, on: nil) }
     @objc private func tbMoveToOther() { activePaneRef.perform(.moveToOtherPane, on: nil) }
     @objc private func tbSwap() { swapPanes() }
+    @objc private func tbNavLock() { toggleNavigationLock(nil) }
 
     /// Test hook: clicks the toolbar's view-mode button for `mode`.
     func clickToolbarViewMode(_ mode: ViewMode) -> Bool {

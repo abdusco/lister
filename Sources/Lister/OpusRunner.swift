@@ -517,6 +517,15 @@ final class OpusRunner {
             applied.append("DUAL")
         }
 
+        if let navLock = request.navigationLock {
+            let enabled = navLock.resolve(current: controller.isNavigationLockOn)
+            if controller.setNavigationLock(enabled) {
+                applied.append("NAVLOCK=\(enabled ? "on" : "off")")
+            } else {
+                report.unsupported.append("Set NAVLOCK (needs dual display)")
+            }
+        }
+
         var order = pane.currentSortOrder
         var sortChanged = false
         if let name = request.sortBy {

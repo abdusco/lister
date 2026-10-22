@@ -300,6 +300,21 @@ check "back restores selection" $'ok\tBack restores the selection the folder had
 check "forward and back keep it" $'ok\tthe selection survives going forward and back again'
 check "up from a folder reached another way" $'ok\tgoing up from a folder reached another way selects it too'
 
+output="$("$BIN" --verify-navlock --settle 0.3 2>/dev/null)"
+echo "$output"
+refute "no navigation lock check fails" $'FAIL\t'
+check "navlock enables" $'ok\tnavlock: Set NAVLOCK=on enables it'
+check "navlock mirrors" $'ok\tnavlock: navigation is replayed relative to the sync base'
+check "navlock deep" $'ok\tnavlock: deeper folders stay in sync'
+check "navlock either side" $'ok\tnavlock: either pane can lead the navigation'
+check "navlock desync" $'ok\tnavlock: a missing counterpart marks the displays out of sync'
+check "navlock leaves other" $'ok\tnavlock: a missing counterpart leaves the other pane alone'
+check "navlock reset" $'ok\tnavlock: reset uses the current folders as the new base'
+check "navlock reset clears" $'ok\tnavlock: reset clears the out-of-sync state'
+check "navlock off" $'ok\tnavlock: Set NAVLOCK=off disables it'
+check "navlock independent" $'ok\tnavlock: navigation is independent after it is off'
+check "navlock single pane" $'ok\tnavlock: single display cannot enable it'
+
 select_state() {
     "$BIN" --function "Go $fixture" "$@" --settle 0.6 2>/dev/null | grep '^state' | grep -o 'selected=[0-9]*'
 }

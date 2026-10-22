@@ -117,6 +117,10 @@ extension MainWindowController: NSMenuItemValidation {
         if item.action == #selector(MainWindowController.toggleDualPane(_:)) {
             item.state = isDualPane ? .on : .off
         }
+        if item.action == #selector(MainWindowController.toggleNavigationLock(_:)) {
+            item.state = isNavigationLockOn ? .on : .off
+            return isDualPane
+        }
         if item.action == #selector(FileCommandActions.setFlatView(_:)),
            let raw = item.representedObject as? String {
             item.state = raw == activePaneRef.flatView.rawValue ? .on : .off

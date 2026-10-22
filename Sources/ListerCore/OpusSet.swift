@@ -66,6 +66,8 @@ public struct OpusSetRequest: Equatable {
     public var state: StateArgument?
     public var tree: Toggle?
     public var dual: Toggle?
+    /// `NAVLOCK=`: replicate navigation from one file display to the other.
+    public var navigationLock: Toggle?
     public var dualCloseSide: String?
     public var dualRemember = false
     public var dualNewSource = false
@@ -131,6 +133,11 @@ public struct OpusSetRequest: Equatable {
             } else {
                 request.unhandled.append("DUAL=\(value)")
             }
+        }
+        if let value = command.value(of: "NAVLOCK") {
+            handled.insert("NAVLOCK")
+            request.navigationLock = Toggle(rawValue: value.lowercased())
+            if request.navigationLock == nil { request.unhandled.append("NAVLOCK=\(value)") }
         }
         if let value = command.value(of: "STATUSBAR") {
             handled.insert("STATUSBAR")
