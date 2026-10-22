@@ -63,6 +63,7 @@ enum SelfTest {
         case verifyCheckboxMode
         case verifyCommandPalette
         case verifyPopupFocus
+        case stressFiles(Int)
         case verifyFolderSizes
         case verifyFriendlyDates
         case verifyFlatView
@@ -137,6 +138,11 @@ enum SelfTest {
             case "--shoot-settings":
                 guard index + 1 < arguments.count else { break }
                 options.steps.append(.shootSettings(arguments[index + 1]))
+                index += 1
+                requested = true
+            case "--stress-files":
+                guard index + 1 < arguments.count, let count = Int(arguments[index + 1]), count > 0 else { break }
+                options.steps.append(.stressFiles(count))
                 index += 1
                 requested = true
             case "--assume-yes":
@@ -317,6 +323,8 @@ enum SelfTest {
                 verifyCommandPalette(controller)
             case .verifyPopupFocus:
                 verifyPopupFocus(controller)
+            case .stressFiles(let count):
+                stressFiles(controller, count: count)
             case .verifyFolderSizes:
                 verifyFolderSizes(controller)
             case .verifyArchives:

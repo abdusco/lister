@@ -40,6 +40,14 @@ Because nobody can answer a dialog in that mode, prompts are answered
 automatically and the default answer is **no** — a headless run cannot delete or
 overwrite anything. `--assume-yes` opts into the affirmative answer.
 
+For a one-off file-list benchmark, point the app at a large folder; it prints
+timings for loading, selection, checkbox toggling, filtering and view changes:
+
+```sh
+LISTER_STRESS_DIR=/path/to/large/folder \
+  build/Lister.app/Contents/MacOS/Lister --stress-files 50000
+```
+
 The same mechanism is available by hand:
 
 ```sh

@@ -782,6 +782,11 @@ final class PaneView: NSViewController {
     /// Follow the folder currently shown. Results collections have no single
     /// directory to watch, so they keep the listing they were built from.
     private func updateDirectoryWatch() {
+        if ProcessInfo.processInfo.environment["LISTER_STRESS"] != nil,
+           ProcessInfo.processInfo.environment["LISTER_STRESS_WATCH"] == nil {
+            directoryWatcher.stop()
+            return
+        }
         guard !isShowingCollection else {
             directoryWatcher.stop()
             return
