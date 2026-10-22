@@ -98,6 +98,7 @@ public struct FileFilter: Equatable, Sendable {
     public func apply(to items: [FileItem], flat: Bool = false) -> [FileItem] {
         if showEverything { return items }
         let matcher = matcher()
+        let expression = Self.expression(in: pattern)
         let exemptFolders = flat && !filterFoldersInFlatView
         return items.filter { item in
             if !showHidden && item.isHidden { return false }
@@ -107,16 +108,23 @@ public struct FileFilter: Equatable, Sendable {
             if !types.isEmpty && !item.isDirectory && !types.contains(where: { FileTypes.matches(item, token: $0) }) {
                 return false
             }
+            if let expression { return ItemEvaluation.matches(expression, item) }
             if let matcher, !matcher(item.name) { return false }
             return true
         }
+    }
+
+    /// A pattern starting with `=` is an evaluator expression, as in Opus.
+    static func expression(in pattern: String) -> String? {
+        let trimmed = pattern.trimmingCharacters(in: .whitespaces)
+        return trimmed.hasPrefix("=") ? String(trimmed.dropFirst()) : nil
     }
 
     /// Compiles the pattern into a case-insensitive matcher.
     /// `nil` means "match everything".
     public func matcher() -> ((String) -> Bool)? {
         let trimmed = pattern.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { return nil }
+        guard !trimmed.isEmpty, !trimmed.hasPrefix("=") else { return nil }
 
         if useRegex {
             guard let re = try? NSRegularExpression(pattern: trimmed, options: [.caseInsensitive]) else { return nil }

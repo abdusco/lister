@@ -70,6 +70,12 @@ public final class Preferences {
         ])
     }
 
+    /// Filters saved by name; a quick filter of `?name` applies one.
+    public var savedFilters: [String: String] {
+        get { (defaults.dictionary(forKey: "lister.savedFilters") as? [String: String]) ?? [:] }
+        set { defaults.set(newValue, forKey: "lister.savedFilters") }
+    }
+
     /// Formats remembered per folder (Folders ▸ Automatic Formats).
     public var autoFormats: AutoFolderFormats {
         get {

@@ -65,6 +65,7 @@ enum SelfTest {
         case verifySync
         case verifyAttributes
         case verifyTags
+        case verifyEvaluatorFilter
         case verifyArchives
         case verifySwap
         case verifySidebar
@@ -137,6 +138,8 @@ enum SelfTest {
                 options.steps.append(.verifyNavigation)
             case "--verify-archives":
                 options.steps.append(.verifyArchives)
+            case "--verify-evaluator-filter":
+                options.steps.append(.verifyEvaluatorFilter)
             case "--verify-tags":
                 options.steps.append(.verifyTags)
             case "--verify-attributes":
@@ -227,6 +230,8 @@ enum SelfTest {
                 verifyFolderSizes(controller)
             case .verifyArchives:
                 verifyArchives(controller)
+            case .verifyEvaluatorFilter:
+                verifyEvaluatorFilter(controller)
             case .verifyTags:
                 verifyTags(controller)
             case .verifyAttributes:
@@ -747,6 +752,38 @@ enum SelfTest {
         pane.perform(.clearTags, on: nil)
         settle()
         check(tags("one.txt").isEmpty, "Clear Tags removes them all")
+        if failed { exit(1) }
+    }
+
+    private static func verifyEvaluatorFilter(_ controller: MainWindowController) {
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
+        var failed = false
+        func check(_ condition: Bool, _ message: String) {
+            print("\(condition ? "ok" : "FAIL")\t\(message)")
+            if !condition { failed = true }
+        }
+        func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5)) }
+        let pane = controller.activePaneRef
+        pane.filterText = "=ext == \"txt\" and size > 0"
+        settle()
+        check(!pane.allItems.isEmpty && pane.allItems.allSatisfy { $0.name.hasSuffix(".txt") }, "an = filter runs as an evaluator expression")
+        pane.saveFilter(named: "texty")
+        pane.filterText = ""
+        settle()
+        let everything = pane.allItems.count
+        pane.filterText = "?texty"
+        settle()
+        check(pane.allItems.count < everything && pane.allItems.allSatisfy { $0.name.hasSuffix(".txt") }, "?name applies a saved filter")
+        pane.filterText = "=name ~< \"zzz\""
+        settle()
+        check(pane.allItems.isEmpty, "an expression nothing matches shows nothing")
+        pane.filterText = ""
+        pane.selectMatching(expression: "ext == \"md\"")
+        check(pane.selectedItems.map(\.name) == pane.allItems.filter { $0.name.hasSuffix(".md") }.map(\.name) && !pane.selectedItems.isEmpty,
+              "Select FILTER with an expression selects the matches")
+        var saved = Preferences.shared.savedFilters
+        saved["texty"] = nil
+        Preferences.shared.savedFilters = saved
         if failed { exit(1) }
     }
 

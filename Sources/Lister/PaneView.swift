@@ -737,6 +737,24 @@ final class PaneView: NSViewController {
         if flatView != .off { option("Filter Folders in Flat View", \.filterFoldersInFlatView) }
         menu.addItem(.separator())
 
+        let saved = NSMenuItem(title: "Saved Filters", action: nil, keyEquivalent: "")
+        let savedMenu = NSMenu()
+        for (name, text) in Preferences.shared.savedFilters.sorted(by: { $0.key.localizedStandardCompare($1.key) == .orderedAscending }) {
+            let entry = NSMenuItem(title: name, action: #selector(applySavedFilter(_:)), keyEquivalent: "")
+            entry.target = self
+            entry.representedObject = name
+            entry.toolTip = text
+            savedMenu.addItem(entry)
+        }
+        if !savedMenu.items.isEmpty { savedMenu.addItem(.separator()) }
+        let save = NSMenuItem(title: "Save Current Filter…", action: #selector(saveCurrentFilter), keyEquivalent: "")
+        save.target = self
+        save.isEnabled = !filter.pattern.trimmingCharacters(in: .whitespaces).isEmpty
+        savedMenu.addItem(save)
+        saved.submenu = savedMenu
+        menu.addItem(saved)
+        menu.addItem(.separator())
+
         let types = NSMenuItem(title: "File Types", action: nil, keyEquivalent: "")
         types.submenu = fileTypesMenu()
         menu.addItem(types)
@@ -746,6 +764,32 @@ final class PaneView: NSViewController {
         menu.addItem(clear)
 
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 2), in: sender)
+    }
+
+    @objc private func applySavedFilter(_ sender: NSMenuItem) {
+        guard let name = sender.representedObject as? String, let text = Preferences.shared.savedFilters[name] else { return }
+        filterText = text
+    }
+
+    @objc private func saveCurrentFilter() {
+        let alert = NSAlert()
+        alert.messageText = "Save this filter as"
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        field.placeholderString = "Filter name"
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Cancel")
+        guard Interaction.confirm(alert) else { return }
+        saveFilter(named: field.stringValue)
+    }
+
+    /// Keeps the current filter text under a name, for `?name` and the menu.
+    func saveFilter(named name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return }
+        var filters = Preferences.shared.savedFilters
+        filters[trimmed] = filter.pattern
+        Preferences.shared.savedFilters = filters
     }
 
     private final class FilterOption: NSObject {
@@ -944,6 +988,15 @@ final class PaneView: NSViewController {
     }
 
     /// Selects the given rows in whichever view is showing.
+    /// Adds the items an evaluator expression is true for to the selection.
+    func selectMatching(expression: String) {
+        let items = allItems
+        var rows = IndexSet(items.indices.filter { ItemEvaluation.matches(expression, items[$0]) })
+        let current = Set(selectedItems.map(\.url))
+        rows.formUnion(IndexSet(items.indices.filter { current.contains(items[$0].url) }))
+        selectRows(rows)
+    }
+
     func selectRows(_ indexes: IndexSet) {
         switch viewMode {
         case .details: detailsView.selectRows(indexes)
@@ -1387,16 +1440,24 @@ final class PaneView: NSViewController {
     var currentSortOrder: ListingSort { sortOrder }
 
     @objc private func filterChanged() {
-        guard filter.pattern != filterField.stringValue else { return }
-        filter.pattern = filterField.stringValue
+        guard filter.pattern != Self.resolvedFilter(filterField.stringValue) else { return }
+        filter.pattern = Self.resolvedFilter(filterField.stringValue)
         reFilterLocally()
+    }
+
+    /// `?name` stands for the saved filter of that name, as a quick filter does
+    /// in Opus. Anything else is used as typed.
+    static func resolvedFilter(_ text: String) -> String {
+        guard text.hasPrefix("?") else { return text }
+        let name = String(text.dropFirst()).split(separator: ":", maxSplits: 1).first.map(String.init) ?? ""
+        return Preferences.shared.savedFilters[name] ?? text
     }
 
     var filterText: String {
         get { filterField.stringValue }
         set {
             filterField.stringValue = newValue
-            filter.pattern = newValue
+            filter.pattern = Self.resolvedFilter(newValue)
             reFilterLocally()
         }
     }

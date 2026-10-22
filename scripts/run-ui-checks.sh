@@ -307,6 +307,15 @@ output="$(select_state --function "Select one.txt" --function "Select SIMILAR")"
 output="$(select_state --function "Select one.txt" --function "Select SAVE" --function "Select NONE" --function "Select RESTORE")"; check "Select SAVE and RESTORE" "selected=1"
 output="$(select_state --function "Select FIRST" --function "Select NEXT")"; check "Select FIRST then NEXT" "selected=1"
 
+evalfix="$(mktemp -d)"
+echo x > "$evalfix/one.txt"; echo y > "$evalfix/two.md"; mkdir "$evalfix/Alpha"
+output="$("$BIN" --function "Go $evalfix" --verify-evaluator-filter --settle 0.6 2>/dev/null)"
+echo "$output"
+check "eval filter" $'ok\tan = filter runs as an evaluator expression'
+check "saved filter" $'ok\t?name applies a saved filter'
+check "eval empty" $'ok\tan expression nothing matches shows nothing'
+check "eval select" $'ok\tSelect FILTER with an expression selects the matches'
+
 tagfix="$(mktemp -d)"
 echo x > "$tagfix/one.txt"
 output="$("$BIN" --function "Go $tagfix" --verify-tags --settle 0.6 2>/dev/null)"

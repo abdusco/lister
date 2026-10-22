@@ -388,6 +388,23 @@ final class OpusRunner {
             options(keyword).first { $0.hasPrefix("name:") }.map { String($0.dropFirst(5)) }
         }
 
+        if command.has("FILTER") || command.has("FILTERDEF") {
+            var text = ""
+            if command.has("FILTERDEF"), let range = command.rawArguments.range(of: "FILTERDEF", options: .caseInsensitive) {
+                text = String(command.rawArguments[range.upperBound...]).trimmingCharacters(in: .whitespaces)
+                if text.hasPrefix("=") { text = String(text) }
+            } else if let name = command.positional.first {
+                text = Preferences.shared.savedFilters[name] ?? ""
+            }
+            if text.hasPrefix("=") {
+                pane.selectMatching(expression: String(text.dropFirst()))
+                report.performed.append("Select")
+            } else {
+                report.unsupported.append("Select FILTER (only evaluator filters, starting with =, are supported)")
+            }
+            return
+        }
+
         if command.has("ALL") {
             pane.selectAll()
         } else if command.has("INVERT") {

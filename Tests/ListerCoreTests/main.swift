@@ -1118,6 +1118,27 @@ do {
     check(eval("Nonsense(1)") == nil, "eval: unknown functions are errors")
 }
 
+// MARK: - Evaluator filters
+
+do {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("evalf-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    func item(_ name: String, size: Int) -> FileItem {
+        let url = root.appendingPathComponent(name)
+        try? Data(count: size).write(to: url)
+        return FileItem(url: url, values: try! url.resourceValues(forKeys: Set(FileItem.resourceKeys)))
+    }
+    let items = [item("big.txt", size: 5000), item("small.txt", size: 10), item("big.md", size: 9000)]
+    var filter = FileFilter(pattern: "=size > 1000 and ext == \"txt\"")
+    checkEqual(filter.apply(to: items).map(\.name), ["big.txt"], "filter: an = pattern is an evaluator expression")
+    filter.pattern = "=Right(name, 3) == \".md\""
+    checkEqual(filter.apply(to: items).map(\.name), ["big.md"], "filter: expressions can use functions")
+    filter.pattern = "=nonsense("
+    checkEqual(filter.apply(to: items).count, 0, "filter: a broken expression matches nothing")
+    check(ItemEvaluation.problem(in: "size >") != nil, "filter: a bad expression reports a problem")
+    check(ItemEvaluation.problem(in: "size > 1") == nil, "filter: a good expression reports none")
+}
+
 // MARK: - Finder tags
 
 do {
