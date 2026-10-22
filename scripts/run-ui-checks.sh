@@ -411,6 +411,8 @@ check "palette empty frequency" $'ok\tan empty search starts with the most-used 
 check "palette dispatch" $'ok\ta palette command runs through the responder chain'
 check "palette sheet" $'ok\tthe palette opens as a sheet'
 check "palette focus" $'ok\tthe search field takes keyboard focus'
+check "palette down scroll" $'ok\tholding Down keeps the highlight in view'
+check "palette up scroll" $'ok\tholding Up keeps the highlight in view'
 
 renfix="$(mktemp -d)"
 echo x > "$renfix/one.txt"

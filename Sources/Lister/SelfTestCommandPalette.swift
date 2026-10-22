@@ -72,9 +72,17 @@ extension SelfTest {
 
         CommandPalette.present(for: controller)
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
-        if let sheet = controller.window?.attachedSheet {
-            check(sheet.contentViewController is CommandPalette, "the palette opens as a sheet")
+        if let sheet = controller.window?.attachedSheet,
+           let palette = sheet.contentViewController as? CommandPalette {
+            check(true, "the palette opens as a sheet")
             check(sheet.firstResponder is NSTextView, "the search field takes keyboard focus")
+            palette.setQueryForTesting("")
+            for _ in 0..<100 { palette.moveSelectionForTesting(by: 1) }
+            check(palette.selectedRowIsVisibleForTesting,
+                  "holding Down keeps the highlight in view")
+            for _ in 0..<100 { palette.moveSelectionForTesting(by: -1) }
+            check(palette.selectedRowIsVisibleForTesting,
+                  "holding Up keeps the highlight in view")
             sheet.sheetParent?.endSheet(sheet)
         } else {
             check(false, "the palette opens as a sheet")

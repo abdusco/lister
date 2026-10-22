@@ -339,8 +339,31 @@ final class CommandPalette: NSViewController, NSTableViewDataSource, NSTableView
         let current = table.selectedRow
         let next = min(max((current < 0 ? 0 : current + offset), 0), shownEntries.count - 1)
         table.selectRowIndexes(IndexSet(integer: next), byExtendingSelection: false)
-        table.scrollRowToVisible(next)
+        revealSelectedRow()
         updateSelectionAppearance()
+    }
+
+    /// Keeps the keyboard highlight fully inside the scroll view. Repeated
+    /// moveDown/moveUp events can arrive faster than AppKit's row scrolling,
+    /// which otherwise leaves the highlight just outside the viewport.
+    private func revealSelectedRow() {
+        let row = table.selectedRow
+        guard row >= 0, row < shownEntries.count else { return }
+        table.layoutSubtreeIfNeeded()
+        let visible = table.visibleRect
+        guard visible.height > 0 else { return }
+        let rowRect = table.rect(ofRow: row)
+        guard !visible.contains(rowRect) else { return }
+
+        var origin = visible.origin
+        if rowRect.minY < visible.minY {
+            origin.y = rowRect.minY
+        } else if rowRect.maxY > visible.maxY {
+            origin.y = rowRect.maxY - visible.height
+        }
+        origin.y = min(max(0, origin.y), max(0, table.bounds.maxY - visible.height))
+        scroll.contentView.scroll(to: origin)
+        scroll.reflectScrolledClipView(scroll.contentView)
     }
 
     // MARK: - Table
@@ -414,6 +437,17 @@ final class CommandPalette: NSViewController, NSTableViewDataSource, NSTableView
     func setQueryForTesting(_ query: String) {
         searchField.stringValue = query
         rebuildResults()
+    }
+
+    func moveSelectionForTesting(by offset: Int) {
+        moveSelection(by: offset)
+    }
+
+    var selectedRowIsVisibleForTesting: Bool {
+        let row = table.selectedRow
+        guard row >= 0, row < shownEntries.count else { return false }
+        table.layoutSubtreeIfNeeded()
+        return table.visibleRect.contains(table.rect(ofRow: row))
     }
 }
 
