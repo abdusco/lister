@@ -1458,6 +1458,12 @@ enum SelfTest {
         pane.goUp()
         settle()
         check(pane.currentURL == start && selected() == ["Beta"], "going up from a folder reached another way selects it too")
+        let recent = Preferences.shared.recentFolders
+        check(recent.contains(start.standardizedFileURL.path)
+              && recent.contains(start.appendingPathComponent("Alpha").standardizedFileURL.path),
+              "visited folders are recorded for the Recent Folders menu")
+        controller.clearRecentFolders(nil)
+        check(Preferences.shared.recentFolders.isEmpty, "the Recent Folders menu can be cleared")
         pane.deselectAll()
         if failed { exit(1) }
     }

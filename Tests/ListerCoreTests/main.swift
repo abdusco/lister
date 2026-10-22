@@ -1051,6 +1051,27 @@ do {
     checkEqual(Array(SelectEngine.move(.next, in: 5, selection: [1], keepSelection: true)), [1, 2], "select: NEXT=nodeselect")
 }
 
+// MARK: - Recent folders
+
+do {
+    let suite = "recent-folders-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let preferences = Preferences(defaults: defaults)
+    let a = URL(fileURLWithPath: "/tmp/a")
+    let b = URL(fileURLWithPath: "/tmp/b")
+    preferences.recordRecentFolder(a)
+    preferences.recordRecentFolder(b)
+    preferences.recordRecentFolder(a)
+    checkEqual(preferences.recentFolders, ["/tmp/a", "/tmp/b"], "recent folders are newest first without duplicates")
+    preferences.removeRecentFolder("/tmp/a")
+    checkEqual(preferences.recentFolders, ["/tmp/b"], "a missing recent folder can be removed")
+    for index in 0..<25 { preferences.recordRecentFolder(URL(fileURLWithPath: "/tmp/\(index)")) }
+    checkEqual(preferences.recentFolders.count, 20, "the recent folder list is capped")
+    preferences.clearRecentFolders()
+    checkEqual(preferences.recentFolders, [], "the recent folder list can be cleared")
+}
+
 // MARK: - Auto folder formats
 
 do {

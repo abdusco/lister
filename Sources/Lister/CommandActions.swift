@@ -74,6 +74,8 @@ import ListerCore
     func goDownloads(_ sender: Any?)
     func goApplications(_ sender: Any?)
     func goToFolder(_ sender: Any?)
+    func openRecentFolder(_ sender: Any?)
+    func clearRecentFolders(_ sender: Any?)
     func swapPanes(_ sender: Any?)
     func copyToOtherPane(_ sender: Any?)
     func moveToOtherPane(_ sender: Any?)
@@ -296,6 +298,22 @@ extension MainWindowController: FileCommandActions {
         activePaneRef.navigate(to: url)
     }
 
+    @objc func openRecentFolder(_ sender: Any?) {
+        guard let path = (sender as? NSMenuItem)?.representedObject as? String else { return }
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory),
+              isDirectory.boolValue else {
+            Preferences.shared.removeRecentFolder(path)
+            NSSound.beep()
+            return
+        }
+        activePaneRef.navigate(to: URL(fileURLWithPath: path))
+    }
+
+    @objc func clearRecentFolders(_ sender: Any?) {
+        Preferences.shared.clearRecentFolders()
+    }
+
     @objc func goToFolder(_ sender: Any?) {
         let alert = NSAlert()
         alert.messageText = "Go to Folder"
@@ -416,6 +434,8 @@ final class CommandFallback: NSResponder, FileCommandActions {
     @objc func goDownloads(_ sender: Any?) {}
     @objc func goApplications(_ sender: Any?) {}
     @objc func goToFolder(_ sender: Any?) {}
+    @objc func openRecentFolder(_ sender: Any?) {}
+    @objc func clearRecentFolders(_ sender: Any?) {}
     @objc func swapPanes(_ sender: Any?) {}
     @objc func copyToOtherPane(_ sender: Any?) {}
     @objc func moveToOtherPane(_ sender: Any?) {}

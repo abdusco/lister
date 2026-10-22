@@ -308,6 +308,9 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
             self.saveTab(in: pane)
             self.refreshTabs()
             if pane === self.activePaneRef { self.updateTitle() }
+            if !pane.isShowingCollection, ArchiveSupport.owner(of: pane.directoryURL) == nil {
+                Preferences.shared.recordRecentFolder(pane.directoryURL)
+            }
             self.applyNavigationLock(from: pane)
         }
     }

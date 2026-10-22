@@ -299,6 +299,8 @@ check "up selects the child" $'ok\tgoing up selects the folder just left'
 check "back restores selection" $'ok\tBack restores the selection the folder had'
 check "forward and back keep it" $'ok\tthe selection survives going forward and back again'
 check "up from a folder reached another way" $'ok\tgoing up from a folder reached another way selects it too'
+check "recent folders" $'ok\tvisited folders are recorded for the Recent Folders menu'
+check "recent clear" $'ok\tthe Recent Folders menu can be cleared'
 
 output="$("$BIN" --verify-navlock --settle 0.3 2>/dev/null)"
 echo "$output"

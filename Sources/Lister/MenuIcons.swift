@@ -54,6 +54,7 @@ enum MenuIcons {
         case "Settings…": return "gearshape"
         case "Full Disk Access…": return "lock.shield"
         case "Navigation Lock": return "link.circle"
+        case "Recent Folders": return "clock.arrow.circlepath"
         case "Back": return "chevron.left"
         case "Forward": return "chevron.right"
         case "Up": return "arrow.up"

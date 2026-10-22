@@ -52,6 +52,7 @@ public final class Preferences {
         static let lastRightPath = "lister.lastRightPath"
         static let statusBarDefinition = "lister.statusBarDefinition"
         static let autoFormats = "lister.autoFolderFormats"
+        static let recentFolders = "lister.recentFolders"
     }
 
     private func register() {
@@ -103,6 +104,29 @@ public final class Preferences {
     public var savedFilters: [String: String] {
         get { (defaults.dictionary(forKey: "lister.savedFilters") as? [String: String]) ?? [:] }
         set { defaults.set(newValue, forKey: "lister.savedFilters") }
+    }
+
+    /// Most recently visited folders, newest first. Stored as paths so the
+    /// Go ▸ Recent Folders menu can rebuild itself without keeping URLs alive.
+    public var recentFolders: [String] {
+        get { defaults.stringArray(forKey: Key.recentFolders) ?? [] }
+        set { defaults.set(Array(newValue.prefix(20)), forKey: Key.recentFolders) }
+    }
+
+    public func recordRecentFolder(_ url: URL) {
+        let path = url.standardizedFileURL.path
+        var paths = recentFolders
+        paths.removeAll { $0 == path }
+        paths.insert(path, at: 0)
+        recentFolders = paths
+    }
+
+    public func removeRecentFolder(_ path: String) {
+        recentFolders.removeAll { $0 == path }
+    }
+
+    public func clearRecentFolders() {
+        recentFolders = []
     }
 
     /// Formats remembered per folder (Folders ▸ Automatic Formats).

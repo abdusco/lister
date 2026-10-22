@@ -7,6 +7,9 @@ import ListerCore
 /// the currently focused pane the implicit target of every file command, which
 /// is how Opus decides between its source and destination sides.
 enum AppMenu {
+    /// NSMenu keeps its delegate weakly, so this stays alive for the app.
+    static let recentMenuDelegate = RecentFoldersMenuDelegate()
+
     static func install() {
         let mainMenu = NSMenu()
         mainMenu.addItem(appMenu())
@@ -214,6 +217,11 @@ enum AppMenu {
         menu.addItem(.separator())
 
         menu.addItem(entry("Go to Folder…", #selector(FileCommandActions.goToFolder(_:)), "g", [.command, .shift]))
+        let recent = NSMenuItem(title: "Recent Folders", action: nil, keyEquivalent: "")
+        let recentMenu = NSMenu(title: "Recent Folders")
+        recentMenu.delegate = recentMenuDelegate
+        recent.submenu = recentMenu
+        menu.addItem(recent)
         menu.addItem(entry("Swap Panes", #selector(FileCommandActions.swapPanes(_:)), "u", [.command, .shift]))
         menu.addItem(.separator())
         menu.addItem(entry("Copy to Other Pane", #selector(FileCommandActions.copyToOtherPane(_:)), "5"))
@@ -266,5 +274,32 @@ enum AppMenu {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
         item.keyEquivalentModifierMask = modifiers
         return item
+    }
+}
+
+/// Rebuilds the Go ▸ Recent Folders menu from preferences each time it opens.
+final class RecentFoldersMenuDelegate: NSObject, NSMenuDelegate {
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let folders = Preferences.shared.recentFolders
+        if folders.isEmpty {
+            let empty = NSMenuItem(title: "No Recent Folders", action: nil, keyEquivalent: "")
+            empty.isEnabled = false
+            menu.addItem(empty)
+            return
+        }
+        for path in folders {
+            let title = (path as NSString).abbreviatingWithTildeInPath
+            let item = NSMenuItem(title: title, action: #selector(FileCommandActions.openRecentFolder(_:)), keyEquivalent: "")
+            item.target = nil
+            item.representedObject = path
+            item.toolTip = path
+            item.image = Symbol.image("folder", size: 14)
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+        let clear = NSMenuItem(title: "Clear Menu", action: #selector(FileCommandActions.clearRecentFolders(_:)), keyEquivalent: "")
+        clear.target = nil
+        menu.addItem(clear)
     }
 }

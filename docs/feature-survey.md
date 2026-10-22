@@ -34,7 +34,7 @@ not started. "Mac idiom" notes where the port should not copy Windows.
 | Status bar with Opus's code language            | done   | `status_bar`, `reference__status_bar_codes`                                              |
 | Location bar / breadcrumbs                      | done   | `navigation__breadcrumbs_location_field`                                                 |
 | Back / forward / up                             | done   |                                                                                          |
-| Favorites, SmartFavorites, recent/history lists | part   | favourites in the sidebar; `navigation__recent_and_history_lists`, `smartfavorites` todo |
+| Favorites, SmartFavorites, recent/history lists | part   | favourites in the sidebar and a persisted Go ▸ Recent Folders menu; SmartFavorites and richer history lists remain todo |
 | Paired folders, aliases, home folder            | part   | home folder and Opus path aliases work; paired folders (`navigation__paired_folders`) remain todo |
 | Drive buttons and lists                         | part   | volumes in the sidebar                                                                   |
 | View modes (details, list, icons)               | part   | `view_modes` also has thumbnails, tiles, power mode                                      |
