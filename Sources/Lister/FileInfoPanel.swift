@@ -200,7 +200,7 @@ final class FileInfoPanel: NSWindowController, NSTableViewDataSource, NSTableVie
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(urls.map(\.path).joined(separator: "\n"), forType: .string)
     }
-    @objc private func reveal() { NSWorkspace.shared.activateFileViewerSelecting(urls) }
+    @objc private func reveal() { SystemIntegration.revealInFinder(urls) }
     @objc private func editAttributes() { changeAttributes?(urls) }
     @objc private func closeInfo() { close() }
 }

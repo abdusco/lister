@@ -44,6 +44,26 @@ enum SystemIntegration {
         }
     }
 
+    /// Reveal in Finder. `activateFileViewerSelecting` goes to whatever
+    /// `NSFileViewer` names, which is Lister itself once it is the file viewer,
+    /// so in that case Finder is asked directly.
+    static func revealInFinder(_ urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        guard isFileViewer else {
+            NSWorkspace.shared.activateFileViewerSelecting(urls)
+            return
+        }
+        let items = urls.map { "POSIX file \"\($0.path.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\""))\"" }
+        let source = "tell application id \"com.apple.finder\"\nreveal {\(items.joined(separator: ", "))}\nactivate\nend tell"
+        var error: NSDictionary?
+        NSAppleScript(source: source)?.executeAndReturnError(&error)
+        if error != nil {
+            // Automation not allowed: at least open the folder in Finder.
+            NSWorkspace.shared.open([urls[0].deletingLastPathComponent()], withApplicationAt: finderURL,
+                                    configuration: NSWorkspace.OpenConfiguration())
+        }
+    }
+
     // MARK: Login item
 
     /// Whether Lister opens at login. `requiresApproval` means the person still

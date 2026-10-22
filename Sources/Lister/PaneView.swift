@@ -2013,7 +2013,7 @@ final class PaneView: NSViewController {
         case .openWith:
             openWith(targets)
         case .revealInFinder:
-            NSWorkspace.shared.activateFileViewerSelecting(targets.isEmpty ? [currentURL] : targets.map(\.url))
+            SystemIntegration.revealInFinder(targets.isEmpty ? [currentURL] : targets.map(\.url))
         case .openInTerminal:
             openInTerminal()
         case .eject:

@@ -36,6 +36,8 @@
 	<string>NSApplication</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>Lister — a Directory Opus inspired file manager for macOS.</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Lister asks Finder to reveal files when you choose Reveal in Finder while Lister is your file viewer.</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
