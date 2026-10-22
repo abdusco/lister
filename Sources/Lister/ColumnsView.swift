@@ -253,6 +253,20 @@ final class FileColumnsView: NSView, PaneActivating {
         }
     }
 
+    func refreshCheckboxDisplay(for urls: Set<URL>? = nil) {
+        for column in columns {
+            for (row, item) in column.items.enumerated() {
+                if let urls, !urls.contains(item.url) { continue }
+                guard let cell = column.table.view(atColumn: 0, row: row, makeIfNecessary: false) as? FileNameCell else {
+                    continue
+                }
+                cell.setCheckbox(visible: showsCheckboxes, checked: checkedURLs.contains(item.url)) { [weak self] in
+                    self?.onToggleCheck?(item)
+                }
+            }
+        }
+    }
+
     private func appendColumn(url: URL, items: [FileItem]) {
         let column = Column(url: url, items: items, owner: self)
         columns.append(column)

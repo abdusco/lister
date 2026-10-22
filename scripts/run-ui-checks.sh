@@ -373,8 +373,13 @@ check "checkbox off selects" $'ok\tcheckbox: turning it off selects the checked 
 check "checkbox hidden" $'ok\tcheckbox: the checkboxes disappear'
 check "checkbox mouse down" $'ok\tcheckbox: a checkbox toggles on mouse-down, not mouse-up'
 check "checkbox toggle" $'ok\tcheckbox: CHECKBOXMODE=toggle enables it again'
+check "checkbox before switch" $'ok\tcheckbox: the row is checked before switching views'
 check "checkbox list" $'ok\tcheckbox: list mode also shows checkboxes'
+check "checkbox list state" $'ok\tcheckbox: switching views keeps the checked state'
 check "checkbox icons" $'ok\tcheckbox: icon mode also shows checkboxes'
+check "checkbox icon state" $'ok\tcheckbox: icon mode keeps the checked state'
+check "checkbox many" $'ok\tcheckbox: Space checks a large selection'
+check "checkbox immediate" $'ok\tcheckbox: checking a multi-row selection is immediate'
 
 output="$("$BIN" --verify-popup-focus --settle 0.3 2>/dev/null)"
 echo "$output"

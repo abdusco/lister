@@ -215,6 +215,24 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         tableView.selectRowIndexes(selection, byExtendingSelection: false)
     }
 
+    /// Repaints the checkboxes on visible rows without rebuilding the table.
+    /// Checkbox state is cheap, and a full reload here made a multi-row Space
+    /// press wait on icon and cell creation.
+    func refreshCheckboxDisplay(for urls: Set<URL>? = nil) {
+        let nameColumn = tableView.column(withIdentifier: NSUserInterfaceItemIdentifier(DetailsColumn.name.rawValue))
+        guard nameColumn >= 0 else { return }
+        for (itemIndex, item) in items.enumerated() {
+            if let urls, !urls.contains(item.url) { continue }
+            guard let row = itemRows[itemIndex],
+                  let cell = tableView.view(atColumn: nameColumn, row: row, makeIfNecessary: false) as? FileNameCell else {
+                continue
+            }
+            cell.setCheckbox(visible: showsCheckboxes, checked: checkedURLs.contains(item.url)) { [weak self] in
+                self?.onToggleCheck?(item)
+            }
+        }
+    }
+
     /// Folder totals as they are calculated; folders without one show "—".
     private(set) var folderSizes: [URL: Int64] = [:]
 

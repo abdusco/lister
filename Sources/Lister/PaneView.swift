@@ -1137,7 +1137,7 @@ final class PaneView: NSViewController {
         } else {
             checkedURLs.insert(item.url)
         }
-        refreshCheckboxDisplay()
+        refreshCheckboxDisplay(changed: Set([item.url]))
     }
 
     /// Space in checkbox mode toggles every selected row.
@@ -1148,7 +1148,7 @@ final class PaneView: NSViewController {
             if checkedURLs.contains(item.url) { checkedURLs.remove(item.url) }
             else { checkedURLs.insert(item.url) }
         }
-        refreshCheckboxDisplay()
+        refreshCheckboxDisplay(changed: Set(selected.map(\.url)))
     }
 
     func selectionToCheckboxes() {
@@ -1175,12 +1175,17 @@ final class PaneView: NSViewController {
         columnsView.checkedURLs = checkedURLs
     }
 
-    private func refreshCheckboxDisplay() {
+    /// Repaints checkboxes in the visible view only. The other views already
+    /// have the new `checkedURLs`, so they draw it when they are shown or
+    /// scrolled; reloading all four views made Space wait on hidden icon cells.
+    private func refreshCheckboxDisplay(changed urls: Set<URL>? = nil) {
         syncCheckboxSettings()
-        detailsView.refreshAppearance()
-        listView.refreshAppearance()
-        iconsView.refreshAppearance()
-        columnsView.refreshAppearance()
+        switch viewMode {
+        case .details: detailsView.refreshCheckboxDisplay(for: urls)
+        case .list: listView.refreshCheckboxDisplay(for: urls)
+        case .icons: iconsView.refreshCheckboxDisplay(for: urls)
+        case .columns: columnsView.refreshCheckboxDisplay(for: urls)
+        }
     }
 
     var allItems: [FileItem] {
@@ -1635,6 +1640,9 @@ final class PaneView: NSViewController {
         listView?.isHidden = viewMode != .list
         iconsView?.isHidden = viewMode != .icons
         columnsView?.isHidden = viewMode != .columns
+        // A hidden view keeps the check state but may have stale visible cells.
+        // Repaint just the newly shown view; no need to rebuild all four.
+        refreshCheckboxDisplay()
         focusContent()
     }
 

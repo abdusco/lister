@@ -75,17 +75,39 @@ extension SelfTest {
 
         _ = runner.run("Set CHECKBOXMODE=toggle")
         check(pane.isShowingCheckboxes, "checkbox: CHECKBOXMODE=toggle enables it again")
+        pane.selectRows(IndexSet(integer: 0))
+        controller.toggleQuickLook(nil)
+        check(pane.checkedCount == 1, "checkbox: the row is checked before switching views")
 
         pane.setViewMode(.list)
         settle()
         let listCell = pane.listView.tableView.view(atColumn: 0, row: 0, makeIfNecessary: true) as? FileNameCell
         check(listCell?.checkboxVisibleForTesting == true, "checkbox: list mode also shows checkboxes")
+        check(listCell?.checkboxCheckedForTesting == true, "checkbox: switching views keeps the checked state")
 
         pane.setViewMode(.icons)
         settle()
         pane.iconsView.collectionView.layoutSubtreeIfNeeded()
         let iconCell = pane.iconsView.collectionView.item(at: IndexPath(item: 0, section: 0)) as? IconItem
         check(iconCell?.checkboxVisibleForTesting == true, "checkbox: icon mode also shows checkboxes")
+        check(iconCell?.checkboxCheckedForTesting == true, "checkbox: icon mode keeps the checked state")
+
+        // Space must repaint the chosen rows, not rebuild every hidden view.
+        // A large folder makes the difference between the two obvious.
+        let many = root.appendingPathComponent("many")
+        try? fm.createDirectory(at: many, withIntermediateDirectories: true)
+        for index in 0..<600 {
+            fm.createFile(atPath: many.appendingPathComponent("item-\(index).txt").path, contents: Data())
+        }
+        pane.setViewMode(.details)
+        pane.navigate(to: many)
+        settle()
+        pane.selectRows(IndexSet(integersIn: 0..<600))
+        let started = Date()
+        controller.toggleQuickLook(nil)
+        let elapsed = Date().timeIntervalSince(started)
+        check(pane.checkedCount == 600, "checkbox: Space checks a large selection")
+        check(elapsed < 0.2, "checkbox: checking a multi-row selection is immediate (\(Int(elapsed * 1000)) ms)")
 
         if failed { exit(1) }
     }

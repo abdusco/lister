@@ -130,6 +130,18 @@ final class FileListView: NSView, NSTableViewDataSource, NSTableViewDelegate, Pa
         tableView.selectRowIndexes(selection, byExtendingSelection: false)
     }
 
+    func refreshCheckboxDisplay(for urls: Set<URL>? = nil) {
+        for (row, item) in items.enumerated() {
+            if let urls, !urls.contains(item.url) { continue }
+            guard let cell = tableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? FileNameCell else {
+                continue
+            }
+            cell.setCheckbox(visible: showsCheckboxes, checked: checkedURLs.contains(item.url)) { [weak self] in
+                self?.onToggleCheck?(item)
+            }
+        }
+    }
+
     var selectedItems: [FileItem] {
         tableView.selectedRowIndexes.compactMap { $0 < items.count ? items[$0] : nil }
     }
@@ -334,6 +346,17 @@ final class FileIconsView: NSView, NSCollectionViewDataSource, NSCollectionViewD
         let selection = collectionView.selectionIndexPaths
         collectionView.reloadData()
         collectionView.selectionIndexPaths = selection
+    }
+
+    func refreshCheckboxDisplay(for urls: Set<URL>? = nil) {
+        for (index, item) in items.enumerated() {
+            if let urls, !urls.contains(item.url) { continue }
+            let path = IndexPath(item: index, section: 0)
+            guard let cell = collectionView.item(at: path) as? IconItem else { continue }
+            cell.setCheckbox(visible: showsCheckboxes, checked: checkedURLs.contains(item.url)) { [weak self] in
+                self?.onToggleCheck?(item)
+            }
+        }
     }
 
     var selectedItems: [FileItem] {
@@ -554,6 +577,7 @@ final class IconItem: NSCollectionViewItem {
 
     /// Test access: the checkbox state drawn on this icon.
     var checkboxVisibleForTesting: Bool { !checkButton.isHidden }
+    var checkboxCheckedForTesting: Bool { checkButton.state == .on }
     var previewedForTesting: Bool { !previewEdge.isHidden }
 
     override var isSelected: Bool {
