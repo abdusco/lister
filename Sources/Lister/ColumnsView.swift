@@ -123,7 +123,8 @@ final class FileColumnsView: NSView, PaneActivating {
         func dropLocation(at point: NSPoint) -> FileDropLocation {
             let row = table.row(at: table.convert(point, from: nil))
             if items.indices.contains(row), items[row].isBrowsable {
-                return FileDropLocation(url: items[row].url, rect: table.rect(ofRow: row), springLoads: true)
+                return FileDropLocation(url: items[row].url, rect: table.rect(ofRow: row),
+                                        springLoads: true, highlight: .row)
             }
             return FileDropLocation(url: url, rect: table.visibleRect)
         }
@@ -161,7 +162,12 @@ final class FileColumnsView: NSView, PaneActivating {
     override func draggingExited(_ sender: NSDraggingInfo?) { fileDropTarget?.clear() }
     override func draggingEnded(_ sender: NSDraggingInfo) { fileDropTarget?.clear() }
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool { fileDropTarget?.accept(sender) ?? false }
-    override func draw(_ dirtyRect: NSRect) { super.draw(dirtyRect); fileDropTarget?.draw() }
+    override func draw(_ dirtyRect: NSRect) {
+        fileDropTarget?.drawPaneTint()
+        super.draw(dirtyRect)
+        fileDropTarget?.drawPaneBorder()
+        fileDropTarget?.drawRowHighlight()
+    }
 
     func dropLocation(named name: String) -> FileDropLocation? {
         columns.first?.dropLocation(named: name)

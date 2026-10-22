@@ -2,11 +2,17 @@ import AppKit
 import Darwin
 import ListerCore
 
+enum FileDropHighlight {
+    case row
+    case pane
+}
+
 struct FileDropLocation {
     let url: URL
     let rect: NSRect
     /// True only when the pointer is over a folder row, so hovering can open it.
     var springLoads = false
+    var highlight: FileDropHighlight = .pane
 }
 
 /// The same decision drives the cursor, highlight and eventual operation.
@@ -65,7 +71,7 @@ final class FileDropTarget {
     let perform: ([URL], URL, FileOperationKind) -> Void
     /// Opens a hovered folder. Returns false when it cannot be opened.
     var springOpen: ((URL) -> Bool)?
-    private(set) var highlight: NSRect?
+    private(set) var highlight: FileDropLocation?
     private var springURL: URL?
     private var springWork: DispatchWorkItem?
 
@@ -90,8 +96,15 @@ final class FileDropTarget {
     private func proposal(_ sender: NSDraggingInfo) -> ([URL], FileDropLocation, NSDragOperation)? {
         let urls = Self.urls(from: sender.draggingPasteboard)
         guard let target = location(sender.draggingLocation) else { return nil }
+        // AppKit narrows the reported mask as modifiers change. That is useful
+        // for foreign sources, but Lister's own views always support copy, move
+        // and link; using the narrowed mask here made the feedback vanish when
+        // Command or Control was held.
+        let sourceView = sender.draggingSource as? NSView
+        let isLocal = sourceView?.window?.windowController is MainWindowController
+        let allowed = isLocal ? FileDragPolicy.supported : sender.draggingSourceOperationMask
         let operation = FileDragPolicy.operation(modifiers: NSEvent.modifierFlags,
-                                                allowed: sender.draggingSourceOperationMask,
+                                                allowed: allowed,
                                                 sameVolume: FileDragPolicy.sameVolume(urls, destination: target.url))
         guard FileDragPolicy.accepts(urls, destination: target.url, operation: operation) else { return nil }
         return (urls, target, operation)
@@ -102,8 +115,8 @@ final class FileDropTarget {
             clear()
             return []
         }
-        if highlight != target.rect {
-            highlight = target.rect
+        if highlight?.rect != target.rect || highlight?.highlight != target.highlight {
+            highlight = target
             view?.needsDisplay = true
         }
         scheduleSpringLoad(target)
@@ -154,13 +167,46 @@ final class FileDropTarget {
         view?.needsDisplay = true
     }
 
-    func draw() {
-        guard let highlight else { return }
-        NSColor.controlAccentColor.withAlphaComponent(0.12).setFill()
-        highlight.fill()
+    /// Pane tint is drawn before a table's rows, so translucent alternating
+    /// row backgrounds blend over it instead of hiding it behind solid grey.
+    func drawPaneTint() {
+        guard let highlight, highlight.highlight == .pane, let view else { return }
+        NSColor.controlAccentColor.withAlphaComponent(0.10).setFill()
+        view.visibleRect.fill()
+    }
+
+    /// The outline must be drawn after the rows, otherwise it is covered by
+    /// their backgrounds. A table's bounds are its whole scrollable document;
+    /// visibleRect is the part actually on screen, which is what to outline.
+    func drawPaneBorder() {
+        guard let highlight, highlight.highlight == .pane, let view else { return }
         NSColor.controlAccentColor.setStroke()
-        let border = NSBezierPath(roundedRect: highlight.insetBy(dx: 1, dy: 1), xRadius: 4, yRadius: 4)
+        let border = NSBezierPath(rect: view.visibleRect.insetBy(dx: 1, dy: 1))
         border.lineWidth = 2
         border.stroke()
+    }
+
+    func drawPaneHighlight() {
+        drawPaneTint()
+        drawPaneBorder()
+    }
+
+    func drawRowHighlight() {
+        guard let highlight, highlight.highlight == .row else { return }
+        let rect = highlight.rect.insetBy(dx: 1, dy: 1)
+        let tint = NSColor.controlAccentColor.blended(
+            withFraction: 0.18, of: NSColor.controlBackgroundColor)
+            ?? NSColor.controlAccentColor
+        tint.withAlphaComponent(1).setFill()
+        rect.fill()
+        NSColor.controlAccentColor.setStroke()
+        let border = NSBezierPath(rect: rect)
+        border.lineWidth = 2
+        border.stroke()
+    }
+
+    func draw() {
+        drawPaneHighlight()
+        drawRowHighlight()
     }
 }

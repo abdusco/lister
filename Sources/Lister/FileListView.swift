@@ -163,7 +163,8 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         tableView.allowsMultipleSelection = true
         tableView.allowsColumnReordering = true
         tableView.allowsColumnResizing = true
-        tableView.usesAlternatingRowBackgroundColors = true
+        tableView.usesAlternatingRowBackgroundColors = false
+        tableView.backgroundColor = .clear
         tableView.rowHeight = 20
         tableView.usesAutomaticRowHeights = false
         tableView.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
@@ -183,6 +184,7 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         scroll.hasHorizontalScroller = true
         scroll.horizontalScrollElasticity = .none
         scroll.autohidesScrollers = true
+        scroll.drawsBackground = false
         scroll.translatesAutoresizingMaskIntoConstraints = false
         scroll.borderType = .noBorder
 
@@ -511,7 +513,8 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
     func dropLocation(at point: NSPoint) -> FileDropLocation {
         let row = tableView.row(at: tableView.convert(point, from: nil))
         if let index = itemIndex(row: row), items[index].isBrowsable {
-            return FileDropLocation(url: items[index].url, rect: tableView.rect(ofRow: row), springLoads: true)
+            return FileDropLocation(url: items[index].url, rect: tableView.rect(ofRow: row),
+                                    springLoads: true, highlight: .row)
         }
         return FileDropLocation(url: baseURL, rect: tableView.visibleRect)
     }
@@ -577,6 +580,12 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
     }
 
     // MARK: Views
+
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        let view = TintedTableRowView()
+        view.index = row
+        return view
+    }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         if case .header(let group)? = row < rows.count ? rows[row] : nil {

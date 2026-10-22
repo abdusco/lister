@@ -38,7 +38,12 @@ class ActivatingView: NSView, PaneActivating {
     override func draggingExited(_ sender: NSDraggingInfo?) { fileDropTarget?.clear() }
     override func draggingEnded(_ sender: NSDraggingInfo) { fileDropTarget?.clear() }
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool { fileDropTarget?.accept(sender) ?? false }
-    override func draw(_ dirtyRect: NSRect) { super.draw(dirtyRect); fileDropTarget?.draw() }
+    override func draw(_ dirtyRect: NSRect) {
+        fileDropTarget?.drawPaneTint()
+        super.draw(dirtyRect)
+        fileDropTarget?.drawPaneBorder()
+        fileDropTarget?.drawRowHighlight()
+    }
     var onPaneActivate: (() -> Void)?
 
     override var acceptsFirstResponder: Bool { true }
@@ -78,14 +83,73 @@ protocol CollectionContextMenuProvider: AnyObject {
     func collectionView(_ collectionView: NSCollectionView, menuFor event: NSEvent) -> NSMenu?
 }
 
+/// AppKit's alternating-row colours are opaque. Drawing our own translucent
+/// stripe lets pane-level feedback show through while rows still alternate.
+final class TintedTableRowView: NSTableRowView {
+    var index = 0
+
+    override func drawBackground(in dirtyRect: NSRect) {
+        guard !isSelected, index % 2 == 1 else { return }
+        let tint = NSColor.alternatingContentBackgroundColors.last ?? .controlBackgroundColor
+        tint.withAlphaComponent(0.5).setFill()
+        dirtyRect.fill()
+    }
+}
+
 class ActivatingTableView: NSTableView, PaneActivating {
     var fileDropTarget: FileDropTarget?
-    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { fileDropTarget?.update(sender) ?? [] }
-    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { fileDropTarget?.update(sender) ?? [] }
-    override func draggingExited(_ sender: NSDraggingInfo?) { fileDropTarget?.clear() }
-    override func draggingEnded(_ sender: NSDraggingInfo) { fileDropTarget?.clear() }
-    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool { fileDropTarget?.accept(sender) ?? false }
-    override func draw(_ dirtyRect: NSRect) { super.draw(dirtyRect); fileDropTarget?.draw() }
+    private var lastFeedbackRow = -1
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        let operation = fileDropTarget?.update(sender) ?? []
+        updateNativeDropFeedback()
+        return operation
+    }
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        let operation = fileDropTarget?.update(sender) ?? []
+        updateNativeDropFeedback()
+        return operation
+    }
+    override func draggingExited(_ sender: NSDraggingInfo?) {
+        fileDropTarget?.clear()
+        clearNativeDropFeedback()
+    }
+    override func draggingEnded(_ sender: NSDraggingInfo) {
+        fileDropTarget?.clear()
+        clearNativeDropFeedback()
+    }
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        let accepted = fileDropTarget?.accept(sender) ?? false
+        clearNativeDropFeedback()
+        return accepted
+    }
+    /// Use NSTableView's own `.on` destination feedback for folder rows. It
+    /// draws above alternating backgrounds correctly and disappears with the
+    /// drag without custom row painting. The pane outline remains custom.
+    private func updateNativeDropFeedback() {
+        guard let highlight = fileDropTarget?.highlight, highlight.highlight == .row else {
+            clearNativeDropFeedback()
+            return
+        }
+        let point = NSPoint(x: highlight.rect.midX, y: highlight.rect.midY)
+        let row = row(at: point)
+        guard row != lastFeedbackRow else { return }
+        lastFeedbackRow = row
+        setDropRow(row, dropOperation: .on)
+        needsDisplay = true
+    }
+
+    private func clearNativeDropFeedback() {
+        guard lastFeedbackRow != -1 else { return }
+        lastFeedbackRow = -1
+        setDropRow(-1, dropOperation: .on)
+        needsDisplay = true
+    }
+    override func draw(_ dirtyRect: NSRect) {
+        fileDropTarget?.drawPaneTint()
+        super.draw(dirtyRect)
+        fileDropTarget?.drawPaneBorder()
+    }
     var onPaneActivate: (() -> Void)?
 
     override func menu(for event: NSEvent) -> NSMenu? {
@@ -162,7 +226,12 @@ final class ActivatingCollectionView: NSCollectionView, PaneActivating {
     override func draggingExited(_ sender: NSDraggingInfo?) { fileDropTarget?.clear() }
     override func draggingEnded(_ sender: NSDraggingInfo) { fileDropTarget?.clear() }
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool { fileDropTarget?.accept(sender) ?? false }
-    override func draw(_ dirtyRect: NSRect) { super.draw(dirtyRect); fileDropTarget?.draw() }
+    override func draw(_ dirtyRect: NSRect) {
+        fileDropTarget?.drawPaneTint()
+        super.draw(dirtyRect)
+        fileDropTarget?.drawPaneBorder()
+        fileDropTarget?.drawRowHighlight()
+    }
     var onPaneActivate: (() -> Void)?
 
     override func menu(for event: NSEvent) -> NSMenu? {

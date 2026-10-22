@@ -181,7 +181,8 @@ final class FileListView: NSView, NSTableViewDataSource, NSTableViewDelegate, Pa
     func dropLocation(at point: NSPoint) -> FileDropLocation {
         let row = tableView.row(at: tableView.convert(point, from: nil))
         if items.indices.contains(row), items[row].isBrowsable {
-            return FileDropLocation(url: items[row].url, rect: tableView.rect(ofRow: row), springLoads: true)
+            return FileDropLocation(url: items[row].url, rect: tableView.rect(ofRow: row),
+                                    springLoads: true, highlight: .row)
         }
         return FileDropLocation(url: baseURL, rect: tableView.visibleRect)
     }
@@ -330,7 +331,8 @@ final class FileIconsView: NSView, NSCollectionViewDataSource, NSCollectionViewD
         if let path = collectionView.indexPathForItem(at: local), items.indices.contains(path.item),
            items[path.item].isBrowsable,
            let rect = collectionView.collectionViewLayout?.layoutAttributesForItem(at: path)?.frame {
-            return FileDropLocation(url: items[path.item].url, rect: rect, springLoads: true)
+            return FileDropLocation(url: items[path.item].url, rect: rect,
+                                    springLoads: true, highlight: .row)
         }
         return FileDropLocation(url: baseURL, rect: collectionView.visibleRect)
     }

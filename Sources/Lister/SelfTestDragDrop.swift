@@ -8,20 +8,22 @@ private final class TestDraggingInfo: NSObject, NSDraggingInfo {
     let draggingSourceOperationMask: NSDragOperation
     let draggingDestinationWindow: NSWindow?
 
-    init(urls: [URL], location: NSPoint, operation: NSDragOperation, window: NSWindow?) {
+    init(urls: [URL], location: NSPoint, operation: NSDragOperation, window: NSWindow?,
+         source: Any? = nil) {
         draggingPasteboard = NSPasteboard(name: NSPasteboard.Name("ListerDragTest-\(UUID().uuidString)"))
         draggingPasteboard.clearContents()
         draggingPasteboard.writeObjects(urls.map { $0 as NSURL })
         draggingLocation = location
         draggingSourceOperationMask = operation
         draggingDestinationWindow = window
+        draggingSource = source
         super.init()
     }
 
     var draggedImageLocation: NSPoint { draggingLocation }
     var draggedImage: NSImage? { nil }
     var draggingSequenceNumber: Int { 1 }
-    var draggingSource: Any? { nil }
+    let draggingSource: Any?
     var draggingFormation: NSDraggingFormation = .stack
     var animatesToDestination = false
     var numberOfValidItemsForDrop = 1
@@ -74,9 +76,12 @@ extension SelfTest {
         let root = fm.temporaryDirectory.appendingPathComponent("lister-drag-\(UUID().uuidString)")
         let left = root.appendingPathComponent("left")
         let folder = left.appendingPathComponent("Folder")
+        let secondFolder = left.appendingPathComponent("Second Folder")
         let right = root.appendingPathComponent("right")
         do {
-            for path in [folder, right] { try fm.createDirectory(at: path, withIntermediateDirectories: true) }
+            for path in [folder, secondFolder, right] {
+                try fm.createDirectory(at: path, withIntermediateDirectories: true)
+            }
             for name in ["one.txt", "two.txt"] {
                 try Data(name.utf8).write(to: left.appendingPathComponent(name))
             }
@@ -120,8 +125,11 @@ extension SelfTest {
         check(list.dropLocation(named: "Folder")?.url.standardizedFileURL == folder.standardizedFileURL
               && list.dropLocation(named: "Folder")?.springLoads == true,
               "drag: list view targets the folder under the pointer")
-        check(list.dropLocation(named: "one.txt")?.url.standardizedFileURL == left.standardizedFileURL,
-              "drag: background drops target the current folder")
+        check(list.dropLocation(named: "one.txt")?.url.standardizedFileURL == left.standardizedFileURL
+              && list.dropLocation(named: "one.txt")?.highlight == .pane,
+              "drag: background drops target the current folder without tinting rows")
+        check(list.dropLocation(named: "Folder")?.highlight == .row,
+              "drag: folder rows use a row highlight")
 
         guard let destinationSlot = list.dropLocation(named: "Folder") else {
             check(false, "drag: folder row is addressable"); exit(1)
@@ -143,9 +151,17 @@ extension SelfTest {
         pane.setViewMode(.list)
         pane.view.layoutSubtreeIfNeeded()
 
-        // A real drop through the table's drag handler, with no modifier: move.
+        // AppKit narrows the source mask when a modifier is held. A local
+        // Lister drag must keep its feedback rather than looking like a no-drop.
         let one = left.appendingPathComponent("one.txt")
         let windowPoint = table.convert(NSPoint(x: destinationSlot.rect.midX, y: destinationSlot.rect.midY), to: nil)
+        let narrowed = TestDraggingInfo(urls: [one], location: windowPoint, operation: [.copy],
+                                        window: controller.window, source: table)
+        check(table.draggingUpdated(narrowed) == .move,
+              "drag: a local drag keeps its feedback when AppKit narrows the mask")
+        table.draggingExited(narrowed)
+
+        // A real drop through the table's drag handler, with no modifier: move.
         let info = TestDraggingInfo(urls: [one], location: windowPoint, operation: all, window: controller.window)
         check(table.draggingUpdated(info) == .move, "drag: the drop cursor shows a move")
         check(table.performDragOperation(info), "drag: the table accepts the drop")
@@ -159,6 +175,11 @@ extension SelfTest {
               "drag: details view drags a file URL out")
         check(pane.detailsView.dropLocation(named: "Folder")?.url.standardizedFileURL == folder.standardizedFileURL,
               "drag: details view targets folder rows")
+        let folderRows = pane.allItems.filter(\.isBrowsable).map(\.name)
+        check(!folderRows.isEmpty && folderRows.allSatisfy {
+            pane.detailsView.dropLocation(named: $0)?.springLoads == true
+                && pane.detailsView.dropLocation(named: $0)?.highlight == .row
+        }, "drag: every folder row is a drop target, including alternating rows")
         pane.setViewMode(.icons)
         pane.view.layoutSubtreeIfNeeded()
         check(writerIsFileURL(pane.iconsView.pasteboardWriter(named: "two.txt")),
