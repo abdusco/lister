@@ -80,6 +80,7 @@ enum AppMenu {
         menu.addItem(.separator())
 
         menu.addItem(entry("Rename…", #selector(FileCommandActions.renameSelection(_:)), ""))
+        menu.addItem(entry("Batch Inline Rename…", #selector(FileCommandActions.renameInlineSelection(_:)), ""))
         menu.addItem(entry("Duplicate", #selector(FileCommandActions.duplicateSelection(_:)), "d"))
         menu.addItem(.separator())
 

@@ -349,6 +349,15 @@ check "NONE clears" $'ok\tselect: NONE clears the selection'
 check "RESELECT" $'ok\tselect: RESELECT restores what the last command deselected'
 check "MAKEVISIBLE" $'ok\tselect: MAKEVISIBLE keeps the selection'
 
+output="$("$BIN" --verify-batch-inline-rename --settle 0.3 2>/dev/null)"
+echo "$output"
+refute "no batch inline rename check fails" $'FAIL\t'
+check "batch inline starts" $'ok\tbatch rename: starts with the first selected item'
+check "batch inline first" $'ok\tbatch rename: the first name is committed'
+check "batch inline advances" $'ok\tbatch rename: the editor advances to the next item'
+check "batch inline all" $'ok\tbatch rename: every item is renamed in order'
+check "batch inline ends" $'ok\tbatch rename: the run ends after the last item'
+
 renfix="$(mktemp -d)"
 echo x > "$renfix/one.txt"
 output="$("$BIN" --function "Go $renfix" --verify-rename-presets --settle 0.6 2>/dev/null)"

@@ -19,6 +19,7 @@ import ListerCore
     func openWith(_ sender: Any?)
 
     func renameSelection(_ sender: Any?)
+    func renameInlineSelection(_ sender: Any?)
     func duplicateSelection(_ sender: Any?)
     func trashSelection(_ sender: Any?)
     func deleteSelection(_ sender: Any?)
@@ -167,6 +168,7 @@ extension MainWindowController: FileCommandActions {
     // MARK: Item verbs
 
     @objc func renameSelection(_ sender: Any?) { activePaneRef.perform(.rename, on: nil) }
+    @objc func renameInlineSelection(_ sender: Any?) { activePaneRef.perform(.renameInline, on: nil) }
     @objc func duplicateSelection(_ sender: Any?) { activePaneRef.perform(.duplicate, on: nil) }
     @objc func trashSelection(_ sender: Any?) {
         // The menu may claim Command-Delete before the field's key handler.
@@ -383,6 +385,7 @@ final class CommandFallback: NSResponder, FileCommandActions {
     @objc func openSelectionInNewTab(_ sender: Any?) {}
     @objc func openWith(_ sender: Any?) {}
     @objc func renameSelection(_ sender: Any?) {}
+    @objc func renameInlineSelection(_ sender: Any?) {}
     @objc func duplicateSelection(_ sender: Any?) {}
     @objc func trashSelection(_ sender: Any?) {}
     @objc func deleteSelection(_ sender: Any?) {}

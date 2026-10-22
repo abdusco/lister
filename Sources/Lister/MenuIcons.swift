@@ -25,7 +25,7 @@ enum MenuIcons {
         case "Quick Look": return "eye"
         case "Get Info": return "info.circle"
         case "Change Attributes…", "Change Attributes & Times…": return "slider.horizontal.3"
-        case "Rename…", "Batch Rename…": return "pencil"
+        case "Rename…", "Batch Rename…", "Batch Inline Rename…": return "pencil"
         case "Duplicate", "Duplicate Tab": return "plus.square.on.square"
         case "Copy": return "doc.on.doc"
         case "Cut": return "scissors"

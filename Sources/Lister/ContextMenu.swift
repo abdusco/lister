@@ -9,6 +9,7 @@ enum PaneAction: Equatable {
     case revealInFinder
     case getInfo
     case rename
+    case renameInline
     case duplicate
     case copy
     case cut
@@ -98,6 +99,7 @@ enum ContextMenuBuilder {
             tagItem.submenu = tagMenu
             menu.addItem(tagItem)
             add(items.count > 1 ? "Batch Rename…" : "Rename…", .rename, key: "")
+            if items.count > 1 { add("Batch Inline Rename…", .renameInline) }
             add("Duplicate", .duplicate)
             add("Copy Path", .copyPath)
             add("Reveal in Finder", .revealInFinder)

@@ -59,6 +59,7 @@ enum SelfTest {
         case verifyExternalRefresh
         case verifyNavigationLock
         case verifySelectVisibility
+        case verifyBatchInlineRename
         case verifyFolderSizes
         case verifyFriendlyDates
         case verifyFlatView
@@ -172,6 +173,9 @@ enum SelfTest {
                 requested = true
             case "--verify-select-visibility":
                 options.steps.append(.verifySelectVisibility)
+                requested = true
+            case "--verify-batch-inline-rename":
+                options.steps.append(.verifyBatchInlineRename)
                 requested = true
             case "--verify-folder-sizes":
                 options.steps.append(.verifyFolderSizes)
@@ -292,6 +296,8 @@ enum SelfTest {
                 verifyNavigationLock(controller)
             case .verifySelectVisibility:
                 verifySelectVisibility(controller)
+            case .verifyBatchInlineRename:
+                verifyBatchInlineRename(controller)
             case .verifyFolderSizes:
                 verifyFolderSizes(controller)
             case .verifyArchives:

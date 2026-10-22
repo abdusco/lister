@@ -725,6 +725,7 @@ final class PaneView: NSViewController {
             selectRows(IndexSet(shown.indices.filter { wanted.contains(shown[$0].url.standardizedFileURL.path) }))
         }
         startPendingRename()
+        advanceBatchInlineIfReady()
 
         // Reading the volume is a filesystem call, so it is done once per folder
         // rather than on every selection change.
@@ -1781,6 +1782,8 @@ final class PaneView: NSViewController {
             } else if let first = targets.first {
                 beginInlineRename(first)
             }
+        case .renameInline:
+            beginBatchInlineRename(targets)
         case .duplicate:
             runOperation(FileOperationRequest(kind: .duplicate, sources: targets.map(\.url)))
         case .trash:
@@ -1850,10 +1853,51 @@ final class PaneView: NSViewController {
     /// A folder just created that should be selected and put into rename mode
     /// as soon as the listing shows it.
     private var pendingRename: URL?
+    /// Remaining items in a Batch Inline Rename run.
+    private var batchInlineQueue: [FileItem] = []
+    private var pendingBatchInlineAdvance = false
+
+    /// Renames several selected items one after another in their rows. Each
+    /// accepted name advances to the next item; Escape stops the run.
+    func beginBatchInlineRename(_ items: [FileItem]) {
+        batchInlineQueue = items
+        startNextBatchInlineRename()
+    }
+
+    private func startNextBatchInlineRename() {
+        while !batchInlineQueue.isEmpty {
+            let queued = batchInlineQueue.removeFirst()
+            guard let item = allItems.first(where: {
+                $0.url.standardizedFileURL == queued.url.standardizedFileURL
+            }) else { continue }
+            if beginInlineRename(item, then: { [weak self] in self?.queueBatchInlineAdvance() }) {
+                return
+            }
+        }
+    }
+
+    /// The rename reload finishes after the operation completion, so wait for
+    /// the listing to be installed before opening the next row's editor.
+    private func queueBatchInlineAdvance() {
+        guard !batchInlineQueue.isEmpty else {
+            pendingBatchInlineAdvance = false
+            return
+        }
+        pendingBatchInlineAdvance = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            self?.advanceBatchInlineIfReady()
+        }
+    }
+
+    private func advanceBatchInlineIfReady() {
+        guard pendingBatchInlineAdvance, !inlineRenameActive else { return }
+        pendingBatchInlineAdvance = false
+        startNextBatchInlineRename()
+    }
 
     /// Edits `item`'s name in place, in whichever view mode is showing.
     @discardableResult
-    func beginInlineRename(_ item: FileItem) -> Bool {
+    func beginInlineRename(_ item: FileItem, then finished: (() -> Void)? = nil) -> Bool {
         let index = allItems.firstIndex(where: { $0.url.standardizedFileURL == item.url.standardizedFileURL })
         if viewMode != .columns {
             guard let index else { return false }
@@ -1866,6 +1910,7 @@ final class PaneView: NSViewController {
             let name = text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !name.isEmpty, name != item.name else {
                 self.resumeDeferredExternalRefresh()
+                finished?()
                 return
             }
             let target = item.url.deletingLastPathComponent().appendingPathComponent(name)
@@ -1877,16 +1922,19 @@ final class PaneView: NSViewController {
                 alert.informativeText = "Choose a different name."
                 if Interaction.automaticAnswer == nil { alert.runModal() }
                 DispatchQueue.main.async {
-                    guard self.beginInlineRename(item), let editor = self.view.window?.firstResponder as? NSTextView else { return }
+                    guard self.beginInlineRename(item, then: finished),
+                          let editor = self.view.window?.firstResponder as? NSTextView else { return }
                     editor.string = name
                     editor.selectAll(nil)
                 }
                 return
             }
             self.pendingSelection = [target]
-            self.runOperation(FileOperationRequest(kind: .rename, sources: [item.url], newName: name, policy: .stop))
+            self.runOperation(FileOperationRequest(kind: .rename, sources: [item.url], newName: name, policy: .stop),
+                              completion: finished)
         }
         let cancel: () -> Void = { [weak self] in
+            self?.batchInlineQueue.removeAll()
             self?.inlineRenameActive = false
             self?.focusContent()
             self?.resumeDeferredExternalRefresh()
@@ -2055,7 +2103,8 @@ final class PaneView: NSViewController {
 
     /// Wraps conflicts: on a blocked item we ask once and re-run with the chosen
     /// policy, which keeps the engine free of UI concerns.
-    func runOperation(_ request: FileOperationRequest, retryOnConflict: Bool = true) {
+    func runOperation(_ request: FileOperationRequest, retryOnConflict: Bool = true,
+                      completion: (() -> Void)? = nil) {
         let undo = (view.window?.windowController as? MainWindowController)?.fileUndo
         JobQueue.shared.enqueue(request) { [weak self] report in
             undo?.record(report)
@@ -2069,7 +2118,7 @@ final class PaneView: NSViewController {
                     if let policy {
                         var retry = request
                         retry.policy = policy
-                        self.runOperation(retry, retryOnConflict: policy != .stop)
+                        self.runOperation(retry, retryOnConflict: policy != .stop, completion: completion)
                         return
                     }
                 }
@@ -2081,6 +2130,7 @@ final class PaneView: NSViewController {
             if !report.failures.isEmpty || report.cancelled {
                 self.presentReport(report)
             }
+            completion?()
         }
     }
 
