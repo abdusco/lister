@@ -10,8 +10,13 @@ extension SelfTest {
         }
         let infoURLs = [URL(fileURLWithPath: "/tmp/first.txt"),
                         URL(fileURLWithPath: "/tmp/quotes\" and\nnewline.txt")]
-        let infoArguments = FinderInfo.arguments(for: infoURLs)
-        check(Array(infoArguments.suffix(2)) == infoURLs.map(\.path), "Get Info passes every selected path without source interpolation")
+        let infoPaths = FinderInfo.event(for: infoURLs).paramDescriptor(forKeyword: AEKeyword(keyDirectObject))?.atIndex(1)
+        check(infoPaths?.numberOfItems == 2 && infoPaths?.atIndex(1)?.stringValue == infoURLs[0].path
+              && infoPaths?.atIndex(2)?.stringValue == infoURLs[1].path,
+              "Get Info passes every selected path without source interpolation")
+        var scriptError: NSDictionary?
+        check(NSAppleScript(source: FinderInfo.source)?.compileAndReturnError(&scriptError) == true,
+              "Get Info's in-process Finder script compiles")
         func tab(_ window: NSWindow, backwards: Bool = false) {
             let event = NSEvent.keyEvent(with: .keyDown, location: .zero,
                                          modifierFlags: backwards ? .shift : [], timestamp: 0,
