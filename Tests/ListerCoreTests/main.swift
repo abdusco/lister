@@ -1501,6 +1501,32 @@ do {
     }
 }
 
+// MARK: - Finder aliases
+
+do {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent("lister-alias-\(UUID().uuidString)")
+    let destination = root.appendingPathComponent("destination")
+    try! fm.createDirectory(at: destination, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: root) }
+    let source = root.appendingPathComponent("original.txt")
+    try! Data("alias target".utf8).write(to: source)
+    let engine = FileOperations()
+    let made = engine.perform(FileOperationRequest(kind: .alias, sources: [source], destination: destination, policy: .keepBoth))
+    let alias = destination.appendingPathComponent("original.txt alias")
+    check(made.failures.isEmpty && made.succeeded == [alias] && fm.fileExists(atPath: alias.path),
+          "alias: dropping with Command-Option creates a Finder alias file")
+    let resolved = try? URL(resolvingAliasFileAt: alias, options: [])
+    let isAlias = (try? alias.resourceValues(forKeys: [.isAliasFileKey]))?.isAliasFile == true
+    check(isAlias && resolved?.standardizedFileURL == source.standardizedFileURL,
+          "alias: Finder recognizes the alias and it resolves to the dragged file")
+    let undo = engine.applyUndo(made.undoSteps)
+    check(undo.failures.isEmpty && !fm.fileExists(atPath: alias.path), "alias: Undo removes the alias")
+    let again = engine.applyUndo(undo.undoSteps)
+    check(again.failures.isEmpty && fm.fileExists(atPath: alias.path), "alias: Redo restores the alias")
+    try? fm.removeItem(at: alias)
+}
+
 // MARK: - Summary
 print("\(checks - failures)/\(checks) checks passed")
 if failures > 0 {

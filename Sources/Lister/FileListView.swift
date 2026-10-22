@@ -508,6 +508,27 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
 
     // MARK: Drag source
 
+    func dropLocation(at point: NSPoint) -> FileDropLocation {
+        let row = tableView.row(at: tableView.convert(point, from: nil))
+        if let index = itemIndex(row: row), items[index].isBrowsable {
+            return FileDropLocation(url: items[index].url, rect: tableView.rect(ofRow: row), springLoads: true)
+        }
+        return FileDropLocation(url: baseURL, rect: tableView.visibleRect)
+    }
+
+    func dropLocation(named name: String) -> FileDropLocation? {
+        guard let index = items.firstIndex(where: { $0.name == name }),
+              let row = itemRows[index] else { return nil }
+        let rect = tableView.rect(ofRow: row)
+        return dropLocation(at: tableView.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil))
+    }
+
+    func pasteboardWriter(named name: String) -> NSPasteboardWriting? {
+        guard let index = items.firstIndex(where: { $0.name == name }),
+              let row = itemRows[index] else { return nil }
+        return tableView(tableView, pasteboardWriterForRow: row)
+    }
+
     func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
         guard let index = itemIndex(row: row) else { return nil }
         // Multi-file drags are assembled by the table from each row's writer.

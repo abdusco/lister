@@ -574,6 +574,28 @@ check "file shortcuts do not consume text edits" $'ok\tthe trash menu shortcut e
 check "escape clears the filter" $'ok\tEscape clears the filter'
 check "escape returns focus" $'ok\tEscape hands focus back to the file display'
 
+output="$("$BIN" --function "Go $fixture" --verify-drag-drop --settle 0.6 2>/dev/null)"
+echo "$output"
+refute "no drag checks fail" $'FAIL\t'
+check "same-volume drags move" $'ok\tdrag: same-volume drags move by default'
+check "cross-volume drags copy" $'ok\tdrag: cross-volume drags copy by default'
+check "Option drag copies" $'ok\tdrag: Option forces a copy'
+check "Command drag moves" $'ok\tdrag: Command forces a move'
+check "Command-Option drag aliases" $'ok\tdrag: Command-Option creates an alias'
+check "every view is a drop target" $'ok\tdrag: every listing mode is a drop target'
+check "list drags out" $'ok\tdrag: list view drags a file URL out'
+check "folder rows take drops" $'ok\tdrag: list view targets the folder under the pointer'
+check "dropping into a folder" $'ok\tdrag: dropping on a folder row moves the file into it'
+check "brief hover stays put" $'ok\tdrag: a brief hover does not spring-load a folder'
+check "spring-loaded folders" $'ok\tdrag: hovering over a folder opens it after the spring-load delay'
+check "details drags out" $'ok\tdrag: details view drags a file URL out'
+check "icons drag out" $'ok\tdrag: icon view drags a file URL out'
+check "columns drag out" $'ok\tdrag: column view drags a file URL out'
+check "drops across panes" $'ok\tdrag: a file moves across panes'
+check "alias drop" $'ok\tdrag: Command-Option creates an alias at the drop target'
+check "breadcrumb targets parent" $'ok\tdrag: a parent breadcrumb accepts drops into that folder'
+check "drag out of a folder" $'ok\tdrag: a breadcrumb drop moves a file out of a folder'
+
 echo
 if (( failures > 0 )); then
     echo "$failures check(s) failed"

@@ -45,6 +45,7 @@ final class JobQueue {
         let place = request.destination.map { " to “\($0.lastPathComponent)”" } ?? ""
         switch request.kind {
         case .copy: return "Copying \(what)\(place)"
+        case .alias: return "Creating aliases for \(what)\(place)"
         case .move: return "Moving \(what)\(place)"
         case .trash: return "Trashing \(what)"
         case .delete: return "Deleting \(what)"

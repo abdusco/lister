@@ -1,90 +1,166 @@
 import AppKit
+import Darwin
+import ListerCore
 
-/// Wraps a pane's content area so dropping files onto it performs a copy
-/// (Option) or move, exactly like dropping onto a folder in Finder.
-///
-/// AppKit's `NSTableView` drag destination only handles drops onto rows; a file
-/// manager also needs "drop into this folder" for the empty space below the last
-/// row, so the drop is intercepted one level up in the view hierarchy.
-final class DropOverlayView: NSView {
-    /// Receives the dropped URLs plus whether the user held Option.
-    var onDrop: (([URL], Bool) -> Void)?
-    var onValidate: (([URL]) -> Bool)?
+struct FileDropLocation {
+    let url: URL
+    let rect: NSRect
+    /// True only when the pointer is over a folder row, so hovering can open it.
+    var springLoads = false
+}
 
-    private var isHighlighted = false
+/// The same decision drives the cursor, highlight and eventual operation.
+enum FileDragPolicy {
+    static let supported: NSDragOperation = [.copy, .move, .link]
+    /// Long enough to avoid opening folders during a quick pass, but short
+    /// enough that a deliberate hover does not feel stalled.
+    static let springLoadDelay: TimeInterval = 2.0
 
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        registerForDraggedTypes([.fileURL])
-    }
-
-    required init?(coder: NSCoder) {
-        super.init(coder: coder)
-        registerForDraggedTypes([.fileURL])
-    }
-
-    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        guard let urls = urls(from: sender), onValidate?(urls) ?? true else { return [] }
-        isHighlighted = true
-        needsDisplay = true
-        return operation(for: sender)
-    }
-
-    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        guard let urls = urls(from: sender), onValidate?(urls) ?? true else { return [] }
-        return operation(for: sender)
-    }
-
-    override func draggingExited(_ sender: NSDraggingInfo?) {
-        isHighlighted = false
-        needsDisplay = true
-    }
-
-    override func draggingEnded(_ sender: NSDraggingInfo) {
-        isHighlighted = false
-        needsDisplay = true
-    }
-
-    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        defer {
-            isHighlighted = false
-            needsDisplay = true
+    static func operation(modifiers: NSEvent.ModifierFlags, allowed: NSDragOperation,
+                          sameVolume: Bool) -> NSDragOperation {
+        let requested: NSDragOperation
+        if modifiers.contains([.command, .option]) { requested = .link }
+        else if modifiers.contains(.option) { requested = .copy }
+        else if modifiers.contains(.command) { requested = .move }
+        else {
+            if sameVolume && allowed.contains(.move) { return .move }
+            return allowed.contains(.copy) ? .copy : []
         }
-        guard let urls = urls(from: sender), onValidate?(urls) ?? true else { return false }
-        let copy = sender.draggingSourceOperationMask.contains(.copy)
-            && !sender.draggingSourceOperationMask.contains(.move)
-        // Holding Option forces a copy even for an intra-app drag.
-        let forceCopy = NSEvent.modifierFlags.contains(.option) || copy
-        onDrop?(urls, forceCopy)
-        return true
+        return allowed.contains(requested) ? requested : []
     }
 
-    private func operation(for sender: NSDraggingInfo) -> NSDragOperation {
-        if NSEvent.modifierFlags.contains(.option) { return .copy }
-        // Same-volume drags default to move; cross-volume to copy.
-        return sender.draggingSourceOperationMask.contains(.move) ? .move : .copy
+    static func sameVolume(_ sources: [URL], destination: URL) -> Bool {
+        var target = stat()
+        guard stat(destination.path, &target) == 0 else { return false }
+        return sources.allSatisfy {
+            var source = stat()
+            return lstat($0.path, &source) == 0 && source.st_dev == target.st_dev
+        }
     }
 
-    private func urls(from sender: NSDraggingInfo) -> [URL]? {
-        let pasteboard = sender.draggingPasteboard
-        let options: [NSPasteboard.ReadingOptionKey: Any] = [
-            .urlReadingFileURLsOnly: true,
-            .urlReadingContentsConformToTypes: [UTType.fileURL.identifier],
-        ]
-        let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: options) as? [URL]
-        return urls?.isEmpty == false ? urls : nil
+    static func accepts(_ sources: [URL], destination: URL, operation: NSDragOperation) -> Bool {
+        guard !sources.isEmpty, destination.isFileURL, !operation.isEmpty,
+              let values = try? destination.resourceValues(forKeys: [.isDirectoryKey, .isWritableKey]),
+              values.isDirectory == true, values.isWritable == true else { return false }
+        let target = destination.resolvingSymlinksInPath().standardizedFileURL
+        return sources.allSatisfy { source in
+            guard source.isFileURL, FileManager.default.fileExists(atPath: source.path) else { return false }
+            let canonical = source.resolvingSymlinksInPath().standardizedFileURL
+            // Component comparisons, not string prefixes: /foo is not /foobar.
+            if target.pathComponents.starts(with: canonical.pathComponents) { return false }
+            if operation == .move && canonical.deletingLastPathComponent() == target { return false }
+            return true
+        }
     }
 
-    override func draw(_ dirtyRect: NSRect) {
-        super.draw(dirtyRect)
-        guard isHighlighted else { return }
-        NSColor.controlAccentColor.withAlphaComponent(0.12).setFill()
-        dirtyRect.fill()
-        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 2, dy: 2), xRadius: 6, yRadius: 6)
-        path.lineWidth = 2
-        NSColor.controlAccentColor.withAlphaComponent(0.7).setStroke()
-        path.stroke()
+    static func kind(for operation: NSDragOperation) -> FileOperationKind {
+        operation == .link ? .alias : operation == .move ? .move : .copy
     }
 }
 
-import UniformTypeIdentifiers
+/// Installed on the real listing controls, not a mouse-intercepting overlay.
+final class FileDropTarget {
+    weak var view: NSView?
+    let location: (NSPoint) -> FileDropLocation?
+    let perform: ([URL], URL, FileOperationKind) -> Void
+    /// Opens a hovered folder. Returns false when it cannot be opened.
+    var springOpen: ((URL) -> Bool)?
+    private(set) var highlight: NSRect?
+    private var springURL: URL?
+    private var springWork: DispatchWorkItem?
+
+    init(view: NSView, location: @escaping (NSPoint) -> FileDropLocation?,
+         perform: @escaping ([URL], URL, FileOperationKind) -> Void) {
+        self.view = view
+        self.location = location
+        self.perform = perform
+        view.registerForDraggedTypes([.fileURL])
+        (view as? NSTableView)?.setDraggingSourceOperationMask(FileDragPolicy.supported, forLocal: true)
+        (view as? NSTableView)?.setDraggingSourceOperationMask(FileDragPolicy.supported, forLocal: false)
+        (view as? NSCollectionView)?.setDraggingSourceOperationMask(FileDragPolicy.supported, forLocal: true)
+        (view as? NSCollectionView)?.setDraggingSourceOperationMask(FileDragPolicy.supported, forLocal: false)
+    }
+
+    static func urls(from pasteboard: NSPasteboard) -> [URL] {
+        let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        var seen = Set<URL>()
+        return urls.filter { seen.insert($0.standardizedFileURL).inserted }
+    }
+
+    private func proposal(_ sender: NSDraggingInfo) -> ([URL], FileDropLocation, NSDragOperation)? {
+        let urls = Self.urls(from: sender.draggingPasteboard)
+        guard let target = location(sender.draggingLocation) else { return nil }
+        let operation = FileDragPolicy.operation(modifiers: NSEvent.modifierFlags,
+                                                allowed: sender.draggingSourceOperationMask,
+                                                sameVolume: FileDragPolicy.sameVolume(urls, destination: target.url))
+        guard FileDragPolicy.accepts(urls, destination: target.url, operation: operation) else { return nil }
+        return (urls, target, operation)
+    }
+
+    func update(_ sender: NSDraggingInfo) -> NSDragOperation {
+        guard let (_, target, operation) = proposal(sender) else {
+            clear()
+            return []
+        }
+        if highlight != target.rect {
+            highlight = target.rect
+            view?.needsDisplay = true
+        }
+        scheduleSpringLoad(target)
+        if let event = NSApp.currentEvent { view?.autoscroll(with: event) }
+        return operation
+    }
+
+    /// Hovering over a folder opens it after a short pause, as Opus's
+    /// spring-loaded folders do. Moving to another row restarts the delay.
+    private func scheduleSpringLoad(_ target: FileDropLocation) {
+        guard target.springLoads, springOpen != nil else {
+            cancelSpringLoad()
+            return
+        }
+        guard springURL != target.url else { return }
+        cancelSpringLoad()
+        springURL = target.url
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, let springOpen = self.springOpen else { return }
+            self.springWork = nil
+            self.springURL = nil
+            if springOpen(target.url) {
+                self.highlight = nil
+                self.view?.needsDisplay = true
+            }
+        }
+        springWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + FileDragPolicy.springLoadDelay, execute: work)
+    }
+
+    private func cancelSpringLoad() {
+        springWork?.cancel()
+        springWork = nil
+        springURL = nil
+    }
+
+    func accept(_ sender: NSDraggingInfo) -> Bool {
+        defer { clear() }
+        guard let (urls, target, operation) = proposal(sender) else { return false }
+        perform(urls, target.url, FileDragPolicy.kind(for: operation))
+        return true
+    }
+
+    func clear() {
+        cancelSpringLoad()
+        guard highlight != nil else { return }
+        highlight = nil
+        view?.needsDisplay = true
+    }
+
+    func draw() {
+        guard let highlight else { return }
+        NSColor.controlAccentColor.withAlphaComponent(0.12).setFill()
+        highlight.fill()
+        NSColor.controlAccentColor.setStroke()
+        let border = NSBezierPath(roundedRect: highlight.insetBy(dx: 1, dy: 1), xRadius: 4, yRadius: 4)
+        border.lineWidth = 2
+        border.stroke()
+    }
+}

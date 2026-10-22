@@ -167,6 +167,25 @@ final class FileListView: NSView, NSTableViewDataSource, NSTableViewDelegate, Pa
         return items[row].url as NSURL
     }
 
+    func dropLocation(named name: String) -> FileDropLocation? {
+        guard let index = items.firstIndex(where: { $0.name == name }) else { return nil }
+        let rect = tableView.rect(ofRow: index)
+        return dropLocation(at: tableView.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil))
+    }
+
+    func pasteboardWriter(named name: String) -> NSPasteboardWriting? {
+        guard let index = items.firstIndex(where: { $0.name == name }) else { return nil }
+        return tableView(tableView, pasteboardWriterForRow: index)
+    }
+
+    func dropLocation(at point: NSPoint) -> FileDropLocation {
+        let row = tableView.row(at: tableView.convert(point, from: nil))
+        if items.indices.contains(row), items[row].isBrowsable {
+            return FileDropLocation(url: items[row].url, rect: tableView.rect(ofRow: row), springLoads: true)
+        }
+        return FileDropLocation(url: baseURL, rect: tableView.visibleRect)
+    }
+
     func tableView(_ tableView: NSTableView, menuFor event: NSEvent) -> NSMenu? {
         let row = tableView.row(at: tableView.convert(event.locationInWindow, from: nil))
         if row >= 0, !tableView.selectedRowIndexes.contains(row) {
@@ -306,6 +325,16 @@ final class FileIconsView: NSView, NSCollectionViewDataSource, NSCollectionViewD
         items.count
     }
 
+    func dropLocation(at point: NSPoint) -> FileDropLocation {
+        let local = collectionView.convert(point, from: nil)
+        if let path = collectionView.indexPathForItem(at: local), items.indices.contains(path.item),
+           items[path.item].isBrowsable,
+           let rect = collectionView.collectionViewLayout?.layoutAttributesForItem(at: path)?.frame {
+            return FileDropLocation(url: items[path.item].url, rect: rect, springLoads: true)
+        }
+        return FileDropLocation(url: baseURL, rect: collectionView.visibleRect)
+    }
+
     func collectionView(_ collectionView: NSCollectionView, itemForRepresentedObjectAt indexPath: IndexPath) -> NSCollectionViewItem {
         let cell = collectionView.makeItem(withIdentifier: IconItem.identifier, for: indexPath) as! IconItem
         if indexPath.item < items.count {
@@ -343,6 +372,18 @@ final class FileIconsView: NSView, NSCollectionViewDataSource, NSCollectionViewD
                         pasteboardWriterForItemAt indexPath: IndexPath) -> NSPasteboardWriting? {
         guard indexPath.item < items.count else { return nil }
         return items[indexPath.item].url as NSURL
+    }
+
+    func dropLocation(named name: String) -> FileDropLocation? {
+        guard let index = items.firstIndex(where: { $0.name == name }),
+              let rect = collectionView.collectionViewLayout?
+                .layoutAttributesForItem(at: IndexPath(item: index, section: 0))?.frame else { return nil }
+        return dropLocation(at: collectionView.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil))
+    }
+
+    func pasteboardWriter(named name: String) -> NSPasteboardWriting? {
+        guard let index = items.firstIndex(where: { $0.name == name }) else { return nil }
+        return collectionView(collectionView, pasteboardWriterForItemAt: IndexPath(item: index, section: 0))
     }
 
     func collectionView(_ collectionView: NSCollectionView, menuFor event: NSEvent) -> NSMenu? {

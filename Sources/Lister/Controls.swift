@@ -32,6 +32,13 @@ protocol PaneActivating: AnyObject {
 }
 
 class ActivatingView: NSView, PaneActivating {
+    var fileDropTarget: FileDropTarget?
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { fileDropTarget?.update(sender) ?? [] }
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { fileDropTarget?.update(sender) ?? [] }
+    override func draggingExited(_ sender: NSDraggingInfo?) { fileDropTarget?.clear() }
+    override func draggingEnded(_ sender: NSDraggingInfo) { fileDropTarget?.clear() }
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool { fileDropTarget?.accept(sender) ?? false }
+    override func draw(_ dirtyRect: NSRect) { super.draw(dirtyRect); fileDropTarget?.draw() }
     var onPaneActivate: (() -> Void)?
 
     override var acceptsFirstResponder: Bool { true }
@@ -72,6 +79,13 @@ protocol CollectionContextMenuProvider: AnyObject {
 }
 
 class ActivatingTableView: NSTableView, PaneActivating {
+    var fileDropTarget: FileDropTarget?
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { fileDropTarget?.update(sender) ?? [] }
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { fileDropTarget?.update(sender) ?? [] }
+    override func draggingExited(_ sender: NSDraggingInfo?) { fileDropTarget?.clear() }
+    override func draggingEnded(_ sender: NSDraggingInfo) { fileDropTarget?.clear() }
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool { fileDropTarget?.accept(sender) ?? false }
+    override func draw(_ dirtyRect: NSRect) { super.draw(dirtyRect); fileDropTarget?.draw() }
     var onPaneActivate: (() -> Void)?
 
     override func menu(for event: NSEvent) -> NSMenu? {
@@ -142,6 +156,13 @@ enum PaneKeys {
 }
 
 final class ActivatingCollectionView: NSCollectionView, PaneActivating {
+    var fileDropTarget: FileDropTarget?
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { fileDropTarget?.update(sender) ?? [] }
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { fileDropTarget?.update(sender) ?? [] }
+    override func draggingExited(_ sender: NSDraggingInfo?) { fileDropTarget?.clear() }
+    override func draggingEnded(_ sender: NSDraggingInfo) { fileDropTarget?.clear() }
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool { fileDropTarget?.accept(sender) ?? false }
+    override func draw(_ dirtyRect: NSRect) { super.draw(dirtyRect); fileDropTarget?.draw() }
     var onPaneActivate: (() -> Void)?
 
     override func menu(for event: NSEvent) -> NSMenu? {

@@ -20,7 +20,6 @@ final class PaneView: NSViewController {
     private let statusArea = NSView()
     private var statusAreaHeight: NSLayoutConstraint!
     private let contentHost = ActivatingView()
-    private let dropOverlay = DropOverlayView()
     private let findBar = FindBar()
     private var findSnapshot: Set<URL> = []
     private var lastFind = ""
@@ -36,8 +35,8 @@ final class PaneView: NSViewController {
     /// Test access: how far the listing's bottom edge is raised for the bar.
     var listingBottomInset: CGFloat { -(contentBottoms.first?.constant ?? 0) }
     private(set) var detailsView: FileDetailsView!
-    private var listView: FileListView!
-    private var iconsView: FileIconsView!
+    private(set) var listView: FileListView!
+    private(set) var iconsView: FileIconsView!
     private(set) var columnsView: FileColumnsView!
 
     private let model = DirectoryModel()
@@ -279,13 +278,11 @@ final class PaneView: NSViewController {
             self?.perform(action, on: nil)
         }
 
-        dropOverlay.onValidate = { [weak self] urls in
-            self?.canAcceptDrop(urls: urls) ?? false
+        contentHost.fileDropTarget = dropTarget(on: contentHost) { [weak self] _ in
+            guard let self else { return nil }
+            return FileDropLocation(url: self.currentURL, rect: self.contentHost.visibleRect)
         }
-        dropOverlay.onDrop = { [weak self] urls, copy in
-            self?.activate()
-            self?.acceptDrop(urls: urls, copy: copy)
-        }
+        pathBar.fileDropTarget = dropTarget(on: pathBar) { [weak self] point in self?.pathBar.dropLocation(at: point) }
 
         detailsView = FileDetailsView()
         listView = FileListView()
@@ -308,17 +305,6 @@ final class PaneView: NSViewController {
             ])
             child.isHidden = true
         }
-
-        // Sits above the listing views so a drop anywhere in the pane lands in
-        // the current folder; it only becomes visible while a drag is over it.
-        dropOverlay.translatesAutoresizingMaskIntoConstraints = false
-        contentHost.addSubview(dropOverlay)
-        NSLayoutConstraint.activate([
-            dropOverlay.topAnchor.constraint(equalTo: contentHost.topAnchor),
-            dropOverlay.bottomAnchor.constraint(equalTo: contentHost.bottomAnchor),
-            dropOverlay.leadingAnchor.constraint(equalTo: contentHost.leadingAnchor),
-            dropOverlay.trailingAnchor.constraint(equalTo: contentHost.trailingAnchor),
-        ])
 
         statusBar.translatesAutoresizingMaskIntoConstraints = false
 
@@ -406,6 +392,7 @@ final class PaneView: NSViewController {
     }
 
     private func wire(view: FileDetailsView) {
+        view.tableView.fileDropTarget = dropTarget(on: view.tableView) { [weak view] point in view?.dropLocation(at: point) }
         view.onPaneActivate = { [weak self] in self?.activate() }
         view.onOpen = { [weak self] item in self?.open(item) }
         view.onFolderSizeRequested = { [weak self] url in self?.calculateFolderSize(url) }
@@ -421,6 +408,7 @@ final class PaneView: NSViewController {
     }
 
     private func wire(view: FileListView) {
+        view.tableView.fileDropTarget = dropTarget(on: view.tableView) { [weak view] point in view?.dropLocation(at: point) }
         view.onPaneActivate = { [weak self] in self?.activate() }
         view.onOpen = { [weak self] item in self?.open(item) }
         view.onContextAction = { [weak self] action, item in
@@ -430,6 +418,7 @@ final class PaneView: NSViewController {
     }
 
     private func wire(view: FileIconsView) {
+        view.collectionView.fileDropTarget = dropTarget(on: view.collectionView) { [weak view] point in view?.dropLocation(at: point) }
         view.onPaneActivate = { [weak self] in self?.activate() }
         view.onOpen = { [weak self] item in self?.open(item) }
         view.onContextAction = { [weak self] action, item in
@@ -439,6 +428,11 @@ final class PaneView: NSViewController {
     }
 
     private func wire(columns view: FileColumnsView) {
+        view.onFileDrop = { [weak self] urls, destination, kind in self?.acceptDrop(urls: urls, destination: destination, kind: kind) }
+        view.fileDropTarget = dropTarget(on: view) { [weak view] _ in
+            guard let view else { return nil }
+            return FileDropLocation(url: view.baseURL, rect: view.visibleRect)
+        }
         view.onPaneActivate = { [weak self] in self?.activate() }
         view.onOpen = { [weak self] item in self?.open(item) }
         view.onContextAction = { [weak self] action, item in
@@ -1942,18 +1936,29 @@ final class PaneView: NSViewController {
 
     // MARK: - Drag destination
 
-    /// Accepts drops of file URLs into the pane's content area.
-    func acceptDrop(urls: [URL], copy: Bool) {
-        let sources = urls.filter { $0.standardizedFileURL != currentURL }
-        guard !sources.isEmpty else { return }
-        runOperation(FileOperationRequest(kind: copy ? .copy : .move,
-                                          sources: sources,
-                                          destination: currentURL,
-                                          policy: .keepBoth))
+    private func dropTarget(on view: NSView, location: @escaping (NSPoint) -> FileDropLocation?) -> FileDropTarget {
+        let target = FileDropTarget(view: view, location: location) { [weak self] urls, destination, kind in
+            self?.acceptDrop(urls: urls, destination: destination, kind: kind)
+        }
+        target.springOpen = { [weak self] url in
+            guard let self,
+                  url.standardizedFileURL != self.currentURL.standardizedFileURL,
+                  (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { return false }
+            self.activate()
+            self.navigate(to: url)
+            return true
+        }
+        return target
     }
 
-    func canAcceptDrop(urls: [URL]) -> Bool {
-        !urls.isEmpty && !urls.contains { $0.standardizedFileURL == currentURL }
+    func acceptDrop(urls: [URL], destination: URL, kind: FileOperationKind) {
+        let operation: NSDragOperation = kind == .alias ? .link : kind == .move ? .move : .copy
+        guard FileDragPolicy.accepts(urls, destination: destination, operation: operation) else { return }
+        activate()
+        runOperation(FileOperationRequest(kind: kind,
+                                          sources: urls,
+                                          destination: destination,
+                                          policy: .stop))
     }
 
     /// Current directory, exposed for the window's tab handling and drops.

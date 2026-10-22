@@ -46,8 +46,18 @@ final class FileColumnsView: NSView, PaneActivating {
             table.delegate = self
             table.doubleAction = #selector(doubleClicked)
             table.target = self
-            table.registerForDraggedTypes([])
-            table.setDraggingSourceOperationMask(.copy, forLocal: true)
+            let target = FileDropTarget(view: table, location: { [weak self] point in
+                self?.dropLocation(at: point)
+            }, perform: { [weak owner] urls, destination, kind in
+                owner?.onFileDrop?(urls, destination, kind)
+            })
+            target.springOpen = { [weak self] url in
+                guard let self, let row = self.items.firstIndex(where: { $0.url.standardizedFileURL == url.standardizedFileURL })
+                else { return false }
+                self.table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+                return true
+            }
+            table.fileDropTarget = target
             table.onPaneActivate = { [weak owner, weak self] in
                 if let owner, let self, let index = owner.columns.firstIndex(where: { $0 === self }) { owner.active = index }
                 owner?.onPaneActivate?()
@@ -109,8 +119,28 @@ final class FileColumnsView: NSView, PaneActivating {
         var selectedItems: [FileItem] {
             table.selectedRowIndexes.compactMap { $0 < items.count ? items[$0] : nil }
         }
+
+        func dropLocation(at point: NSPoint) -> FileDropLocation {
+            let row = table.row(at: table.convert(point, from: nil))
+            if items.indices.contains(row), items[row].isBrowsable {
+                return FileDropLocation(url: items[row].url, rect: table.rect(ofRow: row), springLoads: true)
+            }
+            return FileDropLocation(url: url, rect: table.visibleRect)
+        }
+
+        func dropLocation(named name: String) -> FileDropLocation? {
+            guard let row = items.firstIndex(where: { $0.name == name }) else { return nil }
+            let rect = table.rect(ofRow: row)
+            return dropLocation(at: table.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil))
+        }
+
+        func pasteboardWriter(named name: String) -> NSPasteboardWriting? {
+            guard let row = items.firstIndex(where: { $0.name == name }) else { return nil }
+            return tableView(table, pasteboardWriterForRow: row)
+        }
     }
 
+    var onFileDrop: (([URL], URL, FileOperationKind) -> Void)?
     var onPaneActivate: (() -> Void)?
     var onOpen: ((FileItem) -> Void)?
     var onContextAction: ((PaneAction, FileItem) -> Void)?
@@ -124,6 +154,22 @@ final class FileColumnsView: NSView, PaneActivating {
     private var preview: NSView?
     private var previewURL: URL?
     private(set) var baseURL = PathUtil.normalize(URL(fileURLWithPath: NSHomeDirectory()))
+    var fileDropTarget: FileDropTarget?
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { fileDropTarget?.update(sender) ?? [] }
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { fileDropTarget?.update(sender) ?? [] }
+    override func draggingExited(_ sender: NSDraggingInfo?) { fileDropTarget?.clear() }
+    override func draggingEnded(_ sender: NSDraggingInfo) { fileDropTarget?.clear() }
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool { fileDropTarget?.accept(sender) ?? false }
+    override func draw(_ dirtyRect: NSRect) { super.draw(dirtyRect); fileDropTarget?.draw() }
+
+    func dropLocation(named name: String) -> FileDropLocation? {
+        columns.first?.dropLocation(named: name)
+    }
+
+    func pasteboardWriter(named name: String) -> NSPasteboardWriting? {
+        columns.first?.pasteboardWriter(named: name)
+    }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)

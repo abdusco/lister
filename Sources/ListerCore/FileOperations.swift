@@ -8,6 +8,7 @@ public enum FileOperationKind: String, Sendable {
     case delete
     case rename
     case newFolder
+    case alias
 }
 
 /// What to do when the destination already contains an entry.
@@ -202,6 +203,33 @@ public final class FileOperations {
                         try fileManager.removeItem(at: source)
                     }
                     report.succeeded.append(source)
+                } catch {
+                    report.failures.append(FileOperationFailure(url: source, message: error.localizedDescription))
+                }
+            }
+
+        case .alias:
+            guard let destination = request.destination else { break }
+            for (index, source) in request.sources.enumerated() {
+                if stopped() { break }
+                reportProgress(index, source.lastPathComponent)
+                let proposed = destination.appendingPathComponent(source.lastPathComponent + " alias")
+                do {
+                    var target = proposed
+                    if fileManager.fileExists(atPath: target.path) {
+                        switch request.policy {
+                        case .keepBoth: target = uniqueURL(for: target)
+                        case .skip: report.skipped.append(source); continue
+                        case .stop:
+                            report.failures.append(FileOperationFailure(url: target, message: "An item with that name already exists."))
+                            continue
+                        case .replace: try preserveReplacement(target, report: &report)
+                        }
+                    }
+                    let bookmark = try source.bookmarkData(options: .suitableForBookmarkFile, includingResourceValuesForKeys: nil, relativeTo: nil)
+                    try URL.writeBookmarkData(bookmark, to: target)
+                    report.succeeded.append(target)
+                    report.undoSteps.insert(.trash(target), at: 0)
                 } catch {
                     report.failures.append(FileOperationFailure(url: source, message: error.localizedDescription))
                 }

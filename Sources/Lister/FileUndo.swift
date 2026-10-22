@@ -20,6 +20,7 @@ final class FileUndo {
         case .trash: name = "Move to Trash"
         case .rename: name = "Rename"
         case .copy: name = "Copy"
+        case .alias: name = "Create Alias"
         case .move: name = "Move"
         case .duplicate: name = "Duplicate"
         case .newFolder: name = "New Folder"

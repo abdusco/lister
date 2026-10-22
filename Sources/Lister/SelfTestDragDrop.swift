@@ -1,0 +1,220 @@
+import AppKit
+import ListerCore
+
+/// Minimal dragging info for exercising the real drop handlers without a mouse.
+private final class TestDraggingInfo: NSObject, NSDraggingInfo {
+    let draggingPasteboard: NSPasteboard
+    var draggingLocation: NSPoint
+    let draggingSourceOperationMask: NSDragOperation
+    let draggingDestinationWindow: NSWindow?
+
+    init(urls: [URL], location: NSPoint, operation: NSDragOperation, window: NSWindow?) {
+        draggingPasteboard = NSPasteboard(name: NSPasteboard.Name("ListerDragTest-\(UUID().uuidString)"))
+        draggingPasteboard.clearContents()
+        draggingPasteboard.writeObjects(urls.map { $0 as NSURL })
+        draggingLocation = location
+        draggingSourceOperationMask = operation
+        draggingDestinationWindow = window
+        super.init()
+    }
+
+    var draggedImageLocation: NSPoint { draggingLocation }
+    var draggedImage: NSImage? { nil }
+    var draggingSequenceNumber: Int { 1 }
+    var draggingSource: Any? { nil }
+    var draggingFormation: NSDraggingFormation = .stack
+    var animatesToDestination = false
+    var numberOfValidItemsForDrop = 1
+    var springLoadingHighlight: NSSpringLoadingHighlight { .none }
+
+    func slideDraggedImage(to screenPoint: NSPoint) {}
+    func resetSpringLoading() {}
+    func enumerateDraggingItems(options enumOpts: NSDraggingItemEnumerationOptions = [],
+                                for view: NSView?, classes classArray: [AnyClass],
+                                searchOptions: [NSPasteboard.ReadingOptionKey: Any] = [:],
+                                using block: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void) {}
+
+    deinit { draggingPasteboard.releaseGlobally() }
+}
+
+extension SelfTest {
+    static func verifyDragDrop(_ controller: MainWindowController) {
+        var failed = false
+        func check(_ value: Bool, _ message: String) {
+            print("\(value ? "ok" : "FAIL")\t\(message)")
+            if !value { failed = true }
+        }
+        func settle(_ seconds: TimeInterval = 0.8) {
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds))
+        }
+        func names(_ url: URL) -> Set<String> {
+            Set((try? FileManager.default.contentsOfDirectory(atPath: url.path)) ?? [])
+        }
+        func writerIsFileURL(_ writer: NSPasteboardWriting?) -> Bool {
+            (writer as? NSURL)?.isFileURL == true
+        }
+
+        // Modifier policy: Option copies, Command moves, both make an alias.
+        // With no modifier the same volume moves and another volume copies.
+        let all: NSDragOperation = [.copy, .move, .link]
+        check(FileDragPolicy.operation(modifiers: [], allowed: all, sameVolume: true) == .move,
+              "drag: same-volume drags move by default")
+        check(FileDragPolicy.operation(modifiers: [], allowed: all, sameVolume: false) == .copy,
+              "drag: cross-volume drags copy by default")
+        check(FileDragPolicy.operation(modifiers: .option, allowed: all, sameVolume: true) == .copy,
+              "drag: Option forces a copy")
+        check(FileDragPolicy.operation(modifiers: .command, allowed: all, sameVolume: false) == .move,
+              "drag: Command forces a move")
+        check(FileDragPolicy.operation(modifiers: [.command, .option], allowed: all, sameVolume: true) == .link,
+              "drag: Command-Option creates an alias")
+        check(FileDragPolicy.operation(modifiers: .option, allowed: [.move], sameVolume: true) == [],
+              "drag: a source that forbids copying gets no copy cursor")
+
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("lister-drag-\(UUID().uuidString)")
+        let left = root.appendingPathComponent("left")
+        let folder = left.appendingPathComponent("Folder")
+        let right = root.appendingPathComponent("right")
+        do {
+            for path in [folder, right] { try fm.createDirectory(at: path, withIntermediateDirectories: true) }
+            for name in ["one.txt", "two.txt"] {
+                try Data(name.utf8).write(to: left.appendingPathComponent(name))
+            }
+            try Data("inside".utf8).write(to: folder.appendingPathComponent("existing.txt"))
+        } catch {
+            check(false, "drag fixture: \(error.localizedDescription)")
+            exit(1)
+        }
+        defer { try? fm.removeItem(at: root) }
+
+        check(!FileDragPolicy.accepts([left.appendingPathComponent("one.txt")],
+                                      destination: left.appendingPathComponent("one.txt"), operation: .copy),
+              "drag: a file cannot be dropped onto itself")
+        check(!FileDragPolicy.accepts([folder], destination: folder.appendingPathComponent("existing.txt"), operation: .copy),
+              "drag: a non-folder is not a drop target")
+        check(!FileDragPolicy.accepts([folder], destination: folder, operation: .copy),
+              "drag: a folder cannot be dropped inside itself")
+        let nested = folder.appendingPathComponent("nested")
+        try? fm.createDirectory(at: nested, withIntermediateDirectories: true)
+        check(!FileDragPolicy.accepts([folder], destination: nested, operation: .move),
+              "drag: a folder cannot be dropped into its own descendant")
+        check(!FileDragPolicy.accepts([left.appendingPathComponent("one.txt")], destination: left, operation: .move),
+              "drag: moving a file into the folder it already belongs to is a no-op")
+        check(FileDragPolicy.accepts([left.appendingPathComponent("one.txt")], destination: folder, operation: .move),
+              "drag: a file can move into a child folder")
+        check(FileDragPolicy.accepts([left.appendingPathComponent("one.txt")], destination: left, operation: .copy),
+              "drag: Option-copy into the original folder is allowed")
+
+        let pane = controller.activePaneRef
+        pane.navigate(to: left)
+        settle(0.4)
+        let table = pane.listView!.tableView
+        check(table.fileDropTarget != nil && pane.detailsView.tableView.fileDropTarget != nil
+              && pane.iconsView.collectionView.fileDropTarget != nil && pane.columnsView.fileDropTarget != nil,
+              "drag: every listing mode is a drop target")
+
+        pane.setViewMode(.list)
+        pane.view.layoutSubtreeIfNeeded()
+        let list = pane.listView!
+        check(writerIsFileURL(list.pasteboardWriter(named: "one.txt")), "drag: list view drags a file URL out")
+        check(list.dropLocation(named: "Folder")?.url.standardizedFileURL == folder.standardizedFileURL
+              && list.dropLocation(named: "Folder")?.springLoads == true,
+              "drag: list view targets the folder under the pointer")
+        check(list.dropLocation(named: "one.txt")?.url.standardizedFileURL == left.standardizedFileURL,
+              "drag: background drops target the current folder")
+
+        guard let destinationSlot = list.dropLocation(named: "Folder") else {
+            check(false, "drag: folder row is addressable"); exit(1)
+        }
+        // Hovering over a folder opens it (spring-loaded folders).
+        let hoverPoint = table.convert(NSPoint(x: destinationSlot.rect.midX, y: destinationSlot.rect.midY), to: nil)
+        let hover = TestDraggingInfo(urls: [left.appendingPathComponent("one.txt")],
+                                     location: hoverPoint, operation: all, window: controller.window)
+        _ = table.draggingUpdated(hover)
+        settle(1.0)
+        check(pane.currentURL.standardizedFileURL == left.standardizedFileURL,
+              "drag: a brief hover does not spring-load a folder")
+        settle(FileDragPolicy.springLoadDelay + 0.4)
+        check(pane.currentURL.standardizedFileURL == folder.standardizedFileURL,
+              "drag: hovering over a folder opens it after the spring-load delay")
+        table.draggingExited(hover)
+        pane.navigate(to: left)
+        settle(0.4)
+        pane.setViewMode(.list)
+        pane.view.layoutSubtreeIfNeeded()
+
+        // A real drop through the table's drag handler, with no modifier: move.
+        let one = left.appendingPathComponent("one.txt")
+        let windowPoint = table.convert(NSPoint(x: destinationSlot.rect.midX, y: destinationSlot.rect.midY), to: nil)
+        let info = TestDraggingInfo(urls: [one], location: windowPoint, operation: all, window: controller.window)
+        check(table.draggingUpdated(info) == .move, "drag: the drop cursor shows a move")
+        check(table.performDragOperation(info), "drag: the table accepts the drop")
+        settle()
+        check(names(folder).contains("one.txt") && !names(left).contains("one.txt"),
+              "drag: dropping on a folder row moves the file into it")
+
+        pane.setViewMode(.details)
+        pane.view.layoutSubtreeIfNeeded()
+        check(writerIsFileURL(pane.detailsView.pasteboardWriter(named: "two.txt")),
+              "drag: details view drags a file URL out")
+        check(pane.detailsView.dropLocation(named: "Folder")?.url.standardizedFileURL == folder.standardizedFileURL,
+              "drag: details view targets folder rows")
+        pane.setViewMode(.icons)
+        pane.view.layoutSubtreeIfNeeded()
+        check(writerIsFileURL(pane.iconsView.pasteboardWriter(named: "two.txt")),
+              "drag: icon view drags a file URL out")
+        check(pane.iconsView.dropLocation(named: "Folder")?.url.standardizedFileURL == folder.standardizedFileURL,
+              "drag: icon view targets folder icons")
+        pane.setViewMode(.columns)
+        pane.view.layoutSubtreeIfNeeded()
+        check(writerIsFileURL(pane.columnsView.pasteboardWriter(named: "two.txt")),
+              "drag: column view drags a file URL out")
+        check(pane.columnsView.dropLocation(named: "Folder")?.url.standardizedFileURL == folder.standardizedFileURL,
+              "drag: column view targets folder rows")
+
+        // Across panes: the right pane's background target receives the drop.
+        let rightPane = pane === controller.leftPane ? controller.rightPane! : controller.leftPane!
+        rightPane.navigate(to: right)
+        settle(0.4)
+        rightPane.setViewMode(.list)
+        rightPane.view.layoutSubtreeIfNeeded()
+        let rightTable = rightPane.listView!.tableView
+        let blank = NSPoint(x: rightTable.bounds.midX, y: rightTable.bounds.maxY - 6)
+        let across = TestDraggingInfo(urls: [left.appendingPathComponent("two.txt")],
+                                      location: rightTable.convert(blank, to: nil), operation: all,
+                                      window: controller.window)
+        check(rightTable.performDragOperation(across), "drag: dropping on another pane is accepted")
+        settle()
+        check(names(right).contains("two.txt") && !names(left).contains("two.txt"),
+              "drag: a file moves across panes")
+
+        // Command-Option through the pane's drop path creates an alias.
+        let source = right.appendingPathComponent("two.txt")
+        rightPane.acceptDrop(urls: [source], destination: folder, kind: .alias)
+        settle()
+        check(names(folder).contains("two.txt alias"), "drag: Command-Option creates an alias at the drop target")
+
+        // The path bar targets an individual parent crumb.
+        pane.navigate(to: folder)
+        settle(0.4)
+        let parent = pane.pathBar.dropLocation(for: left)
+        check(parent?.url.standardizedFileURL == left.standardizedFileURL,
+              "drag: a parent breadcrumb accepts drops into that folder")
+        let back = TestDraggingInfo(urls: [folder.appendingPathComponent("one.txt")],
+                                    location: pane.pathBar.convert(parent?.rect.center ?? .zero, to: nil),
+                                    operation: all, window: controller.window)
+        check(pane.pathBar.draggingUpdated(back) == .move, "drag: the path bar shows a same-volume move")
+        check(pane.pathBar.performDragOperation(back), "drag: dropping on a breadcrumb moves the file there")
+        settle()
+        check(names(left).contains("one.txt") && !names(folder).contains("one.txt"),
+              "drag: a breadcrumb drop moves a file out of a folder")
+
+        pane.navigate(to: left)
+        pane.setViewMode(.details)
+        if failed { exit(1) }
+    }
+}
+
+private extension NSRect {
+    var center: NSPoint { NSPoint(x: midX, y: midY) }
+}

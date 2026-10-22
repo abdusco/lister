@@ -134,4 +134,22 @@ final class PathBar: ActivatingView {
         onNavigate?(PathUtil.normalize(path: path))
     }
 
+    func dropLocation(at point: NSPoint) -> FileDropLocation? {
+        guard shownCollection == nil else { return nil }
+        for case let button as NSButton in crumbStack.arrangedSubviews {
+            if button.bounds.contains(button.convert(point, from: nil)), let path = button.identifier?.rawValue {
+                return FileDropLocation(url: URL(fileURLWithPath: path), rect: convert(button.bounds, from: button))
+            }
+        }
+        return FileDropLocation(url: currentURL, rect: bounds)
+    }
+
+    func dropLocation(for url: URL) -> FileDropLocation? {
+        for case let button as NSButton in crumbStack.arrangedSubviews
+        where button.identifier?.rawValue == url.standardizedFileURL.path {
+            return FileDropLocation(url: url, rect: convert(button.bounds, from: button))
+        }
+        return nil
+    }
+
 }
