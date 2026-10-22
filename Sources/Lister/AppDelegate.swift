@@ -4,6 +4,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var windowControllers: [MainWindowController] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Lister has its own folder-tab strip. AppKit's automatic window tab
+        // bar adds a "Show Tab Bar" command that has nothing to do with those
+        // tabs and only confuses the Window menu.
+        NSWindow.allowsAutomaticWindowTabbing = false
         // A self-test run drives itself and exits; it must not install menus or
         // show a window on screen.
         if let options = SelfTest.options(from: CommandLine.arguments) {

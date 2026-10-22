@@ -452,6 +452,17 @@ enum SelfTest {
         // A self-test run skips the menu, which is invisible under a prohibited
         // activation policy, so install it here to inspect its key equivalents.
         if NSApp.mainMenu == nil { AppMenu.install() }
+        func menu(_ title: String) -> NSMenu? {
+            NSApp.mainMenu?.items.first { $0.title == title || $0.submenu?.title == title }?.submenu
+        }
+        func contains(_ menu: NSMenu?, _ title: String) -> Bool {
+            menu?.items.contains { $0.title == title } == true
+        }
+        check(!contains(menu("Window"), "Show Tab Bar"), "the Window menu has no system tab bar command")
+        check(contains(menu("Edit"), "Copy to Clipboard as Paths"),
+              "Copy to Clipboard as Paths lives in the Edit menu")
+        check(!contains(menu("Tools"), "Copy to Clipboard as Paths"),
+              "Copy to Clipboard as Paths is no longer in Tools")
         func menuItem(key: String, modifiers: NSEvent.ModifierFlags) -> NSMenuItem? {
             func search(_ menu: NSMenu?) -> NSMenuItem? {
                 for item in menu?.items ?? [] {

@@ -132,7 +132,7 @@ enum AppMenu {
         menu.addItem(entry("Select Duplicate Files", #selector(FileCommandActions.selectDuplicates(_:)), ""))
         menu.addItem(entry("Select Items Different from Other Pane", #selector(FileCommandActions.selectDifferent(_:)), ""))
         menu.addItem(.separator())
-        menu.addItem(entry("Copy Path", #selector(FileCommandActions.copyPath(_:)), "c", [.command, .option]))
+        menu.addItem(entry("Copy to Clipboard as Paths", #selector(FileCommandActions.copyPath(_:)), "c", [.command, .option]))
         menu.addItem(entry("Move to Folder…", #selector(FileCommandActions.moveToFolder(_:)), "m", [.command, .shift]))
 
         item.submenu = menu
@@ -244,8 +244,6 @@ enum AppMenu {
         menu.addItem(entry("Toggle Folder Sizes", #selector(FileCommandActions.toggleFolderSizes(_:)), ""))
         menu.addItem(.separator())
         menu.addItem(entry("Show in Terminal", #selector(FileCommandActions.openInTerminal(_:)), "t", [.command, .shift]))
-        menu.addItem(.separator())
-        menu.addItem(entry("Copy to Clipboard as Paths", #selector(FileCommandActions.copyPath(_:)), ""))
         menu.addItem(.separator())
         menu.addItem(entry("Preferences…", Selector(("showPreferences:")), ""))
 

@@ -77,6 +77,7 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
             backing: .buffered,
             defer: false)
         window.title = "Lister"
+        window.tabbingMode = .disallowed
         window.titlebarAppearsTransparent = false
         window.toolbarStyle = .unified
         window.minSize = NSSize(width: 640, height: 360)

@@ -198,6 +198,9 @@ check_last "switching tabs restores selection" "selected=4"
 check_last "each pane has its own tab stack" "tabs=2,1 activeTabs=1,1"
 check "details scroll as a whole with no swipe actions" $'ok\trow swipe actions are disabled'
 check "the table scrolls horizontally" $'ok\tthe entire details table scrolls horizontally'
+check "no system tab bar" $'ok\tthe Window menu has no system tab bar command'
+check "clipboard paths in Edit" $'ok\tCopy to Clipboard as Paths lives in the Edit menu'
+check "clipboard paths not in Tools" $'ok\tCopy to Clipboard as Paths is no longer in Tools'
 refute "all tab clicks were found" "not found"
 
 output="$("$BIN" \
