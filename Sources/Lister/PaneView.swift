@@ -764,7 +764,15 @@ final class PaneView: NSViewController {
 
         // Reading the volume is a filesystem call, so it is done once per folder
         // rather than on every selection change.
-        volume = VolumeInfo.read(for: currentURL)
+        let volumeFolder = currentURL
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let info = VolumeInfo.read(for: volumeFolder)
+            DispatchQueue.main.async {
+                guard let self, self.currentURL == volumeFolder else { return }
+                self.volume = info
+                self.refreshStatusBar()
+            }
+        }
 
         if let error = listing.error {
             statusBar.update(message: "⚠︎ \(error)")

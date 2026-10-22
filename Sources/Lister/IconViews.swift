@@ -1,6 +1,7 @@
 import AppKit
 import ListerCore
 import QuickLookThumbnailing
+import UniformTypeIdentifiers
 
 /// Shared icon resolution.
 ///
@@ -14,10 +15,33 @@ enum FileIconProvider {
         let key = "\(item.url.path)|\(Int(size))" as NSString
         if let cached = cache.object(forKey: key) { return cached }
 
-        let image = NSWorkspace.shared.icon(forFile: item.url.path)
+        let image = typeIcon(for: item) ?? NSWorkspace.shared.icon(forFile: item.url.path)
         image.size = NSSize(width: size, height: size)
         cache.setObject(image, forKey: key)
         return image
+    }
+
+    /// Plain files share one icon per content type, so a folder of mp3s costs
+    /// one lookup instead of one per file. Folders, apps, packages, aliases and
+    /// files carrying a custom icon still resolve per path.
+    private static let typeCache = NSCache<NSString, NSImage>()
+
+    private static func typeIcon(for item: FileItem) -> NSImage? {
+        guard !item.isDirectory, !item.isPackage, !item.isApplication, !item.isAlias, !item.isSymlink,
+              let identifier = item.contentType, let type = UTType(identifier),
+              !hasCustomIcon(item.url) else { return nil }
+        let key = identifier as NSString
+        if let cached = typeCache.object(forKey: key) { return cached.copy() as? NSImage }
+        let image = NSWorkspace.shared.icon(for: type)
+        typeCache.setObject(image, forKey: key)
+        return image.copy() as? NSImage
+    }
+
+    private static func hasCustomIcon(_ url: URL) -> Bool {
+        // The Finder "custom icon" flag lives in bit 0x04 of FinderInfo byte 8.
+        var info = [UInt8](repeating: 0, count: 32)
+        let read = getxattr(url.path, "com.apple.FinderInfo", &info, 32, 0, XATTR_NOFOLLOW)
+        return read == 32 && info[8] & 0x04 != 0
     }
 
     static func icon(for url: URL, size: CGFloat) -> NSImage? {
