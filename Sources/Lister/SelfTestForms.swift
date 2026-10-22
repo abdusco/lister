@@ -8,6 +8,9 @@ extension SelfTest {
             print("\(value ? "ok" : "FAIL")\t\(message)")
             if !value { failed = true }
         }
+        check(FullDiskAccess.settingsURL.scheme == "x-apple.systempreferences"
+              && FullDiskAccess.settingsURL.absoluteString.contains("Privacy_AllFiles"),
+              "Full Disk Access opens the Privacy settings pane")
         func tab(_ window: NSWindow, backwards: Bool = false) {
             let event = NSEvent.keyEvent(with: .keyDown, location: .zero,
                                          modifierFlags: backwards ? .shift : [], timestamp: 0,

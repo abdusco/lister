@@ -36,6 +36,10 @@ enum AppMenu {
 
         let preferences = NSMenuItem(title: "Settings…", action: Selector(("showPreferences:")), keyEquivalent: ",")
         menu.addItem(preferences)
+        let fullDisk = NSMenuItem(title: "Full Disk Access…",
+                                  action: #selector(AppDelegate.showFullDiskAccess(_:)), keyEquivalent: "")
+        fullDisk.target = NSApp.delegate
+        menu.addItem(fullDisk)
         menu.addItem(.separator())
 
         let services = NSMenuItem(title: "Services", action: nil, keyEquivalent: "")

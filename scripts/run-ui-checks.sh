@@ -338,6 +338,7 @@ hkfix="$(mktemp -d)"
 output="$("$BIN" --verify-form-tabbing --settle 0.3 2>/dev/null)"
 echo "$output"
 refute "no form tabbing check fails" $'FAIL\t'
+check "Full Disk Access settings link" $'ok\tFull Disk Access opens the Privacy settings pane'
 check "Find to Replace tabbing" $'ok\tfindReplace: Tab moves from Find to Replace'
 check "Replace to Find reverse tabbing" $'ok\tfindReplace: Shift-Tab moves from Replace to Find'
 check "Settings reverse tabbing" $'ok\tSettings General: Shift-Tab reaches every visible keyboard control'

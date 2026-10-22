@@ -13,6 +13,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppMenu.install()
         newWindow(nil)
         NSApp.activate(ignoringOtherApps: true)
+        FullDiskAccess.offerIfNeeded()
+    }
+
+    @objc func showFullDiskAccess(_ sender: Any?) {
+        FullDiskAccess.present()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

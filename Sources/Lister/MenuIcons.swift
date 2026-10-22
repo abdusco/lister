@@ -52,6 +52,7 @@ enum MenuIcons {
         case "Unlocked": return "lock.open"
         case "Close Tab", "Close Window": return "xmark"
         case "Settings…": return "gearshape"
+        case "Full Disk Access…": return "lock.shield"
         case "Back": return "chevron.left"
         case "Forward": return "chevron.right"
         case "Up": return "arrow.up"
