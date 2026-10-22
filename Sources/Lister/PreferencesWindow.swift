@@ -145,7 +145,7 @@ final class GeneralSettingsViewController: NSViewController {
     private let caseSensitive = NSButton(checkboxWithTitle: "Case-sensitive sorting", target: nil, action: nil)
     private let folderSizes = NSButton(checkboxWithTitle: "Show folder sizes", target: nil, action: nil)
     private let expandable = NSButton(checkboxWithTitle: "Open folders in place in the Details view (expandable folders)", target: nil, action: nil)
-    private let confirmDelete = NSButton(checkboxWithTitle: "Ask before deleting", target: nil, action: nil)
+    private let confirmDelete = NSButton(checkboxWithTitle: "Ask before deleting permanently", target: nil, action: nil)
 
     override func loadView() {
         let controls = [showHidden, foldersFirst, caseSensitive, folderSizes, expandable, confirmDelete]

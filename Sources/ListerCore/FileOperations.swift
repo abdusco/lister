@@ -59,12 +59,33 @@ public struct FileOperationFailure: Sendable {
     public let message: String
 }
 
+/// The actual system Trash URL is needed to restore the right item even when
+/// another item with the same name was already in the Trash.
+public struct TrashedItem: Sendable {
+    public let originalURL: URL
+    public let trashURL: URL
+
+    public init(originalURL: URL, trashURL: URL) {
+        self.originalURL = originalURL
+        self.trashURL = trashURL
+    }
+}
+
+public enum FileUndoStep: Sendable {
+    case move(from: URL, to: URL)
+    case trash(URL)
+    case restore(TrashedItem)
+}
+
 public struct FileOperationReport: Sendable {
     public var kind: FileOperationKind
     public var succeeded: [URL] = []
     public var skipped: [URL] = []
     public var failures: [FileOperationFailure] = []
     public var cancelled = false
+    public var trashedItems: [TrashedItem] = []
+    /// In execution order, already reversed from the original operation.
+    public var undoSteps: [FileUndoStep] = []
 
     public init(kind: FileOperationKind) { self.kind = kind }
     public var summary: String {
@@ -123,6 +144,7 @@ public final class FileOperations {
             do {
                 try fileManager.createDirectory(at: target, withIntermediateDirectories: false)
                 report.succeeded.append(target)
+                report.undoSteps.insert(.trash(target), at: 0)
             } catch {
                 report.failures.append(FileOperationFailure(url: target, message: error.localizedDescription))
             }
@@ -135,8 +157,12 @@ public final class FileOperations {
             if fileManager.fileExists(atPath: target.path) {
                 switch request.policy {
                 case .replace:
-                    report.remove(at: target)
-                    rename(source, to: target, report: &report)
+                    do {
+                        try preserveReplacement(target, report: &report)
+                        rename(source, to: target, report: &report)
+                    } catch {
+                        report.failures.append(FileOperationFailure(url: target, message: error.localizedDescription))
+                    }
                 case .keepBoth:
                     rename(source, to: uniqueURL(for: target), report: &report)
                 case .skip, .stop:
@@ -154,6 +180,7 @@ public final class FileOperations {
                     let target = duplicateName(for: source)
                     try fileManager.copyItem(at: source, to: target)
                     report.succeeded.append(target)
+                    report.undoSteps.insert(.trash(target), at: 0)
                 } catch {
                     report.failures.append(FileOperationFailure(url: source, message: error.localizedDescription))
                 }
@@ -165,7 +192,12 @@ public final class FileOperations {
                 reportProgress(index, source.lastPathComponent)
                 do {
                     if request.kind == .trash {
-                        try fileManager.trashItem(at: source, resultingItemURL: nil)
+                        var trashedURL: NSURL?
+                        try fileManager.trashItem(at: source, resultingItemURL: &trashedURL)
+                        if let trashedURL {
+                            report.trashedItems.append(TrashedItem(originalURL: source, trashURL: trashedURL as URL))
+                            report.undoSteps.insert(.restore(TrashedItem(originalURL: source, trashURL: trashedURL as URL)), at: 0)
+                        }
                     } else {
                         try fileManager.removeItem(at: source)
                     }
@@ -192,10 +224,72 @@ public final class FileOperations {
 
     // MARK: - Primitives
 
+    /// Executes an inverse journal and produces its inverse for Redo. Stop on a
+    /// failure: later steps may depend on a path vacated by an earlier one.
+    public func applyUndo(_ steps: [FileUndoStep]) -> FileOperationReport {
+        var report = FileOperationReport(kind: .move)
+        for step in steps {
+            let affected: URL
+            switch step {
+            case .move(let from, _): affected = from
+            case .trash(let url): affected = url
+            case .restore(let item): affected = item.originalURL
+            }
+            do {
+                switch step {
+                case .move(let from, let to):
+                    try fileManager.moveItem(at: from, to: to)
+                    report.succeeded.append(to)
+                    report.undoSteps.insert(.move(from: to, to: from), at: 0)
+                case .trash(let url):
+                    var actual: NSURL?
+                    try fileManager.trashItem(at: url, resultingItemURL: &actual)
+                    if let actual {
+                        report.undoSteps.insert(.restore(TrashedItem(originalURL: url, trashURL: actual as URL)), at: 0)
+                    }
+                    report.succeeded.append(url)
+                case .restore(let item):
+                    try fileManager.moveItem(at: item.trashURL, to: item.originalURL)
+                    report.succeeded.append(item.originalURL)
+                    report.undoSteps.insert(.trash(item.originalURL), at: 0)
+                }
+            } catch {
+                report.failures.append(FileOperationFailure(url: affected, message: error.localizedDescription))
+                break
+            }
+        }
+        return report
+    }
+
+    private func preserveReplacement(_ url: URL, report: inout FileOperationReport) throws {
+        var actual: NSURL?
+        try fileManager.trashItem(at: url, resultingItemURL: &actual)
+        if let actual {
+            report.undoSteps.insert(.restore(TrashedItem(originalURL: url, trashURL: actual as URL)), at: 0)
+        }
+    }
+
+    /// Restore only to the exact original path. Never replace an existing file,
+    /// invent a renamed destination, or recreate a missing parent folder.
+    public func restoreFromTrash(_ items: [TrashedItem]) -> FileOperationReport {
+        var report = FileOperationReport(kind: .move)
+        for item in items {
+            do {
+                // moveItem also refuses occupied destinations, including symlinks.
+                try fileManager.moveItem(at: item.trashURL, to: item.originalURL)
+                report.succeeded.append(item.originalURL)
+            } catch {
+                report.failures.append(FileOperationFailure(url: item.originalURL, message: error.localizedDescription))
+            }
+        }
+        return report
+    }
+
     private func rename(_ source: URL, to target: URL, report: inout FileOperationReport) {
         do {
             try fileManager.moveItem(at: source, to: target)
             report.succeeded.append(target)
+            report.undoSteps.insert(.move(from: target, to: source), at: 0)
         } catch {
             report.failures.append(FileOperationFailure(url: source, message: error.localizedDescription))
         }
@@ -212,7 +306,7 @@ public final class FileOperations {
             switch policy {
             case .replace:
                 do {
-                    try fileManager.removeItem(at: target)
+                    try preserveReplacement(target, report: &report)
                 } catch {
                     report.failures.append(FileOperationFailure(url: target, message: error.localizedDescription))
                     return
@@ -237,12 +331,13 @@ public final class FileOperations {
                 } catch {
                     // Cross-volume move: copy, then remove the original.
                     try fileManager.copyItem(at: source, to: destination)
-                    try? fileManager.removeItem(at: source)
+                    try fileManager.removeItem(at: source)
                 }
             } else {
                 try fileManager.copyItem(at: source, to: destination)
             }
             report.succeeded.append(destination)
+            report.undoSteps.insert(isMove ? .move(from: destination, to: source) : .trash(destination), at: 0)
         } catch {
             report.failures.append(FileOperationFailure(url: source, message: error.localizedDescription))
         }

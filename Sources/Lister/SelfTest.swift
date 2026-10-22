@@ -51,6 +51,7 @@ enum SelfTest {
         case verifyLister
         case verifyFilter
         case verifyCloseTab
+        case verifyTrashUndo
         case verifyFolderSizes
         case verifyFriendlyDates
         case verifyFlatView
@@ -140,6 +141,9 @@ enum SelfTest {
                 requested = true
             case "--verify-close-tab":
                 options.steps.append(.verifyCloseTab)
+                requested = true
+            case "--verify-trash-undo":
+                options.steps.append(.verifyTrashUndo)
                 requested = true
             case "--verify-folder-sizes":
                 options.steps.append(.verifyFolderSizes)
@@ -244,6 +248,8 @@ enum SelfTest {
                 verifyFilter(controller)
             case .verifyCloseTab:
                 verifyCloseTab(controller)
+            case .verifyTrashUndo:
+                verifyTrashUndo(controller)
             case .verifyFolderSizes:
                 verifyFolderSizes(controller)
             case .verifyArchives:
@@ -1590,6 +1596,103 @@ enum SelfTest {
         remaining.tabBar.onClose?(0)
         check(controller.activeTabCount == 1 && controller.window?.isVisible == true,
               "the last pane keeps its last tab even through the close callback")
+        if failed { exit(1) }
+    }
+
+    private static func verifyTrashUndo(_ controller: MainWindowController) {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("lister-trash-undo-\(UUID().uuidString)")
+        let answer = Interaction.automaticAnswer
+        let confirmation = Preferences.shared.confirmDelete
+        defer {
+            Interaction.automaticAnswer = answer
+            Preferences.shared.confirmDelete = confirmation
+            controller.fileUndo.manager.removeAllActions()
+            try? fm.removeItem(at: root)
+        }
+        var failed = false
+        func check(_ value: Bool, _ message: String) {
+            print("\(value ? "ok" : "FAIL")\t\(message)")
+            if !value { failed = true }
+        }
+        func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.6)) }
+        func waitForJobs() {
+            let end = Date(timeIntervalSinceNow: 10)
+            repeat { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
+            while !JobQueue.shared.jobs.isEmpty && Date() < end
+            settle()
+        }
+        try? fm.createDirectory(at: root, withIntermediateDirectories: true)
+        let files = ["first.txt", "second.txt"].map { root.appendingPathComponent($0) }
+        for file in files { try? Data(file.lastPathComponent.utf8).write(to: file) }
+        let pane = controller.activePaneRef
+        pane.navigate(to: root)
+        settle()
+        pane.selectAll()
+        Interaction.automaticAnswer = true // Only this test's disposable files.
+        Preferences.shared.confirmDelete = true
+        let prompts = Interaction.confirmationCount
+        pane.perform(.trash, on: nil)
+        waitForJobs()
+        check(files.allSatisfy { !fm.fileExists(atPath: $0.path) }, "Trash removes selected files immediately")
+        check(Interaction.confirmationCount == prompts, "Trash does not ask for confirmation")
+        check(controller.fileUndo.manager.canUndo, "Trash registers a window undo action")
+        _ = NSApp.sendAction(Selector(("undo:")), to: controller, from: nil)
+        settle()
+        check(files.allSatisfy { (try? String(contentsOf: $0, encoding: .utf8)) == $0.lastPathComponent },
+              "Undo restores every trashed file and its contents")
+        check(controller.fileUndo.manager.canRedo, "Undo makes Redo available")
+        _ = OpusRunner(controller: controller).run("Undo REDO")
+        settle()
+        check(files.allSatisfy { !fm.fileExists(atPath: $0.path) }, "Redo moves the restored files back to Trash")
+        _ = OpusRunner(controller: controller).run("Undo")
+        settle()
+        check(files.allSatisfy { fm.fileExists(atPath: $0.path) }, "Undo works again after Redo")
+        pane.selectAll()
+        let beforePermanent = Interaction.confirmationCount
+        pane.perform(.delete, on: nil)
+        waitForJobs()
+        check(Interaction.confirmationCount == beforePermanent + 1, "permanent deletion still asks for confirmation")
+        controller.fileUndo.manager.removeAllActions()
+        let old = root.appendingPathComponent("before.txt")
+        let renamed = root.appendingPathComponent("after.txt")
+        try? Data("rename contents".utf8).write(to: old)
+        pane.runOperation(FileOperationRequest(kind: .rename, sources: [old], newName: "after.txt"))
+        waitForJobs()
+        check(controller.fileUndo.manager.undoActionName == "Rename", "renames register named Undo actions")
+        controller.undo(nil)
+        settle()
+        check(fm.fileExists(atPath: old.path) && !fm.fileExists(atPath: renamed.path), "Undo restores a renamed file's old name")
+        controller.redo(nil)
+        settle()
+        check(!fm.fileExists(atPath: old.path) && fm.fileExists(atPath: renamed.path), "Redo reapplies a rename")
+        pane.runOperation(FileOperationRequest(kind: .duplicate, sources: [renamed]))
+        waitForJobs()
+        let duplicate = root.appendingPathComponent("after copy.txt")
+        controller.undo(nil)
+        settle()
+        check(fm.fileExists(atPath: renamed.path) && !fm.fileExists(atPath: duplicate.path), "Undo removes a duplicate without touching its source")
+        controller.undo(nil)
+        settle()
+        check(fm.fileExists(atPath: old.path), "sequential Undo reaches the preceding rename")
+        controller.redo(nil)
+        controller.redo(nil)
+        settle()
+        check(fm.fileExists(atPath: duplicate.path), "sequential Redo restores the duplicate")
+        pane.selectAll()
+        var rename = BatchRename()
+        rename.oldPattern = "*.txt"
+        rename.newPattern = "*.bak"
+        _ = pane.renameWithPreset(rename)
+        settle()
+        check(fm.fileExists(atPath: root.appendingPathComponent("after.bak").path), "batch rename completes")
+        controller.undo(nil)
+        settle()
+        check(fm.fileExists(atPath: renamed.path) && fm.fileExists(atPath: duplicate.path), "one Undo restores an entire batch rename")
+        controller.redo(nil)
+        settle()
+        check(fm.fileExists(atPath: root.appendingPathComponent("after.bak").path)
+              && fm.fileExists(atPath: root.appendingPathComponent("after copy.bak").path), "Redo reapplies an entire batch rename")
         if failed { exit(1) }
     }
 

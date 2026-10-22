@@ -203,9 +203,13 @@ final class OpusRunner {
 
         case "delete":
             // Opus deletes to the recycle bin unless told otherwise.
-            let permanent = command.has("FORCE") || command.has("NORECYCLE")
+            let permanent = command.has("NORECYCLE")
             pane.perform(permanent ? .delete : .trash, on: nil)
             report.performed.append(command.name)
+
+        case "undo":
+            if command.has("REDO") { controller.redo(nil) } else { controller.undo(nil) }
+            report.performed.append(command.has("REDO") ? "Undo REDO" : "Undo")
 
         case "rename":
             var job: BatchRename?

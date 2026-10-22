@@ -1693,7 +1693,9 @@ final class PaneView: NSViewController {
     /// Creates the folder at once and lets the person name it in place.
     private func createFolderInline() {
         let request = FileOperationRequest(kind: .newFolder, sources: [], destination: currentURL, newName: "untitled folder")
+        let undo = (view.window?.windowController as? MainWindowController)?.fileUndo
         operations.run(request, progress: { _ in }) { [weak self] report in
+            undo?.record(report)
             guard let self else { return }
             if !report.failures.isEmpty { self.presentReport(report); return }
             self.pendingRename = report.succeeded.first
@@ -1752,9 +1754,11 @@ final class PaneView: NSViewController {
     private func applyRenameChanges(_ changes: [BatchRename.Entry]) {
         let folder = currentURL
         let engine = operations
+        let undo = (view.window?.windowController as? MainWindowController)?.fileUndo
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let report = engine.applyRenames(changes, in: folder)
             DispatchQueue.main.async {
+                undo?.record(report)
                 self?.reload()
                 guard !report.failures.isEmpty, Interaction.automaticAnswer == nil else { return }
                 let failure = NSAlert()
@@ -1832,9 +1836,11 @@ final class PaneView: NSViewController {
 
     private func confirmAndRun(kind: FileOperationKind, targets: [FileItem]) {
         guard !targets.isEmpty else { return }
+        // Self-test runs must still opt in before touching files.
+        guard Interaction.automaticAnswer != false else { return }
         let verb = kind == .trash ? "Move to Trash" : "Delete Immediately"
 
-        if Preferences.shared.confirmDelete {
+        if kind == .delete, Preferences.shared.confirmDelete {
             let alert = NSAlert()
             alert.alertStyle = kind == .delete ? .critical : .warning
             alert.messageText = "\(verb) \(targets.count) item\(targets.count == 1 ? "" : "s")?"
@@ -1856,7 +1862,9 @@ final class PaneView: NSViewController {
     /// Wraps conflicts: on a blocked item we ask once and re-run with the chosen
     /// policy, which keeps the engine free of UI concerns.
     func runOperation(_ request: FileOperationRequest, retryOnConflict: Bool = true) {
+        let undo = (view.window?.windowController as? MainWindowController)?.fileUndo
         JobQueue.shared.enqueue(request) { [weak self] report in
+            undo?.record(report)
             guard let self else { return }
 
             if retryOnConflict, !report.failures.isEmpty,

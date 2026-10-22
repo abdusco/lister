@@ -14,9 +14,11 @@ enum Interaction {
 
     /// `nil` asks the user; `true` and `false` answer automatically.
     static var automaticAnswer: Bool?
+    private(set) static var confirmationCount = 0
 
     /// Runs a confirmation, returning whether to proceed.
     static func confirm(_ alert: NSAlert) -> Bool {
+        confirmationCount += 1
         if let automaticAnswer {
             return automaticAnswer
         }

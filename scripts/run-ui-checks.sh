@@ -331,6 +331,19 @@ check "eval empty" $'ok\tan expression nothing matches shows nothing'
 check "eval select" $'ok\tSelect FILTER with an expression selects the matches'
 
 hkfix="$(mktemp -d)"
+output="$("$BIN" --verify-trash-undo --settle 0.6 2>/dev/null)"
+echo "$output"
+refute "no Trash undo check fails" $'FAIL\t'
+check "Trash skips confirmation" $'ok\tTrash does not ask for confirmation'
+check "Trash undo restores contents" $'ok\tUndo restores every trashed file and its contents'
+check "Trash redo" $'ok\tRedo moves the restored files back to Trash'
+check "Trash undo after redo" $'ok\tUndo works again after Redo'
+check "permanent delete confirms" $'ok\tpermanent deletion still asks for confirmation'
+check "rename undo" $'ok\tUndo restores a renamed file\x27s old name'
+check "rename redo" $'ok\tRedo reapplies a rename'
+check "sequential file undo" $'ok\tsequential Undo reaches the preceding rename'
+check "batch rename undo" $'ok\tone Undo restores an entire batch rename'
+check "batch rename redo" $'ok\tRedo reapplies an entire batch rename'
 echo x > "$hkfix/one.txt"
 output="$("$BIN" --function "Go $hkfix" --verify-focus-outline --settle 0.6 2>/dev/null)"
 echo "$output"

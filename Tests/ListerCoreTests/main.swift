@@ -636,6 +636,10 @@ do {
     let swapReport = FileOperations().applyRenames(swapPlan, in: swap)
     checkEqual(contents(swap), ["a.txt": "B", "b.txt": "A"], "rename on disk: a swap exchanges both files")
     checkEqual(swapReport.failures.count, 0, "rename on disk: a swap reports no failures")
+    let undoneSwap = FileOperations().applyUndo(swapReport.undoSteps)
+    checkEqual(contents(swap), ["a.txt": "A", "b.txt": "B"], "batch Undo handles cyclic renames")
+    _ = FileOperations().applyUndo(undoneSwap.undoSteps)
+    checkEqual(contents(swap), ["a.txt": "B", "b.txt": "A"], "batch Redo handles cyclic renames")
     checkEqual(swapReport.succeeded.map(\.lastPathComponent).sorted(), ["a.txt", "b.txt"],
                "rename on disk: the report lists final names, not temporary ones")
 
@@ -1431,8 +1435,73 @@ do {
     try? FileManager.default.removeItem(at: root)
 }
 
-// MARK: - Summary
+// MARK: - Restoring from Trash
 
+do {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent("lister-restore-\(UUID().uuidString)")
+    try! fm.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: root) }
+    let stored = root.appendingPathComponent("trashed.txt")
+    let original = root.appendingPathComponent("original.txt")
+    try! Data("trashed contents".utf8).write(to: stored)
+    let item = TrashedItem(originalURL: original, trashURL: stored)
+    let engine = FileOperations()
+    try! Data("replacement".utf8).write(to: original)
+    let conflict = engine.restoreFromTrash([item])
+    checkEqual(conflict.failures.count, 1, "Trash undo refuses an occupied original path")
+    checkEqual(try? String(contentsOf: original, encoding: .utf8), "replacement", "Trash undo never overwrites a replacement")
+    check(fm.fileExists(atPath: stored.path), "conflicted restore leaves the item in Trash")
+    try! fm.removeItem(at: original)
+    let restored = engine.restoreFromTrash([item])
+    checkEqual(restored.succeeded, [original], "Trash undo restores the original name")
+    checkEqual(try? String(contentsOf: original, encoding: .utf8), "trashed contents", "Trash undo restores the original contents")
+    checkEqual(engine.restoreFromTrash([item]).failures.count, 1, "an emptied Trash item is reported as unrestorable")
+}
+
+// MARK: - File operation inverse journals
+
+do {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent("lister-file-undo-\(UUID().uuidString)")
+    try! fm.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: root) }
+    let source = root.appendingPathComponent("source.txt")
+    let destination = root.appendingPathComponent("destination")
+    try! fm.createDirectory(at: destination, withIntermediateDirectories: true)
+    try! Data("original data".utf8).write(to: source)
+    let engine = FileOperations()
+    let replacedURL = destination.appendingPathComponent(source.lastPathComponent)
+    try! Data("old destination".utf8).write(to: replacedURL)
+    let replacement = engine.perform(FileOperationRequest(kind: .copy, sources: [source], destination: destination, policy: .replace))
+    let restoredReplacement = engine.applyUndo(replacement.undoSteps)
+    checkEqual(try? String(contentsOf: replacedURL, encoding: .utf8), "old destination", "Undo replacement restores the old destination")
+    let redoneReplacement = engine.applyUndo(restoredReplacement.undoSteps)
+    checkEqual(try? String(contentsOf: replacedURL, encoding: .utf8), "original data", "Redo replacement restores the new destination")
+    // Remove only Trash entries produced from this unique test fixture.
+    for report in [replacement, restoredReplacement, redoneReplacement] {
+        for step in report.undoSteps {
+            if case .restore(let item) = step { try? fm.removeItem(at: item.trashURL) }
+        }
+    }
+    try! fm.removeItem(at: replacedURL)
+    for kind in [FileOperationKind.copy, .newFolder, .move] {
+        let request = FileOperationRequest(kind: kind, sources: kind == .newFolder ? [] : [source],
+                                           destination: destination, newName: "created")
+        let report = engine.perform(request)
+        check(!report.undoSteps.isEmpty && report.failures.isEmpty, "\(kind): records inverse steps")
+        let target = report.succeeded[0]
+        let undo = engine.applyUndo(report.undoSteps)
+        check(undo.failures.isEmpty && !fm.fileExists(atPath: target.path), "\(kind): Undo removes the result")
+        check(fm.fileExists(atPath: source.path), "\(kind): Undo preserves or restores the source")
+        let redo = engine.applyUndo(undo.undoSteps)
+        check(redo.failures.isEmpty && fm.fileExists(atPath: target.path), "\(kind): Redo recreates the result")
+        // Only these generated fixtures; leave no test items in the real Trash.
+        if kind == .copy { try! fm.removeItem(at: target) }
+    }
+}
+
+// MARK: - Summary
 print("\(checks - failures)/\(checks) checks passed")
 if failures > 0 {
     print("\(failures) failure(s)")

@@ -34,6 +34,21 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
     private var rightTabIndex = 0
 
     private let operations = FileOperations()
+    let fileUndo = FileUndo()
+
+    override var undoManager: UndoManager? { fileUndo.manager }
+
+    func windowWillReturnUndoManager(_ window: NSWindow) -> UndoManager? { fileUndo.manager }
+
+    @objc func undo(_ sender: Any?) {
+        guard JobQueue.shared.jobs.isEmpty else { NSSound.beep(); return }
+        fileUndo.manager.undo()
+    }
+
+    @objc func redo(_ sender: Any?) {
+        guard JobQueue.shared.jobs.isEmpty else { NSSound.beep(); return }
+        fileUndo.manager.redo()
+    }
 
     var root: RootAccess { RootAccess(controller: self) }
 
@@ -67,6 +82,15 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
 
         super.init(window: window)
         window.delegate = self
+        fileUndo.didChange = { [weak self] in self?.allPanes().forEach { $0.reload() } }
+        fileUndo.didFail = { report in
+            guard Interaction.automaticAnswer == nil else { return }
+            let alert = NSAlert()
+            alert.messageText = "The file operation could not be fully undone or redone"
+            alert.informativeText = report.failures.map { "\($0.url.lastPathComponent): \($0.message)" }.joined(separator: "\n")
+            alert.addButton(withTitle: "OK")
+            alert.runModal()
+        }
 
         buildContent(restoringSavedPaths: restoringSavedPaths)
         window.onFilterShortcut = { [weak self] event in

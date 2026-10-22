@@ -75,7 +75,7 @@ opens a tab.
 
 | Tab | Controls |
 |---|---|
-| General | Show hidden files · Folders before files · Case-sensitive sorting · Show folder sizes · Expandable folders · Ask before deleting |
+| General | Show hidden files · Folders before files · Case-sensitive sorting · Show folder sizes · Expandable folders · Ask before deleting permanently. Trash is immediate and undoable. |
 | Favourites | Sidebar favourite folders, one path per line |
 | Saved | Saved filters (remove) · Rename presets (remove) · Forget folder formats |
 | Hotkeys | The Keys page above |
