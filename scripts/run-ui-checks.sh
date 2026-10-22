@@ -251,6 +251,8 @@ output="$("$BIN" --function "Go $renamed" --verify-batch-rename --settle 0.6 2>/
 rm -rf "$renamed"
 echo "$output"
 check "the rename dialog builds" $'ok\tthe rename dialog builds its view'
+check "rename panel is resizable" $'ok\tthe rename panel supports free resizing'
+check "rename preview grows" $'ok\tresizing the rename panel expands the preview in both directions'
 check "the rename preview follows the pattern" $'ok\tthe rename preview follows the pattern'
 check "a clean preview allows Rename" $'ok\ta clean preview with changes allows Rename'
 check "a clash disables Rename" $'ok\tnames that would clash disable Rename'

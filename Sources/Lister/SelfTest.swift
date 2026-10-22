@@ -481,6 +481,25 @@ enum SelfTest {
         dialog.set(spec: "*")
         check(valid == false && dialog.changes.isEmpty, "a pattern that changes nothing disables Rename")
 
+        let resizable = BatchRenameDialog(names: ["a.bak", "b.bak"], others: [])
+        let panel = resizable.makeWindow()
+        panel.orderFront(nil)
+        defer { panel.orderOut(nil) }
+        func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap { descendants($0) } }
+        panel.contentView?.layoutSubtreeIfNeeded()
+        let preview = panel.contentView.flatMap { descendants($0).compactMap { $0 as? NSScrollView }.first }
+        let smallSize = preview?.frame.size ?? .zero
+        check(panel.styleMask.contains(.resizable), "the rename panel supports free resizing")
+        panel.setContentSize(NSSize(width: 980, height: 820))
+        panel.contentView?.layoutSubtreeIfNeeded()
+        check((preview?.frame.width ?? 0) > smallSize.width + 200 && (preview?.frame.height ?? 0) > smallSize.height + 150,
+              "resizing the rename panel expands the preview in both directions")
+        panel.setContentSize(panel.contentMinSize)
+        panel.contentView?.layoutSubtreeIfNeeded()
+        check((preview?.frame.height ?? 0) >= 120, "the minimum rename size preserves a usable preview")
+        resizable.set(spec: "*.bak/*.doc")
+        check(resizable.previewNames == ["a.doc", "b.doc"], "rename preview still updates after resizing")
+
         // Headless: select everything and Rename; the folder must be untouched.
         let pane = controller.leftPane!
         let folder = pane.directoryURL

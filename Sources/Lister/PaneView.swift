@@ -1755,15 +1755,7 @@ final class PaneView: NSViewController {
         let others = Set((listing?.allItems ?? []).map(\.name)).subtracting(renamed)
         let dialog = BatchRenameDialog(names: items.map(\.name), others: others)
 
-        let alert = NSAlert()
-        alert.messageText = "Rename \(items.count) Items"
-        alert.informativeText = "Use / to separate the old and new name patterns, e.g. *.bak/*.doc."
-        let rename = alert.addButton(withTitle: "Rename")
-        alert.addButton(withTitle: "Cancel")
-        dialog.onValidityChange = { rename.isEnabled = $0 }
-        alert.accessoryView = dialog.makeView()
-
-        guard alert.runModal() == .alertFirstButtonReturn, !dialog.hasProblem else { return }
+        guard dialog.runModal() else { return }
         let changes = dialog.changes
         guard !changes.isEmpty else { return }
         Preferences.shared.recordRename(dialog.settings)

@@ -6,7 +6,7 @@ import ListerCore
 ///
 /// The option names are the ones in Opus's own Rename dialog and language pack.
 /// The renaming itself is `BatchRename`; this only gathers its settings.
-final class BatchRenameDialog: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate {
+final class BatchRenameDialog: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate, NSWindowDelegate {
 
     private let names: [String]
     private let others: Set<String>
@@ -27,6 +27,73 @@ final class BatchRenameDialog: NSObject, NSTableViewDataSource, NSTableViewDeleg
     private let summary = NSTextField(labelWithString: "")
     private let wildcardRow = NSStackView()
     private let replaceRow = NSStackView()
+    private var panel: NSPanel?
+    private let renameButton = NSButton(title: "Rename", target: nil, action: nil)
+
+    func makeWindow() -> NSPanel {
+        if let panel { return panel }
+        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 680, height: 600),
+                            styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+        panel.title = "Rename \(names.count) Items"
+        panel.contentMinSize = NSSize(width: 600, height: 560)
+        panel.isReleasedWhenClosed = false
+        panel.delegate = self
+        let content = panel.contentView!
+        let hint = NSTextField(wrappingLabelWithString: "Use / to separate the old and new name patterns, e.g. *.bak/*.doc.")
+        hint.font = .systemFont(ofSize: 11)
+        hint.textColor = .secondaryLabelColor
+        hint.setContentHuggingPriority(.required, for: .vertical)
+        let form = makeView()
+        let cancel = NSButton(title: "Cancel", target: self, action: #selector(cancelRename))
+        cancel.keyEquivalent = "\u{1b}"
+        renameButton.target = self
+        renameButton.action = #selector(acceptRename)
+        renameButton.keyEquivalent = "\r"
+        onValidityChange = { [weak self] in self?.renameButton.isEnabled = $0 }
+        refresh()
+        let buttons = NSStackView(views: [cancel, renameButton])
+        buttons.spacing = 8
+        for view in [hint, form, buttons] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            content.addSubview(view)
+        }
+        NSLayoutConstraint.activate([
+            hint.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
+            hint.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -20),
+            hint.topAnchor.constraint(equalTo: content.topAnchor, constant: 16),
+            form.topAnchor.constraint(equalTo: hint.bottomAnchor, constant: 12),
+            form.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
+            form.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -20),
+            form.bottomAnchor.constraint(equalTo: buttons.topAnchor, constant: -16),
+            buttons.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -20),
+            buttons.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -16),
+        ])
+        panel.defaultButtonCell = renameButton.cell as? NSButtonCell
+        panel.initialFirstResponder = specField
+        panel.center()
+        if Interaction.automaticAnswer == nil { panel.setFrameAutosaveName("ListerRename.v1") }
+        self.panel = panel
+        return panel
+    }
+
+    func runModal() -> Bool {
+        let panel = makeWindow()
+        let response = NSApp.runModal(for: panel)
+        panel.orderOut(nil)
+        return response == .OK && !hasProblem && !changes.isEmpty
+    }
+
+    @objc private func acceptRename() {
+        guard !hasProblem, !changes.isEmpty else { return }
+        NSApp.stopModal(withCode: .OK)
+    }
+
+    @objc private func cancelRename() { NSApp.stopModal(withCode: .cancel) }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        if NSApp.modalWindow === sender { NSApp.stopModal(withCode: .cancel) }
+        return true
+    }
 
     /// Set by the caller so OK can be disabled while the plan has a problem.
     var onValidityChange: ((Bool) -> Void)?
@@ -128,11 +195,13 @@ final class BatchRenameDialog: NSObject, NSTableViewDataSource, NSTableViewDeleg
         table.delegate = self
         table.rowHeight = 18
         table.usesAlternatingRowBackgroundColors = true
+        table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
         let scroll = NSScrollView()
         scroll.documentView = table
         scroll.hasVerticalScroller = true
         scroll.borderType = .bezelBorder
-        scroll.heightAnchor.constraint(equalToConstant: 180).isActive = true
+        scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 120).isActive = true
+        scroll.setContentHuggingPriority(.defaultLow, for: .vertical)
 
         summary.font = .systemFont(ofSize: 11)
         summary.textColor = .secondaryLabelColor
@@ -153,19 +222,22 @@ final class BatchRenameDialog: NSObject, NSTableViewDataSource, NSTableViewDeleg
         stack.alignment = .leading
         stack.spacing = 8
         stack.translatesAutoresizingMaskIntoConstraints = false
+        for view in stack.arrangedSubviews where view !== scroll {
+            view.setContentHuggingPriority(.required, for: .vertical)
+            view.setContentCompressionResistancePriority(.required, for: .vertical)
+        }
         for view in [scroll, wildcardRow, replaceRow] {
             view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         }
 
-        // NSAlert sizes its accessory by frame, so the stack lives in a fixed
-        // container; otherwise the alert clips whatever does not fit.
+        // The preview takes extra height when the panel is resized.
         let container = NSView(frame: NSRect(x: 0, y: 0, width: 560, height: 460))
         container.addSubview(stack)
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: container.trailingAnchor),
             stack.topAnchor.constraint(equalTo: container.topAnchor),
-            stack.bottomAnchor.constraint(lessThanOrEqualTo: container.bottomAnchor),
+            stack.bottomAnchor.constraint(equalTo: container.bottomAnchor),
         ])
         refresh()
         return container
