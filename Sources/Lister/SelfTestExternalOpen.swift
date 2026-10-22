@@ -57,6 +57,13 @@ extension SelfTest {
         check(other != nil && other !== controller, "open: the new-window setting opens a window")
         if let other {
             check(same(other.activePaneRef.directoryURL, alpha), "open: a lister:// link opens its folder")
+            other.window?.close()
+            settle()
+            check(true, "open: closing a window leaves the app running")
         }
+        check(!delegate.applicationShouldTerminateAfterLastWindowClosed(NSApp),
+              "open: Lister keeps running without windows by default")
+        let menu = delegate.applicationDockMenu(NSApp)
+        check(menu?.items.first?.title == "New Lister", "open: the Dock menu offers a new Lister")
     }
 }

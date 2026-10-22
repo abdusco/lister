@@ -40,6 +40,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         !Preferences.shared.keepRunningWithoutWindows
     }
 
+    /// Clicking the Dock icon with no Lister open brings one back, as Finder does.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if windowControllers.isEmpty { newWindow(nil) }
+        else if !flag { windowControllers.last?.showWindow(nil) }
+        return true
+    }
+
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        let menu = NSMenu()
+        let new = NSMenuItem(title: "New Lister", action: #selector(newWindow(_:)), keyEquivalent: "")
+        new.target = self
+        menu.addItem(new)
+        let home = NSMenuItem(title: "Home", action: #selector(openDockFolder(_:)), keyEquivalent: "")
+        home.target = self
+        home.representedObject = FileManager.default.homeDirectoryForCurrentUser.path
+        menu.addItem(home)
+        let recent = Preferences.shared.recentFolders.prefix(10)
+        if !recent.isEmpty {
+            menu.addItem(.separator())
+            for path in recent {
+                let item = NSMenuItem(title: (path as NSString).lastPathComponent, action: #selector(openDockFolder(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = path
+                item.toolTip = path
+                item.image = NSWorkspace.shared.icon(forFile: path)
+                item.image?.size = NSSize(width: 16, height: 16)
+                menu.addItem(item)
+            }
+        }
+        return menu
+    }
+
+    @objc private func openDockFolder(_ sender: NSMenuItem) {
+        guard let path = sender.representedObject as? String else { return }
+        openExternal([URL(fileURLWithPath: path)])
+    }
+
     func application(_ application: NSApplication, open urls: [URL]) {
         guard launched else {
             pendingOpen.append(contentsOf: urls)

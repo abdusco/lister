@@ -1278,7 +1278,7 @@ enum SelfTest {
         PreferencesWindow.present()
         settle()
         check(PreferencesWindow.current?.window?.isVisible == true, "Settings opens")
-        check(PreferencesWindow.tabs.map(\.id) == ["general", "favourites", "saved", "hotkeys"], "Settings has its pages")
+        check(PreferencesWindow.tabs.map(\.id) == ["general", "system", "favourites", "saved", "hotkeys"], "Settings has its pages")
         check(PreferencesWindow.current?.selectedPage == "general", "it opens on General")
         for page in PreferencesWindow.tabs.map(\.id) {
             check(PreferencesWindow.current?.viewController(for: page)?.view.frame.width ?? 0 >= 400, "the \(page) page has a view")

@@ -527,7 +527,6 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
     func windowWillClose(_ notification: Notification) {
         Preferences.shared.lastLeftPath = leftPane.directoryURL.path
         Preferences.shared.lastRightPath = rightPane.directoryURL.path
-        NSApp.terminate(nil)
     }
 
     // MARK: - Split view

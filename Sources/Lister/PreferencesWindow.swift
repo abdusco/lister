@@ -29,6 +29,7 @@ final class PreferencesWindow: NSWindowController {
 
     static let tabs: [(id: String, title: String, symbol: String)] = [
         ("general", "General", "gearshape"),
+        ("system", "System", "macwindow"),
         ("favourites", "Favourites", "star"),
         ("saved", "Saved", "tray.full"),
         ("hotkeys", "Hotkeys", "keyboard"),
@@ -62,6 +63,7 @@ final class PreferencesWindow: NSWindowController {
             let controller: NSViewController
             switch tab.id {
             case "general": controller = GeneralSettingsViewController()
+            case "system": controller = SystemSettingsViewController()
             case "favourites": controller = FavouritesSettingsViewController()
             case "saved": controller = SavedSettingsViewController()
             default: controller = HotkeysViewController()
@@ -235,6 +237,50 @@ final class GeneralSettingsViewController: NSViewController {
         _ = view
         box.state = box.state == .on ? .off : .on
         apply()
+    }
+}
+
+// MARK: - System
+
+/// How Lister fits into macOS: where folders from other apps open and whether
+/// it stays running like Finder.
+final class SystemSettingsViewController: NSViewController {
+    private let openTarget = NSPopUpButton()
+    private let openTargetLabel = NSTextField(labelWithString: "Open folders from other apps in:")
+    private let keepRunning = NSButton(checkboxWithTitle: "Keep running after the last window closes", target: nil, action: nil)
+
+    override func loadView() {
+        openTarget.addItems(withTitles: ExternalOpenTarget.allCases.map(\.title))
+        openTarget.target = self
+        openTarget.action = #selector(apply)
+        keepRunning.target = self
+        keepRunning.action = #selector(apply)
+        let openRow = NSStackView(views: [openTargetLabel, openTarget])
+        openRow.orientation = .horizontal
+        openRow.alignment = .firstBaseline
+        openRow.spacing = 8
+        let size = NSSize(width: 520, height: 420)
+        view = SettingsLayout.page([SettingsLayout.header("Opening"), openRow,
+                                    SettingsLayout.note("Applies to folders opened from Finder, the Dock, the open command and lister:// links. A file opens its folder with the file selected."),
+                                    SettingsLayout.header("Application"), keepRunning,
+                                    SettingsLayout.note("Clicking the Dock icon opens a new Lister when none is open.")],
+                                   size: size)
+        preferredContentSize = size
+        reload()
+    }
+
+    override func viewWillAppear() { reload() }
+
+    private func reload() {
+        let preferences = Preferences.shared
+        openTarget.selectItem(at: ExternalOpenTarget.allCases.firstIndex(of: preferences.externalOpenTarget) ?? 0)
+        keepRunning.state = preferences.keepRunningWithoutWindows ? .on : .off
+    }
+
+    @objc private func apply() {
+        let preferences = Preferences.shared
+        preferences.externalOpenTarget = ExternalOpenTarget.allCases[max(0, openTarget.indexOfSelectedItem)]
+        preferences.keepRunningWithoutWindows = keepRunning.state == .on
     }
 }
 
