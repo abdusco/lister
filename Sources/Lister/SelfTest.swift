@@ -1253,6 +1253,13 @@ enum SelfTest {
         check(PreferencesWindow.current?.selectedPage == "hotkeys", "Prefs PAGE opens the Hotkeys page")
         pane.show()
         check(pane.visibleRows.count >= registry.entries.count, "the list shows a row for every command")
+        let drawn = pane.drawnRows
+        let back = drawn.indices.filter { drawn[$0].command.hasSuffix("Back") }
+        check(back.count >= 2 && drawn[back[1]].command == "↳ Back", "a command's extra keys still name it")
+        check(back.count >= 2 && drawn[back[0]].shaded == drawn[back[1]].shaded
+              && back[0] > 0 && drawn[back[0] - 1].shaded != drawn[back[0]].shaded,
+              "a command's keys share one shade")
+        check(KeyChord("escape", command: true).display == "⌘Esc", "Escape is shown as Esc")
         pane.show(search: "new folder")
         check(pane.visibleRows.map(\.title).contains("New Folder") && pane.visibleRows.count <= 3, "searching by command narrows the list")
         pane.show(search: "⇧⌘N")

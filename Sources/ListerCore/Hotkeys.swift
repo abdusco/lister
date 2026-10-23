@@ -52,7 +52,7 @@ public struct KeyChord: Codable, Hashable, Sendable {
     // MARK: Display
 
     private static let labels: [String: String] = [
-        "return": "↩", "tab": "⇥", "space": "Space", "delete": "⌫", "forwarddelete": "⌦", "escape": "⎋",
+        "return": "↩", "tab": "⇥", "space": "Space", "delete": "⌫", "forwarddelete": "⌦", "escape": "Esc",
         "left": "←", "right": "→", "up": "↑", "down": "↓", "home": "Home", "end": "End",
         "pageup": "Page Up", "pagedown": "Page Down",
     ]

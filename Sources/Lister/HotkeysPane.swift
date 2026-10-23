@@ -93,7 +93,7 @@ final class HotkeysViewController: NSViewController, NSTableViewDataSource, NSTa
         table.dataSource = self
         table.delegate = self
         table.rowHeight = 24
-        table.usesAlternatingRowBackgroundColors = true
+        table.usesAlternatingRowBackgroundColors = false
         table.allowsMultipleSelection = false
         table.setAccessibilityLabel("Hotkeys")
 
@@ -204,6 +204,12 @@ final class HotkeysViewController: NSViewController, NSTableViewDataSource, NSTa
                                 continuation: rows.last?.id == entry.info.id))
             }
         }
+        rowShaded = []
+        var shade = false
+        for (index, row) in rows.enumerated() {
+            if index > 0, !row.continuation { shade.toggle() }
+            rowShaded.append(shade)
+        }
         table.reloadData()
         if let (id, index) = selection, let row = rows.firstIndex(where: { $0.id == id && $0.index == index }) {
             table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
@@ -229,6 +235,23 @@ final class HotkeysViewController: NSViewController, NSTableViewDataSource, NSTa
     func tableViewSelectionDidChange(_ notification: Notification) { updateButtons() }
     func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
 
+    /// Rows are shaded per command rather than per row, so a command's extra
+    /// keys read as part of it instead of as unnamed commands.
+    private var rowShaded: [Bool] = []
+
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        let view = NSTableRowView()
+        if row < rowShaded.count, rowShaded[row] {
+            view.backgroundColor = NSColor.labelColor.withAlphaComponent(0.05)
+        }
+        return view
+    }
+
+    /// The command text drawn in a row; extra keys repeat it with an arrow.
+    private func commandText(_ item: Row) -> String {
+        item.continuation ? "↳ " + item.title : item.title
+    }
+
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         guard let id = tableColumn?.identifier.rawValue, row < rows.count else { return nil }
         let item = rows[row]
@@ -238,7 +261,8 @@ final class HotkeysViewController: NSViewController, NSTableViewDataSource, NSTa
             box.tag = row
             box.state = item.enabled ? .on : .off
             box.isHidden = item.chord == nil
-            box.setAccessibilityLabel("Enable key for \(item.title)")
+            box.setAccessibilityLabel("Enable \(item.chord?.display ?? "key") for \(item.title)")
+            box.toolTip = "Turns only this key on or off; the command's other keys are unaffected"
             return box
         case "key":
             let recording = recordingRow.map { $0.id == item.id && $0.index == item.index } ?? false
@@ -255,11 +279,12 @@ final class HotkeysViewController: NSViewController, NSTableViewDataSource, NSTa
             }
             return button
         default:
-            let text = item.continuation ? "" : (id == "command" ? item.title : item.category)
+            let text = id == "command" ? commandText(item) : (item.continuation ? "" : item.category)
             let label = NSTextField(labelWithString: text)
             label.lineBreakMode = .byTruncatingTail
             label.font = .systemFont(ofSize: 12)
-            label.textColor = !item.enabled ? .tertiaryLabelColor : (id == "category" ? .secondaryLabelColor : .labelColor)
+            label.textColor = !item.enabled || item.continuation ? .tertiaryLabelColor
+                : (id == "category" ? .secondaryLabelColor : .labelColor)
             label.toolTip = item.title
             label.translatesAutoresizingMaskIntoConstraints = false
             label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -396,6 +421,11 @@ final class HotkeysViewController: NSViewController, NSTableViewDataSource, NSTa
 
     var visibleRows: [(title: String, key: String, conflict: Bool)] {
         rows.map { ($0.title, $0.chord?.display ?? "", !$0.conflictWith.isEmpty) }
+    }
+
+    /// Test access: the command text and shading drawn for each row.
+    var drawnRows: [(command: String, shaded: Bool)] {
+        rows.indices.map { (commandText(rows[$0]), rowShaded[$0]) }
     }
 
     func show(category: String? = nil, search text: String = "") {

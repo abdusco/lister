@@ -567,6 +567,9 @@ check "hotkey disabled" $'ok\ta disabled key is switched off'
 check "hotkey conflict" $'ok\ttwo commands on one key are reported'
 check "hotkey reserved" $'ok\ta system key cannot be taken'
 check "hotkey conflicts list" $'ok\tthe Conflicts category lists both sides'
+check "hotkey extra keys named" $'ok\ta command\'s extra keys still name it'
+check "hotkey keys grouped" $'ok\ta command\'s keys share one shade'
+check "hotkey esc label" $'ok\tEscape is shown as Esc'
 
 output="$("$BIN" --function "Go $hkfix" --verify-settings --settle 0.6 2>/dev/null)"
 echo "$output"
