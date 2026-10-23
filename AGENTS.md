@@ -145,7 +145,10 @@ state, add it to `Preferences` rather than writing ad-hoc defaults elsewhere.
 5. Update the relevant docs and the status row in `docs/feature-survey.md`.
 6. Update `FEATURES.md`: add or revise the section for the feature under the
    right heading, written for end users (what it does and how to use it, no
-   implementation details). Change it in the same commit as the feature.
+   implementation details). Write keys out as names joined by hyphens
+   (`Shift-Cmd-P`, `Option-Down Arrow`), not ⌘/⌥/⇧/⌃ or arrow symbols, and
+   mention any related Settings options. Change it in the same commit as the
+   feature.
 7. Run `./build.sh`, `./scripts/run-tests.sh`, and `./scripts/run-ui-checks.sh`.
 
 ### UI conventions

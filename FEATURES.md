@@ -4,6 +4,10 @@ Lister is a file manager for macOS modelled on Directory Opus. This page
 describes what you can do with it today. For what is still missing, see
 `docs/feature-survey.md`.
 
+Key combinations are written out with a hyphen, for example **Shift-Cmd-P**
+means hold Shift and Cmd (⌘) and press P. Option is the ⌥ key and Ctrl is
+the Control (⌃) key.
+
 ## Windows and panes
 
 ### Dual pane
@@ -15,6 +19,7 @@ a single pane; Copy and Move then ask where to put the files.
 ### Navigation lock
 Lock the two panes together so that opening a sub-folder in one opens the
 matching sub-folder in the other. Handy for comparing two copies of a project.
+Turn it on with **View → Navigation Lock** (only available in dual pane).
 
 ### Folder tabs
 Each pane has its own tabs. Open, close and reorder them, and lock a tab so it
@@ -24,7 +29,8 @@ pane.
 ### Sidebar
 The sidebar shows your favourite folders and mounted volumes. Drop a folder on
 it to add a favourite, drag rows to reorder them, and press Delete to remove
-one.
+one. **Settings → Favourites** lists them too. Show or hide the sidebar with
+**Option-Cmd-S**.
 
 ### Location bar and history
 The breadcrumb bar shows where you are; click any part to jump there or type a
@@ -36,18 +42,24 @@ The bottom of each pane shows the number of files and folders, what is
 selected, total sizes and free disk space.
 
 ### Command palette
-Press **⇧⌘P** and type to find any command by name. Commands you use often
-rise to the top.
+Press **Shift-Cmd-P** and type to find any command by name. Commands you use
+often rise to the top.
 
 ## Viewing files
 
 ### View modes
 Choose Details, List, Icons or Columns. Lister remembers the view and sort
-order for each folder.
+order for each folder. **View → Format Lock** stops that, keeping the current
+view and sort as you move between folders.
+
+**Settings → General:** *Folders before files* lists folders at the top;
+*Case-sensitive sorting* stops treating upper- and lower-case letters as the
+same when sorting by name.
 
 ### Zoom
-**⌘=**, **⌘-** and **⌘0** make text, rows and icons larger, smaller, or back to
-normal in every view. The zoom level is kept between launches.
+**Cmd-=**, **Cmd-Minus** and **Cmd-0** make text, rows and icons larger,
+smaller, or back to normal in every view. The zoom level is kept between
+launches.
 
 ### Details columns
 Right-click the column header to show or hide columns: extension, size,
@@ -70,12 +82,14 @@ Two options in **Settings → General**:
   Size column, so you don't need a separate column.
 
 ### Folder sizes
-Turn on **Show folder sizes** in Settings to see how much each folder holds.
-Hovering a folder's name also shows its size.
+Turn on **Settings → General → Show folder sizes** (or **Tools → Toggle Folder
+Sizes**) to see how much each folder holds. Hovering a folder's name also
+shows its size, even with the setting off.
 
 ### Expandable folders
-In the Details view, click the arrow beside a folder to open it in place and
-work with several levels at once.
+Turn on **Settings → General → Open folders in place in the Details view**.
+Then click the arrow beside a folder, or press **Right Arrow**, to open it in
+place and work with several levels at once; **Left Arrow** closes it again.
 
 ### Grouping
 Group the Details view by name, size, date, kind and more. Click a group header
@@ -91,7 +105,9 @@ your own labels (text colour, background, bold, italic) and apply them
 automatically by name, date, folder or expression.
 
 ### Show Everything
-Temporarily reveal hidden files without changing your settings.
+Temporarily reveal hidden files (**Option-Cmd-E**) without changing your
+settings. To always see them, turn on **Settings → General → Show hidden
+files** or press **Shift-Cmd-H**.
 
 ## Finding and selecting
 
@@ -114,18 +130,24 @@ the matches to the selection and **Option-Shift-Return** removes them.
 **F3** and **Shift-F3** jump to the next and previous match.
 
 ### Quick filter
-Filter the current pane to names that match what you type.
+Filter the current pane to names that match what you type
+(**Shift-Cmd-F**). Filters you save are listed in **Settings → Saved**, where
+you can delete them.
 
 ### Select commands
 Select all, none or inverse; select by pattern, type, date or size; select what
 is selected in the other pane.
 
-For example, **⌥=** (Select by Pattern) with `*.png` selects every PNG, and
-**⌥-** with `draft*` then deselects the drafts among them.
+For example, **Option-=** (Select by Pattern) with `*.png` selects every PNG,
+and **Option-Minus** with `draft*` then deselects the drafts among them.
 
 ### Checkbox mode
 Show a checkbox on every row and tick files instead of selecting them. Space
 ticks the current row.
+
+**Settings → General → Checkbox Mode → When turned off** decides what happens
+to ticked files when you leave checkbox mode: dismiss them, select them (the
+default), or add them to the current selection.
 
 ### Find Files
 Search a folder and its sub-folders by name, wildcard, regular expression,
@@ -140,14 +162,16 @@ Select duplicate files within a pane.
 ### Copy, move, delete, new folder
 The usual file operations, run in the background with progress in the jobs
 bar. Deleting goes to the Trash unless you ask otherwise.
+**Settings → General → Ask before deleting permanently** controls the warning
+shown by Delete Immediately (**Option-Cmd-Delete**).
 
 ### Drag and drop
 Drag between panes, onto folders, onto breadcrumbs, or to and from Finder.
-Hold Option to copy, Command to move, or Command-Option to make an alias.
+Hold Option to copy, Cmd to move, or Option-Cmd to make an alias.
 Hovering over a folder opens it.
 
 ### Cut and paste
-Cut files with **⌘X** (they dim until pasted) and paste them elsewhere to
+Cut files with **Cmd-X** (they dim until pasted) and paste them elsewhere to
 move them.
 
 ### Inline rename
@@ -155,12 +179,21 @@ Rename in place. Press F2 to cycle between the name, extension and whole name,
 use the arrow keys to move to the next file while still renaming, and use
 keyboard shortcuts to change case or copy a neighbour's name.
 
+**Settings → General → Inline Rename:**
+- *Default selection* chooses what is highlighted when renaming starts: the
+  name without its extension (`report` in `report.pdf`), the extension, the
+  whole name, or just a cursor at the start, end, or end of the name.
+- *Keep the cursor position when moving to the next or previous file* keeps
+  the cursor in the same place as you press **Down Arrow** through a list,
+  handy when changing the same part of every name.
+
 ### Batch rename
 Rename many files at once with find-and-replace, regular expressions,
-capitalisation and numbering, with a live preview and saved presets.
+capitalisation and numbering, with a live preview and saved presets. Presets
+are listed in **Settings → Saved**, where you can delete them.
 
 ### Undo
-**⌘Z** undoes the last rename, move, copy, new folder or delete-to-Trash
+**Cmd-Z** undoes the last rename, move, copy, new folder or delete-to-Trash
 during the session.
 
 ### Attributes and dates
@@ -178,15 +211,29 @@ See detailed information about the selected files.
 ## Customising
 
 ### Settings
-Choose whether to show hidden files, list folders first, sort case-sensitively,
-calculate folder sizes, use expandable folders, confirm permanent deletes, and
-how checkbox mode and inline rename behave.
+Open with **Cmd-,**. Changes apply to every open window straight away.
+
+- **General:** hidden files, folders first, case-sensitive sorting, folder
+  sizes, expandable folders, relative size graphs, checkbox mode, inline
+  rename, and the permanent-delete warning (each is described in its section
+  above).
+- **System:** make Lister the default folder viewer, reveal "Show in Finder"
+  requests in Lister, choose where folders from other apps open (current tab,
+  new tab or new window), keep running with no windows open, and open at
+  login.
+- **Favourites:** the sidebar's favourite folders.
+- **Saved:** saved filters, rename presets and remembered folder formats.
+- **Labels:** label styles and the rules that apply them.
+- **Hotkeys:** change, add or remove keys for any command. Conflicts are
+  highlighted, any command can be reset, and the whole set can be exported
+  and imported.
 
 ### Toolbar
 Rearrange and customise the window toolbar.
 
 ### Opus commands
-Run Directory Opus-style commands from **Run Function (⇧⌘L)**. For example:
+Run Directory Opus-style commands from **Run Function (Shift-Cmd-L)**. For
+example:
 
 - `Go ~/Downloads` opens your Downloads folder.
 - `Go /Applications NEWTAB` opens Applications in a new tab.
@@ -194,25 +241,32 @@ Run Directory Opus-style commands from **Run Function (⇧⌘L)**. For example:
 - `Set DUAL=toggle` turns the second pane on or off.
 - `Set CHECKBOXMODE=on` shows checkboxes on every row.
 
+### Default file manager
+Make Lister open folders from other apps, "Show in Finder" requests, the Dock
+menu and `lister://` links, and start it at login. All of this is in
+**Settings → System**. The Desktop, the Trash, Open and Save panels stay with
+Finder.
+
 ## Keyboard shortcuts
 
 Every shortcut can be changed in **Settings → Hotkeys**, and a command can have
-more than one key. Keys without ⌘, ⌥ or ⌃ (like Return, Space or F5) only
-act when a file list has focus, so they never get in the way of typing.
+more than one key. Keys used without Cmd, Option or Ctrl (like Return, Space
+or F5) only act when a file list has focus, so they never get in the way of
+typing.
 
 ### Moving around
 
 | Keys | Action |
 | ---- | ------ |
-| **Return** or **⌘↓** | Open the selected file or folder |
-| **Delete** or **⌘↑** or **⌘Esc** | Go up to the enclosing folder |
-| **⌘[** or **⌘←** | Back |
-| **⌘]** or **⌘→** | Forward |
-| **Tab** / **⇧Tab** or **⌘7** | Switch to the other pane |
-| **⌃Tab** | Next folder tab |
-| **⇧⌘G** | Go to a folder by typing its path |
-| **⇧⌥⌘H** / **D** / **L** / **A** | Home, Desktop, Downloads, Applications |
-| **⇧⌘U** | Swap the two panes' folders |
+| **Return** or **Cmd-Down Arrow** | Open the selected file or folder |
+| **Delete** or **Cmd-Up Arrow** or **Cmd-Esc** | Go up to the enclosing folder |
+| **Cmd-[** or **Cmd-Left Arrow** | Back |
+| **Cmd-]** or **Cmd-Right Arrow** | Forward |
+| **Tab** / **Shift-Tab** or **Cmd-7** | Switch to the other pane |
+| **Ctrl-Tab** | Next folder tab |
+| **Shift-Cmd-G** | Go to a folder by typing its path |
+| **Option-Shift-Cmd-H** / **D** / **L** / **A** | Home, Desktop, Downloads, Applications |
+| **Shift-Cmd-U** | Swap the two panes' folders |
 
 *Example:* press **Tab** to jump to the right pane, type `doc` to land on
 `Documents`, press **Return** to open it, and **Delete** to come back out.
@@ -221,85 +275,82 @@ act when a file list has focus, so they never get in the way of typing.
 
 | Keys | Action |
 | ---- | ------ |
-| **F5** or **⌘5** | Copy the selection to the other pane |
-| **F6** or **⌘6** | Move the selection to the other pane |
-| **F7** or **⇧⌘N** | New folder |
-| **F8** or **⌘Delete** | Move to Trash |
-| **⌥⌘Delete** | Delete immediately (asks first) |
+| **F5** or **Cmd-5** | Copy the selection to the other pane |
+| **F6** or **Cmd-6** | Move the selection to the other pane |
+| **F7** or **Shift-Cmd-N** | New folder |
+| **F8** or **Cmd-Delete** | Move to Trash |
+| **Option-Cmd-Delete** | Delete immediately (asks first) |
 | **F2** | Rename |
-| **⌘D** | Duplicate |
-| **⌘X**, **⌘C**, **⌘V** | Cut, copy and paste files |
-| **⌥⌘C** | Copy the selected paths as text |
-| **⇧⌘M** | Move to a folder you choose |
-| **⌘I** | Get Info |
-| **Space** or **⌘Y** | Quick Look |
-| **⌘O** / **⌥⌘O** | Open / open in a new tab |
-| **⌥⇧⌘O** | Open With… |
-| **⇧⌘R** | Reveal in Finder |
-| **⇧⌘T** | Open the folder in Terminal |
-| **⌘Z** / **⇧⌘Z** | Undo / redo the last file operation |
+| **Cmd-D** | Duplicate |
+| **Cmd-X**, **Cmd-C**, **Cmd-V** | Cut, copy and paste files |
+| **Option-Cmd-C** | Copy the selected paths as text |
+| **Shift-Cmd-M** | Move to a folder you choose |
+| **Cmd-I** | Get Info |
+| **Space** or **Cmd-Y** | Quick Look |
+| **Cmd-O** / **Option-Cmd-O** | Open / open in a new tab |
+| **Option-Shift-Cmd-O** | Open With… |
+| **Shift-Cmd-R** | Reveal in Finder |
+| **Shift-Cmd-T** | Open the folder in Terminal |
+| **Cmd-Z** / **Shift-Cmd-Z** | Undo / redo the last file operation |
 
 *Example:* select three photos, press **F5**, and they are copied into the
-folder shown in the other pane. Changed your mind? **⌘Z** removes the copies.
+folder shown in the other pane. Changed your mind? **Cmd-Z** removes the
+copies.
 
 ### Selecting
 
 | Keys | Action |
 | ---- | ------ |
-| **⌘A** | Select all |
-| **⌥⌘A** | Invert the selection |
-| **⌥=** / **⌥-** | Select / deselect by pattern |
-| **⌥⇧⌘C** | Checkbox mode on or off |
+| **Cmd-A** | Select all |
+| **Option-Cmd-A** | Invert the selection |
+| **Option-=** / **Option-Minus** | Select / deselect by pattern |
+| **Option-Shift-Cmd-C** | Checkbox mode on or off |
 | **Space** (checkbox mode) | Tick or untick the selected rows |
 
 ### Views and display
 
 | Keys | Action |
 | ---- | ------ |
-| **⌘1** – **⌘4** | Details, List, Icons, Columns |
-| **⌥⌘1** – **⌥⌘5** | Sort by name, extension, size, date modified, kind |
-| **⌘=** / **⌘-** / **⌘0** | Zoom in, zoom out, actual size |
-| **⇧⌘H** | Show or hide hidden files |
-| **⌥⌘E** | Show Everything |
-| **⌥⌘F** | Cycle Flat View |
-| **⌥⌘S** | Show or hide the sidebar |
-| **⇧⌘F** | Jump to the filter field |
-| **⌘R** | Refresh |
-| **→** / **←** | Open / close a folder in place (expandable folders, Details view) |
-| **⌥↓** / **⌥↑** | Expand / collapse the selected folder |
+| **Cmd-1** to **Cmd-4** | Details, List, Icons, Columns |
+| **Option-Cmd-1** to **Option-Cmd-5** | Sort by name, extension, size, date modified, kind |
+| **Cmd-=** / **Cmd-Minus** / **Cmd-0** | Zoom in, zoom out, actual size |
+| **Shift-Cmd-H** | Show or hide hidden files |
+| **Option-Cmd-E** | Show Everything |
+| **Option-Cmd-F** | Cycle Flat View |
+| **Option-Cmd-S** | Show or hide the sidebar |
+| **Shift-Cmd-F** | Jump to the filter field |
+| **Cmd-R** | Refresh |
+| **Right Arrow** / **Left Arrow** | Open / close a folder in place (expandable folders, Details view) |
+| **Option-Down Arrow** / **Option-Up Arrow** | Expand / collapse the selected folder |
 
-*Example:* press **⌥⌘3** to sort by size and **⌘3** to switch to icons; Lister
-remembers both for that folder next time.
+*Example:* press **Option-Cmd-3** to sort by size and **Cmd-3** to switch to
+icons; Lister remembers both for that folder next time.
 
 ### Windows, tabs and tools
 
 | Keys | Action |
 | ---- | ------ |
-| **⌘N** | New window |
-| **⌘T** | New tab |
-| **⌘W** / **⇧⌘W** | Close tab / close window |
-| **⇧⌘P** | Command palette |
-| **⇧⌘L** | Run Function |
-| **⌘F** | Find Files |
-| **⌘,** | Settings |
+| **Cmd-N** | New window |
+| **Cmd-T** | New tab |
+| **Cmd-W** / **Shift-Cmd-W** | Close tab / close window |
+| **Shift-Cmd-P** | Command palette |
+| **Shift-Cmd-L** | Run Function |
+| **Cmd-F** | Find Files |
+| **Cmd-,** | Settings |
 
 ### While renaming in place
 
 | Keys | Action |
 | ---- | ------ |
 | **F2** | Cycle the selection: name only, extension, whole name |
-| **⌃N** / **⌃E** / **⌃A** | Select the name / extension / everything |
-| **⌃U** / **⌃L** / **⌃W** / **⌃P** | Upper case, lower case, Title Case, Sentence case |
-| **↑** / **↓** or **⇧Tab** / **Tab** | Save and rename the previous / next file |
-| **⌃↑** / **⌃↓** | Step through names you typed earlier |
-| **⌃⇧↑** / **⌃⇧↓** | Copy the name of the file above / below (add **⌥** to include its extension) |
-| **⌃⇧Home** | Put the original name back |
+| **Ctrl-N** / **Ctrl-E** / **Ctrl-A** | Select the name / extension / everything |
+| **Ctrl-U** / **Ctrl-L** / **Ctrl-W** / **Ctrl-P** | Upper case, lower case, Title Case, Sentence case |
+| **Up Arrow** / **Down Arrow** or **Shift-Tab** / **Tab** | Save and rename the previous / next file |
+| **Ctrl-Up Arrow** / **Ctrl-Down Arrow** | Step through names you typed earlier |
+| **Ctrl-Shift-Up Arrow** / **Ctrl-Shift-Down Arrow** | Copy the name of the file above / below (add **Option** to include its extension) |
+| **Ctrl-Shift-Home** | Put the original name back |
 | **Return** / **Esc** | Save / cancel |
 
 *Example:* to rename a run of photos, press **F2** on the first, type
-`Beach 01`, press **↓**, type `Beach 02`, and so on; each name is saved as you
-move on.
-
-### Default file manager
-Make Lister open folders from other apps, "Show in Finder" requests, the Dock
-menu and `lister://` links, and start it at login.
+`Beach 01`, press **Down Arrow**, type `Beach 02`, and so on; each name is
+saved as you move on.
