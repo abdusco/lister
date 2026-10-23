@@ -21,9 +21,11 @@ the next task.
 - Preserve the stable bundle id (`dev.abdus.app.lister`) and signing setup. See
   `docs/signing.md`.
 - Commit each feature or fix separately. Do not mix unrelated changes.
-- Write commit messages in Conventional Commits style: `type: lowercase summary`
-  with no trailing period (`feat`, `fix`, `perf`, `test`, `docs`, `refactor`,
-  `chore`), matching `git log`.
+- Write commit messages in Conventional Commits style: `type: summary` with no
+  trailing period (`feat`, `fix`, `perf`, `test`, `docs`, `refactor`, `ci`,
+  `chore`), matching `git log`. Don't capitalize the first word, but keep the
+  normal case of names, acronyms and identifiers (`SIGNING_P12_BASE64`,
+  `Info.plist`, `FSEvents`).
 
 ## Build and check
 
