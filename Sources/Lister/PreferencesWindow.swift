@@ -755,7 +755,7 @@ final class SavedSettingsViewController: NSViewController {
     private let presets = NameListView(title: "Rename presets", note: "Chosen from the Rename dialog or with Rename PRESET=name.")
     private let formatsLabel = NSTextField(labelWithString: "")
     private let clearFormats = NSButton(title: "Forget Folder Formats", target: nil, action: nil)
-    private let savedFormats = NameListView(title: "Saved folder formats", note: "Saved with Folder Format (Command-J) ▸ Save for This Folder.")
+    private let savedFormats = NameListView(title: "", note: "Saved with Folder Format (Command-J) ▸ Save for This Folder.")
     private let clearDefault = NSButton(title: "Forget Default Format", target: nil, action: nil)
 
     override func loadView() {
@@ -854,7 +854,7 @@ final class NameListView: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         scroll.translatesAutoresizingMaskIntoConstraints = false
         scroll.heightAnchor.constraint(equalToConstant: 90).isActive = true
         let list = SettingsLayout.listWithFooter(scroll, buttons: [removeButton])
-        view = NSStackView(views: [SettingsLayout.header(title), list, SettingsLayout.note(note)])
+        view = NSStackView(views: (title.isEmpty ? [] : [SettingsLayout.header(title)]) + [list, SettingsLayout.note(note)])
         super.init()
         table.dataSource = self
         table.delegate = self
