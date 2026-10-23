@@ -4,7 +4,8 @@ Lister is a native macOS file manager built to feel like Directory Opus 13.25:
 an AppKit surface with Opus's source/destination model, folder tabs, command
 language, and menu-driven commands underneath.
 
-The project is a work in progress. `docs/feature-survey.md` is the honest map of
+The project is a work in progress. `FEATURES.md` describes what users can do
+today; `docs/feature-survey.md` is the honest map of
 what exists, what is partial, and what is still missing. Read it before choosing
 the next task.
 
@@ -142,7 +143,10 @@ state, add it to `Preferences` rather than writing ad-hoc defaults elsewhere.
    register the step in `SelfTest.swift`, implement it in a `SelfTest*.swift`
    file, and add its assertions to `scripts/run-ui-checks.sh`.
 5. Update the relevant docs and the status row in `docs/feature-survey.md`.
-6. Run `./build.sh`, `./scripts/run-tests.sh`, and `./scripts/run-ui-checks.sh`.
+6. Update `FEATURES.md`: add or revise the section for the feature under the
+   right heading, written for end users (what it does and how to use it, no
+   implementation details). Change it in the same commit as the feature.
+7. Run `./build.sh`, `./scripts/run-tests.sh`, and `./scripts/run-ui-checks.sh`.
 
 ### UI conventions
 
