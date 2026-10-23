@@ -103,7 +103,29 @@ final class StatusBarView: NSView {
         field.textColor = colour(for: element.style)
         field.lineBreakMode = .byClipping
         field.allowsDefaultTighteningForTruncation = false
+        if value.hasSuffix(" hidden") {
+            field.toolTip = "Click to show or hide hidden files in this tab"
+            field.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(hiddenClicked)))
+        }
         return field
+    }
+
+    /// Clicking the "N hidden" count.
+    var onHiddenClick: (() -> Void)?
+
+    @objc private func hiddenClicked() { onHiddenClick?() }
+
+    /// Test access: performs a click on the hidden count, if one is shown.
+    @discardableResult
+    func clickHiddenCount() -> Bool {
+        for slot in slots {
+            if case .view(let view) = slot.content, let field = view as? NSTextField,
+               field.stringValue.hasSuffix(" hidden") {
+                hiddenClicked()
+                return true
+            }
+        }
+        return false
     }
 
     private func colour(for style: StatusBarElement.Style) -> NSColor {

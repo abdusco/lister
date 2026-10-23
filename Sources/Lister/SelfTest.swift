@@ -51,6 +51,7 @@ enum SelfTest {
         case verifyLister
         case verifyFilter
         case verifyCloseTab
+        case verifyHiddenCount
         case verifyTrashUndo
         case verifyLockedTabs
         case verifyContextMenus
@@ -165,6 +166,8 @@ enum SelfTest {
                 requested = true
             case "--verify-close-tab":
                 options.steps.append(.verifyCloseTab)
+            case "--verify-hidden-count":
+                options.steps.append(.verifyHiddenCount)
                 requested = true
             case "--verify-trash-undo":
                 options.steps.append(.verifyTrashUndo)
@@ -325,6 +328,8 @@ enum SelfTest {
                 verifyFilter(controller)
             case .verifyCloseTab:
                 verifyCloseTab(controller)
+            case .verifyHiddenCount:
+                verifyHiddenCount(controller)
             case .verifyTrashUndo:
                 verifyTrashUndo(controller)
             case .verifyLockedTabs:
@@ -1875,6 +1880,25 @@ enum SelfTest {
 
     /// Destructive, so it runs on its own: closes tabs down to one, then sends
     /// Closing a pane's last tab collapses it, but the final visible tab stays.
+    /// Clicking the status bar's hidden count shows hidden files in that tab
+    /// without changing the Settings default.
+    private static func verifyHiddenCount(_ controller: MainWindowController) {
+        func check(_ condition: Bool, _ message: String) {
+            print("\(condition ? "ok" : "FAIL")\t\(message)")
+        }
+        func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.4)) }
+        let pane = controller.activePaneRef
+        let before = pane.showsHidden
+        let preference = Preferences.shared.showHidden
+        settle()
+        check(!before && pane.clickStatusBarHiddenCount(), "the hidden count can be clicked")
+        settle()
+        check(pane.showsHidden && Preferences.shared.showHidden == preference,
+              "clicking the hidden count shows hidden files in this tab only")
+        pane.toggleHiddenInTab()
+        check(!pane.showsHidden, "toggling again hides them")
+    }
+
     private static func verifyCloseTab(_ controller: MainWindowController) {
         if NSApp.mainMenu == nil { AppMenu.install() }
         var failed = false

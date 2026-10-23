@@ -344,6 +344,7 @@ final class PaneView: NSViewController {
         }
 
         statusBar.translatesAutoresizingMaskIntoConstraints = false
+        statusBar.onHiddenClick = { [weak self] in self?.toggleHiddenInTab() }
 
         contentHost.addSubview(findBar)
         NSLayoutConstraint.activate([
@@ -2061,8 +2062,19 @@ final class PaneView: NSViewController {
     func toggleHidden() {
         filter.showHidden.toggle()
         Preferences.shared.showHidden = filter.showHidden
+        syncedShowHidden = filter.showHidden
         reFilterLocally()
     }
+
+    /// The status bar's hidden count: shows or hides hidden files in this tab
+    /// only, leaving the Settings default alone.
+    func toggleHiddenInTab() {
+        filter.showHidden.toggle()
+        reFilterLocally()
+    }
+
+    /// Test access: clicks the status bar's hidden count.
+    func clickStatusBarHiddenCount() -> Bool { statusBar.clickHiddenCount() }
 
     var showsHidden: Bool { filter.showHidden }
 
@@ -2082,6 +2094,7 @@ final class PaneView: NSViewController {
     }
 
     private var syncedFolderSizes = Preferences.shared.calculateFolderSizes
+    private var syncedShowHidden = Preferences.shared.showHidden
     private var syncedLabels = LabelRendering.generation
 
     func syncPreferences() {
@@ -2089,7 +2102,9 @@ final class PaneView: NSViewController {
         detailsView.syncGraphPreferences()
         // Most Settings toggles do not concern the listing at all; rebuilding
         // every pane for them is what made a checkbox click feel slow.
-        let changed = filter.showHidden != preferences.showHidden
+        let hiddenChanged = syncedShowHidden != preferences.showHidden
+        syncedShowHidden = preferences.showHidden
+        let changed = hiddenChanged
             || sortOrder.foldersFirst != preferences.foldersFirst
             || sortOrder.caseSensitive != preferences.caseSensitiveSort
             || expandableFolders != preferences.expandableFolders
@@ -2100,7 +2115,7 @@ final class PaneView: NSViewController {
             if !changed { reFilterLocally() }
         }
         guard changed else { return }
-        filter.showHidden = preferences.showHidden
+        if hiddenChanged { filter.showHidden = preferences.showHidden }
         // The sort key and view mode belong to the folder's format now; only the
         // global sort options are shared.
         sortOrder.foldersFirst = preferences.foldersFirst

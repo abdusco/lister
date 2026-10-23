@@ -182,6 +182,9 @@ Temporarily reveal hidden files (**Option-Cmd-E**) without changing your
 settings. To always see them, turn on **Settings → General → Show hidden
 files** or press **Shift-Cmd-H**.
 
+Click the red "hidden" count in the status bar to show or hide hidden files in
+the current tab only; other tabs and your settings stay as they are.
+
 ## Finding and selecting
 
 ### Find as you type

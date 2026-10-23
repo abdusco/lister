@@ -235,6 +235,14 @@ check "reopen restores tab" $'ok\tReopen Closed Tab restores a tab in its pane'
 check "reopened pane clones tab state" $'ok\tthe reopened tab clones the current tab state'
 check "inactive last tab closes its pane" $'ok\tclosing an inactive pane\x27s last tab keeps the source pane'
 
+hiddenfix="$(mktemp -d)"
+touch "$hiddenfix/.secret" "$hiddenfix/visible"
+output="$("$BIN" --function "Go $hiddenfix" --verify-hidden-count --settle 0.6 2>/dev/null)"
+rm -rf "$hiddenfix"
+echo "$output"
+check "hidden count clickable" $'ok\tthe hidden count can be clicked'
+check "hidden count toggles per tab" $'ok\tclicking the hidden count shows hidden files in this tab only'
+
 # Its own tree, so the folders with contents here do not disturb the counts the
 # earlier checks assert on.
 sized="$(mktemp -d)"
