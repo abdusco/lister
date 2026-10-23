@@ -407,6 +407,52 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         guard let raw = sender.representedObject as? String,
               let column = tableView.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier(raw)) else { return }
         column.isHidden.toggle()
+        onColumnsChanged?()
+    }
+
+    /// Called when the person shows, hides, moves or resizes a column.
+    var onColumnsChanged: (() -> Void)?
+    private var applyingLayout = false
+
+    /// The visible columns in order, as a folder format keeps them. Location
+    /// belongs to Flat View, so it is left out.
+    var columnLayout: [FormatColumn] {
+        tableView.tableColumns.filter { !$0.isHidden && $0.identifier.rawValue != DetailsColumn.location.rawValue }
+            .map { FormatColumn(id: $0.identifier.rawValue, width: Double($0.width)) }
+    }
+
+    static var defaultColumnLayout: [FormatColumn] {
+        DetailsColumn.allCases.filter { DetailsColumn.defaultVisible.contains($0) }
+            .map { FormatColumn(id: $0.rawValue, width: Double($0.width)) }
+    }
+
+    func applyColumnLayout(_ layout: [FormatColumn]) {
+        applyingLayout = true
+        defer { applyingLayout = false }
+        let wanted = layout.filter { DetailsColumn(rawValue: $0.id) != nil && $0.id != DetailsColumn.location.rawValue }
+        let ids = Set(wanted.map(\.id))
+        for column in tableView.tableColumns {
+            let id = column.identifier.rawValue
+            guard id != DetailsColumn.location.rawValue else { continue }
+            column.isHidden = !(ids.contains(id) || id == DetailsColumn.name.rawValue)
+        }
+        for (target, spec) in wanted.enumerated() {
+            let identifier = NSUserInterfaceItemIdentifier(spec.id)
+            guard let current = tableView.tableColumns.firstIndex(where: { $0.identifier == identifier }) else { continue }
+            if current != target { tableView.moveColumn(current, toColumn: target) }
+            tableView.tableColumns[target].width = CGFloat(max(spec.width, Double(tableView.tableColumns[target].minWidth)))
+        }
+    }
+
+    func tableViewColumnDidMove(_ notification: Notification) {
+        if !applyingLayout { onColumnsChanged?() }
+    }
+
+    func tableViewColumnDidResize(_ notification: Notification) {
+        // Only a drag on the header counts; the table also resizes the last
+        // column itself whenever the pane changes size.
+        guard !applyingLayout, NSApp.currentEvent?.type == .leftMouseDragged || NSApp.currentEvent?.type == .leftMouseUp else { return }
+        onColumnsChanged?()
     }
 
     /// Shows or hides a column by name. Used by `Set COLUMNS`-style commands and tests.
@@ -1266,4 +1312,6 @@ extension Notification.Name {
     /// Posted when a pane finishes loading a folder, so the window title can
     /// follow navigation as well as focus changes.
     static let paneDidNavigate = Notification.Name("lister.paneDidNavigate")
+    /// The pane's folder format changed or was saved.
+    static let paneFormatChanged = Notification.Name("lister.paneFormatChanged")
 }

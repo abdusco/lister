@@ -502,6 +502,20 @@ check "zoom names" $'ok\tzooming in makes names larger'
 check "zoom out" $'ok\tzoom out steps back'
 check "zoom reset" $'ok\tactual size restores the standard rows'
 
+formatfix="$(mktemp -d)"
+mkdir -p "$formatfix/Saved/Deep" "$formatfix/Other" "$formatfix/Plain"
+output="$("$BIN" --function "Go $formatfix" --verify-folder-format --settle 0.6 2>/dev/null)"
+echo "$output"
+refute "no folder format check fails" $'FAIL\tformat:'
+check "folder format key" $'ok\tformat: Folder Format is on ⌘J'
+check "folder format live" $'ok\tformat: choosing a view changes the pane at once'
+check "folder format long path" $'ok\tformat: a long path truncates instead of widening the panel'
+check "folder format columns" $'ok\tformat: ticking a column shows it'
+check "folder format saved" $'ok\tformat: a sub-folder gets the saved format'
+check "folder format default" $'ok\tformat: a folder with no format of its own uses the default'
+check "folder format reset" $'ok\tformat: Reset to Default goes back to the default'
+check "folder format closes" $'ok\tformat: ⌘J again closes the panel'
+
 hkfix="$(mktemp -d)"
 output="$("$BIN" --verify-form-tabbing --settle 0.3 2>/dev/null)"
 echo "$output"

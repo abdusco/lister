@@ -24,7 +24,7 @@ opens a tab.
 | Opus category | What is in it | Lister |
 |---|---|---|
 | Launching Opus | explorer replacement, startup, shutdown, taskbar/desktop launch | Not applicable on macOS |
-| Folders | automatic reading, folder formats and auto formats, folder sizes, special and virtual folders, network servers, folder images | **Saved** tab: forget remembered folder formats. Sizes: General. Formats themselves are remembered automatically (200 folders) |
+| Folders | automatic reading, folder formats and auto formats, folder sizes, special and virtual folders, network servers, folder images | **Saved** tab: remove saved path formats, forget the User Default and remembered formats. Formats are edited and saved from the Folder Format panel (Cmd-J); remembered formats keep 200 folders. Sizes: General. |
 | Folder Tabs | tab bar look, locking, groups, options | Not yet |
 | Folder Tree | contents, expand/collapse, appearance, sorting | Sidebar only; no options yet |
 | Frequently Used Paths | favourites, recent list, paired folders, aliases, home folder, SmartFavorites | **Favourites** tab lists named favourites with Add, Remove, Change Folder, Sort, drag reordering, folder drops and auto-sort; missing folders show in red. The sidebar supports drop-to-add, drag reordering, Delete/context-menu removal and custom folder icons. Branches, separators, headings, favourite files and hotkeys, and the rest not yet |
@@ -74,7 +74,7 @@ share a key the first in the list runs. The default keys are listed in
 | General | Show hidden files · Folders before files · Case-sensitive sorting · Show folder sizes · Expandable folders · Relative size graphs (separate files/folders, behind Size column) · Checkbox mode exit behaviour · Inline rename default selection and retain cursor · Ask before deleting permanently |
 | System | Default folder viewer (Lister/Finder) · Reveal files from other apps in Lister (`NSFileViewer`) · Open folders from other apps in current tab / new tab / new window · Keep running without windows · Open at login. Opus's "Launching Opus" page, Mac idiom |
 | Favourites | Sidebar favourites: names, folders, order, sort, auto-sort |
-| Saved | Saved filters (remove) · Rename presets (remove) · Forget folder formats |
+| Saved | Saved filters (remove) · Rename presets (remove) · Saved folder formats (remove) · Forget folder formats · Forget default format |
 | Labels | Label definitions and filter label assignments |
 | Hotkeys | The Keys page above |
 

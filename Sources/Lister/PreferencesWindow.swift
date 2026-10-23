@@ -755,6 +755,8 @@ final class SavedSettingsViewController: NSViewController {
     private let presets = NameListView(title: "Rename presets", note: "Chosen from the Rename dialog or with Rename PRESET=name.")
     private let formatsLabel = NSTextField(labelWithString: "")
     private let clearFormats = NSButton(title: "Forget Folder Formats", target: nil, action: nil)
+    private let savedFormats = NameListView(title: "Saved folder formats", note: "Saved with Folder Format (Command-J) ▸ Save for This Folder.")
+    private let clearDefault = NSButton(title: "Forget Default Format", target: nil, action: nil)
 
     override func loadView() {
         filters.onRemove = { [weak self] name in
@@ -769,19 +771,27 @@ final class SavedSettingsViewController: NSViewController {
             Preferences.shared.renamePresets = all
             self?.reload()
         }
+        savedFormats.onRemove = { [weak self] path in
+            var all = Preferences.shared.savedFormats
+            all.forget(path: path)
+            Preferences.shared.savedFormats = all
+            self?.reload()
+        }
+        clearDefault.target = self
+        clearDefault.action = #selector(forgetDefaultFormat)
         clearFormats.target = self
         clearFormats.action = #selector(forgetFormats)
         formatsLabel.textColor = .secondaryLabelColor
         formatsLabel.font = .systemFont(ofSize: 11)
-        let formats = NSStackView(views: [clearFormats, formatsLabel])
+        let formats = NSStackView(views: [clearFormats, clearDefault, formatsLabel])
         formats.orientation = .horizontal
         formats.spacing = 10
-        let size = NSSize(width: 520, height: 420)
+        let size = NSSize(width: 520, height: 560)
         view = SettingsLayout.page([filters.view, presets.view,
-                                    SettingsLayout.header("Folder formats"), formats,
-                                    SettingsLayout.note("Lister remembers the view, sort and grouping of the last 200 folders you changed.")],
+                                    SettingsLayout.header("Folder formats"), savedFormats.view, formats,
+                                    SettingsLayout.note("Lister also remembers the view, sort, grouping and columns of the last 200 folders you changed.")],
                                    size: size)
-        for list in [filters.view, presets.view] {
+        for list in [filters.view, presets.view, savedFormats.view] {
             list.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20).isActive = true
         }
         preferredContentSize = size
@@ -796,6 +806,13 @@ final class SavedSettingsViewController: NSViewController {
         let count = Preferences.shared.autoFormats.count
         formatsLabel.stringValue = "\(count) remembered"
         clearFormats.isEnabled = count > 0
+        savedFormats.names = Preferences.shared.savedFormats.paths
+        clearDefault.isEnabled = Preferences.shared.defaultFormat != nil
+    }
+
+    @objc private func forgetDefaultFormat() {
+        Preferences.shared.defaultFormat = nil
+        reload()
     }
 
     @objc private func forgetFormats() {

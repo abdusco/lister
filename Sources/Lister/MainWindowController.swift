@@ -45,6 +45,7 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
     private let operations = FileOperations()
     let fileUndo = FileUndo()
     let fileInfo = FileInfoPanel()
+    private(set) lazy var folderFormat = FolderFormatPanel { [weak self] in self?.activePaneRef }
 
     override var undoManager: UndoManager? { fileUndo.manager }
 

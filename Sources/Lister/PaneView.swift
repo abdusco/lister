@@ -457,6 +457,7 @@ final class PaneView: NSViewController {
             self?.toggleExpansion(of: item)
         }
         view.onSortRequested = { [weak self] order in self?.setSortOrder(order) }
+        view.onColumnsChanged = { [weak self] in self?.rememberFormat() }
         view.onToggleCheck = { [weak self] item in
             self?.activate()
             self?.toggleChecked(item)
@@ -1888,12 +1889,79 @@ final class PaneView: NSViewController {
     /// Opus's format lock: while on, navigating does not change the format.
     var formatLocked = false
 
-    /// Keeps the current view and sort as this folder's automatic format.
+    /// Keeps the current format as this folder's automatic format.
     func rememberFormat() {
         guard !isShowingCollection else { return }
         var formats = Preferences.shared.autoFormats
-        formats.remember(FolderFormat(viewMode: viewMode, sort: sortOrder, grouping: grouping), for: currentURL)
+        formats.remember(currentFormat, for: currentURL)
         Preferences.shared.autoFormats = formats
+        formatSource = .remembered
+        NotificationCenter.default.post(name: .paneFormatChanged, object: self)
+    }
+
+    /// Where the format on show came from; `nil` when it was carried over from
+    /// the previous folder.
+    private(set) var formatSource: FolderFormatSource?
+
+    var currentFormat: FolderFormat {
+        FolderFormat(viewMode: viewMode, sort: sortOrder, grouping: grouping, columns: detailsView.columnLayout)
+    }
+
+    static var factoryFormat: FolderFormat {
+        FolderFormat(viewMode: .details, sort: .default, grouping: nil, columns: FileDetailsView.defaultColumnLayout)
+    }
+
+    func setColumnLayout(_ layout: [FormatColumn]) {
+        detailsView.applyColumnLayout(layout)
+        rememberFormat()
+    }
+
+    /// Save for This Folder: keeps the format on show for `folder` (and its
+    /// sub-folders, if asked) until it is removed.
+    func saveFormat(for folder: URL, includeSubfolders: Bool) {
+        var saved = Preferences.shared.savedFormats
+        saved.save(currentFormat, for: folder, includeSubfolders: includeSubfolders)
+        Preferences.shared.savedFormats = saved
+        var remembered = Preferences.shared.autoFormats
+        remembered.forget(folder)
+        Preferences.shared.autoFormats = remembered
+        formatSource = FolderFormatResolver.resolve(for: currentURL, remembered: remembered, saved: saved,
+                                                    userDefault: Preferences.shared.defaultFormat)?.source
+        NotificationCenter.default.post(name: .paneFormatChanged, object: self)
+    }
+
+    /// Use as Default: the format on show becomes the one for every folder
+    /// without its own. `clearOthers` also drops every saved and remembered format.
+    func saveFormatAsDefault(clearOthers: Bool) {
+        Preferences.shared.defaultFormat = currentFormat
+        var remembered = Preferences.shared.autoFormats
+        remembered.forget(currentURL)
+        if clearOthers {
+            remembered = AutoFolderFormats()
+            Preferences.shared.savedFormats = SavedFolderFormats()
+        }
+        Preferences.shared.autoFormats = remembered
+        formatSource = FolderFormatResolver.resolve(for: currentURL, remembered: remembered, saved: Preferences.shared.savedFormats,
+                                                    userDefault: Preferences.shared.defaultFormat)?.source
+        NotificationCenter.default.post(name: .paneFormatChanged, object: self)
+    }
+
+    /// Reset to Default: forgets this folder's own formats and shows the
+    /// default (or the factory format when no default has been saved).
+    func resetFormat() {
+        var remembered = Preferences.shared.autoFormats
+        remembered.forget(currentURL)
+        Preferences.shared.autoFormats = remembered
+        var saved = Preferences.shared.savedFormats
+        saved.forget(currentURL)
+        Preferences.shared.savedFormats = saved
+        let resolved = FolderFormatResolver.resolve(for: currentURL, remembered: remembered, saved: saved,
+                                                    userDefault: Preferences.shared.defaultFormat)
+        apply(resolved?.format ?? Self.factoryFormat)
+        formatSource = resolved?.source
+        reFilterLocally()
+        refreshStatusBar()
+        NotificationCenter.default.post(name: .paneFormatChanged, object: self)
     }
 
     /// How the listing is grouped, if it is. Remembered with the folder's format.
@@ -1929,14 +1997,27 @@ final class PaneView: NSViewController {
         if collapse { detailsView.collapseAllGroups() } else { detailsView.expandAllGroups() }
     }
 
-    /// Applies the folder's remembered format, if it has one and the format is
-    /// not locked. Folders without one leave the display as it is.
+    /// Applies the folder's format — remembered, saved or default — unless the
+    /// format is locked. Folders with none leave the display as it is.
     private func applyRememberedFormat() {
-        guard !formatLocked, let format = Preferences.shared.autoFormats.format(for: currentURL) else { return }
+        guard !formatLocked else { return }
+        guard let resolved = FolderFormatResolver.resolve(for: currentURL, remembered: Preferences.shared.autoFormats,
+                                                          saved: Preferences.shared.savedFormats,
+                                                          userDefault: Preferences.shared.defaultFormat) else {
+            formatSource = nil
+            return
+        }
+        apply(resolved.format)
+        formatSource = resolved.source
+    }
+
+    private func apply(_ format: FolderFormat) {
         grouping = format.grouping
+        if grouping == nil { detailsView.expandAllGroups() }
         sortOrder = format.sort
         sortOrder.foldersFirst = Preferences.shared.foldersFirst
         sortOrder.caseSensitive = Preferences.shared.caseSensitiveSort
+        if let columns = format.columns { detailsView.applyColumnLayout(columns) }
         if viewMode != format.viewMode {
             viewMode = format.viewMode
             applyViewMode()

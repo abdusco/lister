@@ -66,7 +66,7 @@ not started, **n/a** = no Mac equivalent worth building.
 | Details columns | done | Column choices are not persisted yet | [Details columns](../FEATURES.md#details-columns), [Relative size graphs](../FEATURES.md#relative-size-graphs) |
 | Grouping | done | Details view only | [Grouping](../FEATURES.md#grouping) |
 | Manual sorting | todo | `manual_sorting` | |
-| Folder formats | part | View and sort are remembered per folder, with Format Lock; no editable formats | [View modes](../FEATURES.md#view-modes) |
+| Folder formats | part | Folder Format panel (Cmd-J) edits view, sort, grouping and columns live; formats are saved per folder (optionally with sub-folders) or as the User Default, plus auto-remembered formats and Format Lock. No favourite, content-type or folder-type formats, and no filters in a format | [Folder Format](../FEATURES.md#folder-format) |
 | Expandable folders | done | Details view only | [Expandable folders](../FEATURES.md#expandable-folders) |
 | Flat View | part | Grouped mode; the Recreate/Same Folder copy choice | [Flat View](../FEATURES.md#flat-view) |
 | Folder sizes | done | | [Folder sizes](../FEATURES.md#folder-sizes) |

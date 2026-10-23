@@ -1101,6 +1101,39 @@ do {
     checkEqual(formats.format(for: b) == nil && formats.format(for: a) != nil, true, "the least recently used format is dropped past the limit")
     let decoded = try? JSONDecoder().decode(AutoFolderFormats.self, from: JSONEncoder().encode(formats))
     checkEqual(decoded == formats, true, "formats survive being saved")
+    let legacy = Data(#"{"viewMode":"list","sort":{"key":"name","ascending":true,"foldersFirst":true,"caseSensitive":false}}"#.utf8)
+    checkEqual((try? JSONDecoder().decode(FolderFormat.self, from: legacy))?.columns == nil, true, "formats saved before columns still load")
+}
+
+// MARK: - Saved folder formats
+
+do {
+    var saved = SavedFolderFormats()
+    let icons = FolderFormat(viewMode: .icons, sort: .default,
+                             columns: [FormatColumn(id: "name", width: 300), FormatColumn(id: "size", width: 80)])
+    let list = FolderFormat(viewMode: .list, sort: ListingSort(key: .modified, ascending: false))
+    saved.save(icons, for: URL(fileURLWithPath: "/w/photos"), includeSubfolders: true)
+    saved.save(list, for: URL(fileURLWithPath: "/w/docs"))
+    checkEqual(saved.match(for: URL(fileURLWithPath: "/w/photos/2024/june"))?.path, "/w/photos", "a format saved for sub-folders covers them")
+    checkEqual(saved.match(for: URL(fileURLWithPath: "/w/docs/old")) == nil, true, "a folder-only format does not reach sub-folders")
+    checkEqual(saved.match(for: URL(fileURLWithPath: "/w/docs/"))?.entry.format, list, "a saved format is found by path")
+    let decoded = try? JSONDecoder().decode(SavedFolderFormats.self, from: JSONEncoder().encode(saved))
+    checkEqual(decoded == saved, true, "saved formats survive being saved")
+
+    var remembered = AutoFolderFormats()
+    let docs = URL(fileURLWithPath: "/w/docs")
+    let fallback = FolderFormat(viewMode: .columns, sort: .default)
+    checkEqual(FolderFormatResolver.resolve(for: docs, remembered: remembered, saved: saved, userDefault: fallback)?.source,
+               .saved(path: "/w/docs", inherited: false), "a saved format beats the default")
+    checkEqual(FolderFormatResolver.resolve(for: URL(fileURLWithPath: "/w/photos/x"), remembered: remembered, saved: saved, userDefault: nil)?.source,
+               .saved(path: "/w/photos", inherited: true), "an inherited format reports where it came from")
+    remembered.remember(icons, for: docs)
+    checkEqual(FolderFormatResolver.resolve(for: docs, remembered: remembered, saved: saved, userDefault: fallback)?.source,
+               .remembered, "a remembered change beats a saved format")
+    checkEqual(FolderFormatResolver.resolve(for: URL(fileURLWithPath: "/elsewhere"), remembered: remembered, saved: saved, userDefault: fallback)?.format,
+               fallback, "the default applies where nothing else does")
+    checkEqual(FolderFormatResolver.resolve(for: URL(fileURLWithPath: "/elsewhere"), remembered: remembered, saved: saved, userDefault: nil) == nil,
+               true, "with no default the display is left alone")
 }
 
 // MARK: - Grouping

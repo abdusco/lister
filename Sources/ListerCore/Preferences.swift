@@ -69,6 +69,8 @@ public final class Preferences {
         static let lastRightPath = "lister.lastRightPath"
         static let statusBarDefinition = "lister.statusBarDefinition"
         static let autoFormats = "lister.autoFolderFormats"
+        static let savedFormats = "lister.savedFolderFormats"
+        static let defaultFormat = "lister.defaultFolderFormat"
         static let recentFolders = "lister.recentFolders"
         static let checkboxModeExit = "lister.checkboxModeExit"
         static let commandUsage = "lister.commandUsage"
@@ -235,6 +237,30 @@ public final class Preferences {
                 .flatMap { try? JSONDecoder().decode(AutoFolderFormats.self, from: $0) } ?? AutoFolderFormats()
         }
         set { defaults.set(try? JSONEncoder().encode(newValue), forKey: Key.autoFormats) }
+    }
+
+    /// Formats saved for particular folders (Folder Format ▸ Save for This Folder).
+    public var savedFormats: SavedFolderFormats {
+        get {
+            defaults.data(forKey: Key.savedFormats)
+                .flatMap { try? JSONDecoder().decode(SavedFolderFormats.self, from: $0) } ?? SavedFolderFormats()
+        }
+        set { defaults.set(try? JSONEncoder().encode(newValue), forKey: Key.savedFormats) }
+    }
+
+    /// Opus's "User Default" format, used where no other format applies.
+    public var defaultFormat: FolderFormat? {
+        get {
+            defaults.data(forKey: Key.defaultFormat)
+                .flatMap { try? JSONDecoder().decode(FolderFormat.self, from: $0) }
+        }
+        set {
+            if let newValue {
+                defaults.set(try? JSONEncoder().encode(newValue), forKey: Key.defaultFormat)
+            } else {
+                defaults.removeObject(forKey: Key.defaultFormat)
+            }
+        }
     }
 
     /// Label definitions and filter label assignments (Preferences ▸ Labels).

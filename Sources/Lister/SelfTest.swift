@@ -89,6 +89,7 @@ enum SelfTest {
         case verifyEvaluatorFilter
         case verifyLabelFilters
         case verifyZoom
+        case verifyFolderFormat
         case verifyArchives
         case verifySwap
         case verifySidebar
@@ -222,6 +223,9 @@ enum SelfTest {
                 options.steps.append(.verifyLabelFilters)
             case "--verify-zoom":
                 options.steps.append(.verifyZoom)
+            case "--verify-folder-format":
+                options.steps.append(.verifyFolderFormat)
+                requested = true
             case "--verify-rename-presets":
                 options.steps.append(.verifyRenamePresets)
             case "--verify-tags":
@@ -359,6 +363,8 @@ enum SelfTest {
                 verifyLabelFilters(controller)
             case .verifyZoom:
                 verifyZoom(controller)
+            case .verifyFolderFormat:
+                verifyFolderFormat(controller)
             case .verifyRenamePresets:
                 verifyRenamePresets(controller)
             case .verifyTags:

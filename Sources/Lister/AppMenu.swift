@@ -179,6 +179,7 @@ enum AppMenu {
         menu.addItem(entry("Checkbox Mode", #selector(FileCommandActions.toggleCheckboxMode(_:)), "c", [.command, .option, .shift]))
         menu.addItem(entry("Show Everything", #selector(FileCommandActions.toggleShowEverything(_:)), "e", [.command, .option]))
         menu.addItem(entry("Format Lock", #selector(FileCommandActions.toggleFormatLock(_:)), ""))
+        menu.addItem(entry("Folder Format…", #selector(FileCommandActions.showFolderFormat(_:)), "j"))
         let flat = NSMenuItem(title: "Flat View", action: nil, keyEquivalent: "")
         let flatMenu = NSMenu(title: "Flat View")
         for mode in FlatView.allCases {

@@ -92,9 +92,25 @@ often rise to the top.
 ## Viewing files
 
 ### View modes
-Choose Details, List, Icons or Columns. Lister remembers the view and sort
-order for each folder. **View → Format Lock** stops that, keeping the current
-view and sort as you move between folders.
+Choose Details, List, Icons or Columns. Lister remembers the view, sort,
+grouping and Details columns for each folder you change. **View → Format Lock**
+stops that, keeping the current look as you move between folders.
+
+### Folder Format
+Press **Cmd-J** (or **View → Folder Format…**) to open a small panel for the
+active pane. Changing the view, sort, grouping or the ticked Details columns
+updates the pane straight away. The panel also says where the current look
+came from: a remembered change, a saved format or the default.
+
+- **Save for This Folder** keeps the look for this folder. Tick *Include
+  sub-folders* to use it for every folder inside it too.
+- **Use as Default…** makes it the look for every folder that has none of its
+  own. You can choose to forget the formats of other folders at the same time.
+- **Reset to Default** forgets this folder's own look and goes back to the
+  default.
+
+Press **Cmd-J** or **Esc** again to close the panel. Saved formats can be
+removed, and the default forgotten, in **Settings → Saved**.
 
 **Settings → General:** *Folders before files* lists folders at the top;
 *Case-sensitive sorting* stops treating upper- and lower-case letters as the
@@ -298,7 +314,8 @@ Open with **Cmd-,**. Changes apply to every open window straight away.
   login.
 - **Favourites:** add, rename, repoint, sort and reorder the sidebar's
   favourite folders.
-- **Saved:** saved filters, rename presets and remembered folder formats.
+- **Saved:** saved filters, rename presets, saved and remembered folder
+  formats, and the default folder format.
 - **Labels:** label styles and the rules that apply them.
 - **Hotkeys:** change, add or remove keys for any command. Conflicts are
   highlighted, any command can be reset, and the whole set can be exported
@@ -412,6 +429,7 @@ copies.
 | ---- | ------ |
 | **Cmd-1** to **Cmd-4** | Details, List, Icons, Columns |
 | **Option-Cmd-1** to **Option-Cmd-5** | Sort by name, extension, size, date modified, kind |
+| **Cmd-J** | Folder Format: view, sort, grouping and columns, and save them |
 | **Cmd-=** / **Cmd-Minus** / **Cmd-0** | Zoom in, zoom out, actual size |
 | **Shift-Cmd-H** | Show or hide hidden files |
 | **Option-Cmd-E** | Show Everything |
