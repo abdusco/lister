@@ -7,6 +7,8 @@ enum DetailsColumn: String, CaseIterable {
     case name
     case ext
     case size
+    /// Opus's "Relative Size" bar graph.
+    case relativeSize
     case modified
     case modifiedRelative
     case created
@@ -39,6 +41,7 @@ enum DetailsColumn: String, CaseIterable {
         case .name: return "Name"
         case .ext: return "Ext"
         case .size: return "Size"
+        case .relativeSize: return "Relative Size"
         case .modified: return "Date Modified"
         case .modifiedRelative: return "Date Modified (Relative)"
         case .created: return "Date Created"
@@ -73,7 +76,7 @@ enum DetailsColumn: String, CaseIterable {
     /// Columns read lazily from `FileMetadataCache`.
     var needsMetadata: Bool {
         switch self {
-        case .name, .ext, .size, .modified, .modifiedRelative, .created, .createdRelative,
+        case .name, .ext, .size, .relativeSize, .modified, .modifiedRelative, .created, .createdRelative,
              .added, .addedRelative, .kind, .location, .tags:
             return false
         default:
@@ -86,6 +89,7 @@ enum DetailsColumn: String, CaseIterable {
         case .name: return 260
         case .ext: return 52
         case .size: return 84
+        case .relativeSize: return 100
         case .modified, .created, .added, .lastOpened: return 148
         case .modifiedRelative, .createdRelative, .addedRelative, .lastOpenedRelative: return 110
         case .kind: return 150
@@ -101,7 +105,7 @@ enum DetailsColumn: String, CaseIterable {
         switch self {
         case .name: return 120
         case .ext: return 40
-        case .size: return 60
+        case .size, .relativeSize: return 60
         case .duration, .year, .track, .rating: return 50
         default: return 90
         }
@@ -111,7 +115,7 @@ enum DetailsColumn: String, CaseIterable {
         switch self {
         case .name: return .name
         case .ext: return .extensionName
-        case .size: return .size
+        case .size, .relativeSize: return .size
         case .modified, .modifiedRelative: return .modified
         case .created, .createdRelative: return .created
         case .added, .addedRelative: return .added
@@ -298,19 +302,91 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
     /// Replaces every folder total at once, e.g. when sizing is switched off.
     func setFolderSizes(_ sizes: [URL: Int64]) {
         folderSizes = sizes
+        relativeMaxima = nil
         reloadSizeColumn()
     }
 
     func setFolderSize(_ bytes: Int64, for url: URL) {
         folderSizes[url] = bytes
+        relativeMaxima = nil
         reloadSizeColumn(rows: items.indices.filter { items[$0].url == url }.compactMap { itemRows[$0] })
+        // A new largest folder rescales every folder bar.
+        reloadColumn(.relativeSize)
+        if graphsBehindSize { reloadColumn(.size) }
     }
 
     private func reloadSizeColumn(rows: [Int]? = nil) {
-        let column = tableView.column(withIdentifier: NSUserInterfaceItemIdentifier(DetailsColumn.size.rawValue))
-        guard column >= 0 else { return }
+        reloadColumn(.size, rows: rows)
+        if rows == nil { reloadColumn(.relativeSize) }
+    }
+
+    private func reloadColumn(_ detailsColumn: DetailsColumn, rows: [Int]? = nil) {
+        let column = tableView.column(withIdentifier: NSUserInterfaceItemIdentifier(detailsColumn.rawValue))
+        guard column >= 0, !tableView.tableColumns[column].isHidden else { return }
         tableView.reloadData(forRowIndexes: IndexSet(rows ?? Array(self.rows.indices)),
                              columnIndexes: IndexSet(integer: column))
+    }
+
+    /// Largest file and largest sized folder in each listed folder; files are
+    /// measured against files and folders against folders, as in Opus.
+    private var relativeMaxima: [String: (files: Int64, folders: Int64)]?
+
+    /// How full an item's Relative Size bar is, or nil when it has no size yet.
+    func relativeSize(of item: FileItem) -> Double? {
+        let maxima: [String: (files: Int64, folders: Int64)]
+        if let cached = relativeMaxima {
+            maxima = cached
+        } else {
+            var built: [String: (files: Int64, folders: Int64)] = [:]
+            for other in items {
+                let parent = other.url.deletingLastPathComponent().standardizedFileURL.path
+                var entry = built[parent] ?? (0, 0)
+                if other.isDirectory {
+                    entry.folders = max(entry.folders, folderSizes[other.url] ?? 0)
+                } else {
+                    entry.files = max(entry.files, other.size)
+                }
+                built[parent] = entry
+            }
+            relativeMaxima = built
+            maxima = built
+        }
+        let parent = item.url.deletingLastPathComponent().standardizedFileURL.path
+        guard let entry = maxima[parent] else { return nil }
+        let separate = graphsSeparate
+        if item.isDirectory {
+            guard let bytes = folderSizes[item.url] else { return nil }
+            let largest = separate ? entry.folders : max(entry.files, entry.folders)
+            return largest > 0 ? Double(bytes) / Double(largest) : 0
+        }
+        let largest = separate ? entry.files : max(entry.files, entry.folders)
+        return largest > 0 ? Double(item.size) / Double(largest) : 0
+    }
+
+    private var graphsSeparate = Preferences.shared.graphsSeparateFilesFolders
+    private var graphsBehindSize = Preferences.shared.sizeGraphsBehindSize
+
+    /// Picks up the relative size graph settings, redrawing only on a change.
+    func syncGraphPreferences() {
+        let preferences = Preferences.shared
+        guard graphsSeparate != preferences.graphsSeparateFilesFolders
+                || graphsBehindSize != preferences.sizeGraphsBehindSize else { return }
+        graphsSeparate = preferences.graphsSeparateFilesFolders
+        graphsBehindSize = preferences.sizeGraphsBehindSize
+        reloadColumn(.size)
+        reloadColumn(.relativeSize)
+    }
+
+    /// Test access: whether the Size cell of an item draws a graph behind it.
+    func sizeCellGraph(named name: String) -> Double? {
+        guard let index = items.firstIndex(where: { $0.name == name }), let row = itemRows[index] else { return nil }
+        let column = tableView.column(withIdentifier: NSUserInterfaceItemIdentifier(DetailsColumn.size.rawValue))
+        return (tableView.view(atColumn: column, row: row, makeIfNecessary: true) as? DetailTextCell)?.graph?.fraction
+    }
+
+    /// Test access: the bar fraction for a listed item.
+    func relativeSize(named name: String) -> Double? {
+        items.first { $0.name == name }.flatMap(relativeSize(of:))
     }
 
     // MARK: Column menu
@@ -352,6 +428,7 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         let wasGrouped = !self.groups.isEmpty
         self.items = items
         self.groups = groups
+        relativeMaxima = nil
         self.baseURL = baseURL
         self.sortOrder = sortOrder
         applySortIndicator()
@@ -538,6 +615,8 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
                 return (folderSizes[item.url].map(Format.bytesShort) ?? "—", .right)
             }
             return (Format.bytesShort(item.size), .right)
+        case .relativeSize:
+            return ("", .left)
         case .modified:
             return (Format.date(item.modified, friendly: Preferences.shared.friendlyDates), .left)
         case .modifiedRelative:
@@ -842,6 +921,15 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
             return cell
         }
 
+        if column == .relativeSize {
+            let cell = tableView.makeView(withIdentifier: identifier, owner: self) as? RelativeSizeCell ?? RelativeSizeCell()
+            cell.identifier = identifier
+            cell.fraction = relativeSize(of: item)
+            cell.isFolder = item.isDirectory
+            cell.toolTip = cell.fraction.map { "\(Int(($0 * 100).rounded()))%" }
+            return cell
+        }
+
         let cell: DetailTextCell
         if let reused = tableView.makeView(withIdentifier: identifier, owner: self) as? DetailTextCell {
             cell = reused
@@ -869,14 +957,56 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
                                                         default: item.isHidden ? .tertiaryLabelColor : .secondaryLabelColor)
         cell.toolTip = column == .modified ? Format.relativeDate(item.modified)
             : column == .modifiedRelative ? Format.date(item.modified, friendly: .off) : nil
+        cell.graph = column == .size && graphsBehindSize
+            ? relativeSize(of: item).map { ($0, item.isDirectory) } : nil
         return cell
     }
 
 }
 
+/// A "Relative Size" bar: green for files, blue for folders, filled to the
+/// item's share of the largest of its kind in the same folder.
+final class RelativeSizeCell: NSTableCellView {
+    var fraction: Double? { didSet { needsDisplay = true } }
+    var isFolder = false { didSet { needsDisplay = true } }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let fraction else { return }
+        Self.drawBar(fraction: fraction, isFolder: isFolder, in: bounds)
+    }
+
+    static func drawBar(fraction: Double, isFolder: Bool, in bounds: NSRect, strength: CGFloat = 1) {
+        let height = min(Zoom.size(12), bounds.height - 4)
+        let track = NSRect(x: 4, y: (bounds.height - height) / 2, width: bounds.width - 8, height: height)
+        guard track.width > 2 else { return }
+        let fill: NSColor = isFolder ? .systemBlue : .systemGreen
+        fill.withAlphaComponent(0.12 * strength).setFill()
+        track.fill()
+        var bar = track
+        bar.size.width = (track.width * CGFloat(min(max(fraction, 0), 1))).rounded()
+        if fraction > 0 { bar.size.width = max(bar.width, 2) }
+        fill.withAlphaComponent(0.85 * strength).setFill()
+        bar.fill()
+        fill.withAlphaComponent(0.35 * strength).setStroke()
+        let border = NSBezierPath(rect: track.insetBy(dx: 0.5, dy: 0.5))
+        border.lineWidth = 1
+        border.stroke()
+    }
+}
+
 /// A plain Details column cell whose label colour gives way to the selected
 /// text colour on a focused selection.
 final class DetailTextCell: NSTableCellView {
+    /// A relative size bar drawn faintly behind the text (Size column).
+    var graph: (fraction: Double, isFolder: Bool)? {
+        didSet { needsDisplay = true }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let graph else { return }
+        RelativeSizeCell.drawBar(fraction: graph.fraction, isFolder: graph.isFolder, in: bounds, strength: 0.45)
+    }
+
     var normalTextColor: NSColor = .secondaryLabelColor {
         didSet { applyTextColor() }
     }

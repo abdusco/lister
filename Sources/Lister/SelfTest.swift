@@ -1397,6 +1397,26 @@ enum SelfTest {
         check(fitted < before, "double-clicking the divider shrinks a roomy column to its contents")
         check(fitted >= 60, "the fitted column stays usable")
         check(details.columnWidth(.size) > 0, "other columns are left alone")
+        details.setColumn(.relativeSize, visible: true)
+        check(details.relativeSize(named: "two.txt") == 1 && details.relativeSize(named: "one.txt") == 0.5,
+              "relative size bars scale files against the largest file")
+        let folderURL = { (name: String) in details.allItems.first { $0.name == name }!.url }
+        details.setFolderSizes([folderURL("Alpha"): 10, folderURL("Beta"): 40])
+        check(details.relativeSize(named: "Alpha") == 0.25 && details.relativeSize(named: "Beta") == 1,
+              "relative size bars scale folders against the largest folder")
+        Preferences.shared.graphsSeparateFilesFolders = false
+        Preferences.shared.sizeGraphsBehindSize = true
+        pane.syncPreferences()
+        check(details.relativeSize(named: "two.txt") == 0.05 && details.relativeSize(named: "Beta") == 1,
+              "relative size bars can scale files and folders together")
+        check(details.sizeCellGraph(named: "two.txt") == 0.05, "the graph can be drawn behind the Size column")
+        Preferences.shared.graphsSeparateFilesFolders = true
+        Preferences.shared.sizeGraphsBehindSize = false
+        pane.syncPreferences()
+        check(details.sizeCellGraph(named: "two.txt") == nil, "the Size column is plain with the option off")
+        details.setFolderSizes([:])
+        check(details.relativeSize(named: "Alpha") == nil, "a folder without a size has no bar")
+        details.setColumn(.relativeSize, visible: false)
         pane.selectAll()
         let selected = pane.selectedItems.count
         pane.toggleShowEverything()

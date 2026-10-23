@@ -677,6 +677,13 @@ output="$("$BIN" --function "Go $fixture" --verify-columns --settle 0.6 2>/dev/n
 echo "$output"
 check "divider found" $'ok\tthe divider after a column is found under the pointer'
 check "divider fits column" $'ok\tdouble-clicking the divider shrinks a roomy column to its contents'
+check "other columns" $'ok\tother columns are left alone'
+check "relsize files" $'ok\trelative size bars scale files against the largest file'
+check "relsize folders" $'ok\trelative size bars scale folders against the largest folder'
+check "relsize unsized" $'ok\ta folder without a size has no bar'
+check "relsize combined" $'ok\trelative size bars can scale files and folders together'
+check "relsize behind size" $'ok\tthe graph can be drawn behind the Size column'
+check "relsize behind off" $'ok\tthe Size column is plain with the option off'
 check "everything keeps selection" $'ok\tShow Everything keeps the selection'
 check "inline details New Folder creates the folder at once" $'ok\tdetails: New Folder creates the folder at once'
 check "inline details the new folder's name is being edited in place" $'ok\tdetails: the new folder\'s name is being edited in place'

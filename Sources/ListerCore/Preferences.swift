@@ -71,6 +71,8 @@ public final class Preferences {
         static let checkboxModeExit = "lister.checkboxModeExit"
         static let commandUsage = "lister.commandUsage"
         static let displayZoom = "lister.displayZoom"
+        static let graphsSeparateFilesFolders = "lister.graphsSeparateFilesFolders"
+        static let sizeGraphsBehindSize = "lister.sizeGraphsBehindSize"
     }
 
     private func register() {
@@ -86,7 +88,23 @@ public final class Preferences {
             Key.calculateFolderSizes: false,
             Key.confirmDelete: true,
             Key.useTrash: true,
+            Key.graphsSeparateFilesFolders: true,
+            Key.sizeGraphsBehindSize: false,
         ])
+    }
+
+    /// Opus `graphs_separate_files_dirs`: relative size bars scale files and
+    /// folders separately; off scales every item against the largest.
+    public var graphsSeparateFilesFolders: Bool {
+        get { defaults.bool(forKey: Key.graphsSeparateFilesFolders) }
+        set { defaults.set(newValue, forKey: Key.graphsSeparateFilesFolders) }
+    }
+
+    /// Opus "Show graphs behind size columns": draws the relative size bar
+    /// behind the Size column's text.
+    public var sizeGraphsBehindSize: Bool {
+        get { defaults.bool(forKey: Key.sizeGraphsBehindSize) }
+        set { defaults.set(newValue, forKey: Key.sizeGraphsBehindSize) }
     }
 
     /// Default follows Finder's useful convention: checked rows become the

@@ -158,9 +158,12 @@ final class GeneralSettingsViewController: NSViewController {
     private let renameSelection = NSPopUpButton()
     private let renameSelectionLabel = NSTextField(labelWithString: "Default selection:")
     private let renameRetain = NSButton(checkboxWithTitle: "Keep the cursor position when moving to the next or previous file", target: nil, action: nil)
+    private let graphsSeparate = NSButton(checkboxWithTitle: "Scale relative size graphs separately for files and folders", target: nil, action: nil)
+    private let graphsBehindSize = NSButton(checkboxWithTitle: "Show graphs behind the Size column", target: nil, action: nil)
 
     override func loadView() {
-        let controls = [showHidden, foldersFirst, caseSensitive, folderSizes, expandable, confirmDelete, renameRetain]
+        let controls = [showHidden, foldersFirst, caseSensitive, folderSizes, expandable, confirmDelete, renameRetain,
+                        graphsSeparate, graphsBehindSize]
         for control in controls {
             control.target = self
             control.action = #selector(apply)
@@ -183,7 +186,8 @@ final class GeneralSettingsViewController: NSViewController {
         checkboxRow.orientation = .horizontal
         checkboxRow.alignment = .firstBaseline
         checkboxRow.spacing = 8
-        let listing = NSStackView(views: [showHidden, foldersFirst, caseSensitive, folderSizes, expandable])
+        let listing = NSStackView(views: [showHidden, foldersFirst, caseSensitive, folderSizes, expandable,
+                                          graphsSeparate, graphsBehindSize])
         listing.orientation = .vertical
         listing.alignment = .leading
         listing.spacing = 6
@@ -215,6 +219,8 @@ final class GeneralSettingsViewController: NSViewController {
         checkboxExit.selectItem(at: CheckboxModeExit.allCases.firstIndex(of: preferences.checkboxModeExit) ?? 1)
         renameSelection.selectItem(at: InlineRenameSelection.allCases.firstIndex(of: preferences.inlineRenameSelection) ?? 0)
         renameRetain.state = preferences.inlineRenameRetainCursor ? .on : .off
+        graphsSeparate.state = preferences.graphsSeparateFilesFolders ? .on : .off
+        graphsBehindSize.state = preferences.sizeGraphsBehindSize ? .on : .off
     }
 
     @objc private func apply() {
@@ -228,6 +234,8 @@ final class GeneralSettingsViewController: NSViewController {
         preferences.checkboxModeExit = CheckboxModeExit.allCases[max(0, checkboxExit.indexOfSelectedItem)]
         preferences.inlineRenameSelection = InlineRenameSelection.allCases[max(0, renameSelection.indexOfSelectedItem)]
         preferences.inlineRenameRetainCursor = renameRetain.state == .on
+        preferences.graphsSeparateFilesFolders = graphsSeparate.state == .on
+        preferences.sizeGraphsBehindSize = graphsBehindSize.state == .on
         PreferencesWindow.pushToWindows()
     }
 
@@ -235,7 +243,8 @@ final class GeneralSettingsViewController: NSViewController {
     func click(_ name: String) {
         let box: NSButton? = ["hidden": showHidden, "expandable": expandable, "confirm": confirmDelete,
                               "foldersFirst": foldersFirst, "caseSensitive": caseSensitive,
-                              "folderSizes": folderSizes][name]
+                              "folderSizes": folderSizes, "graphsSeparate": graphsSeparate,
+                              "graphsBehindSize": graphsBehindSize][name]
         guard let box else { return }
         _ = view
         box.state = box.state == .on ? .off : .on

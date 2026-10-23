@@ -1994,6 +1994,7 @@ final class PaneView: NSViewController {
 
     func syncPreferences() {
         let preferences = Preferences.shared
+        detailsView.syncGraphPreferences()
         // Most Settings toggles do not concern the listing at all; rebuilding
         // every pane for them is what made a checkbox click feel slow.
         let changed = filter.showHidden != preferences.showHidden
