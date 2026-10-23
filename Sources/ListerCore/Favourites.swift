@@ -47,4 +47,18 @@ public enum FavouritesModel {
     public static func contains(_ path: String, in existing: [String]) -> Bool {
         index(of: path, in: existing) != nil
     }
+
+    /// The name shown for a favourite: the one given to it, else the folder's.
+    public static func displayName(of path: String, names: [String: String]) -> String {
+        let url = PathUtil.normalize(path: path)
+        if let name = names[url.path], !name.isEmpty { return name }
+        return url.lastPathComponent.isEmpty ? url.path : url.lastPathComponent
+    }
+
+    /// The list ordered by display name, as Opus's Sort button does.
+    public static func sorted(_ existing: [String], names: [String: String]) -> [String] {
+        existing.sorted {
+            displayName(of: $0, names: names).localizedStandardCompare(displayName(of: $1, names: names)) == .orderedAscending
+        }
+    }
 }

@@ -50,8 +50,15 @@ project folder is always one click away.
 ### Sidebar
 The sidebar shows your favourite folders and mounted volumes. Drop a folder on
 it to add a favourite, drag rows to reorder them, and press Delete to remove
-one. **Settings → Favourites** lists them too. Show or hide the sidebar with
-**Option-Cmd-S**.
+one. Show or hide the sidebar with **Option-Cmd-S**.
+
+**Settings → Favourites** manages the same list. Click **Add…** to choose
+folders, or drop folders onto the list. Double-click a name to give the
+favourite a different name in the sidebar; clear it to go back to the folder's
+own name. **Change Folder…** points a favourite somewhere else and keeps its
+name, **Sort by Name** puts the list in order, and drag rows to rearrange it.
+Turn on **Automatically sort newly added favourites** to keep it sorted as you
+add more. Favourites whose folder no longer exists are shown in red.
 
 ### Location bar and history
 The breadcrumb bar shows where you are; click any part to jump there or type a
@@ -288,7 +295,8 @@ Open with **Cmd-,**. Changes apply to every open window straight away.
   requests in Lister, choose where folders from other apps open (current tab,
   new tab or new window), keep running with no windows open, and open at
   login.
-- **Favourites:** the sidebar's favourite folders.
+- **Favourites:** add, rename, repoint, sort and reorder the sidebar's
+  favourite folders.
 - **Saved:** saved filters, rename presets and remembered folder formats.
 - **Labels:** label styles and the rules that apply them.
 - **Hotkeys:** change, add or remove keys for any command. Conflicts are

@@ -1310,11 +1310,33 @@ enum SelfTest {
         general.click("confirm")
 
         let originalFavourites = preferences.favourites
+        let originalNames = preferences.favouriteNames
+        let originalAutoSort = preferences.sortNewFavourites
         if let favourites = PreferencesWindow.current?.viewController(for: "favourites") as? FavouritesSettingsViewController {
-            favourites.setText("/tmp\n  \n/usr")
-            check(preferences.favourites == ["/tmp", "/usr"], "favourites are saved as they are typed, blank lines dropped")
+            preferences.favourites = []
+            preferences.sortNewFavourites = false
+            favourites.viewWillAppear()
+            favourites.add(["/usr", "/tmp", "/usr/"])
+            check(preferences.favourites == ["/usr", "/tmp"], "favourites: Add appends folders once each")
+            favourites.rename(row: 0, to: "System Stuff")
+            check(favourites.rowsForTesting.first?.name == "System Stuff"
+                  && preferences.favouriteNames["/usr"] == "System Stuff", "favourites: a favourite can be renamed")
+            check(SidebarModel.sections().first?.entries.first?.title == "System Stuff",
+                  "favourites: the sidebar shows the given name")
+            favourites.sortByName()
+            check(preferences.favourites == ["/usr", "/tmp"], "favourites: Sort orders by the shown name")
+            favourites.move(["/tmp"], toRow: 0)
+            check(preferences.favourites == ["/tmp", "/usr"], "favourites: rows can be moved")
+            favourites.changeFolder(row: 1, to: "/bin")
+            check(preferences.favourites == ["/tmp", "/bin"] && preferences.favouriteNames["/bin"] == "System Stuff",
+                  "favourites: changing the folder keeps the name")
+            preferences.sortNewFavourites = true
+            favourites.add(["/etc"])
+            check(preferences.favourites.first == "/etc", "favourites: new ones are sorted when that is on")
         }
         preferences.favourites = originalFavourites
+        preferences.favouriteNames = originalNames
+        preferences.sortNewFavourites = originalAutoSort
 
         var filters = preferences.savedFilters
         filters["settings-test"] = "=size > 1"

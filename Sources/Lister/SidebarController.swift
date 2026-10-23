@@ -126,8 +126,11 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
             (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
         }
         guard !folders.isEmpty else { return }
-        let updated = FavouritesModel.adding(folders.map(\.path),
+        var updated = FavouritesModel.adding(folders.map(\.path),
                                              to: Preferences.shared.favourites, at: index)
+        if Preferences.shared.sortNewFavourites {
+            updated = FavouritesModel.sorted(updated, names: Preferences.shared.favouriteNames)
+        }
         saveFavourites(updated)
     }
 

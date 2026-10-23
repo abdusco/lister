@@ -37,7 +37,7 @@ not started, **n/a** = no Mac equivalent worth building.
 | Status bar and its code language | done | | [Status bar](../FEATURES.md#status-bar) |
 | Location bar / breadcrumbs | done | | [Location bar and history](../FEATURES.md#location-bar-and-history) |
 | Back / forward / up | done | | [Moving around](../FEATURES.md#moving-around) |
-| Favorites, SmartFavorites, recent/history | part | SmartFavorites, branches, separators/headings, favourite hotkeys, richer history lists | [Sidebar](../FEATURES.md#sidebar) |
+| Favorites, SmartFavorites, recent/history | part | SmartFavorites, branches, separators/headings, favourite files, favourite hotkeys, richer history lists | [Sidebar](../FEATURES.md#sidebar) |
 | Paired folders, aliases, home folder | part | Paired folders (`navigation__paired_folders`) | |
 | Drive buttons and lists | part | Volumes are in the sidebar only | [Sidebar](../FEATURES.md#sidebar) |
 | View modes | part | Thumbnails, tiles, power mode | [View modes](../FEATURES.md#view-modes), [Zoom](../FEATURES.md#zoom) |

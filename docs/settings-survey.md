@@ -27,7 +27,7 @@ opens a tab.
 | Folders | automatic reading, folder formats and auto formats, folder sizes, special and virtual folders, network servers, folder images | **Saved** tab: forget remembered folder formats. Sizes: General. Formats themselves are remembered automatically (200 folders) |
 | Folder Tabs | tab bar look, locking, groups, options | Not yet |
 | Folder Tree | contents, expand/collapse, appearance, sorting | Sidebar only; no options yet |
-| Frequently Used Paths | favourites, recent list, paired folders, aliases, home folder, SmartFavorites | **Favourites** tab edits the sidebar list as paths; the sidebar itself supports drop-to-add, drag reordering, Delete/context-menu removal and custom folder icons. The rest not yet |
+| Frequently Used Paths | favourites, recent list, paired folders, aliases, home folder, SmartFavorites | **Favourites** tab lists named favourites with Add, Remove, Change Folder, Sort, drag reordering, folder drops and auto-sort; missing folders show in red. The sidebar supports drop-to-add, drag reordering, Delete/context-menu removal and custom folder icons. Branches, separators, headings, favourite files and hotkeys, and the rest not yet |
 | File Displays | mouse and single-click, navigation, options, folder expansion, status bar, title bar, tab key | **General**: expandable folders. Status bar definition is `Set STATUSBAR`. Rest not yet |
 | File Display Modes | details, power, thumbnails, tiles | Details, List, Icons and Columns exist; no options pages |
 | File Display Columns | columns, appearance, filenames, icons, evaluator columns | Column menu on the Details header (Tags column). No pages |
@@ -73,7 +73,7 @@ share a key the first in the list runs. The default keys are listed in
 |---|---|
 | General | Show hidden files · Folders before files · Case-sensitive sorting · Show folder sizes · Expandable folders · Relative size graphs (separate files/folders, behind Size column) · Checkbox mode exit behaviour · Inline rename default selection and retain cursor · Ask before deleting permanently |
 | System | Default folder viewer (Lister/Finder) · Reveal files from other apps in Lister (`NSFileViewer`) · Open folders from other apps in current tab / new tab / new window · Keep running without windows · Open at login. Opus's "Launching Opus" page, Mac idiom |
-| Favourites | Sidebar favourite folders, one path per line |
+| Favourites | Sidebar favourites: names, folders, order, sort, auto-sort |
 | Saved | Saved filters (remove) · Rename presets (remove) · Forget folder formats |
 | Labels | Label definitions and filter label assignments |
 | Hotkeys | The Keys page above |

@@ -63,6 +63,8 @@ public final class Preferences {
         static let confirmDelete = "lister.confirmDelete"
         static let useTrash = "lister.useTrash"
         static let favourites = "lister.favourites"
+        static let favouriteNames = "lister.favouriteNames"
+        static let sortNewFavourites = "lister.sortNewFavourites"
         static let lastLeftPath = "lister.lastLeftPath"
         static let lastRightPath = "lister.lastRightPath"
         static let statusBarDefinition = "lister.statusBarDefinition"
@@ -335,6 +337,18 @@ public final class Preferences {
     public var favourites: [String] {
         get { defaults.stringArray(forKey: Key.favourites) ?? Self.defaultFavourites }
         set { defaults.set(newValue, forKey: Key.favourites) }
+    }
+
+    /// Names given to favourites, keyed by normalized path. A favourite with no
+    /// entry shows its folder's name.
+    public var favouriteNames: [String: String] {
+        get { defaults.dictionary(forKey: Key.favouriteNames) as? [String: String] ?? [:] }
+        set { defaults.set(newValue, forKey: Key.favouriteNames) }
+    }
+
+    public var sortNewFavourites: Bool {
+        get { defaults.bool(forKey: Key.sortNewFavourites) }
+        set { defaults.set(newValue, forKey: Key.sortNewFavourites) }
     }
 
     public var lastLeftPath: String? {

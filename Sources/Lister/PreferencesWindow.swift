@@ -361,47 +361,280 @@ final class SystemSettingsViewController: NSViewController {
 
 // MARK: - Favourites
 
-final class FavouritesSettingsViewController: NSViewController, NSTextViewDelegate {
-    private let textView = FormTextView()
+/// The Favourites list as Opus edits it: a table of named entries that can be
+/// added, renamed, repointed, reordered by dragging and sorted.
+final class FavouritesSettingsViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate {
+    private let table = NSTableView()
+    private let addButton = NSButton(title: "Add…", target: nil, action: nil)
+    private let removeButton = NSButton(title: "Remove", target: nil, action: nil)
+    private let changeButton = NSButton(title: "Change Folder…", target: nil, action: nil)
+    private let sortButton = NSButton(title: "Sort by Name", target: nil, action: nil)
+    private let autoSort = NSButton(checkboxWithTitle: "Automatically sort newly added favourites", target: nil, action: nil)
+    private var paths: [String] = []
+    private var names: [String: String] = [:]
+    private static let rowType = NSPasteboard.PasteboardType("dev.abdus.lister.favourite-row")
 
     override func loadView() {
+        for (id, title, width) in [("name", "Name", 170.0), ("path", "Folder", 300.0)] {
+            let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(id))
+            column.title = title
+            column.width = width
+            table.addTableColumn(column)
+        }
+        table.rowHeight = 22
+        table.allowsMultipleSelection = true
+        table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
+        table.dataSource = self
+        table.delegate = self
+        table.target = self
+        table.doubleAction = #selector(doubleClicked)
+        table.registerForDraggedTypes([Self.rowType, .fileURL])
+        table.setDraggingSourceOperationMask(.move, forLocal: true)
         let scroll = NSScrollView()
+        scroll.documentView = table
         scroll.hasVerticalScroller = true
         scroll.borderType = .bezelBorder
         scroll.translatesAutoresizingMaskIntoConstraints = false
-        scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 160).isActive = true
-        textView.isEditable = true
-        textView.isRichText = false
-        textView.isAutomaticQuoteSubstitutionEnabled = false
-        textView.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
-        textView.autoresizingMask = [.width]
-        textView.delegate = self
-        scroll.documentView = textView
-        let size = NSSize(width: 520, height: 300)
-        view = SettingsLayout.page([SettingsLayout.header("Favourites"),
-                                    SettingsLayout.note("One folder path per line. They appear at the top of the sidebar."),
-                                    scroll], size: size)
+        scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 200).isActive = true
+
+        for (button, action) in [(addButton, #selector(addClicked)), (removeButton, #selector(removeSelected)),
+                                 (changeButton, #selector(changeClicked)), (sortButton, #selector(sortClicked)),
+                                 (autoSort, #selector(autoSortChanged))] {
+            button.target = self
+            button.action = action
+        }
+        let buttons = NSStackView(views: [addButton, removeButton, changeButton, NSView(), sortButton])
+        buttons.orientation = .horizontal
+        buttons.spacing = 8
+        buttons.translatesAutoresizingMaskIntoConstraints = false
+
+        let size = NSSize(width: 560, height: 380)
+        view = SettingsLayout.page([
+            SettingsLayout.header("Favourites"),
+            SettingsLayout.note("Shown at the top of the sidebar in this order. Double-click a name to rename it, "
+                + "drag rows to reorder them, or drop folders here to add them. Folders that no longer exist are shown in red."),
+            scroll, buttons, autoSort,
+        ], size: size)
+        scroll.widthAnchor.constraint(equalTo: buttons.widthAnchor).isActive = true
+        if let stack = scroll.superview {
+            scroll.trailingAnchor.constraint(equalTo: stack.trailingAnchor).isActive = true
+        }
         preferredContentSize = size
+        FormKeyLoop.install(in: view, order: [table, addButton, removeButton, changeButton, sortButton, autoSort])
         reload()
     }
 
     override func viewWillAppear() { reload() }
 
-    private func reload() { textView.string = Preferences.shared.favourites.joined(separator: "\n") }
+    private func reload() {
+        paths = Preferences.shared.favourites.map { PathUtil.normalize(path: $0).path }
+        names = Preferences.shared.favouriteNames
+        autoSort.state = Preferences.shared.sortNewFavourites ? .on : .off
+        table.reloadData()
+        updateButtons()
+    }
 
-    func textDidChange(_ notification: Notification) { commit() }
+    private func updateButtons() {
+        removeButton.isEnabled = !table.selectedRowIndexes.isEmpty
+        changeButton.isEnabled = table.selectedRowIndexes.count == 1
+        sortButton.isEnabled = paths.count > 1
+    }
 
-    /// Saves the list and refreshes the sidebars.
-    func commit() {
-        let lines = textView.string.split(separator: "\n")
-            .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        Preferences.shared.favourites = lines.map { PathUtil.normalize(path: $0).path }
+    /// Saves the list and names, then refreshes the sidebars.
+    private func save(selecting selection: [String]? = nil) {
+        let live = Set(paths)
+        names = names.filter { live.contains($0.key) }
+        Preferences.shared.favourites = paths
+        Preferences.shared.favouriteNames = names
+        table.reloadData()
+        if let selection {
+            table.selectRowIndexes(IndexSet(selection.compactMap { paths.firstIndex(of: $0) }), byExtendingSelection: false)
+        }
+        updateButtons()
         for window in NSApp.windows {
             (window.windowController as? MainWindowController)?.reloadSidebar()
         }
     }
 
-    func setText(_ text: String) { _ = view; textView.string = text; commit() }
+    // MARK: Table
+
+    func numberOfRows(in tableView: NSTableView) -> Int { paths.count }
+
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        let path = paths[row]
+        let exists = FileManager.default.fileExists(atPath: path)
+        let cell = NSTableCellView()
+        let label = NSTextField(labelWithString: "")
+        label.lineBreakMode = .byTruncatingMiddle
+        label.font = .systemFont(ofSize: 12)
+        label.translatesAutoresizingMaskIntoConstraints = false
+        cell.addSubview(label)
+        cell.textField = label
+        var leading = cell.leadingAnchor
+        if tableColumn?.identifier.rawValue == "name" {
+            let icon = NSImageView(image: exists ? NSWorkspace.shared.icon(forFile: path)
+                                   : NSImage(systemSymbolName: "questionmark.folder", accessibilityDescription: nil) ?? NSImage())
+            icon.imageScaling = .scaleProportionallyUpOrDown
+            icon.translatesAutoresizingMaskIntoConstraints = false
+            cell.addSubview(icon)
+            cell.imageView = icon
+            NSLayoutConstraint.activate([
+                icon.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 2),
+                icon.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+                icon.widthAnchor.constraint(equalToConstant: 16), icon.heightAnchor.constraint(equalToConstant: 16),
+            ])
+            leading = icon.trailingAnchor
+            label.stringValue = FavouritesModel.displayName(of: path, names: names)
+            label.isEditable = true
+            label.delegate = self
+            label.tag = row
+        } else {
+            label.stringValue = (path as NSString).abbreviatingWithTildeInPath
+            label.textColor = exists ? .secondaryLabelColor : .systemRed
+            label.toolTip = exists ? path : "\(path) no longer exists"
+        }
+        NSLayoutConstraint.activate([
+            label.leadingAnchor.constraint(equalTo: leading, constant: 4),
+            label.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -4),
+            label.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+        ])
+        return cell
+    }
+
+    func tableViewSelectionDidChange(_ notification: Notification) { updateButtons() }
+
+    func controlTextDidEndEditing(_ notification: Notification) {
+        guard let field = notification.object as? NSTextField, field.tag < paths.count else { return }
+        rename(row: field.tag, to: field.stringValue)
+    }
+
+    @objc private func doubleClicked() {
+        let row = table.clickedRow
+        guard row >= 0 else { return }
+        table.editColumn(0, row: row, with: nil, select: true)
+    }
+
+    func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
+        let item = NSPasteboardItem()
+        item.setString(String(row), forType: Self.rowType)
+        return item
+    }
+
+    func tableView(_ tableView: NSTableView, validateDrop info: NSDraggingInfo, proposedRow row: Int,
+                   proposedDropOperation dropOperation: NSTableView.DropOperation) -> NSDragOperation {
+        tableView.setDropRow(row, dropOperation: .above)
+        if info.draggingPasteboard.availableType(from: [Self.rowType]) != nil { return .move }
+        return droppedFolders(info).isEmpty ? [] : .link
+    }
+
+    func tableView(_ tableView: NSTableView, acceptDrop info: NSDraggingInfo, row: Int,
+                   dropOperation: NSTableView.DropOperation) -> Bool {
+        if let items = info.draggingPasteboard.pasteboardItems,
+           items.contains(where: { $0.string(forType: Self.rowType) != nil }) {
+            let moving = items.compactMap { $0.string(forType: Self.rowType).flatMap(Int.init) }
+                .filter { $0 < paths.count }.map { paths[$0] }
+            move(moving, toRow: row)
+            return true
+        }
+        let folders = droppedFolders(info)
+        guard !folders.isEmpty else { return false }
+        add(folders.map(\.path), at: row)
+        return true
+    }
+
+    private func droppedFolders(_ info: NSDraggingInfo) -> [URL] {
+        let urls = info.draggingPasteboard.readObjects(forClasses: [NSURL.self],
+                                                       options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        return urls.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true }
+    }
+
+    // MARK: Actions
+
+    @objc private func addClicked() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = true
+        panel.prompt = "Add"
+        guard let window = view.window else { return }
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard response == .OK else { return }
+            self?.add(panel.urls.map(\.path))
+        }
+    }
+
+    @objc private func changeClicked() {
+        let row = table.selectedRow
+        guard row >= 0, let window = view.window else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.prompt = "Choose"
+        panel.directoryURL = URL(fileURLWithPath: paths[row]).deletingLastPathComponent()
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard response == .OK, let url = panel.url else { return }
+            self?.changeFolder(row: row, to: url.path)
+        }
+    }
+
+    @objc private func removeSelected() {
+        let doomed = Set(table.selectedRowIndexes.map { paths[$0] })
+        paths.removeAll { doomed.contains($0) }
+        save()
+    }
+
+    @objc private func sortClicked() { sortByName() }
+
+    @objc private func autoSortChanged() {
+        Preferences.shared.sortNewFavourites = autoSort.state == .on
+    }
+
+    // MARK: Edits (also used by the self-test)
+
+    func add(_ newPaths: [String], at row: Int? = nil) {
+        _ = view
+        let before = Set(paths)
+        paths = FavouritesModel.adding(newPaths, to: paths, at: row)
+        if Preferences.shared.sortNewFavourites { paths = FavouritesModel.sorted(paths, names: names) }
+        save(selecting: paths.filter { !before.contains($0) })
+    }
+
+    func rename(row: Int, to name: String) {
+        let path = paths[row]
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        let folderName = FavouritesModel.displayName(of: path, names: [:])
+        names[path] = trimmed.isEmpty || trimmed == folderName ? nil : trimmed
+        save(selecting: [path])
+    }
+
+    func changeFolder(row: Int, to newPath: String) {
+        let old = paths[row]
+        let normalized = PathUtil.normalize(path: newPath).path
+        guard normalized == old || !FavouritesModel.contains(normalized, in: paths) else { return }
+        paths[row] = normalized
+        names[normalized] = names[old]
+        if normalized != old { names[old] = nil }
+        save(selecting: [normalized])
+    }
+
+    func move(_ moving: [String], toRow row: Int) {
+        let above = paths.prefix(row).filter { moving.contains($0) }.count
+        var rest = paths.filter { !moving.contains($0) }
+        rest.insert(contentsOf: moving, at: min(max(row - above, 0), rest.count))
+        paths = rest
+        save(selecting: moving)
+    }
+
+    func sortByName() {
+        paths = FavouritesModel.sorted(paths, names: names)
+        save()
+    }
+
+    /// Test access: each row's shown name and path.
+    var rowsForTesting: [(name: String, path: String)] {
+        _ = view
+        return paths.map { (FavouritesModel.displayName(of: $0, names: names), $0) }
+    }
 }
 
 // MARK: - Saved

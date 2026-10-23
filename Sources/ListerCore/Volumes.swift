@@ -107,10 +107,10 @@ public enum SidebarModel {
         }
     }
 
-    public static func favourites(paths: [String]) -> [SidebarEntry] {
+    public static func favourites(paths: [String], names: [String: String] = [:]) -> [SidebarEntry] {
         paths.map { path in
             let url = PathUtil.normalize(path: path)
-            return SidebarEntry(id: "fav.\(url.path)", title: url.lastPathComponent.isEmpty ? url.path : url.lastPathComponent,
+            return SidebarEntry(id: "fav.\(url.path)", title: FavouritesModel.displayName(of: path, names: names),
                                 url: url, kind: .favourite, symbolName: "star", isRemovable: true)
         }
     }
@@ -120,7 +120,8 @@ public enum SidebarModel {
         // Keep the section even when empty: its header and the space below it
         // are where people drop folders to add them.
         result.append(SidebarSection(id: "favourites", title: "Favourites",
-                                     entries: favourites(paths: Preferences.shared.favourites)))
+                                     entries: favourites(paths: Preferences.shared.favourites,
+                                                          names: Preferences.shared.favouriteNames)))
         result.append(SidebarSection(id: "places", title: "Places", entries: specialFolders()))
         result.append(SidebarSection(id: "volumes", title: "Volumes", entries: volumes()))
         return result

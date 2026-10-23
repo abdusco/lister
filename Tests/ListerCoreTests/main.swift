@@ -1622,6 +1622,10 @@ do {
 }
 
 // MARK: - Favourites
+    checkEqual(FavouritesModel.displayName(of: "/a/b/", names: [:]), "b", "favourites: the folder name is shown by default")
+    checkEqual(FavouritesModel.displayName(of: "/a/b", names: ["/a/b": "Bee"]), "Bee", "favourites: a given name wins")
+    checkEqual(FavouritesModel.sorted(["/z", "/a", "/m"], names: ["/z": "Bee"]), ["/a", "/z", "/m"],
+               "favourites: sorting uses the shown names")
 
 do {
     let paths = ["/a", "/b", "/c"]
