@@ -905,6 +905,18 @@ do {
     checkEqual(Array(FindAsYouType.select(names, body: "")), [], "fayt select: nothing typed selects nothing")
     checkEqual(Array(FindAsYouType.select(names, body: "~")), [], "fayt select: a lone tilde selects nothing")
 
+    let files = names.map { FileItem(url: URL(fileURLWithPath: "/x/\($0)"), values: URLResourceValues()) }
+    checkEqual(FindAsYouType.parse(":=ext == \"txt\"").mode == .expression, true, "fayt: colon-equals starts expression mode")
+    checkEqual(FindAsYouType.parse(":~=is_dir").mode == .expression, true, "fayt: colon-tilde-equals is an inverted expression")
+    checkEqual(FindAsYouType.parse(":name").mode == .select, true, "fayt: a variable's name alone is still a name search")
+    checkEqual(FindAsYouType.parse(":\\=x").mode == .select, true, "fayt: a backslash keeps a literal equals sign")
+    checkEqual(FindAsYouType.selectExpression(files, body: "=ext == \"txt\"").map(Array.init), [2], "fayt expression: selects matches")
+    checkEqual(FindAsYouType.selectExpression(files, body: "~=ext == \"txt\"").map(Array.init), [0, 1, 3, 4], "fayt expression: a tilde inverts")
+    checkEqual(FindAsYouType.selectExpression(files, body: "=contains(name, \"a.j\")").map(Array.init), [0, 1, 3], "fayt expression: functions work")
+    checkEqual(FindAsYouType.selectExpression(files, body: "=size >") == nil, true, "fayt expression: a broken expression reports nil")
+    checkEqual(FindAsYouType.selectExpression(files, body: "=").map(Array.init), [], "fayt expression: an empty expression selects nothing")
+    checkEqual(Array(FindAsYouType.select(["=a", "b"], body: "\\=a")), [0], "fayt select: an escaped equals matches literally")
+
     let rows = 20
     checkEqual(Array(FindAsYouType.range("5-7", count: rows, focus: 0)), [4, 5, 6], "fayt range: a span, counting from 1")
     checkEqual(Array(FindAsYouType.range("5", count: rows, focus: 0)), [4], "fayt range: one row")

@@ -1647,6 +1647,42 @@ enum SelfTest {
         settle()
         pane.commitFind(modifiers: [.shift, .option])
         check(selected() == ["two.txt"], "Option-Shift-Return removes the preview from the selection")
+
+        pane.deselectAll()
+        pane.beginFind(initial: ":")
+        pane.typeIntoFindBar(":=ext == \"txt\"")
+        settle()
+        let bar = pane.findBarForTesting
+        check(bar.modeForTesting == "Expr" && pane.previewedRowCount == 2, "colon-equals previews an expression's matches")
+        pane.typeIntoFindBar(":=ext ==")
+        settle()
+        check(pane.previewedRowCount == 2 && bar.hintForTesting.hasPrefix("⚠︎"),
+              "a broken expression shows its error and keeps the last good preview")
+        pane.typeIntoFindBar(":name")
+        settle()
+        check(bar.modeForTesting == "Select" && !bar.hintForTesting.hasPrefix("⚠︎"),
+              "a plain word after the colon is still a name search")
+        pane.typeIntoFindBar(":~=ext == \"txt\"")
+        settle()
+        check(pane.previewedRowCount == pane.allItems.count - 2, "colon-tilde-equals previews the rest")
+        pane.typeIntoFindBar(":=ext == \"txt\"")
+        settle()
+        pane.commitFind()
+        check(selected() == ["one.txt", "two.txt"], "Return selects an expression's matches")
+
+        pane.beginFind(initial: "x")
+        let window = bar.window
+        let previous = window?.appearance
+        window?.appearance = NSAppearance(named: .darkAqua)
+        settle()
+        let dark = bar.backdropColorForTesting
+        window?.appearance = NSAppearance(named: .aqua)
+        settle()
+        let light = bar.backdropColorForTesting
+        check(dark != nil && light != nil && dark != light, "the find bar follows a dark to light appearance change")
+        window?.appearance = previous
+        pane.cancelFind()
+        settle()
         check(press("*"), "an asterisk goes to the filter field")
         pane.deselectAll()
         if failed { exit(1) }

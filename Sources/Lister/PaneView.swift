@@ -1548,6 +1548,15 @@ final class PaneView: NSViewController {
         case .select:
             previewRows = FindAsYouType.select(names, body: body)
             findBar.setHint(body.isEmpty ? "type a name or pattern" : "\(previewRows.count) selected")
+        case .expression:
+            if let rows = FindAsYouType.selectExpression(items, body: body) {
+                previewRows = rows
+                findBar.setHint("\(rows.count) selected")
+                findBar.setProblem(nil)
+            } else {
+                let expression = body.drop { $0 == "~" }.dropFirst()
+                findBar.setProblem(ItemEvaluation.problem(in: String(expression)))
+            }
         case .range:
             let selected = Set(selectedItems.map(\.url))
             let focus = items.firstIndex { findSnapshot.contains($0.url) || selected.contains($0.url) } ?? 0
@@ -1583,6 +1592,7 @@ final class PaneView: NSViewController {
 
     /// Test access: how many rows the find bar is previewing.
     var previewedRowCount: Int { previewRows.count }
+    var findBarForTesting: FindBar { findBar }
 
     /// Return applies what the bar previewed. Shift adds it to the existing
     /// selection, Option-Shift removes it, and Escape leaves the selection
@@ -1624,7 +1634,7 @@ final class PaneView: NSViewController {
     /// Test access: types into the bar as a person would.
     func typeIntoFindBar(_ text: String) {
         beginFind(initial: String(text.prefix(1)))
-        findBar.field.stringValue = text
+        findBar.replaceText(text)
         findTextChanged(text)
     }
 

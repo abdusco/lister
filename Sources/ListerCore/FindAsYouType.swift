@@ -6,25 +6,50 @@ import Foundation
 /// Keys page: `:` selects by name, `#` selects by index, and anything else
 /// finds. Select mode is always a partial match, and a leading `~` inverts it;
 /// range mode takes `#5-10`, `#12,14,16-18`, `#+10`, `#-5` and `#-5+5`.
+/// `:=` selects by evaluator expression, as `=` does in the quick filter
+/// (`:~=` inverts it); `:\=` selects names starting with a literal `=`.
 public enum FindAsYouType {
 
     public enum Mode: Equatable, Sendable {
-        case find, select, range
+        case find, select, expression, range
     }
 
     public static let selectKey: Character = ":"
     public static let rangeKey: Character = "#"
 
-    /// The mode a typed string is in, and the text after the mode key.
+    /// The mode a typed string is in, and the text after the mode key. An
+    /// expression's body keeps its `~` and `=` for `selectExpression`.
     public static func parse(_ text: String) -> (mode: Mode, body: String) {
         switch text.first {
-        case selectKey: return (.select, String(text.dropFirst()))
+        case selectKey:
+            let body = String(text.dropFirst())
+            return (expressionParts(body) != nil ? .expression : .select, body)
         case rangeKey: return (.range, String(text.dropFirst()))
         default: return (.find, text)
         }
     }
 
+    /// `=expr` or `~=expr` split into the expression and whether it is inverted.
+    private static func expressionParts(_ body: String) -> (expression: String, invert: Bool)? {
+        var text = Substring(body)
+        let invert = text.hasPrefix("~")
+        if invert { text = text.dropFirst() }
+        guard text.hasPrefix("=") else { return nil }
+        return (String(text.dropFirst()), invert)
+    }
+
     // MARK: Select
+
+    /// Rows matching an expression body (`=expr` or `~=expr`), or nil while the
+    /// expression has an error, so the caller can keep the last good result.
+    /// An empty expression selects nothing.
+    public static func selectExpression(_ items: [FileItem], body: String) -> IndexSet? {
+        guard let (expression, invert) = expressionParts(body) else { return nil }
+        let trimmed = expression.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return IndexSet() }
+        if ItemEvaluation.problem(in: trimmed) != nil { return nil }
+        return IndexSet(items.indices.filter { ItemEvaluation.matches(trimmed, items[$0]) != invert })
+    }
 
     /// Rows whose names match `body`; a leading `~` selects the ones that do not.
     public static func select(_ names: [String], body: String) -> IndexSet {
@@ -34,6 +59,7 @@ public enum FindAsYouType {
             invert = true
             text.removeFirst()
         }
+        if text.hasPrefix("\\=") { text.removeFirst() }
         guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { return IndexSet() }
         let matched = SelectionPattern.matches(names, pattern: text)
         guard invert else { return matched }

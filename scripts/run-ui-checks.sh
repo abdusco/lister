@@ -729,6 +729,12 @@ check "find mode" $'ok\ttyping a letter previews the first match'
 check "find applies" $'ok\tReturn selects the match'
 check "shift adds" $'ok\tShift-Return adds the preview to the selection'
 check "option-shift removes" $'ok\tOption-Shift-Return removes the preview from the selection'
+check "fayt expression" $'ok\tcolon-equals previews an expression\'s matches'
+check "fayt expression error" $'ok\ta broken expression shows its error and keeps the last good preview'
+check "fayt name not expression" $'ok\ta plain word after the colon is still a name search'
+check "fayt expression invert" $'ok\tcolon-tilde-equals previews the rest'
+check "fayt expression applies" $'ok\tReturn selects an expression\'s matches'
+check "fayt appearance" $'ok\tthe find bar follows a dark to light appearance change'
 
 output="$("$BIN" --function "Go $fixture" --verify-quicklook --settle 0.6 2>/dev/null)"
 echo "$output"

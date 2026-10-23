@@ -139,36 +139,6 @@ final class LabelsSettingsViewController: NSViewController, NSTableViewDataSourc
 
     private func label(_ text: String) -> NSTextField { NSTextField(labelWithString: text) }
 
-    static var expressionReference: String {
-        let rows = ItemEvaluation.reference.map { entry -> String in
-            let names = entry.names.joined(separator: ", ")
-            return "  " + names.padding(toLength: max(names.count, 26), withPad: " ", startingAt: 0) + " " + entry.meaning
-        }
-        return """
-        An evaluator expression is checked against every file; the filter matches \
-        when it is true. A typo or error matches nothing.
-
-        Values
-        \(rows.joined(separator: "\n"))
-
-        Operators
-          ==  !=  <  >  <=  >=     compare
-          and  or  not             combine (also && || !)
-          +  -  *  /  mod          arithmetic, + also joins text
-
-        Functions
-          contains(name, "draft")  text contains (ignores case)
-          match(name, "*.jp*g")    wildcard pattern
-          len  left  right  lower  upper  instr  replace
-
-        Examples
-          size > 100000000
-          ext == "pdf" and age < 7
-          not is_dir and contains(tags, "Red")
-          match(stem, "IMG_*")
-        """
-    }
-
     private func applyToolTips() {
         assignmentName.toolTip = "A name for this filter, shown in the list above."
         labelPopup.toolTip = "The label given to every item the filter matches. Define labels under Label Definitions."
@@ -185,25 +155,7 @@ final class LabelsSettingsViewController: NSViewController, NSTableViewDataSourc
     }
 
     @objc private func expressionHelpClicked(_ sender: NSButton) {
-        let text = NSTextField(wrappingLabelWithString: Self.expressionReference)
-        text.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
-        text.isSelectable = true
-        text.translatesAutoresizingMaskIntoConstraints = false
-        let content = NSView()
-        content.addSubview(text)
-        NSLayoutConstraint.activate([
-            text.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 14),
-            text.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -14),
-            text.topAnchor.constraint(equalTo: content.topAnchor, constant: 12),
-            text.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -12),
-            text.widthAnchor.constraint(equalToConstant: 420),
-        ])
-        let controller = NSViewController()
-        controller.view = content
-        let popover = NSPopover()
-        popover.behavior = .transient
-        popover.contentViewController = controller
-        popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .maxY)
+        ExpressionHelp.show(from: sender, intro: "An evaluator expression is checked against every file; the filter matches when it is true.")
     }
 
     private func validateExpression() {
