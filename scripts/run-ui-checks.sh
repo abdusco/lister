@@ -516,6 +516,18 @@ check "folder format default" $'ok\tformat: a folder with no format of its own u
 check "folder format reset" $'ok\tformat: Reset to Default goes back to the default'
 check "folder format closes" $'ok\tformat: ⌘J again closes the panel'
 
+openfix="$(mktemp -d)"
+echo hi > "$openfix/note.txt"
+mkdir -p "$openfix/Folder"
+output="$("$BIN" --function "Go $openfix" --verify-open-with --settle 0.6 2>/dev/null)"
+echo "$output"
+refute "no open with check fails" $'FAIL\topenWith:'
+check "open with submenu" $'ok\topenWith: Open With is a submenu'
+check "open with default first" $'ok\topenWith: the default app comes first'
+check "open by default alternate" $'ok\topenWith: Option turns it into Open by Default With'
+check "open by default icon" $'ok\topenWith: both titles keep the Open With icon'
+check "open by default ticked" $'ok\topenWith: the current default is ticked'
+
 hkfix="$(mktemp -d)"
 output="$("$BIN" --verify-form-tabbing --settle 0.3 2>/dev/null)"
 echo "$output"

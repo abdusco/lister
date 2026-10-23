@@ -2124,6 +2124,17 @@ final class PaneView: NSViewController {
             else { for folder in folders { onRequestNewTab?(folder.url) } }
         case .openWith:
             openWith(targets)
+        case .openWithApp(let app):
+            let files = targets.filter { !$0.isDirectory }.map(\.url)
+            NSWorkspace.shared.open(files, withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration()) { _, _ in }
+        case .setDefaultApp(let app):
+            OpenWithApps.setDefault(app, for: targets.filter { !$0.isDirectory }.map(\.url), window: view.window)
+        case .chooseDefaultApp:
+            let files = targets.filter { !$0.isDirectory }.map(\.url)
+            guard let type = OpenWithApps.commonType(of: files),
+                  let app = OpenWithApps.chooseApplication(message: "Choose the application to open all \(OpenWithApps.typeName(type)) files.")
+            else { return }
+            OpenWithApps.setDefault(app, for: files, window: view.window)
         case .revealInFinder:
             SystemIntegration.revealInFinder(targets.isEmpty ? [currentURL] : targets.map(\.url))
         case .openInTerminal:
@@ -2494,19 +2505,10 @@ final class PaneView: NSViewController {
     }
 
     private func openWith(_ items: [FileItem]) {
-        guard let first = items.first else { return }
-        let configuration = NSWorkspace.OpenConfiguration()
-        NSWorkspace.shared.open([first.url], withApplicationAt: URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app"),
-                                configuration: configuration) { _, _ in }
-        // Fall back to the standard "Open With" chooser for the real behaviour.
-        let panel = NSOpenPanel()
-        panel.message = "Choose an application to open “\(first.name)”."
-        panel.directoryURL = URL(fileURLWithPath: "/Applications")
-        panel.canChooseDirectories = false
-        panel.canChooseFiles = true
-        panel.allowsMultipleSelection = false
-        guard panel.runModal() == .OK, let app = panel.url else { return }
-        NSWorkspace.shared.open(items.map(\.url), withApplicationAt: app, configuration: configuration) { _, _ in }
+        let files = items.filter { !$0.isDirectory }
+        guard let first = files.first,
+              let app = OpenWithApps.chooseApplication(message: "Choose an application to open “\(first.name)”.") else { return }
+        NSWorkspace.shared.open(files.map(\.url), withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration()) { _, _ in }
     }
 
     private func openInTerminal() {

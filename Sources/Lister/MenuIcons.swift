@@ -21,7 +21,7 @@ enum MenuIcons {
         case "New Tab", "Open in New Tab": return "plus.square.on.square"
         case "New Folder": return "folder.badge.plus"
         case "Open": return "folder"
-        case "Open With", "Open With…": return "arrow.up.forward.app"
+        case "Open With", "Open With…", "Open by Default With": return "arrow.up.forward.app"
         case "Quick Look": return "eye"
         case "Get Info": return "info.circle"
         case "Change Attributes…", "Change Attributes & Times…": return "slider.horizontal.3"

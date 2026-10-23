@@ -6,6 +6,10 @@ enum PaneAction: Equatable {
     case open
     case openInNewTab
     case openWith
+    case openWithApp(URL)
+    /// Opens the chooser for a new default app for the files' type.
+    case chooseDefaultApp
+    case setDefaultApp(URL)
     case revealInFinder
     case getInfo
     case rename
@@ -69,12 +73,58 @@ enum ContextMenuBuilder {
         }
         let canPaste = NSPasteboard.general.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
 
+        func appItem(_ title: String, _ app: URL?, _ action: PaneAction) -> NSMenuItem {
+            let item = NSMenuItem(title: title, action: #selector(MenuTarget.fire(_:)), keyEquivalent: "")
+            item.target = MenuTarget.shared
+            item.representedObject = ActionBox(action: action, handler: handler)
+            if let app { item.image = OpenWithApps.icon(app) }
+            return item
+        }
+
+        // Open With lists the apps for the files; holding Option turns it into
+        // Open by Default With, which changes the app for the whole file type.
+        func addOpenWith(_ urls: [URL]) {
+            let apps = OpenWithApps.applications(for: urls)
+            let preferred = OpenWithApps.defaultApplication(for: urls)?.standardizedFileURL
+            let open = NSMenu(title: "Open With")
+            open.autoenablesItems = false
+            for (index, app) in apps.enumerated() {
+                let isDefault = app.standardizedFileURL == preferred
+                open.addItem(appItem(OpenWithApps.displayName(app) + (isDefault ? " (default)" : ""), app, .openWithApp(app)))
+                if index == 0 && isDefault && apps.count > 1 { open.addItem(.separator()) }
+            }
+            if !apps.isEmpty { open.addItem(.separator()) }
+            open.addItem(appItem("Other…", nil, .openWith))
+            let openItem = NSMenuItem(title: "Open With", action: nil, keyEquivalent: "")
+            openItem.submenu = open
+            destination.addItem(openItem)
+
+            guard let type = OpenWithApps.commonType(of: urls) else { return }
+            let always = NSMenu(title: "Open by Default With")
+            always.autoenablesItems = false
+            let note = NSMenuItem(title: "For all \(OpenWithApps.typeName(type)) files", action: nil, keyEquivalent: "")
+            note.isEnabled = false
+            always.addItem(note)
+            for app in apps {
+                let item = appItem(OpenWithApps.displayName(app), app, .setDefaultApp(app))
+                item.state = app.standardizedFileURL == preferred ? .on : .off
+                always.addItem(item)
+            }
+            always.addItem(.separator())
+            always.addItem(appItem("Other…", nil, .chooseDefaultApp))
+            let alwaysItem = NSMenuItem(title: "Open by Default With", action: nil, keyEquivalent: "")
+            alwaysItem.submenu = always
+            alwaysItem.isAlternate = true
+            alwaysItem.keyEquivalentModifierMask = .option
+            destination.addItem(alwaysItem)
+        }
+
         if hasSelection {
             add("Open", .open)
             if !items.isEmpty && items.allSatisfy(\.isDirectory) {
                 add("Open in New Tab", .openInNewTab)
             }
-            if items.contains(where: { !$0.isDirectory }) { add("Open With…", .openWith) }
+            if items.contains(where: { !$0.isDirectory }) { addOpenWith(items.map(\.url)) }
             menu.addItem(.separator())
             add("Get Info", .getInfo)
             add("Change Attributes…", .attributes)

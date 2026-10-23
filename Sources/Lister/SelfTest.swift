@@ -90,6 +90,7 @@ enum SelfTest {
         case verifyLabelFilters
         case verifyZoom
         case verifyFolderFormat
+        case verifyOpenWith
         case verifyArchives
         case verifySwap
         case verifySidebar
@@ -225,6 +226,9 @@ enum SelfTest {
                 options.steps.append(.verifyZoom)
             case "--verify-folder-format":
                 options.steps.append(.verifyFolderFormat)
+                requested = true
+            case "--verify-open-with":
+                options.steps.append(.verifyOpenWith)
                 requested = true
             case "--verify-rename-presets":
                 options.steps.append(.verifyRenamePresets)
@@ -365,6 +369,8 @@ enum SelfTest {
                 verifyZoom(controller)
             case .verifyFolderFormat:
                 verifyFolderFormat(controller)
+            case .verifyOpenWith:
+                verifyOpenWith(controller)
             case .verifyRenamePresets:
                 verifyRenamePresets(controller)
             case .verifyTags:

@@ -85,6 +85,16 @@ Sort By submenus, Paste, New Folder, selection commands, Refresh, Copy Path,
 Reveal in Finder and Open in Terminal. Right-clicking an item already in a
 multiple selection keeps the whole selection.
 
+### Open With
+Right-click a file and choose **Open With** to pick from the apps that can open
+it. The default app is listed first, and **Other…** lets you choose any app.
+
+Hold **Option** while the menu is open and it becomes **Open by Default With**.
+Choosing an app there makes it the default for every file of that type (for
+example, all PDF documents) and opens the selected files with it. The current
+default is ticked. This is only offered when the selected files all share one
+type.
+
 ### Command palette
 Press **Shift-Cmd-P** and type to find any command by name. Commands you use
 often rise to the top.
