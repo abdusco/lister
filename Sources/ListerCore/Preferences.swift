@@ -216,6 +216,15 @@ public final class Preferences {
         set { defaults.set(try? JSONEncoder().encode(newValue), forKey: Key.autoFormats) }
     }
 
+    /// Label definitions and filter label assignments (Preferences ▸ Labels).
+    public var labels: LabelBook {
+        get {
+            defaults.data(forKey: "lister.labels")
+                .flatMap { try? JSONDecoder().decode(LabelBook.self, from: $0) } ?? .standard
+        }
+        set { defaults.set(try? JSONEncoder().encode(newValue), forKey: "lister.labels") }
+    }
+
     /// The person's changes to the default hotkeys.
     public var hotkeys: HotkeyMap {
         get {

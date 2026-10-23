@@ -1972,6 +1972,7 @@ final class PaneView: NSViewController {
     }
 
     private var syncedFolderSizes = Preferences.shared.calculateFolderSizes
+    private var syncedLabels = LabelRendering.generation
 
     func syncPreferences() {
         let preferences = Preferences.shared
@@ -1983,6 +1984,10 @@ final class PaneView: NSViewController {
             || expandableFolders != preferences.expandableFolders
             || syncedFolderSizes != preferences.calculateFolderSizes
         syncedFolderSizes = preferences.calculateFolderSizes
+        if syncedLabels != LabelRendering.generation {
+            syncedLabels = LabelRendering.generation
+            if !changed { reFilterLocally() }
+        }
         guard changed else { return }
         filter.showHidden = preferences.showHidden
         // The sort key and view mode belong to the folder's format now; only the

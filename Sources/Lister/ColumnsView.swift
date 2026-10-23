@@ -78,7 +78,10 @@ final class FileColumnsView: NSView, PaneActivating {
         func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
             let view = TintedTableRowView()
             view.index = row
-            if row < items.count { view.isPreviewed = owner.previewURLs.contains(items[row].url) }
+            if row < items.count {
+                view.isPreviewed = owner.previewURLs.contains(items[row].url)
+                view.labelBackground = LabelRendering.background(for: items[row])
+            }
             return view
         }
 

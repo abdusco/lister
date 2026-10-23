@@ -92,8 +92,16 @@ final class TintedTableRowView: NSTableRowView {
         didSet { needsDisplay = true }
     }
 
+    /// A label's background colour, drawn under the row when it isn't selected.
+    var labelBackground: NSColor? {
+        didSet { if labelBackground != oldValue { needsDisplay = true } }
+    }
+
     override func drawBackground(in dirtyRect: NSRect) {
-        if !isSelected, index % 2 == 1 {
+        if !isSelected, let labelBackground {
+            labelBackground.setFill()
+            dirtyRect.fill()
+        } else if !isSelected, index % 2 == 1 {
             NSColor.labelColor.withAlphaComponent(0.035).setFill()
             dirtyRect.fill()
         }

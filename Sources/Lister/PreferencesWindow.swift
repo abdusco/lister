@@ -33,6 +33,7 @@ final class PreferencesWindow: NSWindowController {
         ("system", "System", "macwindow"),
         ("favourites", "Favourites", "star"),
         ("saved", "Saved", "tray.full"),
+        ("labels", "Labels", "paintpalette"),
         ("hotkeys", "Hotkeys", "keyboard"),
     ]
 
@@ -67,6 +68,7 @@ final class PreferencesWindow: NSWindowController {
             case "system": controller = SystemSettingsViewController()
             case "favourites": controller = FavouritesSettingsViewController()
             case "saved": controller = SavedSettingsViewController()
+            case "labels": controller = LabelsSettingsViewController()
             default: controller = HotkeysViewController()
             }
             controller.title = tab.title
@@ -98,7 +100,7 @@ final class PreferencesWindow: NSWindowController {
 
 // MARK: - Layout helpers
 
-private enum SettingsLayout {
+enum SettingsLayout {
     static func header(_ title: String) -> NSTextField {
         let label = NSTextField(labelWithString: title)
         label.font = .boldSystemFont(ofSize: 13)

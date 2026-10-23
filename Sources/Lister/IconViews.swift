@@ -255,7 +255,10 @@ final class FileListView: NSView, NSTableViewDataSource, NSTableViewDelegate, Pa
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
         let view = TintedTableRowView()
         view.index = row
-        if row < items.count { view.isPreviewed = previewURLs.contains(items[row].url) }
+        if row < items.count {
+            view.isPreviewed = previewURLs.contains(items[row].url)
+            view.labelBackground = LabelRendering.background(for: items[row])
+        }
         return view
     }
 
@@ -614,15 +617,24 @@ final class IconItem: NSCollectionViewItem {
     }
 
     private func updateSelectionAppearance() {
+        let background = labelBackground ?? .clear
         selectionBackground.layer?.backgroundColor = isSelected
             ? NSColor.selectedContentBackgroundColor.withAlphaComponent(0.35).cgColor
-            : NSColor.clear.cgColor
-        label.textColor = isSelected ? .labelColor : .secondaryLabelColor
+            : background.cgColor
+        label.textColor = isSelected ? .labelColor
+            : LabelRendering.textColor(for: labelStyle, default: isHiddenItem ? .tertiaryLabelColor : .secondaryLabelColor)
     }
+
+    private var labelStyle: LabelStyle?
+    private var labelBackground: NSColor?
+    private var isHiddenItem = false
 
     func configure(item: FileItem) {
         label.stringValue = item.name
-        label.textColor = item.isHidden ? .tertiaryLabelColor : .secondaryLabelColor
+        labelStyle = LabelRendering.style(for: item)
+        labelBackground = LabelRendering.background(for: item)
+        isHiddenItem = item.isHidden
+        label.font = LabelRendering.font(.systemFont(ofSize: 11), style: labelStyle)
         icon.alphaValue = item.isHidden ? 0.5 : 1.0
         icon.image = NSWorkspace.shared.icon(forFile: item.url.path)
         shownURL = item.url

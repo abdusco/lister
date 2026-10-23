@@ -312,6 +312,7 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         for row in loaded {
             guard let view = tableView.rowView(atRow: row, makeIfNecessary: false) as? TintedTableRowView else { continue }
             view.isPreviewed = itemIndex(row: row).map { previewURLs.contains(self.items[$0].url) } ?? false
+            view.labelBackground = itemIndex(row: row).flatMap { LabelRendering.background(for: self.items[$0]) }
         }
     }
 
@@ -640,8 +641,10 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         view.identifier = identifier
         view.index = row
         view.isPreviewed = false
+        view.labelBackground = nil
         if let itemRow = itemIndex(row: row) {
             view.isPreviewed = previewURLs.contains(items[itemRow].url)
+            view.labelBackground = LabelRendering.background(for: items[itemRow])
         }
         return view
     }
@@ -658,6 +661,17 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
     func scrollToRows(_ rows: IndexSet) {
         guard let first = rows.first, let row = itemRows[first] else { return }
         tableView.scrollRowToVisible(row)
+    }
+
+    /// Test access: the name cell and row an item is drawn in.
+    func labelAppearance(named name: String) -> (cell: FileNameCell, row: TintedTableRowView)? {
+        guard let item = items.firstIndex(where: { $0.name == name }), let row = itemRows[item],
+              let rowView = tableView.rowView(atRow: row, makeIfNecessary: true) as? TintedTableRowView,
+              let column = tableView.tableColumns.firstIndex(where: { $0.identifier.rawValue == DetailsColumn.name.rawValue }),
+              let cell = tableView.view(atColumn: column, row: row, makeIfNecessary: true) as? FileNameCell else {
+            return nil
+        }
+        return (cell, rowView)
     }
 
     /// Test access: whether an item's row is showing the find preview edge.
@@ -730,7 +744,8 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         let (text, alignment) = cellText(column, item)
         cell.textField?.stringValue = text
         cell.textField?.alignment = alignment
-        cell.textField?.textColor = item.isHidden ? .tertiaryLabelColor : .secondaryLabelColor
+        cell.textField?.textColor = LabelRendering.textColor(for: LabelRendering.style(for: item),
+                                                             default: item.isHidden ? .tertiaryLabelColor : .secondaryLabelColor)
         cell.toolTip = column == .modified ? Format.relativeDate(item.modified) : nil
         return cell
     }
@@ -908,6 +923,10 @@ final class FileNameCell: NSTableCellView {
     }
 
     private var item: FileItem?
+    /// The filter labels this cell is drawn with, for checks.
+    private(set) var labelStyle: LabelStyle?
+    var nameColorForTesting: NSColor? { label.textColor }
+    var nameFontForTesting: NSFont? { label.font }
     private let renamer = InlineRenamer()
 
     /// Edits the name in place.
@@ -936,8 +955,10 @@ final class FileNameCell: NSTableCellView {
         removeAllToolTips()
         if item.isDirectory { addToolTip(NSRect(x: 0, y: 0, width: 10_000, height: 200), owner: self, userData: nil) }
         label.stringValue = item.name
-        label.textColor = item.isHidden ? .tertiaryLabelColor : .labelColor
-        label.font = .systemFont(ofSize: 12, weight: item.isDirectory ? .medium : .regular)
+        let style = LabelRendering.style(for: item)
+        labelStyle = style
+        label.textColor = LabelRendering.textColor(for: style, default: item.isHidden ? .tertiaryLabelColor : .labelColor)
+        label.font = LabelRendering.font(.systemFont(ofSize: 12, weight: item.isDirectory ? .medium : .regular), style: style)
         icon.image = FileIconProvider.icon(for: item, size: 16)
         icon.alphaValue = item.isHidden ? 0.5 : 1.0
         // Files waiting to be moved (cut) are dimmed.

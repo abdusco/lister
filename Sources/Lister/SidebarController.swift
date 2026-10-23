@@ -73,6 +73,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         outline.setDraggingSourceOperationMask(.copy, forLocal: false)
         let menu = NSMenu()
         menu.delegate = self
+        menu.autoenablesItems = false
         outline.menu = menu
         let center = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification,
@@ -382,23 +383,92 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     func menu(forRow row: Int) -> NSMenu? {
         guard row >= 0, let entry = outline.item(atRow: row) as? SidebarEntry else { return nil }
         let menu = NSMenu()
+        let exists = FileManager.default.fileExists(atPath: entry.url.path)
+        func add(_ title: String, _ symbol: String, _ action: Selector,
+                 _ object: Any? = nil, enabled: Bool = true) {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+            item.target = self
+            item.representedObject = object ?? entry.url
+            item.image = Symbol.image(symbol, size: 13)
+            item.isEnabled = enabled
+            menu.addItem(item)
+        }
+        menu.autoenablesItems = false
+
+        add("Open in New Tab", "plus.square.on.square", #selector(openInNewTabFromMenu(_:)), enabled: exists)
+        add("Open in Other Pane", "arrow.up.right.square", #selector(openInOtherPaneFromMenu(_:)), enabled: exists)
+        add("Open in New Window", "macwindow.badge.plus", #selector(openInNewWindowFromMenu(_:)), enabled: exists)
+        menu.addItem(.separator())
+        add("Reveal in Finder", "magnifyingglass", #selector(revealFromMenu(_:)), enabled: exists)
+        add("Copy Path", "doc.on.doc", #selector(copyPathFromMenu(_:)))
+
         switch entry.kind {
         case .favourite:
-            let remove = NSMenuItem(title: "Remove from Favourites",
-                                    action: #selector(removeFromMenu(_:)), keyEquivalent: "")
-            remove.target = self
-            remove.representedObject = entry.url
-            menu.addItem(remove)
-        case .volume:
-            guard let volume = VolumeEjector.ejectableVolume(entry.url) else { return nil }
-            let item = NSMenuItem(title: "Eject “\(entry.title)”", action: #selector(ejectFromMenu(_:)), keyEquivalent: "")
-            item.target = self
-            item.representedObject = volume
-            menu.addItem(item)
-        case .special:
-            return nil
+            menu.addItem(.separator())
+            add("Change Folder…", "pencil", #selector(changeFolderFromMenu(_:)))
+            add("Remove from Favourites", "trash", #selector(removeFromMenu(_:)))
+        case .volume, .special:
+            if !FavouritesModel.contains(entry.url.path, in: Preferences.shared.favourites) {
+                menu.addItem(.separator())
+                add("Add to Favourites", "star", #selector(addToFavouritesFromMenu(_:)), enabled: exists)
+            }
+            if entry.kind == .volume, let volume = VolumeEjector.ejectableVolume(entry.url) {
+                menu.addItem(.separator())
+                add("Eject “\(entry.title)”", "eject", #selector(ejectFromMenu(_:)), volume)
+            }
         }
         return menu
+    }
+
+    var onOpenInNewTab: ((URL) -> Void)?
+    var onOpenInOtherPane: ((URL) -> Void)?
+    var onOpenInNewWindow: ((URL) -> Void)?
+
+    @objc private func openInNewTabFromMenu(_ sender: NSMenuItem) {
+        if let url = sender.representedObject as? URL { onOpenInNewTab?(url) }
+    }
+
+    @objc private func openInOtherPaneFromMenu(_ sender: NSMenuItem) {
+        if let url = sender.representedObject as? URL { onOpenInOtherPane?(url) }
+    }
+
+    @objc private func openInNewWindowFromMenu(_ sender: NSMenuItem) {
+        if let url = sender.representedObject as? URL { onOpenInNewWindow?(url) }
+    }
+
+    @objc private func revealFromMenu(_ sender: NSMenuItem) {
+        if let url = sender.representedObject as? URL { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+    }
+
+    @objc private func copyPathFromMenu(_ sender: NSMenuItem) {
+        guard let url = sender.representedObject as? URL else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(url.path, forType: .string)
+    }
+
+    @objc private func addToFavouritesFromMenu(_ sender: NSMenuItem) {
+        if let url = sender.representedObject as? URL { addFavourites([url]) }
+    }
+
+    /// Points a favourite at a different folder, keeping its position.
+    @objc private func changeFolderFromMenu(_ sender: NSMenuItem) {
+        guard let old = sender.representedObject as? URL else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Choose"
+        panel.directoryURL = old.deletingLastPathComponent()
+        let apply: (NSApplication.ModalResponse) -> Void = { [weak self] response in
+            guard response == .OK, let self, let new = panel.url else { return }
+            let existing = Preferences.shared.favourites
+            guard let index = FavouritesModel.index(of: old.path, in: existing) else { return }
+            var updated = FavouritesModel.removing(old.path, from: existing)
+            updated = FavouritesModel.adding([new.path], to: updated, at: min(index, updated.count))
+            self.saveFavourites(updated)
+        }
+        if let window = view.window { panel.beginSheetModal(for: window, completionHandler: apply) }
+        else { apply(panel.runModal()) }
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {

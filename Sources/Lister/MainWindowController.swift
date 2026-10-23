@@ -233,6 +233,17 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         sidebarController.onSelect = { [weak self] url in
             self?.root.activePane.navigate(to: url)
         }
+        sidebarController.onOpenInNewTab = { [weak self] url in
+            self?.openInNewTab(url: url)
+        }
+        sidebarController.onOpenInOtherPane = { [weak self] url in
+            guard let self else { return }
+            if !self.isDualPane { self.setDualPane(true) }
+            self.otherPane(besides: self.activePaneRef).navigate(to: url)
+        }
+        sidebarController.onOpenInNewWindow = { [weak self] url in
+            self?.openWindow(navigatingTo: url)
+        }
 
         horizontal.addArrangedSubview(sidebarContainer)
         horizontal.addArrangedSubview(splitView)
