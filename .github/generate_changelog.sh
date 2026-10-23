@@ -27,14 +27,17 @@ label_for() {
 }
 
 commits=$(git log ${range} --reverse --pretty='format:%s')
-known_pattern="^(feat|fix|refactor|perf|docs|test|ci|build|chore): "
+# Matches "type: ", "type(scope): " and the breaking-change "!" form.
+prefix='(\([^)]*\))?!?: '
+known_pattern="^(feat|fix|refactor|perf|docs|test|ci|build|chore)${prefix}"
 
 first_section=1
 for type in $types other; do
   if [ "$type" = "other" ]; then
     entries=$(printf '%s\n' "$commits" | grep -v -E "$known_pattern" | sed 's/^/- /' || true)
   else
-    entries=$(printf '%s\n' "$commits" | grep -E "^${type}: " | sed -E "s/^${type}: /- /" || true)
+    entries=$(printf '%s\n' "$commits" | grep -E "^${type}${prefix}" \
+      | sed -E -e "s/^${type}\(([^)]*)\)!?: /- **\1:** /" -e "s/^${type}!?: /- /" || true)
   fi
 
   [ -z "$entries" ] && continue
