@@ -106,6 +106,7 @@ enum AppMenu {
         menu.addItem(.separator())
 
         menu.addItem(entry("Close Tab", #selector(FileCommandActions.closeTab(_:)), "w"))
+        menu.addItem(entry("Reopen Closed Tab", #selector(FileCommandActions.reopenClosedTab(_:)), "t", [.command, .shift]))
         menu.addItem(entry("Close Window", #selector(NSWindow.performClose(_:)), "w", [.command, .shift]))
 
         item.submenu = menu
@@ -254,7 +255,7 @@ enum AppMenu {
         menu.addItem(entry("Filter Selection…", #selector(FileCommandActions.focusFilter(_:)), ""))
         menu.addItem(entry("Toggle Folder Sizes", #selector(FileCommandActions.toggleFolderSizes(_:)), ""))
         menu.addItem(.separator())
-        menu.addItem(entry("Show in Terminal", #selector(FileCommandActions.openInTerminal(_:)), "t", [.command, .shift]))
+        menu.addItem(entry("Show in Terminal", #selector(FileCommandActions.openInTerminal(_:)), "t", [.command, .option]))
         menu.addItem(.separator())
         menu.addItem(entry("Preferences…", Selector(("showPreferences:")), ""))
 

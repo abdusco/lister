@@ -13,6 +13,7 @@ import ListerCore
     func newFolder(_ sender: Any?)
     func newTab(_ sender: Any?)
     func closeTab(_ sender: Any?)
+    func reopenClosedTab(_ sender: Any?)
 
     func openSelection(_ sender: Any?)
     func openSelectionInNewTab(_ sender: Any?)
@@ -130,6 +131,9 @@ extension MainWindowController: NSMenuItemValidation {
         if item.action == #selector(FileCommandActions.closeTab(_:)) {
             return canCloseCurrentTab
         }
+        if item.action == #selector(FileCommandActions.reopenClosedTab(_:)) {
+            return canReopenClosedTab
+        }
         if item.action == Selector(("undo:")) {
             item.title = fileUndo.manager.undoMenuItemTitle
             return fileUndo.manager.canUndo && JobQueue.shared.jobs.isEmpty
@@ -174,6 +178,10 @@ extension MainWindowController: FileCommandActions {
 
     @objc func closeTab(_ sender: Any?) {
         closeCurrentTab()
+    }
+
+    @objc func reopenClosedTab(_ sender: Any?) {
+        reopenLastClosedTab()
     }
 
     // MARK: Opening
@@ -422,6 +430,7 @@ final class CommandFallback: NSResponder, FileCommandActions {
     @objc func newFolder(_ sender: Any?) {}
     @objc func newTab(_ sender: Any?) {}
     @objc func closeTab(_ sender: Any?) {}
+    @objc func reopenClosedTab(_ sender: Any?) {}
     @objc func openSelection(_ sender: Any?) {}
     @objc func openSelectionInNewTab(_ sender: Any?) {}
     @objc func openWith(_ sender: Any?) {}

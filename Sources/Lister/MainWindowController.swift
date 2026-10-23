@@ -30,6 +30,8 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
     /// Per-pane tab stacks mirroring Opus's tab bar.
     private var leftTabs: [PaneView.TabState] = []
     private var rightTabs: [PaneView.TabState] = []
+    /// Most recent last; Reopen Closed Tab pops from the end.
+    private var closedTabs: [(left: Bool, index: Int, state: PaneView.TabState)] = []
     private var leftTabIndex = 0
     private var rightTabIndex = 0
 
@@ -421,6 +423,35 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         closeTab(in: activePaneRef, index: activePaneRef === leftPane ? leftTabIndex : rightTabIndex)
     }
 
+    var canReopenClosedTab: Bool { !closedTabs.isEmpty }
+
+    /// Puts the last closed tab back where it was. If closing it collapsed
+    /// its pane, the window returns to dual pane.
+    func reopenLastClosedTab() {
+        guard let entry = closedTabs.popLast() else { return }
+        let pane: PaneView = entry.left ? leftPane : rightPane
+        let paneHidden = !isDualPane && pane !== activePaneRef
+        if !paneHidden { saveTab(in: pane) }
+        var tabs = entry.left ? leftTabs : rightTabs
+        let index = min(entry.index, tabs.count)
+        tabs.insert(entry.state, at: index)
+        if entry.left {
+            leftTabs = tabs
+            leftTabIndex = index
+        } else {
+            rightTabs = tabs
+            rightTabIndex = index
+        }
+        pane.restoreTab(entry.state)
+        if paneHidden {
+            setDualPane(true, remember: true, newSource: true)
+        } else {
+            makeSource(pane)
+            refreshTabs()
+        }
+        resetNavigationLockSync()
+    }
+
     func cycleTab() {
         let left = activePaneRef === leftPane
         let count = left ? leftTabs.count : rightTabs.count
@@ -476,6 +507,10 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         var tabs = left ? leftTabs : rightTabs
         guard tabs.indices.contains(index) else { return }
         guard tabs[index].lock == .unlocked else { return }
+        if tabs.count > 1 || isDualPane {
+            closedTabs.append((left, index, tabs[index]))
+            if closedTabs.count > 20 { closedTabs.removeFirst() }
+        }
         if tabs.count == 1 {
             guard isDualPane else { return }
             setDualPane(false, closing: left ? "left" : "right")

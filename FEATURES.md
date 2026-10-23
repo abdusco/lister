@@ -24,6 +24,8 @@ Turn it on with **View → Navigation Lock** (only available in dual pane).
 ### Folder tabs
 Each pane has its own tabs. **Cmd-T** opens a new tab, **Cmd-W** closes one,
 **Ctrl-Tab** moves to the next.
+**Shift-Cmd-T** reopens the last closed tab in the pane it came from; if
+closing it had switched to a single pane, the second pane comes back too.
 Right-click a tab for **New Tab**, **Duplicate Tab**, **Close Tab** and
 **Lock Tab**. Closing a pane's last tab switches to a single pane.
 
@@ -416,7 +418,7 @@ typing.
 | **Cmd-O** / **Option-Cmd-O** | Open / open in a new tab |
 | **Option-Shift-Cmd-O** | Open With… |
 | **Shift-Cmd-R** | Reveal in Finder |
-| **Shift-Cmd-T** | Open the folder in Terminal |
+| **Option-Cmd-T** | Open the folder in Terminal |
 | **Cmd-Z** / **Shift-Cmd-Z** | Undo / redo the last file operation |
 
 *Example:* select three photos, press **F5**, and they are copied into the
@@ -460,6 +462,7 @@ icons; Lister remembers both for that folder next time.
 | **Cmd-N** | New window |
 | **Cmd-T** | New tab |
 | **Cmd-W** / **Shift-Cmd-W** | Close tab / close window |
+| **Shift-Cmd-T** | Reopen closed tab |
 | **Shift-Cmd-P** | Command palette |
 | **Shift-Cmd-L** | Run Function |
 | **Cmd-F** | Find Files |

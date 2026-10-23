@@ -230,6 +230,8 @@ echo "$output"
 check "Command-W protects the last visible tab and window" \
       $'ok\tClose Tab on the last tab keeps the window'
 check "last tab closes its pane" $'ok\tclosing the last tab collapses its pane'
+check "reopen restores pane" $'ok\tReopen Closed Tab restores the collapsed pane'
+check "reopen restores tab" $'ok\tReopen Closed Tab restores a tab in its pane'
 check "reopened pane clones tab state" $'ok\tthe reopened tab clones the current tab state'
 check "inactive last tab closes its pane" $'ok\tclosing an inactive pane\x27s last tab keeps the source pane'
 

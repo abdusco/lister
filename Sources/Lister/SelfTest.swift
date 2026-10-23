@@ -1891,6 +1891,18 @@ enum SelfTest {
               "closing the last tab collapses its pane")
         check(controller.paneDividerCount == 0 && closed.view.superview?.superview == nil,
               "closing the last tab removes the pane and divider")
+        let closedURL = closed.directoryURL
+        _ = NSApp.sendAction(#selector(FileCommandActions.reopenClosedTab(_:)), to: controller, from: nil)
+        check(controller.isDualPane && controller.paneDividerCount == 1 && controller.activePaneRef === closed
+              && closed.directoryURL == closedURL && controller.activeTabCount == 1,
+              "Reopen Closed Tab restores the collapsed pane")
+        controller.newTabInActivePane()
+        controller.closeCurrentTab()
+        controller.reopenLastClosedTab()
+        check(controller.activeTabCount == 2 && controller.isDualPane, "Reopen Closed Tab restores a tab in its pane")
+        controller.closeCurrentTab()
+        _ = NSApp.sendAction(#selector(FileCommandActions.closeTab(_:)), to: controller, from: nil)
+        check(!controller.isDualPane && controller.activePaneRef === remaining, "the pane collapses again")
         controller.closeCurrentTab()
         check(controller.activeTabCount == 1 && controller.window?.isVisible == true,
               "Close Tab on the last tab keeps the window")
