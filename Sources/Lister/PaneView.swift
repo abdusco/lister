@@ -745,6 +745,8 @@ final class PaneView: NSViewController {
         }
     }
 
+    private var appliedListingURL: URL?
+
     private func applyListing() {
         guard let listing else { return }
         // A rebuilt table would destroy the open editor; the rename's own
@@ -774,7 +776,19 @@ final class PaneView: NSViewController {
         // The table keeps row indexes across an in-place update, so without an
         // explicit selection, rows that took the place of deleted items would
         // stay highlighted. Carry the selection over by path instead.
-        if pendingSelection == nil { pendingSelection = Set(selectedItems.map(\.url)) }
+        // When every selected item disappears from the same folder (a delete
+        // or move), the cursor stays at the old row instead of jumping to the
+        // top on the next arrow key.
+        var fallbackRow: Int?
+        if pendingSelection == nil {
+            let selected = selectedItems
+            pendingSelection = Set(selected.map(\.url))
+            if appliedListingURL == currentURL, let first = selected.first {
+                let previous = allItems.map { $0.url.standardizedFileURL.path }
+                fallbackRow = previous.firstIndex(of: first.url.standardizedFileURL.path)
+            }
+        }
+        appliedListingURL = currentURL
         startFolderSizing(for: items)
         syncCheckboxSettings()
         detailsView.setExpansion(enabled: expansionOn, expanded: expandedFolders, depths: depths)
@@ -788,8 +802,12 @@ final class PaneView: NSViewController {
             // from a listing and often not when it was built by hand.
             let wanted = Set(selection.map { $0.standardizedFileURL.path })
             let shown = viewMode == .details ? detailItems : items
-            selectRows(wanted.isEmpty ? IndexSet()
-                : IndexSet(shown.indices.filter { wanted.contains(shown[$0].url.standardizedFileURL.path) }))
+            var rows = wanted.isEmpty ? IndexSet()
+                : IndexSet(shown.indices.filter { wanted.contains(shown[$0].url.standardizedFileURL.path) })
+            if rows.isEmpty, let row = fallbackRow, !shown.isEmpty {
+                rows = IndexSet(integer: min(row, shown.count - 1))
+            }
+            selectRows(rows)
         }
         startPendingRename()
         advanceBatchInlineIfReady()
