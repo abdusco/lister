@@ -770,6 +770,10 @@ final class PaneView: NSViewController {
         if expansionOn, !expandedFolders.isEmpty {
             (detailItems, depths) = expanding(items)
         }
+        // The table keeps row indexes across an in-place update, so without an
+        // explicit selection, rows that took the place of deleted items would
+        // stay highlighted. Carry the selection over by path instead.
+        if pendingSelection == nil { pendingSelection = Set(selectedItems.map(\.url)) }
         startFolderSizing(for: items)
         syncCheckboxSettings()
         detailsView.setExpansion(enabled: expansionOn, expanded: expandedFolders, depths: depths)
