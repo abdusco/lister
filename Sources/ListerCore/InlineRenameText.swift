@@ -81,7 +81,7 @@ public enum InlineRenameText {
         case .capitalizeFirst:
             guard let first = name.firstIndex(where: { $0.isLetter }) else { return name }
             let head = name[..<first], rest = name[name.index(after: first)...]
-            return head + String(name[first]).uppercased() + rest.lowercased()
+            return String(head) + String(name[first]).uppercased() + rest.lowercased()
         }
     }
 
