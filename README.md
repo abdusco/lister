@@ -1,3 +1,5 @@
+<p align="center"><img src="Resources/AppIcon.svg" alt="Lister icon" width="256"></p>
+
 # Lister
 
 A macOS file manager built in the idiom of [Directory Opus](https://www.gpsoft.com.au/):
