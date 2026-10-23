@@ -1,0 +1,82 @@
+name: Build and release
+
+on:
+  push:
+    branches: [master]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build (${{ matrix.arch }})
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x86_64]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Import signing certificate
+        env:
+          SIGNING_P12_BASE64: ${{ secrets.LISTER_SIGNING_P12_BASE64 }}
+          SIGNING_P12_PASSWORD: ${{ secrets.LISTER_SIGNING_P12_PASSWORD }}
+        run: |
+          if [[ -z "$SIGNING_P12_BASE64" ]]; then
+            echo "::warning::LISTER_SIGNING_P12_BASE64 is not set; building with an ad-hoc signature"
+            exit 0
+          fi
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(uuidgen)"
+          echo "$SIGNING_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/signing.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/signing.p12" -k "$KEYCHAIN" \
+            -P "$SIGNING_P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s \
+            -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/signing.p12"
+
+      - name: Build
+        env:
+          LISTER_ARCH: ${{ matrix.arch }}
+          LISTER_SIGN_IDENTITY: ${{ secrets.LISTER_SIGN_IDENTITY }}
+        run: ./build.sh
+
+      - name: Check architecture
+        run: lipo -archs build/Lister.app/Contents/MacOS/Lister | grep -qx "${{ matrix.arch }}"
+
+      - name: Package
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent build/Lister.app \
+            "Lister-${{ matrix.arch }}.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lister-${{ matrix.arch }}
+          path: Lister-${{ matrix.arch }}.zip
+
+      - name: Remove signing keychain
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" Lister-arm64.zip Lister-x86_64.zip \
+            --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes

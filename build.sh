@@ -16,8 +16,8 @@ MOD="$BUILD/module"
 BIN="$APP/Contents/MacOS/Lister"
 
 # Deployment target: keep it a couple of majors below the installed SDK so the
-# app runs on a normal modern Mac.
-TARGET="arm64-apple-macos14.0"
+# app runs on a normal modern Mac. Set LISTER_ARCH=x86_64 for an Intel build.
+TARGET="${LISTER_ARCH:-arm64}-apple-macos14.0"
 SDK="$(xcrun --show-sdk-path)"
 
 if [[ "${1:-build}" == "clean" ]]; then
