@@ -25,9 +25,14 @@ enum FileClipboard {
         pasteboard.clearContents()
         pasteboard.writeObjects(urls as [NSURL])
         pasteboard.setString(urls.map(\.path).joined(separator: "\n"), forType: .string)
+        let wasCut = cut
         cut = asCut ? Set(urls.map { $0.standardizedFileURL.path }) : []
         cutChangeCount = pasteboard.changeCount
-        NotificationCenter.default.post(name: .fileClipboardChanged, object: nil)
+        // Only the cut dimming depends on the clipboard; a plain copy leaves
+        // every row as it was, so skip the redraw.
+        if cut != wasCut {
+            NotificationCenter.default.post(name: .fileClipboardChanged, object: nil)
+        }
     }
 
     /// The files on the pasteboard, and whether the paste should move them.
