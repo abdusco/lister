@@ -725,11 +725,11 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
             return cell
         }
 
-        let cell: NSTableCellView
-        if let reused = tableView.makeView(withIdentifier: identifier, owner: self) as? NSTableCellView {
+        let cell: DetailTextCell
+        if let reused = tableView.makeView(withIdentifier: identifier, owner: self) as? DetailTextCell {
             cell = reused
         } else {
-            cell = NSTableCellView()
+            cell = DetailTextCell()
             cell.identifier = identifier
             let label = NSTextField(labelWithString: "")
             label.translatesAutoresizingMaskIntoConstraints = false
@@ -748,12 +748,28 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         cell.textField?.stringValue = text
         cell.textField?.font = .systemFont(ofSize: Zoom.size(11))
         cell.textField?.alignment = alignment
-        cell.textField?.textColor = LabelRendering.textColor(for: LabelRendering.style(for: item),
-                                                             default: item.isHidden ? .tertiaryLabelColor : .secondaryLabelColor)
+        cell.normalTextColor = LabelRendering.textColor(for: LabelRendering.style(for: item),
+                                                        default: item.isHidden ? .tertiaryLabelColor : .secondaryLabelColor)
         cell.toolTip = column == .modified ? Format.relativeDate(item.modified) : nil
         return cell
     }
 
+}
+
+/// A plain Details column cell whose label colour gives way to the selected
+/// text colour on a focused selection.
+final class DetailTextCell: NSTableCellView {
+    var normalTextColor: NSColor = .secondaryLabelColor {
+        didSet { applyTextColor() }
+    }
+
+    override var backgroundStyle: NSView.BackgroundStyle {
+        didSet { applyTextColor() }
+    }
+
+    private func applyTextColor() {
+        textField?.textColor = backgroundStyle == .emphasized ? .alternateSelectedControlTextColor : normalTextColor
+    }
 }
 
 /// A group's header row: chevron, title and item count. Clicking the chevron
@@ -930,6 +946,17 @@ final class FileNameCell: NSTableCellView {
     }
 
     private var item: FileItem?
+    private var normalTextColor: NSColor = .labelColor
+
+    /// On a focused selection the label's colour gives way to the selected
+    /// text colour so names stay readable; bold and italic stay.
+    override var backgroundStyle: NSView.BackgroundStyle {
+        didSet { applyTextColor() }
+    }
+
+    private func applyTextColor() {
+        label.textColor = backgroundStyle == .emphasized ? .alternateSelectedControlTextColor : normalTextColor
+    }
     /// The filter labels this cell is drawn with, for checks.
     private(set) var labelStyle: LabelStyle?
     var nameColorForTesting: NSColor? { label.textColor }
@@ -964,7 +991,8 @@ final class FileNameCell: NSTableCellView {
         label.stringValue = item.name
         let style = LabelRendering.style(for: item)
         labelStyle = style
-        label.textColor = LabelRendering.textColor(for: style, default: item.isHidden ? .tertiaryLabelColor : .labelColor)
+        normalTextColor = LabelRendering.textColor(for: style, default: item.isHidden ? .tertiaryLabelColor : .labelColor)
+        applyTextColor()
         label.font = LabelRendering.font(.systemFont(ofSize: Zoom.size(12), weight: item.isDirectory ? .medium : .regular), style: style)
         let iconSize = Zoom.size(16)
         iconWidth.constant = iconSize

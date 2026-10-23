@@ -36,6 +36,17 @@ extension SelfTest {
         check(!isRecent("old.txt") && details.labelAppearance(named: "old.txt")?.cell.labelStyle == nil,
               "an older file is left alone")
 
+        if let cell = details.labelAppearance(named: "fresh.txt")?.cell {
+            cell.backgroundStyle = .emphasized
+            let selectedColor = cell.nameColorForTesting
+            let selectedBold = cell.nameFontForTesting?.fontDescriptor.symbolicTraits.contains(.bold) == true
+            cell.backgroundStyle = .normal
+            check(selectedColor == .alternateSelectedControlTextColor && selectedBold && isRecent("fresh.txt"),
+                  "a focused selection draws a labelled name in selected text, still bold")
+        } else {
+            check(false, "a focused selection draws a labelled name in selected text, still bold")
+        }
+
         var book = Preferences.shared.labels
         book.assignments.append(LabelAssignment(name: "Old text", label: "Highlight",
                                                 filter: LabelFilter(namePattern: "old.*")))
