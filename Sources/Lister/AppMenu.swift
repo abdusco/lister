@@ -125,8 +125,8 @@ enum AppMenu {
         menu.addItem(.separator())
         menu.addItem(entry("Select All", #selector(FileCommandActions.selectAll(_:)), "a"))
         menu.addItem(entry("Invert Selection", #selector(FileCommandActions.invertSelection(_:)), "a", [.command, .option]))
-        menu.addItem(entry("Select by Pattern…", #selector(FileCommandActions.selectByPattern(_:)), "=", [.command]))
-        menu.addItem(entry("Deselect by Pattern…", #selector(FileCommandActions.deselectByPattern(_:)), "-", [.command]))
+        menu.addItem(entry("Select by Pattern…", #selector(FileCommandActions.selectByPattern(_:)), "=", [.option]))
+        menu.addItem(entry("Deselect by Pattern…", #selector(FileCommandActions.deselectByPattern(_:)), "-", [.option]))
         menu.addItem(entry("Selection to Checkboxes", #selector(FileCommandActions.selectionToCheckboxes(_:)), ""))
         menu.addItem(entry("Checkboxes to Selection", #selector(FileCommandActions.checkboxesToSelection(_:)), ""))
         menu.addItem(.separator())
@@ -191,6 +191,11 @@ enum AppMenu {
         flat.submenu = flatMenu
         menu.addItem(flat)
         menu.addItem(entry("Refresh", #selector(FileCommandActions.refresh(_:)), "r"))
+        menu.addItem(.separator())
+
+        menu.addItem(entry("Zoom In", #selector(FileCommandActions.zoomIn(_:)), "="))
+        menu.addItem(entry("Zoom Out", #selector(FileCommandActions.zoomOut(_:)), "-"))
+        menu.addItem(entry("Actual Size", #selector(FileCommandActions.zoomReset(_:)), "0"))
         menu.addItem(.separator())
 
         menu.addItem(entry("Show Sidebar", #selector(FileCommandActions.toggleSidebar(_:)), "s", [.command, .option]))

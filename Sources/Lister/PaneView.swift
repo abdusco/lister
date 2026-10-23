@@ -428,6 +428,14 @@ final class PaneView: NSViewController {
                 self?.columnsView.refreshAppearance()
             }
         }
+        NotificationCenter.default.addObserver(forName: .displayZoomChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.detailsView.refreshAppearance()
+                self?.listView.refreshAppearance()
+                self?.iconsView.refreshAppearance()
+                self?.columnsView.refreshAppearance()
+            }
+        }
     }
 
     /// The selection changed in one of the file displays, which the status bar

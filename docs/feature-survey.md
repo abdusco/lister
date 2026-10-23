@@ -37,7 +37,7 @@ not started. "Mac idiom" notes where the port should not copy Windows.
 | Favorites, SmartFavorites, recent/history lists | part   | favourites in the sidebar: drop folders on it to add, drag rows to reorder, Delete or the context menu to remove, and each row shows the folder's own (including custom) icon; a persisted Go ▸ Recent Folders menu; SmartFavorites, branches, separators/headings, hotkeys and richer history lists remain todo |
 | Paired folders, aliases, home folder            | part   | home folder and Opus path aliases work; paired folders (`navigation__paired_folders`) remain todo |
 | Drive buttons and lists                         | part   | volumes in the sidebar                                                                   |
-| View modes (details, list, icons)               | part   | `view_modes` also has thumbnails, tiles, power mode                                      |
+| View modes (details, list, icons)               | part   | `view_modes` also has thumbnails, tiles, power mode. View ▸ Zoom In/Out/Actual Size (⌘= ⌘- ⌘0) scales text, rows, icons and tiles in every mode, saved across launches |
 | Filter bar                                      | part   | options, file types, hide files/folders, evaluator expressions, saved filters and `?name` quick filters done; a full filter builder is todo |
 | Find-as-you-type                                | done   | `find-as-you-type_field`; find, `:` name select and `#` range modes. Matches preview with a left edge and leave the old selection intact until Return; Shift-Return adds and Option-Shift-Return removes |
 | Viewer pane                                     | todo   | Quick Look is the Mac idiom; an in-window pane is todo                                   |

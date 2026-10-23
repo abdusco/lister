@@ -1225,6 +1225,17 @@ do {
                "filter: the expression reference documents exactly the evaluator's values")
 }
 
+// MARK: - Display zoom
+
+do {
+    checkEqual(DisplayZoom.larger(than: 1), 1.125, "zoom: larger steps up")
+    checkEqual(DisplayZoom.smaller(than: 1), 0.875, "zoom: smaller steps down")
+    checkEqual(DisplayZoom.larger(than: 2), 2, "zoom: larger stops at the top")
+    checkEqual(DisplayZoom.smaller(than: 0.75), 0.75, "zoom: smaller stops at the bottom")
+    checkEqual(DisplayZoom.clamp(1.3), 1.25, "zoom: odd values snap to the nearest step")
+    checkEqual(DisplayZoom.larger(than: 1.3), 1.5, "zoom: stepping from an odd value moves one step")
+}
+
 // MARK: - Finder tags
 
 do {

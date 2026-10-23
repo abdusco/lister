@@ -489,6 +489,18 @@ check "label within" $'ok\tthe within interval can be edited'
 check "label narrow" $'ok\tnarrowing the interval redraws the listing without the label'
 check "label reset" $'ok\tswitching the filter off removes the label'
 
+zoomfix="$(mktemp -d)"
+echo x > "$zoomfix/fresh.txt"
+output="$("$BIN" --function "Go $zoomfix" --verify-zoom --settle 0.6 2>/dev/null)"
+echo "$output"
+check "zoom keys" $'ok\tzoom is on ⌘= ⌘- ⌘0'
+check "pattern keys" $'ok\tselect and deselect by pattern are on ⌥= ⌥-'
+check "zoom in" $'ok\tzoom in steps the saved zoom'
+check "zoom rows" $'ok\tzooming in makes rows taller'
+check "zoom names" $'ok\tzooming in makes names larger'
+check "zoom out" $'ok\tzoom out steps back'
+check "zoom reset" $'ok\tactual size restores the standard rows'
+
 hkfix="$(mktemp -d)"
 output="$("$BIN" --verify-form-tabbing --settle 0.3 2>/dev/null)"
 echo "$output"

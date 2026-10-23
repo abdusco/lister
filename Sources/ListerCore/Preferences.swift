@@ -70,6 +70,7 @@ public final class Preferences {
         static let recentFolders = "lister.recentFolders"
         static let checkboxModeExit = "lister.checkboxModeExit"
         static let commandUsage = "lister.commandUsage"
+        static let displayZoom = "lister.displayZoom"
     }
 
     private func register() {
@@ -284,6 +285,13 @@ public final class Preferences {
     public var splitFraction: Double {
         get { defaults.double(forKey: Key.splitFraction) }
         set { defaults.set(newValue, forKey: Key.splitFraction) }
+    }
+
+    /// The file display's zoom, one of `DisplayZoom.steps`.
+    public var displayZoom: Double {
+        get { defaults.object(forKey: Key.displayZoom) == nil ? DisplayZoom.standard
+              : DisplayZoom.clamp(defaults.double(forKey: Key.displayZoom)) }
+        set { defaults.set(DisplayZoom.clamp(newValue), forKey: Key.displayZoom) }
     }
 
     public var calculateFolderSizes: Bool {

@@ -37,7 +37,7 @@ final class FileColumnsView: NSView, PaneActivating {
             column.resizingMask = .autoresizingMask
             table.addTableColumn(column)
             table.headerView = nil
-            table.rowHeight = 22
+            table.rowHeight = Zoom.size(22)
             table.allowsMultipleSelection = true
             table.usesAlternatingRowBackgroundColors = false
             table.backgroundColor = .clear
@@ -251,6 +251,7 @@ final class FileColumnsView: NSView, PaneActivating {
     func refreshAppearance() {
         for column in columns {
             let selection = column.table.selectedRowIndexes
+            column.table.rowHeight = Zoom.size(22)
             column.table.reloadData()
             column.table.selectRowIndexes(selection, byExtendingSelection: false)
         }

@@ -169,7 +169,7 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         tableView.allowsColumnResizing = true
         tableView.usesAlternatingRowBackgroundColors = false
         tableView.backgroundColor = .clear
-        tableView.rowHeight = 20
+        tableView.rowHeight = Zoom.size(20)
         tableView.usesAutomaticRowHeights = false
         tableView.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
         tableView.setDraggingSourceOperationMask(.copy, forLocal: true)
@@ -211,6 +211,7 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
     /// Redraws the rows, keeping the selection.
     func refreshAppearance() {
         let selection = tableView.selectedRowIndexes
+        tableView.rowHeight = Zoom.size(20)
         tableView.reloadData()
         tableView.selectRowIndexes(selection, byExtendingSelection: false)
     }
@@ -498,8 +499,8 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
     /// (double-clicking the divider after it in the header).
     func fitColumn(_ tableColumn: NSTableColumn) {
         guard let column = DetailsColumn(rawValue: tableColumn.identifier.rawValue) else { return }
-        let bodyFont = NSFont.systemFont(ofSize: column == .name ? 12 : 11)
-        let boldFont = NSFont.systemFont(ofSize: 12, weight: .medium)
+        let bodyFont = NSFont.systemFont(ofSize: Zoom.size(column == .name ? 12 : 11))
+        let boldFont = NSFont.systemFont(ofSize: Zoom.size(12), weight: .medium)
         var widest: CGFloat = 0
         for item in items {
             let font = column == .name && item.isDirectory ? boldFont : bodyFont
@@ -507,7 +508,7 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
             widest = max(widest, width)
         }
         // Cell padding: 4 each side, or icon (3 + 16 + 5) and 4 for names.
-        let padding: CGFloat = column == .name ? 28 : 8
+        let padding: CGFloat = column == .name ? 12 + Zoom.size(16) : 8
         let title = (tableColumn.title as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 11, weight: .medium)]).width + 24
         let target = max(widest + padding + 2, title)
         tableColumn.width = min(max(target.rounded(.up), tableColumn.minWidth), 700)
@@ -664,6 +665,8 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
     }
 
     /// Test access: the name cell and row an item is drawn in.
+    var rowHeightForTesting: CGFloat { tableView.rowHeight }
+
     func labelAppearance(named name: String) -> (cell: FileNameCell, row: TintedTableRowView)? {
         guard let item = items.firstIndex(where: { $0.name == name }), let row = itemRows[item],
               let rowView = tableView.rowView(atRow: row, makeIfNecessary: true) as? TintedTableRowView,
@@ -743,6 +746,7 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
 
         let (text, alignment) = cellText(column, item)
         cell.textField?.stringValue = text
+        cell.textField?.font = .systemFont(ofSize: Zoom.size(11))
         cell.textField?.alignment = alignment
         cell.textField?.textColor = LabelRendering.textColor(for: LabelRendering.style(for: item),
                                                              default: item.isHidden ? .tertiaryLabelColor : .secondaryLabelColor)
@@ -785,6 +789,7 @@ final class GroupHeaderView: NSTableCellView {
     required init?(coder: NSCoder) { fatalError("not used") }
 
     func configure(title: String, count: Int, collapsed: Bool) {
+        label.font = .systemFont(ofSize: Zoom.size(12), weight: .semibold)
         label.stringValue = "\(title) (\(count))"
         chevron.image = Symbol.image(collapsed ? "chevron.right" : "chevron.down", size: 10)
         chevron.setAccessibilityLabel(collapsed ? "Expand group" : "Collapse group")
@@ -853,8 +858,8 @@ final class FileNameCell: NSTableCellView {
 
             iconLeading,
             icon.centerYAnchor.constraint(equalTo: centerYAnchor),
-            icon.widthAnchor.constraint(equalToConstant: 16),
-            icon.heightAnchor.constraint(equalToConstant: 16),
+            iconWidth,
+            iconHeight,
 
             label.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 5),
             label.trailingAnchor.constraint(lessThanOrEqualTo: dots.leadingAnchor, constant: -4),
@@ -869,6 +874,8 @@ final class FileNameCell: NSTableCellView {
     private let disclosure = NSButton()
     private let checkButton = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     private let dots = TagDotsView()
+    private lazy var iconWidth = icon.widthAnchor.constraint(equalToConstant: 16)
+    private lazy var iconHeight = icon.heightAnchor.constraint(equalToConstant: 16)
     private var iconLeading: NSLayoutConstraint!
     private var disclosureLeading: NSLayoutConstraint!
     private var checkboxLeading: NSLayoutConstraint!
@@ -958,8 +965,11 @@ final class FileNameCell: NSTableCellView {
         let style = LabelRendering.style(for: item)
         labelStyle = style
         label.textColor = LabelRendering.textColor(for: style, default: item.isHidden ? .tertiaryLabelColor : .labelColor)
-        label.font = LabelRendering.font(.systemFont(ofSize: 12, weight: item.isDirectory ? .medium : .regular), style: style)
-        icon.image = FileIconProvider.icon(for: item, size: 16)
+        label.font = LabelRendering.font(.systemFont(ofSize: Zoom.size(12), weight: item.isDirectory ? .medium : .regular), style: style)
+        let iconSize = Zoom.size(16)
+        iconWidth.constant = iconSize
+        iconHeight.constant = iconSize
+        icon.image = FileIconProvider.icon(for: item, size: iconSize)
         icon.alphaValue = item.isHidden ? 0.5 : 1.0
         // Files waiting to be moved (cut) are dimmed.
         alphaValue = FileClipboard.isCut(item.url) ? 0.4 : 1.0

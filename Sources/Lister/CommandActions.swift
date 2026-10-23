@@ -34,6 +34,9 @@ import ListerCore
     func invertSelection(_ sender: Any?)
     func selectByPattern(_ sender: Any?)
     func deselectByPattern(_ sender: Any?)
+    func zoomIn(_ sender: Any?)
+    func zoomOut(_ sender: Any?)
+    func zoomReset(_ sender: Any?)
     func selectUnmatched(_ sender: Any?)
     func selectNewer(_ sender: Any?)
     func selectDuplicates(_ sender: Any?)
@@ -114,6 +117,15 @@ extension MainWindowController: NSMenuItemValidation {
         if item.action == #selector(FileCommandActions.goToOtherPane(_:)), InlineRenamer.isRenaming {
             return false
         }
+        // ⌥= and ⌥- type ≠ and – while a name is being edited.
+        if item.action == #selector(FileCommandActions.selectByPattern(_:))
+            || item.action == #selector(FileCommandActions.deselectByPattern(_:)), InlineRenamer.isRenaming {
+            return false
+        }
+        let zoom = Preferences.shared.displayZoom
+        if item.action == #selector(FileCommandActions.zoomIn(_:)) { return zoom < DisplayZoom.steps.last! }
+        if item.action == #selector(FileCommandActions.zoomOut(_:)) { return zoom > DisplayZoom.steps.first! }
+        if item.action == #selector(FileCommandActions.zoomReset(_:)) { return zoom != DisplayZoom.standard }
         if item.action == #selector(FileCommandActions.closeTab(_:)) {
             return canCloseCurrentTab
         }
@@ -224,6 +236,9 @@ extension MainWindowController: FileCommandActions {
     @objc func invertSelection(_ sender: Any?) { activePaneRef.invertSelection() }
     @objc func selectByPattern(_ sender: Any?) { activePaneRef.promptSelectPattern(.add) }
     @objc func deselectByPattern(_ sender: Any?) { activePaneRef.promptSelectPattern(.remove) }
+    @objc func zoomIn(_ sender: Any?) { Zoom.set(DisplayZoom.larger(than: Preferences.shared.displayZoom)) }
+    @objc func zoomOut(_ sender: Any?) { Zoom.set(DisplayZoom.smaller(than: Preferences.shared.displayZoom)) }
+    @objc func zoomReset(_ sender: Any?) { Zoom.set(DisplayZoom.standard) }
     @objc func selectUnmatched(_ sender: Any?) { activePaneRef.selectComparing(.unmatched) }
     @objc func selectNewer(_ sender: Any?) { activePaneRef.selectComparing(.newer) }
     @objc func selectDuplicates(_ sender: Any?) { activePaneRef.selectDuplicates() }
@@ -422,6 +437,9 @@ final class CommandFallback: NSResponder, FileCommandActions {
     @objc func invertSelection(_ sender: Any?) {}
     @objc func selectByPattern(_ sender: Any?) {}
     @objc func deselectByPattern(_ sender: Any?) {}
+    @objc func zoomIn(_ sender: Any?) {}
+    @objc func zoomOut(_ sender: Any?) {}
+    @objc func zoomReset(_ sender: Any?) {}
     @objc func selectUnmatched(_ sender: Any?) {}
     @objc func selectNewer(_ sender: Any?) {}
     @objc func selectDuplicates(_ sender: Any?) {}

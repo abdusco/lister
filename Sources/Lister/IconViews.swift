@@ -117,7 +117,7 @@ final class FileListView: NSView, NSTableViewDataSource, NSTableViewDelegate, Pa
         column.resizingMask = .autoresizingMask
         tableView.addTableColumn(column)
         tableView.headerView = nil
-        tableView.rowHeight = 18
+        tableView.rowHeight = Zoom.size(18)
         tableView.dataSource = self
         tableView.delegate = self
         tableView.allowsMultipleSelection = true
@@ -150,6 +150,7 @@ final class FileListView: NSView, NSTableViewDataSource, NSTableViewDelegate, Pa
 
     func refreshAppearance() {
         let selection = tableView.selectedRowIndexes
+        tableView.rowHeight = Zoom.size(18)
         tableView.reloadData()
         tableView.selectRowIndexes(selection, byExtendingSelection: false)
     }
@@ -341,7 +342,7 @@ final class FileIconsView: NSView, NSCollectionViewDataSource, NSCollectionViewD
         translatesAutoresizingMaskIntoConstraints = false
 
         let layout = NSCollectionViewFlowLayout()
-        layout.itemSize = NSSize(width: 108, height: 92)
+        layout.itemSize = Self.itemSize
         layout.minimumInteritemSpacing = 8
         layout.minimumLineSpacing = 12
         layout.sectionInset = NSEdgeInsets(top: 12, left: 12, bottom: 12, right: 12)
@@ -374,8 +375,11 @@ final class FileIconsView: NSView, NSCollectionViewDataSource, NSCollectionViewD
         collectionView.reloadData()
     }
 
+    private static var itemSize: NSSize { NSSize(width: Zoom.size(108), height: Zoom.size(92)) }
+
     func refreshAppearance() {
         let selection = collectionView.selectionIndexPaths
+        (collectionView.collectionViewLayout as? NSCollectionViewFlowLayout)?.itemSize = Self.itemSize
         collectionView.reloadData()
         collectionView.selectionIndexPaths = selection
     }
@@ -525,6 +529,8 @@ final class IconItem: NSCollectionViewItem {
     private let selectionBackground = NSView()
     private let previewEdge = NSView()
     private let checkButton = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+    private lazy var iconWidth = icon.widthAnchor.constraint(equalToConstant: 52)
+    private lazy var iconHeight = icon.heightAnchor.constraint(equalToConstant: 52)
 
     var onActivate: (() -> Void)?
     var onContextAction: ((PaneAction) -> Void)?
@@ -579,8 +585,8 @@ final class IconItem: NSCollectionViewItem {
 
             icon.topAnchor.constraint(equalTo: view.topAnchor, constant: 6),
             icon.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            icon.widthAnchor.constraint(equalToConstant: 52),
-            icon.heightAnchor.constraint(equalToConstant: 52),
+            iconWidth,
+            iconHeight,
 
             label.topAnchor.constraint(equalTo: icon.bottomAnchor, constant: 4),
             label.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 2),
@@ -634,12 +640,14 @@ final class IconItem: NSCollectionViewItem {
         labelStyle = LabelRendering.style(for: item)
         labelBackground = LabelRendering.background(for: item)
         isHiddenItem = item.isHidden
-        label.font = LabelRendering.font(.systemFont(ofSize: 11), style: labelStyle)
+        label.font = LabelRendering.font(.systemFont(ofSize: Zoom.size(11)), style: labelStyle)
+        iconWidth.constant = Zoom.size(52)
+        iconHeight.constant = Zoom.size(52)
         icon.alphaValue = item.isHidden ? 0.5 : 1.0
         icon.image = NSWorkspace.shared.icon(forFile: item.url.path)
         shownURL = item.url
         if !item.isDirectory {
-            FileIconProvider.thumbnail(for: item.url, size: 104) { [weak self] image in
+            FileIconProvider.thumbnail(for: item.url, size: Zoom.size(104)) { [weak self] image in
                 guard let self, let image, self.shownURL == item.url else { return }
                 self.icon.image = image
             }

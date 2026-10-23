@@ -88,6 +88,7 @@ enum SelfTest {
         case verifyRenamePresets
         case verifyEvaluatorFilter
         case verifyLabelFilters
+        case verifyZoom
         case verifyArchives
         case verifySwap
         case verifySidebar
@@ -219,6 +220,8 @@ enum SelfTest {
                 options.steps.append(.verifyEvaluatorFilter)
             case "--verify-label-filters":
                 options.steps.append(.verifyLabelFilters)
+            case "--verify-zoom":
+                options.steps.append(.verifyZoom)
             case "--verify-rename-presets":
                 options.steps.append(.verifyRenamePresets)
             case "--verify-tags":
@@ -354,6 +357,8 @@ enum SelfTest {
                 verifyEvaluatorFilter(controller)
             case .verifyLabelFilters:
                 verifyLabelFilters(controller)
+            case .verifyZoom:
+                verifyZoom(controller)
             case .verifyRenamePresets:
                 verifyRenamePresets(controller)
             case .verifyTags:
