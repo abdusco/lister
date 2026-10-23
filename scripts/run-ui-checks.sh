@@ -474,6 +474,21 @@ check "saved filter" $'ok\t?name applies a saved filter'
 check "eval empty" $'ok\tan expression nothing matches shows nothing'
 check "eval select" $'ok\tSelect FILTER with an expression selects the matches'
 
+labelfix="$(mktemp -d)"
+echo x > "$labelfix/fresh.txt"; echo y > "$labelfix/old.txt"
+touch -t "$(date -v-10M +%Y%m%d%H%M.%S)" "$labelfix/fresh.txt"
+touch -t 201501010000 "$labelfix/old.txt"
+output="$("$BIN" --function "Go $labelfix" --verify-label-filters --settle 0.6 2>/dev/null)"
+echo "$output"
+check "label off" $'ok\tno file is labelled while the Recent filter is off'
+check "label save" $'ok\tswitching on a label filter saves it'
+check "label recent" $'ok\ta recently modified file shows the Recent label'
+check "label old" $'ok\tan older file is left alone'
+check "label background" $'ok\ta background label tints the row'
+check "label within" $'ok\tthe within interval can be edited'
+check "label narrow" $'ok\tnarrowing the interval redraws the listing without the label'
+check "label reset" $'ok\tswitching the filter off removes the label'
+
 hkfix="$(mktemp -d)"
 output="$("$BIN" --verify-form-tabbing --settle 0.3 2>/dev/null)"
 echo "$output"
