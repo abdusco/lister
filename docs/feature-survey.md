@@ -32,7 +32,7 @@ not started, **n/a** = no Mac equivalent worth building.
 | Dual display, source/destination | done | | [Dual pane](../FEATURES.md#dual-pane) |
 | Single display | done | Horizontal layout and cross-window source/destination | [Dual pane](../FEATURES.md#dual-pane) |
 | Navigation lock | done | | [Navigation lock](../FEATURES.md#navigation-lock) |
-| Folder tabs | done | Tab reordering, linked tabs, tab groups (`tabs__*`) | [Folder tabs](../FEATURES.md#folder-tabs), [Locked tabs](../FEATURES.md#locked-tabs) |
+| Folder tabs | done | Tab reordering, linked tabs, tab groups (`tabs__*`); option to close locked tabs individually, bulk locking, auto home reset on switching, `Go TABLOCK` arguments | [Folder tabs](../FEATURES.md#folder-tabs), [Locked tabs](../FEATURES.md#locked-tabs) |
 | Folder tree | done | One sidebar rather than Opus's per-pane tree | [Sidebar](../FEATURES.md#sidebar) |
 | Status bar and its code language | done | | [Status bar](../FEATURES.md#status-bar) |
 | Location bar / breadcrumbs | done | | [Location bar and history](../FEATURES.md#location-bar-and-history) |
@@ -50,7 +50,7 @@ not started, **n/a** = no Mac equivalent worth building.
 | Toolbars, dynamic toolbars | part | User-defined buttons, dynamic toolbars | [Toolbar](../FEATURES.md#toolbar) |
 | Command palette | done | | [Command palette](../FEATURES.md#command-palette) |
 | External change detection | done | | [Live updates](../FEATURES.md#live-updates) |
-| Context menus | part | Customisable and per-file-type menus | [Context menus](../FEATURES.md#context-menus) |
+| Context menus | part | Customisable and per-file-type menus; Power Mode right-button selection modes | [Context menus](../FEATURES.md#context-menus) |
 
 ## Selecting, sorting, grouping
 

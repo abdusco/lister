@@ -3,7 +3,9 @@ import Foundation
 
 /// Watches one directory for changes made by any process, including file
 /// additions, removals, renames and content updates. Events are coalesced by
-/// FSEvents and delivered on the main queue.
+/// FSEvents and delivered on the main queue. The stream is rooted at the
+/// folder, so changes above it are ignored; it is recursive, so Flat View also
+/// sees changes in sub-folders.
 final class DirectoryWatcher {
     var onChange: (() -> Void)?
     private var stream: FSEventStreamRef?

@@ -2,6 +2,10 @@ import AppKit
 
 /// Programmatically built forms need an explicit key-view loop. Keep the order
 /// in form order, not Auto Layout's geometric guess (especially for hidden rows).
+/// Only plain Tab and Shift-Tab are handled, hidden and disabled controls are
+/// skipped, and forms are held weakly so closed dialogs are not retained.
+/// Native Open/Save panels keep AppKit's own handling. The forms covered are
+/// listed in `--verify-form-tabbing`.
 enum FormKeyLoop {
     private final class Form {
         weak var root: NSView?

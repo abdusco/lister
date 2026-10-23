@@ -16,6 +16,10 @@ struct FileDropLocation {
 }
 
 /// The same decision drives the cursor, highlight and eventual operation.
+/// Opus's defaults, mapped to Mac keys: no key moves within a volume and copies
+/// across volumes; Option copies, Command moves, Command-Option makes an alias
+/// (Opus's Ctrl, Shift and Alt). A name clash goes to the conflict prompt, like
+/// Opus's `Copy MOVEWHENSAME`; its automatic-rename variant has no modifier.
 enum FileDragPolicy {
     static let supported: NSDragOperation = [.copy, .move, .link]
     /// Long enough to avoid opening folders during a quick pass, but short
@@ -141,7 +145,8 @@ final class FileDropTarget {
         self.perform = perform
         view.registerForDraggedTypes([.fileURL])
         // AppKit's default table feedback highlights the whole table for a
-        // background drop. Lister draws row and pane feedback itself.
+        // background drop (`setDropRow(-1, .on)` means "whole table") and can't
+        // outline just the visible area. Lister draws row and pane feedback itself.
         (view as? NSTableView)?.draggingDestinationFeedbackStyle = .none
         (view as? NSTableView)?.setDraggingSourceOperationMask(FileDragPolicy.supported, forLocal: true)
         (view as? NSTableView)?.setDraggingSourceOperationMask(FileDragPolicy.supported, forLocal: false)

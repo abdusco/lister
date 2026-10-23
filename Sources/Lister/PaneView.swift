@@ -833,6 +833,8 @@ final class PaneView: NSViewController {
         scheduleExternalRefresh()
     }
 
+    /// Waits for a quiet 0.25 s so a burst of changes (an unzip, a build)
+    /// becomes one reload.
     private func scheduleExternalRefresh() {
         externalRefreshWork?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.refreshFromDisk() }
@@ -841,15 +843,20 @@ final class PaneView: NSViewController {
     }
 
     /// A change from another process: reload in place without dropping the
-    /// selection or recalculating every folder total already on screen.
+    /// selection or recalculating every folder total already on screen. Sort,
+    /// filter, grouping, flat view and view mode carry over as they are. A
+    /// manual Refresh, by contrast, recalculates folder totals.
+    /// Checked by `--verify-external-refresh`, which changes files from
+    /// separate processes rather than from Lister.
     private func refreshFromDisk() {
         guard externalRefreshPending, !reloadInFlight else { return }
         guard !isShowingCollection else {
             externalRefreshPending = false
             return
         }
-        // Reloading during an in-place rename would destroy its field editor.
-        // The change is applied when the interaction finishes.
+        // Reloading during an in-place rename would destroy its field editor,
+        // and during find-as-you-type would throw away what was typed. The
+        // change is applied when the interaction finishes.
         guard !inlineRenameActive, !isFinding else { return }
         if pendingSelection == nil {
             pendingSelection = Set(selectedItems.map(\.url))
