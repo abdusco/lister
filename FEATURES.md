@@ -96,9 +96,22 @@ Temporarily reveal hidden files without changing your settings.
 ## Finding and selecting
 
 ### Find as you type
-Just start typing in a pane to jump to a matching name. Prefix with `:` to
-select by wildcard, `:=` to select by expression, or `#` to select a range.
-Matches are previewed until you press Return.
+Just start typing in a pane to jump to a matching name. What you type first
+picks the mode:
+
+| Type | What happens | Example |
+| ---- | ------------ | ------- |
+| plain text | jumps to the first name containing it | `rep` jumps to `report.pdf` |
+| `:` | selects every name containing the text | `:.jpg` selects all JPEGs |
+| `:~` | selects everything that does *not* match | `:~.jpg` selects all but JPEGs |
+| `:=` | selects by expression | `:=ext == "txt"` selects text files |
+| `:~=` | selects what the expression does not match | `:~=ext == "txt"` |
+| `#` | selects rows by position | `#5-10`, `#1,3,7-9`, `#+10` (next ten), `#-5` (previous five) |
+
+Matches are previewed with a coloured edge until you press **Return**, so
+your old selection stays put if you change your mind. **Shift-Return** adds
+the matches to the selection and **Option-Shift-Return** removes them.
+**F3** and **Shift-F3** jump to the next and previous match.
 
 ### Quick filter
 Filter the current pane to names that match what you type.
@@ -106,6 +119,9 @@ Filter the current pane to names that match what you type.
 ### Select commands
 Select all, none or inverse; select by pattern, type, date or size; select what
 is selected in the other pane.
+
+For example, **⌥=** (Select by Pattern) with `*.png` selects every PNG, and
+**⌥-** with `draft*` then deselects the drafts among them.
 
 ### Checkbox mode
 Show a checkbox on every row and tick files instead of selecting them. Space
@@ -170,8 +186,119 @@ how checkbox mode and inline rename behave.
 Rearrange and customise the window toolbar.
 
 ### Opus commands
-Run Directory Opus-style commands such as `Go`, `Select`, `Set` and `Copy`
-from **Run Function (⇧⌘L)**.
+Run Directory Opus-style commands from **Run Function (⇧⌘L)**. For example:
+
+- `Go ~/Downloads` opens your Downloads folder.
+- `Go /Applications NEWTAB` opens Applications in a new tab.
+- `Select PATTERN=*.mov` selects every movie.
+- `Set DUAL=toggle` turns the second pane on or off.
+- `Set CHECKBOXMODE=on` shows checkboxes on every row.
+
+## Keyboard shortcuts
+
+Every shortcut can be changed in **Settings → Hotkeys**, and a command can have
+more than one key. Keys without ⌘, ⌥ or ⌃ (like Return, Space or F5) only
+act when a file list has focus, so they never get in the way of typing.
+
+### Moving around
+
+| Keys | Action |
+| ---- | ------ |
+| **Return** or **⌘↓** | Open the selected file or folder |
+| **Delete** or **⌘↑** or **⌘Esc** | Go up to the enclosing folder |
+| **⌘[** or **⌘←** | Back |
+| **⌘]** or **⌘→** | Forward |
+| **Tab** / **⇧Tab** or **⌘7** | Switch to the other pane |
+| **⌃Tab** | Next folder tab |
+| **⇧⌘G** | Go to a folder by typing its path |
+| **⇧⌥⌘H** / **D** / **L** / **A** | Home, Desktop, Downloads, Applications |
+| **⇧⌘U** | Swap the two panes' folders |
+
+*Example:* press **Tab** to jump to the right pane, type `doc` to land on
+`Documents`, press **Return** to open it, and **Delete** to come back out.
+
+### Files
+
+| Keys | Action |
+| ---- | ------ |
+| **F5** or **⌘5** | Copy the selection to the other pane |
+| **F6** or **⌘6** | Move the selection to the other pane |
+| **F7** or **⇧⌘N** | New folder |
+| **F8** or **⌘Delete** | Move to Trash |
+| **⌥⌘Delete** | Delete immediately (asks first) |
+| **F2** | Rename |
+| **⌘D** | Duplicate |
+| **⌘X**, **⌘C**, **⌘V** | Cut, copy and paste files |
+| **⌥⌘C** | Copy the selected paths as text |
+| **⇧⌘M** | Move to a folder you choose |
+| **⌘I** | Get Info |
+| **Space** or **⌘Y** | Quick Look |
+| **⌘O** / **⌥⌘O** | Open / open in a new tab |
+| **⌥⇧⌘O** | Open With… |
+| **⇧⌘R** | Reveal in Finder |
+| **⇧⌘T** | Open the folder in Terminal |
+| **⌘Z** / **⇧⌘Z** | Undo / redo the last file operation |
+
+*Example:* select three photos, press **F5**, and they are copied into the
+folder shown in the other pane. Changed your mind? **⌘Z** removes the copies.
+
+### Selecting
+
+| Keys | Action |
+| ---- | ------ |
+| **⌘A** | Select all |
+| **⌥⌘A** | Invert the selection |
+| **⌥=** / **⌥-** | Select / deselect by pattern |
+| **⌥⇧⌘C** | Checkbox mode on or off |
+| **Space** (checkbox mode) | Tick or untick the selected rows |
+
+### Views and display
+
+| Keys | Action |
+| ---- | ------ |
+| **⌘1** – **⌘4** | Details, List, Icons, Columns |
+| **⌥⌘1** – **⌥⌘5** | Sort by name, extension, size, date modified, kind |
+| **⌘=** / **⌘-** / **⌘0** | Zoom in, zoom out, actual size |
+| **⇧⌘H** | Show or hide hidden files |
+| **⌥⌘E** | Show Everything |
+| **⌥⌘F** | Cycle Flat View |
+| **⌥⌘S** | Show or hide the sidebar |
+| **⇧⌘F** | Jump to the filter field |
+| **⌘R** | Refresh |
+| **→** / **←** | Open / close a folder in place (expandable folders, Details view) |
+| **⌥↓** / **⌥↑** | Expand / collapse the selected folder |
+
+*Example:* press **⌥⌘3** to sort by size and **⌘3** to switch to icons; Lister
+remembers both for that folder next time.
+
+### Windows, tabs and tools
+
+| Keys | Action |
+| ---- | ------ |
+| **⌘N** | New window |
+| **⌘T** | New tab |
+| **⌘W** / **⇧⌘W** | Close tab / close window |
+| **⇧⌘P** | Command palette |
+| **⇧⌘L** | Run Function |
+| **⌘F** | Find Files |
+| **⌘,** | Settings |
+
+### While renaming in place
+
+| Keys | Action |
+| ---- | ------ |
+| **F2** | Cycle the selection: name only, extension, whole name |
+| **⌃N** / **⌃E** / **⌃A** | Select the name / extension / everything |
+| **⌃U** / **⌃L** / **⌃W** / **⌃P** | Upper case, lower case, Title Case, Sentence case |
+| **↑** / **↓** or **⇧Tab** / **Tab** | Save and rename the previous / next file |
+| **⌃↑** / **⌃↓** | Step through names you typed earlier |
+| **⌃⇧↑** / **⌃⇧↓** | Copy the name of the file above / below (add **⌥** to include its extension) |
+| **⌃⇧Home** | Put the original name back |
+| **Return** / **Esc** | Save / cancel |
+
+*Example:* to rename a run of photos, press **F2** on the first, type
+`Beach 01`, press **↓**, type `Beach 02`, and so on; each name is saved as you
+move on.
 
 ### Default file manager
 Make Lister open folders from other apps, "Show in Finder" requests, the Dock
