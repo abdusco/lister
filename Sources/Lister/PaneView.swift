@@ -808,6 +808,9 @@ final class PaneView: NSViewController {
                 rows = IndexSet(integer: min(row, shown.count - 1))
             }
             selectRows(rows)
+            // The row index often stays the same after a delete, so the table
+            // posts no selection change; keep an open Quick Look panel current.
+            (view.window?.windowController as? MainWindowController)?.refreshQuickLook()
         }
         startPendingRename()
         advanceBatchInlineIfReady()

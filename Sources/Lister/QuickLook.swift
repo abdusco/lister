@@ -41,6 +41,9 @@ extension MainWindowController: QLPreviewPanelDataSource, QLPreviewPanelDelegate
     func refreshQuickLook() {
         guard QLPreviewPanel.sharedPreviewPanelExists(), let panel = QLPreviewPanel.shared(), panel.isVisible else { return }
         panel.reloadData()
+        // With the same item count and index the panel keeps its cached item,
+        // e.g. after a delete moved the next file into the deleted one's row.
+        panel.refreshCurrentPreviewItem()
     }
 
     func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int {
