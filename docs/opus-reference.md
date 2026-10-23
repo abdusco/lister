@@ -82,7 +82,8 @@ reference** (`RegEx`, `Match`, `DatePart`, `Dialog`, `Run`, …) around ids
 
 ## Program resources
 
-`dopus.exe` carries its own resources, extracted to `analysis/dopus-res/`:
+`dopus.exe` carries its own resources, extracted to `analysis/dopus-res/` by
+`scripts/extract-dopus-resources.py`:
 
 | resource | contents |
 | --- | --- |
@@ -96,7 +97,8 @@ reference** (`RegEx`, `Match`, `DatePart`, `Dialog`, `Run`, …) around ids
 | BIN 429 | a Chinese error string, plain text |
 
 Derived lists are committed as `analysis/icons-default.txt` (612 icon names with
-sprite positions) and `analysis/icons-buttons.txt` (165 toolbar icon names).
+sprite positions) and `analysis/icons-buttons.txt` (165 toolbar icon names),
+written by `scripts/extract-opus-icons.py`.
 
 `BIN_274/290/293/591` begin with a ZIP central-directory signature but carry no
 end-of-central-directory record and no local headers, so they are not readable
@@ -229,4 +231,16 @@ transcription of an Opus table. Treat it as a design choice, not a finding.
 #    then copy the tree into reference/.
 # 2. Rebuild the derived analysis.
 scripts/extract-opus-strings.py reference/dopus-13.25/Language/english.dll analysis/english
+scripts/extract-dopus-resources.py reference/dopus-13.25/dopus.exe analysis/dopus-res
+scripts/extract-opus-icons.py analysis/dopus-res analysis
+scripts/extract-opus-commands.py reference/dopus-13.25/dopus.exe analysis/commands
+```
+
+To run `scripts/ghidra/OpusCommands.java`, Ghidra (and REA, if used as the
+analysis provider) needs an extracted Ghidra release and JDK 21. With the
+Homebrew cask:
+
+```sh
+export GHIDRA_INSTALL_DIR="/opt/homebrew/opt/ghidra/libexec"
+export JAVA_HOME="$(/usr/libexec/java_home -v 21)"
 ```
