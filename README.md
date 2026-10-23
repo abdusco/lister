@@ -3,6 +3,8 @@
 A macOS file manager built in the idiom of [Directory Opus](https://www.gpsoft.com.au/):
 a native Mac surface with Opus's command model underneath.
 
+See [FEATURES.md](FEATURES.md) for what it can do and its keyboard shortcuts.
+
 ## Building
 
 Only the Xcode **Command Line Tools** are required — no Xcode, no SwiftPM, no

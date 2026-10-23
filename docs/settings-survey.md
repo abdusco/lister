@@ -2,7 +2,8 @@
 
 What Directory Opus 13 lets you configure, and what Lister offers. Sources: the
 manual's `preferences`, `preferences_categories__*` and `customize__the_customize_dialog__keys`
-pages (mirrored in `reference/manual/`).
+pages (mirrored in `reference/manual/`). For what each Lister setting does from
+a user's point of view, see [FEATURES.md](../FEATURES.md#settings).
 
 ## How Opus is organised
 
