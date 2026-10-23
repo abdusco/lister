@@ -22,9 +22,30 @@ matching sub-folder in the other. Handy for comparing two copies of a project.
 Turn it on with **View → Navigation Lock** (only available in dual pane).
 
 ### Folder tabs
-Each pane has its own tabs. Open, close and reorder them, and lock a tab so it
-cannot be navigated away from. Closing a pane's last tab switches to a single
-pane.
+Each pane has its own tabs. **Cmd-T** opens a new tab, **Cmd-W** closes one,
+**Ctrl-Tab** moves to the next.
+Right-click a tab for **New Tab**, **Duplicate Tab**, **Close Tab** and
+**Lock Tab**. Closing a pane's last tab switches to a single pane.
+
+### Locked tabs
+Lock a tab to keep it on a folder. Right-click it and choose a lock mode, or
+Option-click the tab to cycle through them:
+
+- **Unlocked:** the tab navigates normally.
+- **Locked:** opening another folder opens it in a new tab, so the locked tab
+  stays where it is.
+- **Locked (Allow Folder Changes):** you can browse away inside the tab; click
+  the active tab to go back to the folder it was locked on.
+- **Locked (Reuse Unlocked Tab):** opening another folder uses the first
+  unlocked tab in the same pane, creating one if needed.
+
+A lock icon marks locked tabs. A locked tab can't be closed on its own (its
+close button is hidden and Cmd-W does nothing); unlock it first. Closing the
+whole pane or window still works.
+
+*Example:* lock a tab on your project folder with **Locked (Reuse Unlocked
+Tab)**. Double-clicking sub-folders opens them in a neighbouring tab, and the
+project folder is always one click away.
 
 ### Sidebar
 The sidebar shows your favourite folders and mounted volumes. Drop a folder on
@@ -40,6 +61,21 @@ remembers where you have been between launches.
 ### Status bar
 The bottom of each pane shows the number of files and folders, what is
 selected, total sizes and free disk space.
+
+### Live updates
+Each pane watches its folder. Files that other apps create, rename, change or
+delete show up within a moment, without pressing Refresh. Your selection,
+sort, filter and calculated folder sizes are kept. If you are in the middle of
+renaming a file or typing to find one, the update waits until you finish.
+**Cmd-R** forces a full refresh, recalculating folder sizes too.
+
+### Context menus
+Right-click a file or folder for actions that suit it: Open in New Tab (for
+folders), Open With (for files), Batch Rename (several items), Extract (for
+archives), tags, and Eject (for volumes). Right-click empty space for View and
+Sort By submenus, Paste, New Folder, selection commands, Refresh, Copy Path,
+Reveal in Finder and Open in Terminal. Right-clicking an item already in a
+multiple selection keeps the whole selection.
 
 ### Command palette
 Press **Shift-Cmd-P** and type to find any command by name. Commands you use
@@ -166,9 +202,35 @@ bar. Deleting goes to the Trash unless you ask otherwise.
 shown by Delete Immediately (**Option-Cmd-Delete**).
 
 ### Drag and drop
-Drag between panes, onto folders, onto breadcrumbs, or to and from Finder.
-Hold Option to copy, Cmd to move, or Option-Cmd to make an alias.
-Hovering over a folder opens it.
+Drag between panes, onto folders, onto breadcrumbs, or to and from Finder and
+other apps. What happens depends on where you drop and which keys you hold:
+
+| While dragging | Result |
+| -------------- | ------ |
+| no key, same disk | Move |
+| no key, different disk | Copy |
+| Option | Copy |
+| Cmd | Move |
+| Option-Cmd | Make a Finder alias |
+
+The pointer shows which one will happen, and you can change keys mid-drag.
+Where you can drop:
+
+- a folder row or icon drops into that folder; empty space drops into the
+  folder the pane is showing;
+- a breadcrumb in the location bar drops into that folder, which is the
+  quickest way to move something up a level;
+- in Columns view, any folder in any column.
+
+Hold the pointer over a folder for two seconds and it springs open, so you can
+drill down without letting go. Lister won't let you drop a folder into itself,
+a file onto another file, or into a folder you can't write to. Dropping on the
+same folder with Option makes a copy with a new name. If a name is already
+taken, you're asked whether to **Replace**, **Skip**, **Keep Both** or
+**Cancel**. Every drop can be undone with **Cmd-Z**.
+
+*Example:* drag `notes.txt` onto the parent folder's name in the breadcrumb bar
+to move it up a level; hold Option first to leave a copy behind.
 
 ### Cut and paste
 Cut files with **Cmd-X** (they dim until pasted) and paste them elsewhere to
@@ -206,7 +268,12 @@ Browse into zip, 7z, rar and tar archives, extract them, and create new ones.
 Compare two folders and copy across what is new or different.
 
 ### Get Info
-See detailed information about the selected files.
+**Cmd-I** opens an info panel for the selected items: their combined size,
+shared details (or "Multiple values" where they differ), paths, tags,
+comments, and the Locked and Hidden flags. Folder contents aren't counted, so
+it opens instantly even on huge folders. From the panel you can copy the
+paths, reveal the items, or change their attributes. The panel stays open
+while you keep working and remembers its position.
 
 ## Customising
 
@@ -242,10 +309,33 @@ example:
 - `Set CHECKBOXMODE=on` shows checkboxes on every row.
 
 ### Default file manager
-Make Lister open folders from other apps, "Show in Finder" requests, the Dock
-menu and `lister://` links, and start it at login. All of this is in
-**Settings → System**. The Desktop, the Trash, Open and Save panels stay with
-Finder.
+**Settings → System → Make Lister the Default** makes folders open in Lister
+everywhere macOS allows it; **Restore Finder** switches back. Other ways in:
+
+- **Reveal files from other apps in Lister** makes "Show in Finder" in other
+  apps open Lister instead, with the file selected.
+- **Open folders from other apps in** chooses the current tab, a new tab or a
+  new window.
+- The Services menu has **Open in Lister** and **New Lister Window Here**.
+- Links and scripts: `lister:///Users/me/Documents`,
+  `lister://reveal/Users/me/Downloads/file.zip`, or `open -a Lister ~/Desktop`.
+- The Dock icon opens a window when none is open, and its menu offers a new
+  window, Home and recent folders.
+- **Keep running after the last window closes** and **Open Lister at login**
+  make it behave like Finder.
+
+Opening a file opens its folder with the file selected. The Desktop, the
+Trash, Dock stacks, Open and Save panels, and apps that talk to Finder
+directly (such as Spotlight) still use Finder; macOS doesn't let another app
+take those over.
+
+### Full Disk Access
+Some folders, like Mail, Messages, Safari data and Time Machine backups, need
+Full Disk Access. On first launch Lister explains this and offers to open the
+right page in System Settings, or you can continue without it; everything else
+works normally. You can come back to it any time from **Lister → Full Disk
+Access…**. In System Settings, switch Lister on, or click **+** and choose
+`Lister.app` if it isn't listed.
 
 ## Keyboard shortcuts
 
