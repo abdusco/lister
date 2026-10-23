@@ -1220,6 +1220,9 @@ do {
     checkEqual(filter.apply(to: items).count, 0, "filter: a broken expression matches nothing")
     check(ItemEvaluation.problem(in: "size >") != nil, "filter: a bad expression reports a problem")
     check(ItemEvaluation.problem(in: "size > 1") == nil, "filter: a good expression reports none")
+    checkEqual(Set(ItemEvaluation.reference.flatMap(\.names)),
+               Set(ItemEvaluation.variables(for: ItemEvaluation.probe).keys),
+               "filter: the expression reference documents exactly the evaluator's values")
 }
 
 // MARK: - Finder tags
@@ -1677,6 +1680,62 @@ do {
     checkEqual(path("lister://open?path=~"), FileManager.default.homeDirectoryForCurrentUser.path.replacingOccurrences(of: "/$", with: "", options: .regularExpression), "lister link: tilde expands")
     checkEqual(path("lister://open"), nil, "lister link: no path is ignored")
     checkEqual(path("mailto:x@y"), nil, "lister link: other schemes are ignored")
+}
+
+// MARK: - Label filters
+
+do {
+    let manager = FileManager.default
+    let root = manager.temporaryDirectory.appendingPathComponent("labels-\(UUID().uuidString)")
+    let sub = root.appendingPathComponent("sub")
+    try? manager.createDirectory(at: sub, withIntermediateDirectories: true)
+    func make(_ url: URL, age: TimeInterval) -> FileItem {
+        try? "data".write(to: url, atomically: true, encoding: .utf8)
+        try? manager.setAttributes([.modificationDate: Date().addingTimeInterval(-age)], ofItemAtPath: url.path)
+        return FileItem(url: url, values: try! url.resourceValues(forKeys: Set(FileItem.resourceKeys)))
+    }
+    let fresh = make(root.appendingPathComponent("fresh.txt"), age: 600)
+    let stale = make(root.appendingPathComponent("stale.txt"), age: 86400 * 3)
+    let nested = make(sub.appendingPathComponent("photo.jpg"), age: 60)
+    let folder = FileItem(url: sub, values: try! sub.resourceValues(forKeys: Set(FileItem.resourceKeys)))
+
+    var book = LabelBook.standard
+    checkEqual(book.style(for: fresh), nil, "labels: the standard Recent assignment starts switched off")
+    book.assignments[0].enabled = true
+    let style = book.style(for: fresh)
+    checkEqual(style?.labels, ["Recent"], "labels: modified within a day matches a fresh file")
+    check(style?.bold == true && style?.textColor == LabelColor(hex: "#2F7FEF"), "labels: the definition's look is applied")
+    checkEqual(book.style(for: stale), nil, "labels: an older file is not labelled")
+    checkEqual(book.style(for: folder), nil, "labels: a files-only filter skips folders")
+
+    book.assignments.append(LabelAssignment(name: "Pictures", label: "Highlight",
+                                            filter: LabelFilter(namePattern: "*.jpg,*.png")))
+    let stacked = book.style(for: nested)
+    checkEqual(stacked?.labels, ["Recent", "Highlight"], "labels: matching assignments stack")
+    check(stacked?.backgroundColor == LabelColor(hex: "#FFE066") && stacked?.textColor == LabelColor(hex: "#2F7FEF"),
+          "labels: a later label fills in what earlier ones left unset")
+    book.assignments[0].stopOnMatch = true
+    checkEqual(book.style(for: nested)?.labels, ["Recent"], "labels: stop on match skips later assignments")
+
+    book.assignments[0].stopOnMatch = false
+    book.assignments[0].folders = [sub.path]
+    checkEqual(book.style(for: fresh), nil, "labels: in specific folders skips other folders")
+    checkEqual(book.style(for: nested)?.labels.first, "Recent", "labels: in specific folders matches inside them")
+    book.assignments[0].folders = [root.path]
+    book.assignments[0].includeSubfolders = false
+    checkEqual(book.style(for: nested)?.labels, ["Highlight"], "labels: subfolders can be left out")
+
+    let expression = LabelBook(definitions: [LabelDefinition(name: "Red", textColor: LabelColor(hex: "#FF0000"))],
+                               assignments: [LabelAssignment(name: "txt", label: "Red",
+                                                             filter: LabelFilter(expression: "ext == \"txt\""))])
+    checkEqual(expression.style(for: stale)?.labels, ["Red"], "labels: an evaluator expression can assign a label")
+    checkEqual(expression.style(for: nested), nil, "labels: an expression that is false assigns nothing")
+
+    let data = try! JSONEncoder().encode(book)
+    checkEqual(try? JSONDecoder().decode(LabelBook.self, from: data), book, "labels: a label book round-trips through JSON")
+    checkEqual(LabelColor(hex: "#12AbEF")?.hex, "#12ABEF", "labels: colours read and write hex")
+    checkEqual(LabelFilter(within: .init(seconds: 86400)).summary, "modified within 1 day", "labels: filters describe themselves")
+    try? manager.removeItem(at: root)
 }
 
 // MARK: - Summary

@@ -35,6 +35,8 @@ final class LabelsSettingsViewController: NSViewController, NSTableViewDataSourc
     private let removeAssignment = NSButton(title: "−", target: nil, action: nil)
     private let moveUp = NSButton(title: "▲", target: nil, action: nil)
     private let moveDown = NSButton(title: "▼", target: nil, action: nil)
+    private let expressionHelp = NSButton()
+    private let expressionProblem = NSTextField(labelWithString: "")
     private var assignmentEditor = NSView()
     private var definitionEditor = NSView()
 
@@ -86,13 +88,26 @@ final class LabelsSettingsViewController: NSViewController, NSTableViewDataSourc
         withinAmount.widthAnchor.constraint(equalToConstant: 50).isActive = true
         expression.placeholderString = "Optional evaluator expression, e.g. size > 1000000"
         folders.placeholderString = "All folders (or paths separated by ;)"
+        expressionProblem.textColor = .systemRed
+        expressionProblem.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        expressionProblem.lineBreakMode = .byTruncatingTail
+        expressionProblem.isHidden = true
+        expressionHelp.bezelStyle = .helpButton
+        expressionHelp.title = ""
+        expressionHelp.target = self
+        expressionHelp.action = #selector(expressionHelpClicked(_:))
+        expressionHelp.toolTip = "Show the expression reference"
+        expressionHelp.setAccessibilityLabel("Expression help")
+        expression.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        applyToolTips()
 
         let rows: [[NSView]] = [
             [label("Name:"), assignmentName],
             [label("Label:"), row([labelPopup, scopePopup])],
             [label("Name matches:"), namePattern],
             [label("Date:"), row([withinOn, withinField, label("within the last"), withinAmount, withinUnit])],
-            [label("Expression:"), expression],
+            [label("Expression:"), row([expression, expressionHelp])],
+            [NSGridCell.emptyContentView, expressionProblem],
             [label("In folders:"), row([folders, subfolders])],
             [NSGridCell.emptyContentView, stopOnMatch],
         ]
@@ -123,6 +138,80 @@ final class LabelsSettingsViewController: NSViewController, NSTableViewDataSourc
     // MARK: Building
 
     private func label(_ text: String) -> NSTextField { NSTextField(labelWithString: text) }
+
+    static var expressionReference: String {
+        let rows = ItemEvaluation.reference.map { entry -> String in
+            let names = entry.names.joined(separator: ", ")
+            return "  " + names.padding(toLength: max(names.count, 26), withPad: " ", startingAt: 0) + " " + entry.meaning
+        }
+        return """
+        An evaluator expression is checked against every file; the filter matches \
+        when it is true. A typo or error matches nothing.
+
+        Values
+        \(rows.joined(separator: "\n"))
+
+        Operators
+          ==  !=  <  >  <=  >=     compare
+          and  or  not             combine (also && || !)
+          +  -  *  /  mod          arithmetic, + also joins text
+
+        Functions
+          contains(name, "draft")  text contains (ignores case)
+          match(name, "*.jp*g")    wildcard pattern
+          len  left  right  lower  upper  instr  replace
+
+        Examples
+          size > 100000000
+          ext == "pdf" and age < 7
+          not is_dir and contains(tags, "Red")
+          match(stem, "IMG_*")
+        """
+    }
+
+    private func applyToolTips() {
+        assignmentName.toolTip = "A name for this filter, shown in the list above."
+        labelPopup.toolTip = "The label given to every item the filter matches. Define labels under Label Definitions."
+        scopePopup.toolTip = "Whether the filter applies to files, folders or both."
+        namePattern.toolTip = "Wildcard patterns separated by commas, e.g. *.jpg,*.png. Leave empty to match any name."
+        withinOn.toolTip = "Only match items whose date falls within the given period."
+        withinField.toolTip = "Which date to test."
+        withinAmount.toolTip = "How far back to look."
+        withinUnit.toolTip = withinAmount.toolTip
+        expression.toolTip = "An evaluator expression that must be true, e.g. size > 1000000 or ext == \"pdf\". Click ⓘ for the full reference."
+        folders.toolTip = "Only apply in these folders, separated by ;. Leave empty to apply everywhere."
+        subfolders.toolTip = "Also apply inside sub-folders of the folders listed."
+        stopOnMatch.toolTip = "When this filter matches, don't check the filters below it."
+    }
+
+    @objc private func expressionHelpClicked(_ sender: NSButton) {
+        let text = NSTextField(wrappingLabelWithString: Self.expressionReference)
+        text.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
+        text.isSelectable = true
+        text.translatesAutoresizingMaskIntoConstraints = false
+        let content = NSView()
+        content.addSubview(text)
+        NSLayoutConstraint.activate([
+            text.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 14),
+            text.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -14),
+            text.topAnchor.constraint(equalTo: content.topAnchor, constant: 12),
+            text.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -12),
+            text.widthAnchor.constraint(equalToConstant: 420),
+        ])
+        let controller = NSViewController()
+        controller.view = content
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.contentViewController = controller
+        popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .maxY)
+    }
+
+    private func validateExpression() {
+        let value = expression.stringValue.trimmingCharacters(in: .whitespaces)
+        let problem = value.isEmpty ? nil : ItemEvaluation.problem(in: value)
+        expressionProblem.stringValue = problem.map { "⚠︎ \($0)" } ?? ""
+        expressionProblem.isHidden = problem == nil
+    }
 
     private func row(_ views: [NSView]) -> NSStackView {
         let stack = NSStackView(views: views)
@@ -271,6 +360,7 @@ final class LabelsSettingsViewController: NSViewController, NSTableViewDataSourc
         moveDown.isEnabled = selectedAssignment.map { $0 < book.assignments.count - 1 } ?? false
         guard let assignment else {
             for field in [assignmentName, namePattern, withinAmount, expression, folders] { field.stringValue = "" }
+            validateExpression()
             return
         }
         assignmentName.stringValue = assignment.name
@@ -290,6 +380,7 @@ final class LabelsSettingsViewController: NSViewController, NSTableViewDataSourc
         withinAmount.stringValue = amount == amount.rounded() ? String(Int(amount)) : String(amount)
         withinUnit.selectItem(at: unit)
         expression.stringValue = filter.expression ?? ""
+        validateExpression()
         folders.stringValue = assignment.folders.joined(separator: "; ")
         subfolders.state = assignment.includeSubfolders ? .on : .off
         stopOnMatch.state = assignment.stopOnMatch ? .on : .off
@@ -316,6 +407,7 @@ final class LabelsSettingsViewController: NSViewController, NSTableViewDataSourc
             filter.within = nil
         }
         filter.expression = text(expression)
+        validateExpression()
         assignment.filter = filter
         assignment.folders = folders.stringValue.split(separator: ";")
             .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
