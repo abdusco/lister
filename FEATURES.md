@@ -23,7 +23,8 @@ Turn it on with **View → Navigation Lock** (only available in dual pane).
 
 ### Folder tabs
 Each pane has its own tabs. **Cmd-T** opens a new tab, **Cmd-W** closes one,
-**Ctrl-Tab** moves to the next.
+**Ctrl-Tab** or **Ctrl-Right Arrow** moves to the next, **Ctrl-Left Arrow** to
+the previous.
 **Shift-Cmd-T** reopens the last closed tab in the pane it came from; if
 closing it had switched to a single pane, the second pane comes back too.
 Right-click a tab for **New Tab**, **Duplicate Tab**, **Close Tab** and
@@ -391,7 +392,8 @@ typing.
 | **Cmd-[** or **Cmd-Left Arrow** | Back |
 | **Cmd-]** or **Cmd-Right Arrow** | Forward |
 | **Tab** / **Shift-Tab** or **Cmd-7** | Switch to the other pane |
-| **Ctrl-Tab** | Next folder tab |
+| **Ctrl-Tab** or **Ctrl-Right Arrow** | Next folder tab |
+| **Ctrl-Left Arrow** | Previous folder tab |
 | **Shift-Cmd-G** | Go to a folder by typing its path |
 | **Option-Shift-Cmd-H** / **D** / **L** / **A** | Home, Desktop, Downloads, Applications |
 | **Shift-Cmd-U** | Swap the two panes' folders |

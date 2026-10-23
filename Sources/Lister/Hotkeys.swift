@@ -68,7 +68,8 @@ final class HotkeyRegistry {
         func add(_ id: String, _ title: String, _ keys: [KeyChord], _ run: @escaping (MainWindowController) -> Bool) {
             entries.append(Entry(info: HotkeyCommandInfo(id: id, title: title, category: paneCategory, defaults: keys), menuItem: nil, run: run))
         }
-        add("pane.nextTab", "Next Tab", [KeyChord("tab", control: true)]) { $0.cycleTab(); return true }
+        add("pane.nextTab", "Next Tab", [KeyChord("tab", control: true), KeyChord("right", control: true)]) { $0.cycleTab(); return true }
+        add("pane.previousTab", "Previous Tab", [KeyChord("left", control: true)]) { $0.cycleTab(by: -1); return true }
         add("pane.findNext", "Find Next", [KeyChord("f3")]) { $0.activePaneRef.findNext(forward: true); return true }
         add("pane.findPrevious", "Find Previous", [KeyChord("f3", shift: true)]) { $0.activePaneRef.findNext(forward: false); return true }
         add("pane.expand", "Expand Folder", [KeyChord("down", option: true)]) { $0.activePaneRef.expandSelection(true); return true }

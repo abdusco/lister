@@ -452,11 +452,11 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         resetNavigationLockSync()
     }
 
-    func cycleTab() {
+    func cycleTab(by step: Int = 1) {
         let left = activePaneRef === leftPane
         let count = left ? leftTabs.count : rightTabs.count
         guard count > 1 else { return }
-        selectTab(in: activePaneRef, index: ((left ? leftTabIndex : rightTabIndex) + 1) % count)
+        selectTab(in: activePaneRef, index: ((left ? leftTabIndex : rightTabIndex) + step + count) % count)
     }
 
     private func saveTab(in pane: PaneView) {

@@ -1221,7 +1221,7 @@ enum SelfTest {
         check(command("newFolder:")?.info.defaults == [KeyChord("n", command: true, shift: true), KeyChord("f7")],
               "New Folder has ⇧⌘N from its menu and F7 as an extra")
         check(command("refresh:")?.menuItem?.keyEquivalent == "r", "a default key sits on its menu item")
-        check(command("pane.nextTab")?.menuItem == nil && command("pane.nextTab")?.info.defaults == [KeyChord("tab", control: true)],
+        check(command("pane.nextTab")?.menuItem == nil && command("pane.nextTab")?.info.defaults.first == KeyChord("tab", control: true),
               "commands that are only keys are listed too")
         check(command("terminate:") == nil && registry.reserved[KeyChord("q", command: true)] == "Quit Lister",
               "system menu commands are reserved, not remappable")
