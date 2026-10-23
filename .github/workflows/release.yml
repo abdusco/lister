@@ -23,11 +23,11 @@ jobs:
 
       - name: Import signing certificate
         env:
-          SIGNING_P12_BASE64: ${{ secrets.LISTER_SIGNING_P12_BASE64 }}
-          SIGNING_P12_PASSWORD: ${{ secrets.LISTER_SIGNING_P12_PASSWORD }}
+          SIGNING_P12_BASE64: ${{ secrets.SIGNING_P12_BASE64 }}
+          SIGNING_P12_PASSWORD: ${{ secrets.SIGNING_P12_PASSWORD }}
         run: |
           if [[ -z "$SIGNING_P12_BASE64" ]]; then
-            echo "::warning::LISTER_SIGNING_P12_BASE64 is not set; building with an ad-hoc signature"
+            echo "::warning::SIGNING_P12_BASE64 is not set; building with an ad-hoc signature"
             exit 0
           fi
           KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
@@ -54,13 +54,18 @@ jobs:
 
       - name: Package
         run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="dev-${GITHUB_SHA::7}"
+          fi
           ditto -c -k --sequesterRsrc --keepParent build/Lister.app \
-            "Lister-${{ matrix.arch }}.zip"
+            "Lister-$VERSION-${{ matrix.arch }}.zip"
 
       - uses: actions/upload-artifact@v4
         with:
           name: Lister-${{ matrix.arch }}
-          path: Lister-${{ matrix.arch }}.zip
+          path: Lister-*-${{ matrix.arch }}.zip
 
       - name: Remove signing keychain
         if: always()
@@ -78,5 +83,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" Lister-arm64.zip Lister-x86_64.zip \
+          gh release create "$GITHUB_REF_NAME" Lister-*.zip \
             --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
