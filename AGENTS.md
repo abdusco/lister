@@ -176,10 +176,10 @@ state, add it to `Preferences` rather than writing ad-hoc defaults elsewhere.
 - `docs/feature-survey.md` — manual namespace → implemented feature map.
 - `docs/opus-command-language.md` — parser and command-language coverage.
 - `docs/settings-survey.md` — Preferences coverage.
-- `docs/lister-ui-evidence.md` — visual/UI evidence notes.
 - `docs/drag-and-drop.md`, `docs/external-changes.md`,
-  `docs/form-keyboard-navigation.md`, `docs/get-info.md`, `docs/signing.md` —
-  focused implementation notes.
+  `docs/form-keyboard-navigation.md`, `docs/get-info.md`, `docs/signing.md`,
+  `docs/full-disk-access.md`, `docs/tabs-and-context-menus.md` — focused
+  implementation notes.
 
 The mirrored manual in `reference/manual/` is gitignored; use it as behavioral
 reference but do not rely on it being present in a fresh checkout.

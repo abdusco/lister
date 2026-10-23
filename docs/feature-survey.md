@@ -129,7 +129,7 @@ ones; MTP, libraries and system folders have no counterpart.
 | Customize dialog: commands, keys, toolbars, context menus | todo                                                                           | `the_customize_dialog__*`                                               |
 | User-defined commands and buttons                         | todo                                                                           | `creating_your_own_buttons__*`                                          |
 | File types (actions, context menus)                       | todo                                                                           | `file_types__*`; Mac idiom: Launch Services plus user-defined open-with |
-| Replacing Explorer / default file manager                 | done (Mac idiom)                                                               | `launching_opus`; default folder viewer, `NSFileViewer`, Services, Dock menu, `lister://` links, open at login — see `docs/default-file-manager.md` |
+| Replacing Explorer / default file manager                 | done (Mac idiom)                                                               | `launching_opus`; default folder viewer, `NSFileViewer`, Services, Dock menu, `lister://` links, open at login — see `FEATURES.md` |
 | Scripting (JScript, VBScript)                             | n/a                                                                            | Windows Script Host; a JavaScript engine (JavaScriptCore) is possible   |
 | Evaluator                                                 | partial (expressions, if/else, ternary, ~40 functions; no loops, maps, arrays) | `evaluator`, 27 pages; needed by filters, status bar, conditions        |
 

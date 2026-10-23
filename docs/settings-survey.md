@@ -32,7 +32,7 @@ opens a tab.
 | File Display Columns | columns, appearance, filenames, icons, evaluator columns | Column menu on the Details header (Tags column). No pages |
 | Filtering and Sorting | filter bar, global and permanent filters, find-as-you-type, quick keys, sorting | **General**: folders first, case-sensitive sort, show hidden. **Saved** tab: saved filters. FAYT modes are not configurable |
 | File Operations | copying (confirmations, attributes, metadata), deleting, renaming control keys, logging, progress, options | **General**: ask before deleting. **Saved** tab: rename presets. Rest not yet |
-| Labels | label definitions, assignments, options | Labels are Finder tags; nothing to configure |
+| Labels | label definitions, assignments, options | **Labels** tab: label definitions (colours, bold, italic) and filter label assignments. Finder tags are shown as dots |
 | Colors and Fonts | colours, dark mode, fonts, themes | Follows macOS appearance; not configurable |
 | Toolbars | sets, icons, appearance, floating | Not yet |
 | Location Bar | path fields, completion, toolbars | Not yet |
@@ -61,24 +61,20 @@ opens a tab.
 | Export: importable format, CSV, text | **Export** ▸ Importable List (JSON), Comma-Separated, Text Format. **Import…** reads the JSON |
 | Keys set elsewhere (toolbar buttons, favourites, quick keys) | Not applicable |
 
-### How keys behave in Lister
-
-- Every menu command can be given keys; the list is built from the menus.
-- A key with ⌘, ⌥ or ⌃ is the menu item's own key equivalent, so the menu shows it.
-- Bare keys and ⇧-keys (F-keys, Return, Backspace, Space, arrows, Tab) run only while a
-  file display has focus, so typing in text fields is never taken over. Binding a plain
-  letter does take it from find-as-you-type.
-- System commands (Quit, Hide, Cut/Copy/Paste, Undo, Minimize…) are reserved and cannot be reassigned.
-- If two commands share a key, the first in the list runs.
+Keys bound without ⌘, ⌥ or ⌃ only fire while a file display has focus, system
+commands (Quit, Cut/Copy/Paste, Undo…) are reserved, and when two commands
+share a key the first in the list runs. The default keys are listed in
+`FEATURES.md`.
 
 ## Built here
 
 | Tab | Controls |
 |---|---|
-| General | Show hidden files · Folders before files · Case-sensitive sorting · Show folder sizes · Expandable folders · Ask before deleting permanently. Trash is immediate and undoable. |
-| System | Default folder viewer (Lister/Finder) · Reveal files from other apps in Lister (`NSFileViewer`) · Open folders from other apps in current tab / new tab / new window · Keep running without windows · Open at login. Opus's "Launching Opus" page, Mac idiom; see `docs/default-file-manager.md` |
+| General | Show hidden files · Folders before files · Case-sensitive sorting · Show folder sizes · Expandable folders · Relative size graphs (separate files/folders, behind Size column) · Checkbox mode exit behaviour · Inline rename default selection and retain cursor · Ask before deleting permanently |
+| System | Default folder viewer (Lister/Finder) · Reveal files from other apps in Lister (`NSFileViewer`) · Open folders from other apps in current tab / new tab / new window · Keep running without windows · Open at login. Opus's "Launching Opus" page, Mac idiom |
 | Favourites | Sidebar favourite folders, one path per line |
 | Saved | Saved filters (remove) · Rename presets (remove) · Forget folder formats |
+| Labels | Label definitions and filter label assignments |
 | Hotkeys | The Keys page above |
 
 ## Next, in order of value
