@@ -8,11 +8,31 @@ enum DetailsColumn: String, CaseIterable {
     case ext
     case size
     case modified
+    case modifiedRelative
     case created
+    case createdRelative
+    case added
+    case addedRelative
+    case lastOpened
+    case lastOpenedRelative
     case kind
     /// Flat View's folder-relative location; shown only while flattened.
     case location
     case tags
+    case permissions
+    case owner
+    case group
+    case dimensions
+    case duration
+    case codecs
+    case title
+    case album
+    case authors
+    case year
+    case genre
+    case track
+    case rating
+    case comments
 
     var title: String {
         switch self {
@@ -20,10 +40,44 @@ enum DetailsColumn: String, CaseIterable {
         case .ext: return "Ext"
         case .size: return "Size"
         case .modified: return "Date Modified"
+        case .modifiedRelative: return "Date Modified (Relative)"
         case .created: return "Date Created"
+        case .createdRelative: return "Date Created (Relative)"
+        case .added: return "Date Added"
+        case .addedRelative: return "Date Added (Relative)"
+        case .lastOpened: return "Date Last Opened"
+        case .lastOpenedRelative: return "Date Last Opened (Relative)"
         case .kind: return "Kind"
         case .location: return "Location"
         case .tags: return "Tags"
+        case .permissions: return "Permissions"
+        case .owner: return "Owner"
+        case .group: return "Group"
+        case .dimensions: return "Dimensions"
+        case .duration: return "Duration"
+        case .codecs: return "Codecs"
+        case .title: return "Title"
+        case .album: return "Album"
+        case .authors: return "Authors"
+        case .year: return "Year Recorded"
+        case .genre: return "Musical Genre"
+        case .track: return "Track Number"
+        case .rating: return "Rating"
+        case .comments: return "Comments"
+        }
+    }
+
+    /// Columns shown in a new Details view.
+    static let defaultVisible: Set<DetailsColumn> = [.name, .ext, .size, .modified, .created, .kind]
+
+    /// Columns read lazily from `FileMetadataCache`.
+    var needsMetadata: Bool {
+        switch self {
+        case .name, .ext, .size, .modified, .modifiedRelative, .created, .createdRelative,
+             .added, .addedRelative, .kind, .location, .tags:
+            return false
+        default:
+            return true
         }
     }
 
@@ -32,11 +86,14 @@ enum DetailsColumn: String, CaseIterable {
         case .name: return 260
         case .ext: return 52
         case .size: return 84
-        case .modified: return 148
-        case .created: return 148
+        case .modified, .created, .added, .lastOpened: return 148
+        case .modifiedRelative, .createdRelative, .addedRelative, .lastOpenedRelative: return 110
         case .kind: return 150
         case .location: return 180
-        case .tags: return 140
+        case .tags, .title, .album, .authors, .comments: return 140
+        case .permissions: return 90
+        case .owner, .group, .dimensions, .codecs, .genre: return 100
+        case .duration, .year, .track, .rating: return 70
         }
     }
 
@@ -45,6 +102,7 @@ enum DetailsColumn: String, CaseIterable {
         case .name: return 120
         case .ext: return 40
         case .size: return 60
+        case .duration, .year, .track, .rating: return 50
         default: return 90
         }
     }
@@ -54,11 +112,11 @@ enum DetailsColumn: String, CaseIterable {
         case .name: return .name
         case .ext: return .extensionName
         case .size: return .size
-        case .modified: return .modified
-        case .created: return .created
+        case .modified, .modifiedRelative: return .modified
+        case .created, .createdRelative: return .created
+        case .added, .addedRelative: return .added
         case .kind: return .kind
-        case .location: return nil
-        case .tags: return nil
+        default: return nil
         }
     }
 }
@@ -158,7 +216,7 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
             if column.sortKey != nil {
                 tableColumn.sortDescriptorPrototype = NSSortDescriptor(key: column.rawValue, ascending: true)
             }
-            tableColumn.isHidden = column == .location || column == .tags
+            tableColumn.isHidden = !DetailsColumn.defaultVisible.contains(column)
             tableView.addTableColumn(tableColumn)
         }
 
@@ -482,8 +540,19 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
             return (Format.bytesShort(item.size), .right)
         case .modified:
             return (Format.date(item.modified, friendly: Preferences.shared.friendlyDates), .left)
+        case .modifiedRelative:
+            return (Format.relativeDate(item.modified) ?? "—", .left)
         case .created:
             return (Format.date(item.created, friendly: Preferences.shared.friendlyDates), .left)
+        case .createdRelative:
+            return (Format.relativeDate(item.created) ?? "—", .left)
+        case .added:
+            return (Format.date(item.added, friendly: Preferences.shared.friendlyDates), .left)
+        case .addedRelative:
+            return (Format.relativeDate(item.added) ?? "—", .left)
+        case .lastOpened, .lastOpenedRelative, .permissions, .owner, .group, .dimensions, .duration,
+             .codecs, .title, .album, .authors, .year, .genre, .track, .rating, .comments:
+            return (metadataText(column, item), column == .duration || column == .track ? .right : .left)
         case .kind:
             return (item.kind, .left)
         case .name:
@@ -492,6 +561,54 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
             return (item.location(relativeTo: baseURL), .left)
         case .tags:
             return (item.tags.joined(separator: ", "), .left)
+        }
+    }
+
+    /// Text for a column read from Spotlight or file ownership. The first
+    /// request starts a background read; the row is redrawn when it arrives.
+    private func metadataText(_ column: DetailsColumn, _ item: FileItem) -> String {
+        let url = item.url
+        guard let meta = FileMetadataCache.shared.metadata(for: item, ready: { [weak self] in
+            self?.metadataArrived(for: url)
+        }) else { return "" }
+        switch column {
+        case .lastOpened: return Format.date(meta.lastOpened, friendly: Preferences.shared.friendlyDates)
+        case .lastOpenedRelative: return Format.relativeDate(meta.lastOpened) ?? "—"
+        case .permissions: return meta.permissions
+        case .owner: return meta.owner
+        case .group: return meta.group
+        case .dimensions: return meta.dimensions
+        case .duration: return meta.duration
+        case .codecs: return meta.codecs
+        case .title: return meta.title
+        case .album: return meta.album
+        case .authors: return meta.authors
+        case .year: return meta.year
+        case .genre: return meta.genre
+        case .track: return meta.track
+        case .rating: return meta.rating
+        case .comments: return meta.comments
+        default: return ""
+        }
+    }
+
+    private var metadataRefresh: Set<URL> = []
+
+    /// Coalesces redraws as metadata for many rows arrives together.
+    private func metadataArrived(for url: URL) {
+        let first = metadataRefresh.isEmpty
+        metadataRefresh.insert(url)
+        guard first else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            let urls = self.metadataRefresh
+            self.metadataRefresh = []
+            let rows = IndexSet(self.items.indices.filter { urls.contains(self.items[$0].url) }.compactMap { self.itemRows[$0] })
+            let columns = IndexSet(self.tableView.tableColumns.indices.filter {
+                DetailsColumn(rawValue: self.tableView.tableColumns[$0].identifier.rawValue)?.needsMetadata == true
+            })
+            guard !rows.isEmpty, !columns.isEmpty else { return }
+            self.tableView.reloadData(forRowIndexes: rows, columnIndexes: columns)
         }
     }
 
@@ -750,7 +867,8 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         cell.textField?.alignment = alignment
         cell.normalTextColor = LabelRendering.textColor(for: LabelRendering.style(for: item),
                                                         default: item.isHidden ? .tertiaryLabelColor : .secondaryLabelColor)
-        cell.toolTip = column == .modified ? Format.relativeDate(item.modified) : nil
+        cell.toolTip = column == .modified ? Format.relativeDate(item.modified)
+            : column == .modifiedRelative ? Format.date(item.modified, friendly: .off) : nil
         return cell
     }
 

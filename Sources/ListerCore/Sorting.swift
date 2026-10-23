@@ -8,6 +8,7 @@ public enum SortKey: String, Codable, CaseIterable, Sendable {
     case modified
     case created
     case kind
+    case added
 
     public var displayName: String {
         switch self {
@@ -17,6 +18,7 @@ public enum SortKey: String, Codable, CaseIterable, Sendable {
         case .modified: return "Date Modified"
         case .created: return "Date Created"
         case .kind: return "Kind"
+        case .added: return "Date Added"
         }
     }
 }
@@ -249,6 +251,8 @@ public enum FileSorter {
             return compareDates(lhs.modified, rhs.modified)
         case .created:
             return compareDates(lhs.created, rhs.created)
+        case .added:
+            return compareDates(lhs.added, rhs.added)
         case .kind:
             let a = compareStrings(lhs.kind, rhs.kind, caseSensitive: caseSensitive)
             if a != .orderedSame { return a }

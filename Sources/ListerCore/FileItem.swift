@@ -21,6 +21,8 @@ public struct FileItem: Hashable, Sendable, Identifiable {
     public let modified: Date?
     public let created: Date?
     public let accessed: Date?
+    /// When the item was put in its current folder ("Date Added").
+    public let added: Date?
 
     public let kind: String
     public let contentType: String?
@@ -48,6 +50,7 @@ public struct FileItem: Hashable, Sendable, Identifiable {
         self.modified = values.contentModificationDate
         self.created = values.creationDate
         self.accessed = values.contentAccessDate
+        self.added = values.addedToDirectoryDate
         self.kind = values.localizedTypeDescription ?? (values.isDirectory == true ? "Folder" : "Document")
         self.contentType = values.typeIdentifier
         self.extensionName = url.pathExtension.lowercased()
@@ -60,7 +63,7 @@ public struct FileItem: Hashable, Sendable, Identifiable {
         .isHiddenKey, .isApplicationKey, .isReadableKey, .isWritableKey,
         .fileSizeKey, .fileAllocatedSizeKey, .totalFileAllocatedSizeKey,
         .contentModificationDateKey, .creationDateKey, .contentAccessDateKey,
-        .localizedTypeDescriptionKey, .typeIdentifierKey, .tagNamesKey,
+        .addedToDirectoryDateKey, .localizedTypeDescriptionKey, .typeIdentifierKey, .tagNamesKey,
     ]
 
     /// The extension bucket used for "group by type" style sorting. Folders and
