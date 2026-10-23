@@ -4,13 +4,10 @@ import ListerCore
 /// Filter labels in the file displays: which label an item gets, and the
 /// colours and font that label draws it with.
 enum LabelRendering {
-    private struct Key: Hashable {
-        let url: URL
-        let modified: Date?
-    }
-
     private static var cachedBook: LabelBook?
-    private static var styles: [Key: LabelStyle?] = [:]
+    /// Keyed by the whole item: tags and other attributes can change without
+    /// touching the modification date.
+    private static var styles: [FileItem: LabelStyle?] = [:]
 
     /// Bumped whenever the labels change, so panes know to redraw.
     private(set) static var generation = 0
@@ -34,11 +31,10 @@ enum LabelRendering {
     static func style(for item: FileItem) -> LabelStyle? {
         let book = book
         guard book.hasActiveAssignments else { return nil }
-        let key = Key(url: item.url, modified: item.modified)
-        if let cached = styles[key] { return cached }
+        if let cached = styles[item] { return cached }
         if styles.count > 20_000 { styles.removeAll() }
         let style = book.style(for: item)
-        styles[key] = style
+        styles[item] = style
         return style
     }
 
