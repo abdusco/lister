@@ -52,11 +52,12 @@ The sidebar shows your favourite folders and mounted volumes. Drop a folder on
 it to add a favourite, drag rows to reorder them, and press Delete to remove
 one. Show or hide the sidebar with **Option-Cmd-S**.
 
-**Settings → Favourites** manages the same list. Click **Add…** to choose
-folders, or drop folders onto the list. Double-click a name to give the
+**Settings → Favourites** manages the same list. Click **+** below the list to
+choose folders, or drop folders onto the list; **−** removes the selected ones. Double-click a name to give the
 favourite a different name in the sidebar; clear it to go back to the folder's
 own name. **Change Folder…** points a favourite somewhere else and keeps its
-name, **Sort by Name** puts the list in order, and drag rows to rearrange it.
+name, **Sort by Name** puts the list in order, and the up and down arrows
+below the list (or dragging) rearrange it.
 Turn on **Automatically sort newly added favourites** to keep it sorted as you
 add more. Favourites whose folder no longer exists are shown in red.
 

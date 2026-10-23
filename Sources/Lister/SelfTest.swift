@@ -1327,6 +1327,11 @@ enum SelfTest {
             check(preferences.favourites == ["/usr", "/tmp"], "favourites: Sort orders by the shown name")
             favourites.move(["/tmp"], toRow: 0)
             check(preferences.favourites == ["/tmp", "/usr"], "favourites: rows can be moved")
+            favourites.selectRowsForTesting([0])
+            favourites.moveSelection(by: 1)
+            check(preferences.favourites == ["/usr", "/tmp"], "favourites: Move Down moves the selected row")
+            favourites.moveSelection(by: -1)
+            check(preferences.favourites == ["/tmp", "/usr"], "favourites: Move Up moves it back")
             favourites.changeFolder(row: 1, to: "/bin")
             check(preferences.favourites == ["/tmp", "/bin"] && preferences.favouriteNames["/bin"] == "System Stuff",
                   "favourites: changing the folder keeps the name")

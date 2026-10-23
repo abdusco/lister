@@ -100,7 +100,91 @@ final class PreferencesWindow: NSWindowController {
 
 // MARK: - Layout helpers
 
+/// The border round a list and its footer bar. Drawn rather than set on the
+/// layer so the colour follows light and dark mode.
+final class ListFrameView: NSView {
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.controlBackgroundColor.setFill()
+        bounds.fill()
+        NSColor.separatorColor.setStroke()
+        let path = NSBezierPath(rect: bounds.insetBy(dx: 0.5, dy: 0.5))
+        path.lineWidth = 1
+        path.stroke()
+    }
+}
+
 enum SettingsLayout {
+    /// A glyph button for a list's footer bar: `+`, `−` or an SF Symbol.
+    static func footerButton(_ glyph: String, _ label: String, target: AnyObject?, action: Selector?) -> NSButton {
+        let image: NSImage?
+        switch glyph {
+        case "+": image = NSImage(named: NSImage.addTemplateName)
+        case "-": image = NSImage(named: NSImage.removeTemplateName)
+        default: image = NSImage(systemSymbolName: glyph, accessibilityDescription: label)
+        }
+        let button = NSButton(image: image ?? NSImage(), target: target, action: action)
+        button.isBordered = false
+        button.bezelStyle = .smallSquare
+        button.imagePosition = .imageOnly
+        button.toolTip = label
+        button.setAccessibilityLabel(label)
+        button.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([button.widthAnchor.constraint(equalToConstant: 26),
+                                     button.heightAnchor.constraint(equalToConstant: 22)])
+        return button
+    }
+
+    /// A list with the macOS +/− bar joined to its bottom edge, as in System
+    /// Settings: one border round both, with dividers between the buttons.
+    static func listWithFooter(_ scroll: NSScrollView, buttons: [NSButton]) -> NSView {
+        scroll.borderType = .noBorder
+        (scroll.documentView as? NSTableView)?.style = .fullWidth
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        let bar = NSStackView()
+        bar.orientation = .horizontal
+        bar.spacing = 0
+        bar.edgeInsets = NSEdgeInsets(top: 0, left: 2, bottom: 0, right: 2)
+        for (index, button) in buttons.enumerated() {
+            if index > 0 {
+                let divider = NSBox()
+                divider.boxType = .separator
+                divider.translatesAutoresizingMaskIntoConstraints = false
+                divider.heightAnchor.constraint(equalToConstant: 14).isActive = true
+                bar.addArrangedSubview(divider)
+            }
+            bar.addArrangedSubview(button)
+        }
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        let line = NSBox()
+        line.boxType = .separator
+        line.translatesAutoresizingMaskIntoConstraints = false
+        let container = ListFrameView()
+        container.translatesAutoresizingMaskIntoConstraints = false
+        for view in [scroll, line, bar] { container.addSubview(view) }
+        NSLayoutConstraint.activate([
+            scroll.topAnchor.constraint(equalTo: container.topAnchor, constant: 1),
+            scroll.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 1),
+            scroll.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -1),
+            line.topAnchor.constraint(equalTo: scroll.bottomAnchor),
+            line.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 1),
+            line.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -1),
+            bar.topAnchor.constraint(equalTo: line.bottomAnchor),
+            bar.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 1),
+            bar.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -1),
+            bar.heightAnchor.constraint(equalToConstant: 22),
+        ])
+        return container
+    }
+
+    /// Enables a footer's buttons for the current selection: remove needs a
+    /// selection, up and down need room to move.
+    static func updateFooter(remove: NSButton?, up: NSButton? = nil, down: NSButton? = nil,
+                             selection: IndexSet, count: Int) {
+        remove?.isEnabled = !selection.isEmpty
+        up?.isEnabled = (selection.first ?? 0) > 0
+        down?.isEnabled = !selection.isEmpty && (selection.last ?? count) < count - 1
+    }
+
     static func header(_ title: String) -> NSTextField {
         let label = NSTextField(labelWithString: title)
         label.font = .boldSystemFont(ofSize: 13)
@@ -365,8 +449,10 @@ final class SystemSettingsViewController: NSViewController {
 /// added, renamed, repointed, reordered by dragging and sorted.
 final class FavouritesSettingsViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate {
     private let table = NSTableView()
-    private let addButton = NSButton(title: "Add…", target: nil, action: nil)
-    private let removeButton = NSButton(title: "Remove", target: nil, action: nil)
+    private var addButton = NSButton()
+    private var removeButton = NSButton()
+    private var upButton = NSButton()
+    private var downButton = NSButton()
     private let changeButton = NSButton(title: "Change Folder…", target: nil, action: nil)
     private let sortButton = NSButton(title: "Sort by Name", target: nil, action: nil)
     private let autoSort = NSButton(checkboxWithTitle: "Automatically sort newly added favourites", target: nil, action: nil)
@@ -397,30 +483,35 @@ final class FavouritesSettingsViewController: NSViewController, NSTableViewDataS
         scroll.translatesAutoresizingMaskIntoConstraints = false
         scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 200).isActive = true
 
-        for (button, action) in [(addButton, #selector(addClicked)), (removeButton, #selector(removeSelected)),
-                                 (changeButton, #selector(changeClicked)), (sortButton, #selector(sortClicked)),
+        addButton = SettingsLayout.footerButton("+", "Add Favourites", target: self, action: #selector(addClicked))
+        removeButton = SettingsLayout.footerButton("-", "Remove", target: self, action: #selector(removeSelected))
+        upButton = SettingsLayout.footerButton("chevron.up", "Move Up", target: self, action: #selector(moveUpClicked))
+        downButton = SettingsLayout.footerButton("chevron.down", "Move Down", target: self, action: #selector(moveDownClicked))
+        let list = SettingsLayout.listWithFooter(scroll, buttons: [addButton, removeButton, upButton, downButton])
+        for (button, action) in [(changeButton, #selector(changeClicked)), (sortButton, #selector(sortClicked)),
                                  (autoSort, #selector(autoSortChanged))] {
             button.target = self
             button.action = action
         }
-        let buttons = NSStackView(views: [addButton, removeButton, changeButton, NSView(), sortButton])
+        let buttons = NSStackView(views: [changeButton, NSView(), sortButton])
         buttons.orientation = .horizontal
         buttons.spacing = 8
         buttons.translatesAutoresizingMaskIntoConstraints = false
 
-        let size = NSSize(width: 560, height: 380)
+        let size = NSSize(width: 560, height: 400)
         view = SettingsLayout.page([
             SettingsLayout.header("Favourites"),
             SettingsLayout.note("Shown at the top of the sidebar in this order. Double-click a name to rename it, "
                 + "drag rows to reorder them, or drop folders here to add them. Folders that no longer exist are shown in red."),
-            scroll, buttons, autoSort,
+            list, buttons, autoSort,
         ], size: size)
-        scroll.widthAnchor.constraint(equalTo: buttons.widthAnchor).isActive = true
-        if let stack = scroll.superview {
-            scroll.trailingAnchor.constraint(equalTo: stack.trailingAnchor).isActive = true
+        list.widthAnchor.constraint(equalTo: buttons.widthAnchor).isActive = true
+        if let stack = list.superview {
+            list.trailingAnchor.constraint(equalTo: stack.trailingAnchor).isActive = true
         }
         preferredContentSize = size
-        FormKeyLoop.install(in: view, order: [table, addButton, removeButton, changeButton, sortButton, autoSort])
+        FormKeyLoop.install(in: view, order: [table, addButton, removeButton, upButton, downButton,
+                                              changeButton, sortButton, autoSort])
         reload()
     }
 
@@ -435,9 +526,22 @@ final class FavouritesSettingsViewController: NSViewController, NSTableViewDataS
     }
 
     private func updateButtons() {
-        removeButton.isEnabled = !table.selectedRowIndexes.isEmpty
+        SettingsLayout.updateFooter(remove: removeButton, up: upButton, down: downButton,
+                                    selection: table.selectedRowIndexes, count: paths.count)
         changeButton.isEnabled = table.selectedRowIndexes.count == 1
         sortButton.isEnabled = paths.count > 1
+    }
+
+    @objc private func moveUpClicked() { moveSelection(by: -1) }
+    @objc private func moveDownClicked() { moveSelection(by: 1) }
+
+    /// Moves the selected rows one place, keeping them selected.
+    func moveSelection(by offset: Int) {
+        let selection = table.selectedRowIndexes
+        guard let first = selection.first, let last = selection.last,
+              first + offset >= 0, last + offset < paths.count else { return }
+        let moving = selection.map { paths[$0] }
+        move(moving, toRow: offset < 0 ? first - 1 : last + 2)
     }
 
     /// Saves the list and names, then refreshes the sidebars.
@@ -630,6 +734,11 @@ final class FavouritesSettingsViewController: NSViewController, NSTableViewDataS
         save()
     }
 
+    /// Test access: selects rows as a click would.
+    func selectRowsForTesting(_ rows: IndexSet) {
+        table.selectRowIndexes(rows, byExtendingSelection: false)
+    }
+
     /// Test access: each row's shown name and path.
     var rowsForTesting: [(name: String, path: String)] {
         _ = view
@@ -713,7 +822,7 @@ final class NameListView: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     var names: [String] = [] { didSet { table.reloadData(); removeButton.isEnabled = table.selectedRow >= 0 } }
     var onRemove: ((String) -> Void)?
     private let table = NSTableView()
-    private let removeButton = NSButton(title: "Remove", target: nil, action: nil)
+    private let removeButton = SettingsLayout.footerButton("-", "Remove", target: nil, action: nil)
     let view: NSStackView
 
     init(title: String, note: String) {
@@ -725,11 +834,10 @@ final class NameListView: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         let scroll = NSScrollView()
         scroll.documentView = table
         scroll.hasVerticalScroller = true
-        scroll.borderType = .bezelBorder
         scroll.translatesAutoresizingMaskIntoConstraints = false
         scroll.heightAnchor.constraint(equalToConstant: 90).isActive = true
-        let hint = SettingsLayout.note(note)
-        view = NSStackView(views: [SettingsLayout.header(title), scroll, NSStackView(views: [removeButton, hint])])
+        let list = SettingsLayout.listWithFooter(scroll, buttons: [removeButton])
+        view = NSStackView(views: [SettingsLayout.header(title), list, SettingsLayout.note(note)])
         super.init()
         table.dataSource = self
         table.delegate = self
@@ -739,11 +847,7 @@ final class NameListView: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         view.orientation = .vertical
         view.alignment = .leading
         view.spacing = 6
-        scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor).isActive = true
-        if let row = view.arrangedSubviews.last as? NSStackView {
-            row.orientation = .horizontal
-            row.spacing = 10
-        }
+        list.trailingAnchor.constraint(equalTo: view.trailingAnchor).isActive = true
     }
 
     func numberOfRows(in tableView: NSTableView) -> Int { max(names.count, 1) }

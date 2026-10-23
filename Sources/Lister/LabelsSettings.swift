@@ -16,7 +16,7 @@ final class LabelsSettingsViewController: NSViewController, NSTableViewDataSourc
     private let backgroundColor = NSColorWell()
     private let bold = NSButton(checkboxWithTitle: "Bold", target: nil, action: nil)
     private let italic = NSButton(checkboxWithTitle: "Italic", target: nil, action: nil)
-    private let removeDefinition = NSButton(title: "−", target: nil, action: nil)
+    private let removeDefinition = SettingsLayout.footerButton("-", "Remove Label", target: nil, action: nil)
 
     // Assignments
     private let assignmentTable = NSTableView()
@@ -32,9 +32,9 @@ final class LabelsSettingsViewController: NSViewController, NSTableViewDataSourc
     private let folders = NSTextField()
     private let subfolders = NSButton(checkboxWithTitle: "Include sub-folders", target: nil, action: nil)
     private let stopOnMatch = NSButton(checkboxWithTitle: "Stop on match", target: nil, action: nil)
-    private let removeAssignment = NSButton(title: "−", target: nil, action: nil)
-    private let moveUp = NSButton(title: "▲", target: nil, action: nil)
-    private let moveDown = NSButton(title: "▼", target: nil, action: nil)
+    private let removeAssignment = SettingsLayout.footerButton("-", "Remove Assignment", target: nil, action: nil)
+    private let moveUp = SettingsLayout.footerButton("chevron.up", "Move Up", target: nil, action: nil)
+    private let moveDown = SettingsLayout.footerButton("chevron.down", "Move Down", target: nil, action: nil)
     private let expressionHelp = NSButton()
     private let expressionProblem = NSTextField(labelWithString: "")
     private var assignmentEditor = NSView()
@@ -43,8 +43,7 @@ final class LabelsSettingsViewController: NSViewController, NSTableViewDataSourc
     override func loadView() {
         book = Preferences.shared.labels
 
-        let definitionsList = table(definitionTable, columns: [("name", "Label", 0)], height: 96)
-        let addDefinition = NSButton(title: "+", target: self, action: #selector(addDefinitionClicked))
+        let addDefinition = SettingsLayout.footerButton("+", "Add Label", target: self, action: #selector(addDefinitionClicked))
         removeDefinition.target = self
         removeDefinition.action = #selector(removeDefinitionClicked)
         for control in [textColorOn, backgroundOn, bold, italic] as [NSControl] {
@@ -60,18 +59,20 @@ final class LabelsSettingsViewController: NSViewController, NSTableViewDataSourc
         definitionName.placeholderString = "Name"
         definitionName.widthAnchor.constraint(equalToConstant: 140).isActive = true
         definitionEditor = row([definitionName, textColorOn, textColor, backgroundOn, backgroundColor, bold, italic])
-        let definitionButtons = row([addDefinition, removeDefinition])
+        let definitionsList = SettingsLayout.listWithFooter(table(definitionTable, columns: [("name", "Label", 0)], height: 96),
+                                                            buttons: [addDefinition, removeDefinition])
 
-        let assignmentsList = table(assignmentTable, columns: [("on", "", 24), ("name", "Name", 130),
+        let assignmentsTable = table(assignmentTable, columns: [("on", "", 24), ("name", "Name", 130),
                                                               ("label", "Label", 90), ("filter", "Filter", 0)], height: 110)
-        let addAssignment = NSButton(title: "+", target: self, action: #selector(addAssignmentClicked))
+        let addAssignment = SettingsLayout.footerButton("+", "Add Assignment", target: self, action: #selector(addAssignmentClicked))
         removeAssignment.target = self
         removeAssignment.action = #selector(removeAssignmentClicked)
         moveUp.target = self
         moveUp.action = #selector(moveUpClicked)
         moveDown.target = self
         moveDown.action = #selector(moveDownClicked)
-        let assignmentButtons = row([addAssignment, removeAssignment, moveUp, moveDown])
+        let assignmentsList = SettingsLayout.listWithFooter(assignmentsTable,
+                                                            buttons: [addAssignment, removeAssignment, moveUp, moveDown])
 
         scopePopup.addItems(withTitles: LabelFilter.Scope.allCases.map(\.title))
         withinField.addItems(withTitles: LabelFilter.DateField.allCases.map { $0.rawValue.capitalized })
@@ -119,8 +120,8 @@ final class LabelsSettingsViewController: NSViewController, NSTableViewDataSourc
 
         let size = NSSize(width: 640, height: 600)
         view = SettingsLayout.page([
-            SettingsLayout.header("Label Definitions"), definitionsList, definitionButtons, definitionEditor,
-            SettingsLayout.header("Label Assignments"), assignmentsList, assignmentButtons, assignmentEditor,
+            SettingsLayout.header("Label Definitions"), definitionsList, definitionEditor,
+            SettingsLayout.header("Label Assignments"), assignmentsList, assignmentEditor,
             SettingsLayout.note("Every file in every folder you open is checked against the switched-on filters, top to bottom. Matching labels stack: the first label to set a colour or style wins, unless Stop on match ends the search."),
         ], size: size)
         for wide in [definitionsList, assignmentsList, grid] {
