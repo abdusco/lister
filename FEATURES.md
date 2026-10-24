@@ -266,11 +266,35 @@ Hold the pointer over a folder for two seconds and it springs open, so you can
 drill down without letting go. Lister won't let you drop a folder into itself,
 a file onto another file, or into a folder you can't write to. Dropping on the
 same folder with Option makes a copy with a new name. If a name is already
-taken, you're asked whether to **Replace**, **Skip**, **Keep Both** or
-**Cancel**. Every drop can be undone with **Cmd-Z**.
+taken, the [name conflict dialog](#name-conflicts) asks what to do. Every drop
+can be undone with **Cmd-Z**.
 
 *Example:* drag `notes.txt` onto the parent folder's name in the breadcrumb bar
 to move it up a level; hold Option first to leave a copy behind.
+
+### Name conflicts
+When a copy or move (by dragging, pasting, or copying or moving to the other
+pane) meets an item with the same name, Lister asks about each clash in turn.
+The dialog shows both items side by side, with a preview, location, kind, size
+and modified date. Values that differ are in bold, and the larger and newer
+item are marked. Your choices:
+
+- **Replace:** the existing item goes to the Trash and the incoming one takes
+  its place.
+- **Keep Both:** the incoming item gets a free name, such as `report 2.txt`.
+  This is what Return does.
+- **Rename Old:** the existing item gets the free name instead, so the
+  incoming one keeps its own.
+- **Keep Newer:** replace only if the incoming item was modified more
+  recently; otherwise leave the existing one alone.
+- **Skip:** leave this item out.
+- **Cancel** (Escape): stop the whole operation.
+
+To pick your own name, edit the **Name** field; the Replace button turns into
+**Copy as New Name** (or **Move as New Name**) and Return uses it. When there
+are several clashes, tick **Do the same for the remaining conflicts** to answer
+them all at once. Copying something into its own folder always keeps both
+without asking. Every choice can be undone with **Cmd-Z**.
 
 ### Cut and paste
 Cut files with **Cmd-X** (they dim until pasted) and paste them elsewhere to

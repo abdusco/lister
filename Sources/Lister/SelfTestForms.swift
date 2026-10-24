@@ -229,6 +229,64 @@ extension SelfTest {
             } else { check(false, "Attributes: Apply returns the edited request") }
         } catch { check(false, "Attributes fixture: \(error.localizedDescription)") }
 
+        let conflictFixture = FileManager.default.temporaryDirectory.appendingPathComponent("ListerConflict-\(UUID().uuidString)")
+        do {
+            let fm = FileManager.default
+            let incomingFolder = conflictFixture.appendingPathComponent("incoming")
+            let existingFolder = conflictFixture.appendingPathComponent("existing")
+            try fm.createDirectory(at: incomingFolder, withIntermediateDirectories: true)
+            try fm.createDirectory(at: existingFolder, withIntermediateDirectories: true)
+            defer { try? fm.removeItem(at: conflictFixture) }
+            let incoming = incomingFolder.appendingPathComponent("report.txt")
+            let existing = existingFolder.appendingPathComponent("report.txt")
+            try Data("a longer incoming file".utf8).write(to: incoming)
+            try Data("old".utf8).write(to: existing)
+            try fm.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -86_400)], ofItemAtPath: existing.path)
+            let conflict = FileConflict(source: incoming, existing: existing)
+
+            let dialog = ConflictDialog(conflict: conflict, isMove: false, remaining: 2)
+            let window = dialog.makeWindow()
+            let controls = FormKeyLoop.controls(in: window.contentView!)
+            let buttons = controls.compactMap { $0 as? NSButton }
+            let field = controls.compactMap { $0 as? NSTextField }.first
+            audit(window.contentView!, window: window, name: "Conflict")
+            check(window.initialFirstResponder === field && field?.stringValue == "report.txt",
+                  "Conflict: the name field starts focused with the incoming name")
+            func texts(in view: NSView) -> [String] {
+                ((view as? NSTextField).map { [$0.stringValue] } ?? []) + view.subviews.flatMap(texts)
+            }
+            let labels = Set(texts(in: window.contentView!))
+            check(labels.contains(existingFolder.path) && labels.contains(incomingFolder.path),
+                  "Conflict: both locations are shown")
+            check(labels.contains("Newer") && labels.contains("Larger"), "Conflict: the newer and larger item are marked")
+            check(buttons.first { $0.keyEquivalent == "\r" }?.title == "Keep Both",
+                  "Conflict: Return keeps both rather than replacing")
+            check(buttons.contains { $0.title.hasPrefix("Do the same for the remaining 2") && !$0.isHidden },
+                  "Conflict: the remaining conflicts can share the answer")
+            if let path = ProcessInfo.processInfo.environment["LISTER_CONFLICT_SHOT"],
+               let view = window.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                view.cacheDisplay(in: view.bounds, to: rep)
+                try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+            }
+            field?.stringValue = "report 2025.txt"
+            dialog.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+            check(buttons.first { $0.keyEquivalent == "\r" }?.title == "Copy as New Name",
+                  "Conflict: editing the name turns Replace into Copy as New Name")
+            field?.stringValue = "report.txt"
+            dialog.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+
+            let oldAnswer = Interaction.automaticAnswer
+            Interaction.automaticAnswer = nil
+            DispatchQueue.main.async {
+                buttons.first { $0.title.hasPrefix("Do the same") }?.performClick(nil)
+                buttons.first { $0.title == "Keep Newer" }?.performClick(nil)
+            }
+            let answer = dialog.run()
+            Interaction.automaticAnswer = oldAnswer
+            check(answer?.choice == ConflictChoice(policy: .keepNewer) && answer?.applyToAll == true,
+                  "Conflict: a clicked choice can apply to the remaining conflicts")
+        } catch { check(false, "Conflict fixture: \(error.localizedDescription)") }
+
         let prompt = NSAlert()
         prompt.messageText = "Form navigation test"
         prompt.accessoryView = NSTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 24))

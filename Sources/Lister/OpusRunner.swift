@@ -374,7 +374,7 @@ final class OpusRunner {
         pane.runOperation(FileOperationRequest(kind: kind,
                                                sources: sources,
                                                destination: destination,
-                                               policy: .keepBoth))
+                                               policy: .stop))
         report.performed.append("\(command.name) to \(destination.lastPathComponent)")
     }
 

@@ -1544,6 +1544,54 @@ do {
     checkEqual(engine.restoreFromTrash([item]).failures.count, 1, "an emptied Trash item is reported as unrestorable")
 }
 
+// MARK: - Per-item conflict choices
+
+do {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent("lister-conflicts-\(UUID().uuidString)")
+    let from = root.appendingPathComponent("from")
+    let to = root.appendingPathComponent("to")
+    try! fm.createDirectory(at: from, withIntermediateDirectories: true)
+    try! fm.createDirectory(at: to, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: root) }
+    func write(_ text: String, _ url: URL, age: TimeInterval) {
+        try! Data(text.utf8).write(to: url)
+        try! fm.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -age)], ofItemAtPath: url.path)
+    }
+    func read(_ url: URL) -> String? { try? String(contentsOf: url, encoding: .utf8) }
+    let names = ["old.txt", "newer.txt", "typed.txt", "free.txt"]
+    for name in names {
+        write("incoming \(name)", from.appendingPathComponent(name), age: name == "newer.txt" ? 10 : 1000)
+        if name != "free.txt" { write("existing \(name)", to.appendingPathComponent(name), age: 100) }
+    }
+    var request = FileOperationRequest(kind: .copy, sources: names.map { from.appendingPathComponent($0) },
+                                       destination: to, policy: .stop)
+    checkEqual(request.conflicts.map(\.source.lastPathComponent), ["old.txt", "newer.txt", "typed.txt"],
+               "conflicts lists only the clashing sources")
+    func key(_ name: String) -> String { from.appendingPathComponent(name).standardizedFileURL.path }
+    request.choices = [key("old.txt"): ConflictChoice(policy: .keepNewer),
+                       key("newer.txt"): ConflictChoice(policy: .keepNewer),
+                       key("typed.txt"): ConflictChoice(policy: .replace, newName: "typed copy.txt")]
+    let report = FileOperations().perform(request)
+    checkEqual(report.failures.count, 0, "per-item choices resolve every conflict")
+    checkEqual(read(to.appendingPathComponent("old.txt")), "existing old.txt", "Keep Newer skips an older incoming file")
+    checkEqual(read(to.appendingPathComponent("newer.txt")), "incoming newer.txt", "Keep Newer replaces with a newer incoming file")
+    checkEqual(read(to.appendingPathComponent("typed.txt")), "existing typed.txt", "a typed name leaves the existing file alone")
+    checkEqual(read(to.appendingPathComponent("typed copy.txt")), "incoming typed.txt", "a typed name copies under that name")
+    checkEqual(read(to.appendingPathComponent("free.txt")), "incoming free.txt", "items without a conflict are copied")
+    for step in report.undoSteps {
+        if case .restore(let item) = step { try? fm.removeItem(at: item.trashURL) }
+    }
+
+    let renameOld = FileOperations().perform(FileOperationRequest(
+        kind: .copy, sources: [from.appendingPathComponent("old.txt")], destination: to, policy: .renameOld))
+    checkEqual(read(to.appendingPathComponent("old.txt")), "incoming old.txt", "Rename Old puts the incoming file under its own name")
+    checkEqual(read(to.appendingPathComponent("old 2.txt")), "existing old.txt", "Rename Old keeps the existing file under a free name")
+    _ = FileOperations().applyUndo(renameOld.undoSteps)
+    checkEqual(read(to.appendingPathComponent("old.txt")), "existing old.txt", "undoing Rename Old restores the existing file")
+    check(!fm.fileExists(atPath: to.appendingPathComponent("old 2.txt").path), "undoing Rename Old removes the free name")
+}
+
 // MARK: - File operation inverse journals
 
 do {

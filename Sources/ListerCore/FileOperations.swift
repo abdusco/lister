@@ -15,7 +15,12 @@ public enum FileOperationKind: String, Sendable {
 public enum ConflictPolicy: String, Sendable, CaseIterable {
     case replace
     case skip
+    /// Gives the incoming item a free name ("name 2").
     case keepBoth
+    /// Gives the existing item a free name, so the incoming one keeps its own.
+    case renameOld
+    /// Replaces only when the incoming item was modified more recently.
+    case keepNewer
     case stop
 
     public var displayName: String {
@@ -23,8 +28,34 @@ public enum ConflictPolicy: String, Sendable, CaseIterable {
         case .replace: return "Replace"
         case .skip: return "Skip"
         case .keepBoth: return "Keep Both"
+        case .renameOld: return "Rename Old"
+        case .keepNewer: return "Keep Newer"
         case .stop: return "Stop"
         }
+    }
+}
+
+/// A decision for one clashing item of a copy or move.
+public struct ConflictChoice: Sendable, Equatable {
+    public var policy: ConflictPolicy
+    /// Copy the incoming item under this name instead; the existing item is
+    /// left alone.
+    public var newName: String?
+
+    public init(policy: ConflictPolicy, newName: String? = nil) {
+        self.policy = policy
+        self.newName = newName
+    }
+}
+
+/// An incoming item whose name is already taken in the destination.
+public struct FileConflict: Sendable {
+    public let source: URL
+    public let existing: URL
+
+    public init(source: URL, existing: URL) {
+        self.source = source
+        self.existing = existing
     }
 }
 
@@ -34,6 +65,20 @@ public struct FileOperationRequest: Sendable {
     public var destination: URL?
     public var newName: String?
     public var policy: ConflictPolicy
+    /// Per-item decisions for copy and move, keyed by the source's
+    /// standardized path. Items without one use `policy`.
+    public var choices: [String: ConflictChoice] = [:]
+
+    /// The clashing items of a copy or move, in source order.
+    public var conflicts: [FileConflict] {
+        guard kind == .copy || kind == .move, let destination else { return [] }
+        return sources.compactMap { source in
+            let existing = destination.appendingPathComponent(source.lastPathComponent)
+            guard existing.standardizedFileURL != source.standardizedFileURL,
+                  FileManager.default.fileExists(atPath: existing.path) else { return nil }
+            return FileConflict(source: source, existing: existing)
+        }
+    }
 
     public init(kind: FileOperationKind,
                 sources: [URL],
@@ -164,9 +209,9 @@ public final class FileOperations {
                     } catch {
                         report.failures.append(FileOperationFailure(url: target, message: error.localizedDescription))
                     }
-                case .keepBoth:
+                case .keepBoth, .renameOld:
                     rename(source, to: uniqueURL(for: target), report: &report)
-                case .skip, .stop:
+                case .skip, .stop, .keepNewer:
                     report.skipped.append(source)
                 }
             } else {
@@ -218,8 +263,8 @@ public final class FileOperations {
                     var target = proposed
                     if fileManager.fileExists(atPath: target.path) {
                         switch request.policy {
-                        case .keepBoth: target = uniqueURL(for: target)
-                        case .skip: report.skipped.append(source); continue
+                        case .keepBoth, .renameOld: target = uniqueURL(for: target)
+                        case .skip, .keepNewer: report.skipped.append(source); continue
                         case .stop:
                             report.failures.append(FileOperationFailure(url: target, message: "An item with that name already exists."))
                             continue
@@ -241,8 +286,16 @@ public final class FileOperations {
             for (index, source) in request.sources.enumerated() {
                 if stopped() { break }
                 reportProgress(index, source.lastPathComponent)
-                let target = destination.appendingPathComponent(source.lastPathComponent)
-                transfer(source, to: target, policy: request.policy, isMove: isMove, report: &report)
+                let choice = request.choices[source.standardizedFileURL.path]
+                    ?? ConflictChoice(policy: request.policy)
+                if let newName = choice.newName, !newName.isEmpty {
+                    // A name typed in the conflict dialog must not clash again.
+                    transfer(source, to: destination.appendingPathComponent(newName), policy: .stop,
+                             isMove: isMove, report: &report)
+                } else {
+                    let target = destination.appendingPathComponent(source.lastPathComponent)
+                    transfer(source, to: target, policy: choice.policy, isMove: isMove, report: &report)
+                }
             }
         }
 
@@ -329,10 +382,23 @@ public final class FileOperations {
                           isMove: Bool,
                           report: inout FileOperationReport) {
         var destination = target
+        var policy = policy
+        if policy == .keepNewer, fileManager.fileExists(atPath: target.path) {
+            policy = isNewer(source, than: target) ? .replace : .skip
+        }
 
         if fileManager.fileExists(atPath: target.path) {
             switch policy {
-            case .replace:
+            case .renameOld:
+                let renamed = uniqueURL(for: target)
+                do {
+                    try fileManager.moveItem(at: target, to: renamed)
+                    report.undoSteps.insert(.move(from: renamed, to: target), at: 0)
+                } catch {
+                    report.failures.append(FileOperationFailure(url: target, message: error.localizedDescription))
+                    return
+                }
+            case .replace, .keepNewer:
                 do {
                     try preserveReplacement(target, report: &report)
                 } catch {
@@ -387,6 +453,14 @@ public final class FileOperations {
             index += 1
         }
         return directory.appendingPathComponent("\(base) \(UUID().uuidString)")
+    }
+
+    /// A tie is not newer, so equal timestamps skip.
+    private func isNewer(_ source: URL, than existing: URL) -> Bool {
+        func modified(_ url: URL) -> Date {
+            (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+        }
+        return modified(source) > modified(existing)
     }
 
     private func duplicateName(for source: URL) -> URL {

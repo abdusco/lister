@@ -548,6 +548,13 @@ check "Replace to Find reverse tabbing" $'ok\tfindReplace: Shift-Tab moves from 
 check "Settings reverse tabbing" $'ok\tSettings General: Shift-Tab reaches every visible keyboard control'
 check "attributes tabbing" $'ok\tAttributes: Tab reaches every visible keyboard control'
 check "Find Files tabbing" $'ok\tFind Files: Tab reaches every visible keyboard control'
+check "conflict dialog tabbing" $'ok\tConflict: Tab reaches every visible keyboard control'
+check "conflict name focused" $'ok\tConflict: the name field starts focused with the incoming name'
+check "conflict locations" $'ok\tConflict: both locations are shown'
+check "conflict newer and larger" $'ok\tConflict: the newer and larger item are marked'
+check "conflict safe default" $'ok\tConflict: Return keeps both rather than replacing'
+check "conflict rename button" $'ok\tConflict: editing the name turns Replace into Copy as New Name'
+check "conflict apply to all" $'ok\tConflict: a clicked choice can apply to the remaining conflicts'
 check "Synchronize reverse tabbing" $'ok\tSynchronize: Shift-Tab reaches every visible keyboard control'
 output="$("$BIN" --verify-context-menus --settle 0.6 2>/dev/null)"
 echo "$output"

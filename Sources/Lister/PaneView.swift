@@ -2243,14 +2243,14 @@ final class PaneView: NSViewController {
                 return
             }
             runOperation(FileOperationRequest(kind: .copy, sources: targets.map(\.url),
-                                              destination: destination, policy: .keepBoth))
+                                              destination: destination, policy: .stop))
         case .moveToOtherPane:
             guard let destination = otherPaneProvider?()?.currentURL else {
                 promptTransferToFolder(targets, move: true)
                 return
             }
             runOperation(FileOperationRequest(kind: .move, sources: targets.map(\.url),
-                                              destination: destination, policy: .keepBoth))
+                                              destination: destination, policy: .stop))
         case .moveToFolder:
             if let first = targets.first { promptMoveToFolder(first) }
         case .copyPath:
@@ -2283,9 +2283,8 @@ final class PaneView: NSViewController {
         if move { urls = urls.filter { $0.deletingLastPathComponent().standardizedFileURL != currentURL } }
         guard !urls.isEmpty else { return }
         pendingSelection = Set(urls.map { currentURL.appendingPathComponent($0.lastPathComponent) })
-        let sameFolder = urls.allSatisfy { $0.deletingLastPathComponent().standardizedFileURL == currentURL }
         runOperation(FileOperationRequest(kind: move ? .move : .copy, sources: urls, destination: currentURL,
-                                          policy: sameFolder ? .keepBoth : .stop))
+                                          policy: .stop))
         if move { FileClipboard.clearCut() }
     }
 
@@ -2528,7 +2527,7 @@ final class PaneView: NSViewController {
         panel.message = "Choose a destination folder for “\(item.name)”."
         guard panel.runModal() == .OK, let destination = panel.url else { return }
         runOperation(FileOperationRequest(kind: .move, sources: [item.url],
-                                          destination: destination, policy: .keepBoth))
+                                          destination: destination, policy: .stop))
     }
 
     private func promptTransferToFolder(_ items: [FileItem], move: Bool) {
@@ -2541,7 +2540,7 @@ final class PaneView: NSViewController {
         panel.message = "Choose a destination folder for \(items.count) selected item(s)."
         guard panel.runModal() == .OK, let destination = panel.url else { return }
         runOperation(FileOperationRequest(kind: move ? .move : .copy, sources: items.map(\.url),
-                                          destination: destination, policy: .keepBoth))
+                                          destination: destination, policy: .stop))
     }
 
     private func openWith(_ items: [FileItem]) {
@@ -2593,12 +2592,23 @@ final class PaneView: NSViewController {
     /// policy, which keeps the engine free of UI concerns.
     func runOperation(_ request: FileOperationRequest, retryOnConflict: Bool = true,
                       completion: (() -> Void)? = nil) {
+        let isTransfer = request.kind == .copy || request.kind == .move
+        var request = request
+        if isTransfer, request.policy == .stop {
+            guard let resolved = resolveConflicts(request) else {
+                completion?()
+                return
+            }
+            request = resolved
+        }
         let undo = (view.window?.windowController as? MainWindowController)?.fileUndo
         JobQueue.shared.enqueue(request) { [weak self] report in
             undo?.record(report)
             guard let self else { return }
 
-            if retryOnConflict, !report.failures.isEmpty,
+            // Copies and moves were resolved item by item up front; re-running
+            // a whole move would fail for the items already moved.
+            if retryOnConflict, !isTransfer, !report.failures.isEmpty,
                request.policy == .stop || request.policy == .replace {
                 let conflict = report.failures.contains { $0.message.contains("already exists") }
                 if conflict {
@@ -2620,6 +2630,33 @@ final class PaneView: NSViewController {
             }
             completion?()
         }
+    }
+
+    /// Asks about each clashing item of a copy or move, as Opus does, and
+    /// returns the request with those choices; nil when cancelled. An item
+    /// copied into its own folder always gets a free name.
+    private func resolveConflicts(_ request: FileOperationRequest) -> FileOperationRequest? {
+        var request = request
+        let key = { (url: URL) in url.standardizedFileURL.path }
+        if let destination = request.destination?.standardizedFileURL {
+            for source in request.sources where source.deletingLastPathComponent().standardizedFileURL == destination {
+                request.choices[key(source)] = ConflictChoice(policy: .keepBoth)
+            }
+        }
+        let conflicts = request.conflicts.filter { request.choices[key($0.source)] == nil }
+        var forAll: ConflictPolicy?
+        for (index, conflict) in conflicts.enumerated() {
+            if let forAll {
+                request.choices[key(conflict.source)] = ConflictChoice(policy: forAll)
+                continue
+            }
+            let dialog = ConflictDialog(conflict: conflict, isMove: request.kind == .move,
+                                        remaining: conflicts.count - index - 1)
+            guard let answer = dialog.run() else { return nil }
+            request.choices[key(conflict.source)] = answer.choice
+            if answer.applyToAll { forAll = answer.choice.policy }
+        }
+        return request
     }
 
     private func askConflictPolicy(request: FileOperationRequest) -> ConflictPolicy? {
