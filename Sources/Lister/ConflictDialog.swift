@@ -1,5 +1,6 @@
 import AppKit
 import ListerCore
+import Quartz
 import QuickLookThumbnailing
 
 /// Opus's Confirm File Replace dialog: shown once per clashing item of a copy
@@ -21,6 +22,8 @@ final class ConflictDialog: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     private var keepBothButton: NSButton!
     private var panel: NSPanel?
     private var answer: Answer?
+    private var existingPreview: NSView?
+    private var incomingPreview: NSView?
 
     /// `remaining` counts the conflicts after this one.
     init(conflict: FileConflict, isMove: Bool, remaining: Int) {
@@ -39,6 +42,9 @@ final class ConflictDialog: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         let panel = makeWindow()
         panel.makeFirstResponder(nameField)
         NSApp.runModal(for: panel)
+        if QLPreviewPanel.sharedPreviewPanelExists(), QLPreviewPanel.shared().isVisible {
+            QLPreviewPanel.shared().orderOut(nil)
+        }
         panel.orderOut(nil)
         return answer
     }
@@ -135,8 +141,9 @@ final class ConflictDialog: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         ])
         updateDefaultButton(in: panel)
         panel.initialFirstResponder = nameField
-        FormKeyLoop.install(in: content, order: [nameField, applyAllCheck, cancel, skip, renameOld,
-                                                 keepNewer, keepBothButton, replaceButton])
+        let previews = [existingPreview, incomingPreview].compactMap { $0 }
+        FormKeyLoop.install(in: content, order: previews + [nameField, applyAllCheck, cancel, skip, renameOld,
+                                                            keepNewer, keepBothButton, replaceButton])
         panel.layoutIfNeeded()
         panel.center()
         self.panel = panel
@@ -227,16 +234,21 @@ final class ConflictDialog: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     }
 
     /// The file's icon at once, replaced by a Quick Look thumbnail when one
-    /// can be made.
+    /// can be made. Fills the column so images can actually be compared.
+    /// Click it (or Tab to it) and press Space for Quick Look.
     private func thumbnail(for url: URL) -> NSView {
-        let side: CGFloat = 64
-        let view = NSImageView(image: NSWorkspace.shared.icon(forFile: url.path))
+        let size = CGSize(width: 260, height: 220)
+        let urls = [conflict.existing, conflict.source]
+        let view = PreviewImageView(urls: urls, index: urls.firstIndex(of: url) ?? 0)
+        view.image = NSWorkspace.shared.icon(forFile: url.path)
+        if url == conflict.existing { existingPreview = view } else { incomingPreview = view }
         view.imageScaling = .scaleProportionallyUpOrDown
+        view.imageAlignment = .alignCenter
         view.translatesAutoresizingMaskIntoConstraints = false
-        view.widthAnchor.constraint(equalToConstant: side).isActive = true
-        view.heightAnchor.constraint(equalToConstant: side).isActive = true
+        view.widthAnchor.constraint(equalToConstant: size.width).isActive = true
+        view.heightAnchor.constraint(equalToConstant: size.height).isActive = true
         let scale = NSScreen.main?.backingScaleFactor ?? 2
-        let request = QLThumbnailGenerator.Request(fileAt: url, size: CGSize(width: side, height: side),
+        let request = QLThumbnailGenerator.Request(fileAt: url, size: size,
                                                    scale: scale, representationTypes: .thumbnail)
         QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { [weak view] thumbnail, _ in
             guard let image = thumbnail?.nsImage else { return }
@@ -299,5 +311,69 @@ final class ConflictDialog: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         if NSApp.modalWindow === sender { cancel() }
         return true
+    }
+}
+
+/// A conflict dialog preview that can take focus, so Space opens Quick Look
+/// on it. Both items are offered, so the arrow keys in Quick Look flip
+/// between the existing and incoming file.
+private final class PreviewImageView: NSImageView, QLPreviewPanelDataSource {
+    private let urls: [URL]
+    private let index: Int
+
+    init(urls: [URL], index: Int) {
+        self.urls = urls
+        self.index = index
+        super.init(frame: .zero)
+        focusRingType = .exterior
+        toolTip = "Click and press Space for Quick Look"
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var acceptsFirstResponder: Bool { true }
+    override var canBecomeKeyView: Bool { true }
+    override func becomeFirstResponder() -> Bool { needsDisplay = true; return true }
+    override func resignFirstResponder() -> Bool { needsDisplay = true; return true }
+    override var focusRingMaskBounds: NSRect { bounds }
+    override func drawFocusRingMask() { NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill() }
+
+    override func mouseDown(with event: NSEvent) {
+        window?.makeFirstResponder(self)
+        if event.clickCount == 2 { togglePreview() }
+    }
+
+    override func keyDown(with event: NSEvent) {
+        if event.charactersIgnoringModifiers == " " { togglePreview() } else { super.keyDown(with: event) }
+    }
+
+    private func togglePreview() {
+        guard let panel = QLPreviewPanel.shared() else { return }
+        if panel.isVisible {
+            panel.orderOut(nil)
+        } else {
+            // The dialog runs modally; the preview panel must still take events.
+            panel.worksWhenModal = true
+            panel.makeKeyAndOrderFront(nil)
+            panel.currentPreviewItemIndex = index
+        }
+    }
+
+    override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool { true }
+
+    override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        panel.dataSource = self
+        panel.reloadData()
+        panel.currentPreviewItemIndex = index
+    }
+
+    override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        panel.dataSource = nil
+    }
+
+    func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int { urls.count }
+
+    func previewPanel(_ panel: QLPreviewPanel!, previewItemAt index: Int) -> QLPreviewItem! {
+        urls[index] as NSURL
     }
 }

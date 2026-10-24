@@ -552,6 +552,7 @@ check "conflict dialog tabbing" $'ok\tConflict: Tab reaches every visible keyboa
 check "conflict name focused" $'ok\tConflict: the name field starts focused with the incoming name'
 check "conflict locations" $'ok\tConflict: both locations are shown'
 check "conflict newer and larger" $'ok\tConflict: the newer and larger item are marked'
+check "conflict previews" $'ok\tConflict: both previews are large and can take focus for Quick Look'
 check "conflict safe default" $'ok\tConflict: Return keeps both rather than replacing'
 check "conflict rename button" $'ok\tConflict: editing the name turns Replace into Copy as New Name'
 check "conflict apply to all" $'ok\tConflict: a clicked choice can apply to the remaining conflicts'

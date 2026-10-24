@@ -275,9 +275,11 @@ to move it up a level; hold Option first to leave a copy behind.
 ### Name conflicts
 When a copy or move (by dragging, pasting, or copying or moving to the other
 pane) meets an item with the same name, Lister asks about each clash in turn.
-The dialog shows both items side by side, with a preview, location, kind, size
-and modified date. Values that differ are in bold, and the larger and newer
-item are marked. Your choices:
+The dialog shows both items side by side, with a large preview, location, kind,
+size and modified date. Values that differ are in bold, and the larger and newer
+item are marked. Click a preview (or Tab to it) and press **Space** to open it
+in Quick Look; the arrow keys there flip between the existing and incoming
+item. Double-clicking a preview does the same. Your choices:
 
 - **Replace:** the existing item goes to the Trash and the incoming one takes
   its place.

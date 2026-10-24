@@ -34,9 +34,12 @@ extension SelfTest {
                 check(all.allSatisfy { $0.nextKeyView != nil }, "\(name): controls have a key loop")
                 return
             }
+            // A few extra steps for focusable views that are not controls,
+            // such as the conflict dialog's previews.
+            let steps = all.count + 4
             window.makeFirstResponder(first)
             var forward = Set<ObjectIdentifier>()
-            for _ in 0..<(all.count + 1) {
+            for _ in 0..<steps {
                 if let view = focused(window, among: all) { forward.insert(ObjectIdentifier(view)) }
                 tab(window)
             }
@@ -44,7 +47,7 @@ extension SelfTest {
             check(expected.isSubset(of: forward), "\(name): Tab reaches every visible keyboard control")
             window.makeFirstResponder(first)
             var backward = Set<ObjectIdentifier>()
-            for _ in 0..<(all.count + 1) {
+            for _ in 0..<steps {
                 if let view = focused(window, among: all) { backward.insert(ObjectIdentifier(view)) }
                 tab(window, backwards: true)
             }
@@ -259,6 +262,13 @@ extension SelfTest {
             check(labels.contains(existingFolder.path) && labels.contains(incomingFolder.path),
                   "Conflict: both locations are shown")
             check(labels.contains("Newer") && labels.contains("Larger"), "Conflict: the newer and larger item are marked")
+            func images(in view: NSView) -> [NSImageView] {
+                ((view as? NSImageView).map { [$0] } ?? []) + view.subviews.flatMap(images)
+            }
+            let previews = images(in: window.contentView!).filter(\.acceptsFirstResponder)
+            check(previews.count == 2 && previews.allSatisfy { $0.frame.width >= 200 && window.makeFirstResponder($0) },
+                  "Conflict: both previews are large and can take focus for Quick Look")
+            window.makeFirstResponder(field)
             check(buttons.first { $0.keyEquivalent == "\r" }?.title == "Keep Both",
                   "Conflict: Return keeps both rather than replacing")
             check(buttons.contains { $0.title.hasPrefix("Do the same for the remaining 2") && !$0.isHidden },
