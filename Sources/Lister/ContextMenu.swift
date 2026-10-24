@@ -128,25 +128,18 @@ enum ContextMenuBuilder {
             menu.addItem(.separator())
             add("Get Info", .getInfo)
             add("Change Attributes…", .attributes)
-            let tagItem = NSMenuItem(title: "Tags", action: nil, keyEquivalent: "")
-            let tagMenu = NSMenu()
             let sets = items.map { Set($0.tags.map { $0.lowercased() }) }
-            for tag in FinderTags.standard {
-                let have = sets.filter { $0.contains(tag.name.lowercased()) }.count
-                let entry = NSMenuItem(title: tag.name, action: #selector(MenuTarget.fire(_:)), keyEquivalent: "")
-                entry.target = MenuTarget.shared
-                entry.image = TagStyle.swatch(for: tag.name, checked: !sets.isEmpty && have == sets.count)
-                entry.state = have > 0 && have < sets.count ? .mixed : .off
-                entry.representedObject = ActionBox(action: .tag(tag.name), handler: handler)
-                tagMenu.addItem(entry)
+            let names = FinderTags.standard.map(\.name)
+            let states: [TagPillsView.State] = names.map { name in
+                let have = sets.filter { $0.contains(name.lowercased()) }.count
+                return have == 0 ? .none : (have == sets.count ? .all : .some)
             }
-            tagMenu.addItem(.separator())
-            let clear = NSMenuItem(title: "Clear Tags", action: #selector(MenuTarget.fire(_:)), keyEquivalent: "")
-            clear.target = MenuTarget.shared
-            clear.isEnabled = items.contains { !$0.tags.isEmpty }
-            clear.representedObject = ActionBox(action: .clearTags, handler: handler)
-            tagMenu.addItem(clear)
-            tagItem.submenu = tagMenu
+            let pills = TagPillsView(names: names, states: states,
+                                     canClear: items.contains { !$0.tags.isEmpty }) { name in
+                DispatchQueue.main.async { handler(name.map { .tag($0) } ?? .clearTags) }
+            }
+            let tagItem = NSMenuItem(title: "Tags", action: nil, keyEquivalent: "")
+            tagItem.view = pills
             menu.addItem(tagItem)
             add(items.count > 1 ? "Batch Rename…" : "Rename…", .rename, key: "")
             if items.count > 1 { add("Batch Inline Rename…", .renameInline) }

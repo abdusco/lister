@@ -177,6 +177,11 @@ Finder tags appear as coloured dots. In **Settings → Labels** you can define
 your own labels (text colour, background, bold, italic) and apply them
 automatically by name, date, folder or expression.
 
+Right-click a selection to tag it from a row of coloured dots in the menu.
+Click a colour to add or remove that tag; a tick means every selected item
+has it, a dash means only some do. The cross at the end of the row clears all
+tags.
+
 ### Show Everything
 Temporarily reveal hidden files (**Option-Cmd-E**) without changing your
 settings. To always see them, turn on **Settings → General → Show hidden

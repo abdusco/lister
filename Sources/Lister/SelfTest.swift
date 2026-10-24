@@ -985,17 +985,18 @@ enum SelfTest {
         check(tags("one.txt") == ["Red"], "the Tags menu tags the selection")
         check(pane.selectedItems.map(\.name) == ["one.txt"], "the file stays selected after tagging")
         select("one.txt")
-        let menu = ContextMenuBuilder.build(hasSelection: true, items: pane.selectedItems) { _ in }
-        let submenu = menu.items.first { $0.title == "Tags" }?.submenu
-        check(submenu?.items.first?.title == "Red" && submenu?.items.first?.image != nil, "the context menu offers coloured tags")
-        pane.perform(.tag("Red"), on: nil)
+        let menu = ContextMenuBuilder.build(hasSelection: true, items: pane.selectedItems) { pane.perform($0, on: nil) }
+        let pills = menu.items.first { $0.title == "Tags" }?.view as? TagPillsView
+        check(pills?.names.first == "Red" && pills?.names.count == 7, "the context menu offers coloured tags")
+        pills?.pick(0)
         settle()
         check(tags("one.txt").isEmpty, "choosing a tag the file has removes it")
         pane.applyTags(["Blue", "Green"], mode: .replace, to: [pane.currentURL.appendingPathComponent("one.txt")])
         settle()
         check(tags("one.txt") == ["Blue", "Green"], "several tags can be set at once")
         select("one.txt")
-        pane.perform(.clearTags, on: nil)
+        let clearMenu = ContextMenuBuilder.build(hasSelection: true, items: pane.selectedItems) { pane.perform($0, on: nil) }
+        (clearMenu.items.first { $0.title == "Tags" }?.view as? TagPillsView)?.pick(7)
         settle()
         check(tags("one.txt").isEmpty, "Clear Tags removes them all")
         if failed { exit(1) }
