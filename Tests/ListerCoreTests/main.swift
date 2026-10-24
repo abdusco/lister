@@ -988,6 +988,21 @@ do {
     let hits = FileFinder.search(roots: [root], criteria: first)
     var second = FindCriteria(); second.name = "Opus"; second.partialMatch = true
     checkEqual(FileFinder.refine(hits, criteria: second).map(\.name), ["Directory Opus.txt"], "find: refine narrows the previous results")
+
+    let all = ["Directory Listing.txt", "Directory Opus.txt", "Magnum Opus.txt", "sub/photo.jpg",
+               "sub/deep/notes.md", "node_modules/skip.txt", ".hidden/x.txt"].map { root.appendingPathComponent($0).path }
+        + ["/elsewhere/Opus.txt"]
+    func spot(_ c: FindCriteria) -> [String] { FileFinder.spotlightFilter(paths: all, root: root, criteria: c).map(\.name).sorted() }
+    c = FindCriteria(); c.name = "opus"; c.partialMatch = true
+    checkEqual(spot(c), ["Directory Opus.txt", "Magnum Opus.txt"], "spotlight: rechecks names and stays under the root")
+    c = FindCriteria(); c.name = "*.txt"; c.exclude = ["node_modules"]; c.searchSubfolders = true
+    checkEqual(spot(c), ["Directory Listing.txt", "Directory Opus.txt", "Magnum Opus.txt"], "spotlight: exclude and hidden")
+    c = FindCriteria(); c.text = "anything"; c.kind = .files; c.searchSubfolders = false
+    checkEqual(spot(c).count, 3, "spotlight: text left to Spotlight, subfolders off")
+    c = FindCriteria(); c.name = "a*, b"; c.partialMatch = true; c.text = "x"
+    checkEqual(FileFinder.spotlightPredicate(for: c).predicateFormat,
+               "(kMDItemFSName LIKE[c] \"a*\" OR kMDItemFSName LIKE[c] \"*b*\") AND kMDItemTextContent CONTAINS[c] \"x\"",
+               "spotlight: predicate")
 }
 
 // MARK: - Select command

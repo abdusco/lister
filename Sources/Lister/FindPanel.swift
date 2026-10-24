@@ -25,6 +25,9 @@ final class FindPanelController: NSView {
     private let locationField = NSTextField()
     private let subfoldersCheck = NSButton(checkboxWithTitle: "Search subfolders", target: nil, action: nil)
     private let hiddenCheck = NSButton(checkboxWithTitle: "Include hidden items", target: nil, action: nil)
+    private let spotlightCheck = NSButton(checkboxWithTitle: "Use Spotlight index", target: nil, action: nil)
+    private var query: NSMetadataQuery?
+    private var queryObserver: NSObjectProtocol?
     private let excludeField = NSTextField()
     private let findButton = NSButton(title: "Find", target: nil, action: nil)
     private let refineButton = NSButton(title: "Refine", target: nil, action: nil)
@@ -72,6 +75,8 @@ final class FindPanelController: NSView {
 
     func close() {
         job?.cancel()
+        query?.stop()
+        endQuery()
         isHidden = true
     }
 
@@ -131,7 +136,8 @@ final class FindPanelController: NSView {
         }
         func fill(_ view: NSView) { view.setContentHuggingPriority(.defaultLow, for: .horizontal) }
         let fixed: [NSView] = [modePopup, kindPopup, datePopup, sizePopup, caseCheck, partialCheck,
-                               textCaseCheck, subfoldersCheck, hiddenCheck]
+                               textCaseCheck, subfoldersCheck, hiddenCheck, spotlightCheck]
+        spotlightCheck.toolTip = "Search with macOS's Spotlight index instead of reading every folder. Much faster, but only finds indexed items."
         for view in fixed { view.setContentHuggingPriority(.required, for: .horizontal) }
         for field in [nameField, textField, locationField, excludeField] { fill(field) }
         for field in [sizeField1, sizeField2, daysField] {
@@ -167,6 +173,7 @@ final class FindPanelController: NSView {
         let common = makeGrid([
             [label("Find in"), locationField],
             [NSView(), options([subfoldersCheck, hiddenCheck])],
+            [NSView(), options([spotlightCheck])],
             [label("Exclude"), excludeField],
         ])
         let buttons = row([status, resetButton, refineButton, findButton])
@@ -259,6 +266,7 @@ final class FindPanelController: NSView {
         datePicker2.dateValue = Date()
         subfoldersCheck.state = .on
         hiddenCheck.state = .off
+        spotlightCheck.state = .off
         excludeField.stringValue = ""
         results = []
         refineButton.isEnabled = false
@@ -304,6 +312,12 @@ final class FindPanelController: NSView {
     @objc func find() {
         if running {
             job?.cancel()
+            if let query {
+                query.stop()
+                endQuery()
+                setRunning(false)
+                status.stringValue = "Search stopped"
+            }
             return
         }
         let root = URL(fileURLWithPath: (locationField.stringValue as NSString).expandingTildeInPath)
@@ -313,6 +327,10 @@ final class FindPanelController: NSView {
             return
         }
         let criteria = criteria()
+        if spotlightCheck.state == .on {
+            spotlightFind(criteria, root: root)
+            return
+        }
         let job = FolderSizingJob()
         self.job = job
         setRunning(true)
@@ -328,6 +346,47 @@ final class FindPanelController: NSView {
             }
             DispatchQueue.main.async { self?.finish(found, base: root, cancelled: job.isCancelled) }
         }
+    }
+
+    /// Asks Spotlight for candidates under `root`, then checks them against the
+    /// full criteria off the main thread.
+    private func spotlightFind(_ criteria: FindCriteria, root: URL) {
+        let job = FolderSizingJob()
+        self.job = job
+        setRunning(true)
+        status.stringValue = "Searching Spotlight…"
+        let query = NSMetadataQuery()
+        query.predicate = FileFinder.spotlightPredicate(for: criteria)
+        query.searchScopes = [root]
+        self.query = query
+        queryObserver = NotificationCenter.default.addObserver(
+            forName: .NSMetadataQueryDidFinishGathering, object: query, queue: .main
+        ) { [weak self] _ in
+            guard let self else { return }
+            query.stop()
+            self.endQuery()
+            let paths = (0..<query.resultCount).compactMap {
+                (query.result(at: $0) as? NSMetadataItem)?.value(forAttribute: NSMetadataItemPathKey) as? String
+            }
+            if job.isCancelled { self.setRunning(false); return }
+            self.status.stringValue = "Checking \(paths.count) Spotlight match\(paths.count == 1 ? "" : "es")…"
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                let found = FileFinder.spotlightFilter(paths: paths, root: root, criteria: criteria,
+                                                       isCancelled: { job.isCancelled })
+                DispatchQueue.main.async { self?.finish(found, base: root, cancelled: job.isCancelled) }
+            }
+        }
+        if !query.start() {
+            endQuery()
+            setRunning(false)
+            status.stringValue = "Spotlight could not start the search."
+        }
+    }
+
+    private func endQuery() {
+        if let queryObserver { NotificationCenter.default.removeObserver(queryObserver) }
+        queryObserver = nil
+        query = nil
     }
 
     @objc func refine() {
@@ -370,6 +429,18 @@ final class FindPanelController: NSView {
             let frame = $0.convert($0.bounds, to: content)
             return (frame.minX, content.bounds.width - frame.maxX)
         }
+    }
+
+    /// Test hook: runs a Spotlight search through the panel and waits for it.
+    func runSpotlightForTest(_ name: String, in root: URL, timeout: TimeInterval = 10) -> [FileItem] {
+        reset()
+        nameField.stringValue = name
+        locationField.stringValue = root.path
+        spotlightCheck.state = .on
+        find()
+        let deadline = Date(timeIntervalSinceNow: timeout)
+        while running && Date() < deadline { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
+        return results
     }
 
     /// Test hook: runs a search synchronously with these criteria and shows

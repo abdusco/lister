@@ -82,7 +82,7 @@ compare-with-other-pane commands are menu-only; Opus's equivalents are
 | Quick filter | done | | [Quick filter](../FEATURES.md#quick-filter) |
 | Show Everything | done | | [Show Everything](../FEATURES.md#show-everything) |
 | Toolbar filter fields | todo | | |
-| Find Files | part | Advanced mode's filter expressions; Spotlight (`NSMetadataQuery`) search | [Find Files](../FEATURES.md#find-files) |
+| Find Files | part | Advanced mode's filter expressions | [Find Files](../FEATURES.md#find-files) |
 | Duplicate file finder | part | Only selects duplicates in a pane; no folder search or report | [Duplicates](../FEATURES.md#duplicates) |
 
 ## File operations (`file_operations__*`)
@@ -152,7 +152,7 @@ Recent, Show, Split, Toolbar.
 
 ## Suggested order
 
-1. Advanced Find: filter-clause expressions and a Spotlight-backed search.
+1. Advanced Find: filter-clause expressions.
 2. The rest of `Select` (`NEXT` variants, `DUPES`, `PATH`).
 3. Paired folders, recent/history lists, tab reordering, linked tabs and tab
    groups.

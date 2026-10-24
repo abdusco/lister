@@ -775,6 +775,7 @@ check "find results listed" $'ok\tthe pane lists the results'
 check "find results leave" $'ok\tnavigating away leaves the results'
 check "find path bar says so" $'ok\tthe path bar says the pane shows Find Results'
 check "find path bar recovers" $'ok\tthe path bar goes back to the folder path'
+check "find with spotlight" $'ok\ta Spotlight search finds indexed items'
 
 output="$("$BIN" --function "Go $fixture" --verify-find --settle 0.6 2>/dev/null)"
 echo "$output"

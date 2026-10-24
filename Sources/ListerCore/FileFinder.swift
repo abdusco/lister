@@ -88,6 +88,84 @@ public enum FileFinder {
         return items.filter { !isCancelled() && matcher.matches($0, isCancelled: isCancelled) }
     }
 
+    // MARK: Spotlight
+
+    /// The Spotlight query that narrows a search to likely candidates. Spotlight
+    /// only does the coarse part (name pattern, file contents); the results are
+    /// then checked with `spotlightFilter` so every other criterion still applies.
+    public static func spotlightPredicate(for criteria: FindCriteria) -> NSPredicate {
+        var parts: [NSPredicate] = []
+        let name = criteria.name.trimmingCharacters(in: .whitespaces)
+        let flags = criteria.nameCaseSensitive ? "" : "[c]"
+        func like(_ pattern: String) -> NSPredicate {
+            NSPredicate(format: "kMDItemFSName LIKE\(flags) %@", pattern)
+        }
+        if !name.isEmpty {
+            switch criteria.nameMode {
+            case .wildcard:
+                let globs = name.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+                let patterns = globs.map { glob -> String in
+                    let wild = glob.contains("*") || glob.contains("?")
+                    return wild || !criteria.partialMatch ? glob : "*\(glob)*"
+                }
+                if !patterns.isEmpty { parts.append(NSCompoundPredicate(orPredicateWithSubpredicates: patterns.map(like))) }
+            case .anyWord:
+                let words = name.split(separator: " ").map(String.init)
+                let must = words.filter { $0.hasPrefix("+") && $0.count > 1 }.map { String($0.dropFirst()) }
+                let plain = words.filter { !"+-.".contains($0.first ?? " ") }
+                if !must.isEmpty {
+                    parts.append(NSCompoundPredicate(andPredicateWithSubpredicates: must.map { like("*\($0)*") }))
+                } else if !plain.isEmpty {
+                    parts.append(NSCompoundPredicate(orPredicateWithSubpredicates: plain.map { like("*\($0)*") }))
+                }
+            case .regex:
+                break
+            }
+        }
+        if !criteria.text.isEmpty {
+            let op = criteria.textCaseSensitive ? "CONTAINS" : "CONTAINS[c]"
+            parts.append(NSPredicate(format: "kMDItemTextContent \(op) %@", criteria.text))
+        }
+        if parts.isEmpty { return NSPredicate(format: "kMDItemFSName LIKE %@", "*") }
+        return NSCompoundPredicate(andPredicateWithSubpredicates: parts)
+    }
+
+    /// Turns Spotlight's paths into results: keeps those under `root` that the
+    /// subfolder, hidden and exclude options allow, then applies the rest of
+    /// the criteria. File contents are left to Spotlight, which also reads
+    /// formats such as PDF that a plain-text scan cannot.
+    public static func spotlightFilter(paths: [String], root: URL, criteria: FindCriteria,
+                                       isCancelled: () -> Bool = { false }) -> [FileItem] {
+        var local = criteria
+        local.text = ""
+        let matcher = Matcher(local)
+        let rootPath = root.standardizedFileURL.path
+        let prefix = rootPath == "/" ? "/" : rootPath + "/"
+        var results: [FileItem] = []
+        for path in paths {
+            if isCancelled() { break }
+            guard path.hasPrefix(prefix) else { continue }
+            let relative = path.dropFirst(prefix.count).split(separator: "/").map(String.init)
+            if relative.isEmpty { continue }
+            if !criteria.searchSubfolders && relative.count > 1 { continue }
+            if !criteria.includeHidden && relative.contains(where: { $0.hasPrefix(".") }) { continue }
+            if !criteria.exclude.isEmpty {
+                var current = URL(fileURLWithPath: rootPath)
+                var excluded = false
+                for component in relative {
+                    current.appendPathComponent(component)
+                    if isExcluded(current, criteria.exclude) { excluded = true; break }
+                }
+                if excluded { continue }
+            }
+            let url = URL(fileURLWithPath: path)
+            guard let values = try? url.resourceValues(forKeys: Set(FileItem.resourceKeys)) else { continue }
+            let item = FileItem(url: url, values: values)
+            if matcher.matches(item, isCancelled: isCancelled) { results.append(item) }
+        }
+        return results
+    }
+
     /// Opus's Exclude syntax: a full path matches itself and its contents,
     /// a plain name matches that name anywhere, and wildcards are auto-detected.
     static func isExcluded(_ url: URL, _ rules: [String]) -> Bool {

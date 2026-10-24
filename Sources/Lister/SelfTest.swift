@@ -1594,6 +1594,9 @@ enum SelfTest {
         settle()
         check(!pane.isShowingCollection, "navigating away leaves the results")
         check(pane.pathBar.shownCollection == nil, "the path bar goes back to the folder path")
+
+        let spotlight = panel.runSpotlightForTest("Calculator.app", in: URL(fileURLWithPath: "/System/Applications"))
+        check(spotlight.map(\.name) == ["Calculator.app"], "a Spotlight search finds indexed items")
         if failed { exit(1) }
     }
 
