@@ -97,6 +97,13 @@ public enum FileFinder {
         var parts: [NSPredicate] = []
         let name = criteria.name.trimmingCharacters(in: .whitespaces)
         let flags = criteria.nameCaseSensitive ? "" : "[c]"
+        // NSMetadataQuery throws on an AND/OR with a single subpredicate.
+        func all(_ list: [NSPredicate]) -> NSPredicate {
+            list.count == 1 ? list[0] : NSCompoundPredicate(andPredicateWithSubpredicates: list)
+        }
+        func any(_ list: [NSPredicate]) -> NSPredicate {
+            list.count == 1 ? list[0] : NSCompoundPredicate(orPredicateWithSubpredicates: list)
+        }
         func like(_ pattern: String) -> NSPredicate {
             NSPredicate(format: "kMDItemFSName LIKE\(flags) %@", pattern)
         }
@@ -108,15 +115,15 @@ public enum FileFinder {
                     let wild = glob.contains("*") || glob.contains("?")
                     return wild || !criteria.partialMatch ? glob : "*\(glob)*"
                 }
-                if !patterns.isEmpty { parts.append(NSCompoundPredicate(orPredicateWithSubpredicates: patterns.map(like))) }
+                if !patterns.isEmpty { parts.append(any(patterns.map(like))) }
             case .anyWord:
                 let words = name.split(separator: " ").map(String.init)
                 let must = words.filter { $0.hasPrefix("+") && $0.count > 1 }.map { String($0.dropFirst()) }
                 let plain = words.filter { !"+-.".contains($0.first ?? " ") }
                 if !must.isEmpty {
-                    parts.append(NSCompoundPredicate(andPredicateWithSubpredicates: must.map { like("*\($0)*") }))
+                    parts.append(all(must.map { like("*\($0)*") }))
                 } else if !plain.isEmpty {
-                    parts.append(NSCompoundPredicate(orPredicateWithSubpredicates: plain.map { like("*\($0)*") }))
+                    parts.append(any(plain.map { like("*\($0)*") }))
                 }
             case .regex:
                 break
@@ -127,7 +134,7 @@ public enum FileFinder {
             parts.append(NSPredicate(format: "kMDItemTextContent \(op) %@", criteria.text))
         }
         if parts.isEmpty { return NSPredicate(format: "kMDItemFSName LIKE %@", "*") }
-        return NSCompoundPredicate(andPredicateWithSubpredicates: parts)
+        return all(parts)
     }
 
     /// Turns Spotlight's paths into results: keeps those under `root` that the

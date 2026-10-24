@@ -1003,6 +1003,9 @@ do {
     checkEqual(FileFinder.spotlightPredicate(for: c).predicateFormat,
                "(kMDItemFSName LIKE[c] \"a*\" OR kMDItemFSName LIKE[c] \"*b*\") AND kMDItemTextContent CONTAINS[c] \"x\"",
                "spotlight: predicate")
+    c = FindCriteria(); c.name = "Calculator.app"
+    check(!(FileFinder.spotlightPredicate(for: c) is NSCompoundPredicate),
+          "spotlight: a single condition is not wrapped (NSMetadataQuery rejects one-item groups)")
 }
 
 // MARK: - Select command
