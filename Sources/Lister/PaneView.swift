@@ -239,6 +239,7 @@ final class PaneView: NSViewController {
         let container = ActivatingView()
         container.wantsLayer = true
         container.onPaneActivate = { [weak self] in self?.activate() }
+        container.onPaneClick = { [weak self] in self?.focusContent() }
 
         pathBar.onNavigate = { [weak self] url in
             self?.activate()
@@ -298,6 +299,7 @@ final class PaneView: NSViewController {
 
         contentHost.translatesAutoresizingMaskIntoConstraints = false
         contentHost.onPaneActivate = { [weak self] in self?.activate() }
+        contentHost.onPaneClick = { [weak self] in self?.focusContent() }
         // Right-click on empty space (below the last row) offers New Folder/Paste.
         contentHost.onContextAction = { [weak self] action in
             self?.activate()

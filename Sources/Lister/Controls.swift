@@ -44,11 +44,15 @@ class ActivatingView: NSView, PaneActivating {
         fileDropTarget?.drawRowHighlight()
     }
     var onPaneActivate: (() -> Void)?
+    /// Runs after activation on a click, so the pane can hand keyboard focus to
+    /// its listing instead of leaving it on this view.
+    var onPaneClick: (() -> Void)?
 
     override var acceptsFirstResponder: Bool { true }
 
     override func mouseDown(with event: NSEvent) {
         onPaneActivate?()
+        onPaneClick?()
         super.mouseDown(with: event)
     }
 

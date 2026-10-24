@@ -148,6 +148,10 @@ final class DividerAwareHeaderView: NSTableHeaderView {
     }
 
     override func mouseDown(with event: NSEvent) {
+        if let table = tableView {
+            (table as? PaneActivating)?.onPaneActivate?()
+            window?.makeFirstResponder(table)
+        }
         let point = convert(event.locationInWindow, from: nil)
         if event.clickCount == 2, let column = dividerColumn(at: point) {
             onFitColumn?(column)
