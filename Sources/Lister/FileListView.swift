@@ -1147,6 +1147,9 @@ final class FileNameCell: NSTableCellView {
         disclosure.action = #selector(disclosureClicked(_:))
         disclosure.translatesAutoresizingMaskIntoConstraints = false
         disclosure.isHidden = true
+        NotificationCenter.default.addObserver(forName: .jobsChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.applyGhost() }
+        }
         addSubview(disclosure)
         disclosureLeading = disclosure.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2)
         iconLeading = icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 3)
@@ -1301,6 +1304,34 @@ final class FileNameCell: NSTableCellView {
         alphaValue = FileClipboard.isCut(item.url) ? 0.4 : 1.0
         dots.tags = item.tags
         setExpansion(.none, depth: 0, reserve: false, toggle: nil)
+        ghostFraction = nil
+        applyGhost()
+    }
+
+    /// How far a copy into this item has got, while it is still being written.
+    private(set) var ghostFraction: Double?
+
+    /// Items still being copied are dimmed, with a thin bar under the name.
+    private func applyGhost() {
+        guard let item else { return }
+        let fraction = JobQueue.shared.ghostFraction(for: item.url)
+        guard fraction != ghostFraction else { return }
+        ghostFraction = fraction
+        alphaValue = fraction != nil ? 0.45 : (FileClipboard.isCut(item.url) ? 0.4 : 1.0)
+        needsDisplay = true
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        guard let ghostFraction else { return }
+        let start = label.frame.minX
+        let track = NSRect(x: start, y: 1, width: max(0, bounds.width - start - 8), height: 2)
+        NSColor.tertiaryLabelColor.setFill()
+        NSBezierPath(roundedRect: track, xRadius: 1, yRadius: 1).fill()
+        NSColor.controlAccentColor.setFill()
+        var done = track
+        done.size.width *= CGFloat(ghostFraction)
+        NSBezierPath(roundedRect: done, xRadius: 1, yRadius: 1).fill()
     }
 }
 

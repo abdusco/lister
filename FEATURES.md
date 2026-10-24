@@ -253,6 +253,18 @@ bar. Deleting goes to the Trash unless you ask otherwise.
 **Settings → General → Ask before deleting permanently** controls the warning
 shown by Delete Immediately (**Option-Cmd-Delete**).
 
+### Copy progress, pause and ghost files
+Copies and moves wait their turn in one queue, shown in the jobs bar at the
+bottom of the window. Each job shows the item it's working on, how much has
+been copied so far ("1.2 GB of 4 GB") and a progress bar. Click the pause
+button to pause a job, even in the middle of a big file, and click it again
+to resume. The cross cancels it; a file that was only partly copied is
+removed.
+
+While a copy runs, the items it's bringing in already appear in the
+destination folder, dimmed, with a thin progress bar under each name. They
+turn into normal items as each one finishes.
+
 ### Drag and drop
 Drag between panes, onto folders, onto breadcrumbs, or to and from Finder and
 other apps. What happens depends on where you drop and which keys you hold:

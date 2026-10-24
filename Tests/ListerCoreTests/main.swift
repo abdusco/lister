@@ -1502,6 +1502,58 @@ do {
     try? FileManager.default.removeItem(at: root)
 }
 
+// MARK: - Copy progress, pause and ghosts
+
+do {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent("progress-\(UUID().uuidString)")
+    let target = root.appendingPathComponent("to")
+    let folder = root.appendingPathComponent("folder")
+    try? fm.createDirectory(at: folder.appendingPathComponent("inner"), withIntermediateDirectories: true)
+    try? fm.createDirectory(at: target, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: root) }
+    let big = root.appendingPathComponent("big.bin")
+    try? Data(count: 8 << 20).write(to: big)
+    try? Data(count: 1000).write(to: folder.appendingPathComponent("inner/a"))
+    try? Data(count: 24).write(to: folder.appendingPathComponent("b"))
+
+    let request = FileOperationRequest(kind: .copy, sources: [big, folder], destination: target)
+    checkEqual(request.plannedTargets.map(\.target.lastPathComponent), ["big.bin", "folder"], "ghosts: planned targets")
+    var updates: [FileOperationProgress] = []
+    let report = FileOperations().perform(request) { updates.append($0) }
+    check(report.succeeded.count == 2 && report.failures.isEmpty, "copy progress: copies a file and a folder")
+    checkEqual(fm.contents(atPath: target.appendingPathComponent("folder/inner/a").path)?.count, 1000, "copy progress: folder contents arrive")
+    let totals = updates.filter { $0.bytesTotal > 0 }
+    checkEqual(totals.first?.bytesTotal, Int64(8 << 20) + 1024, "copy progress: total bytes counted up front")
+    checkEqual(totals.last?.bytesCompleted, Int64(8 << 20) + 1024, "copy progress: every byte is counted")
+    check(totals.contains { $0.currentTarget?.lastPathComponent == "folder" }, "copy progress: reports the item being written")
+    checkEqual(request.plannedTargets.count, 0, "ghosts: nothing planned once the names are taken")
+
+    let gate = PauseGate()
+    gate.pause()
+    let start = Date()
+    DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) { gate.resume() }
+    try? fm.removeItem(at: target.appendingPathComponent("big.bin"))
+    let paused = FileOperations().perform(FileOperationRequest(kind: .copy, sources: [big], destination: target), pause: gate)
+    check(Date().timeIntervalSince(start) >= 0.25 && paused.succeeded.count == 1, "pause: a paused copy waits, then finishes")
+
+    try? fm.removeItem(at: target.appendingPathComponent("big.bin"))
+    try? fm.removeItem(at: target.appendingPathComponent("folder"))
+    let flag = CancelBox()
+    let cancelled = FileOperations().perform(FileOperationRequest(kind: .copy, sources: [folder, big], destination: target),
+                                             isCancelled: { flag.value }) { update in
+        if update.bytesCompleted > 0 { flag.value = true }
+    }
+    check(cancelled.cancelled && !fm.fileExists(atPath: target.appendingPathComponent("big.bin").path),
+          "cancel: a copy stops partway and leaves nothing half-written")
+
+    let values = try? big.resourceValues(forKeys: Set(FileItem.resourceKeys))
+    let ghost = FileItem(ghostOf: FileItem(url: big, values: values!), at: target.appendingPathComponent("big 2.bin"))
+    check(ghost.name == "big 2.bin" && ghost.size == Int64(8 << 20), "ghosts: a placeholder takes the new name and the source's size")
+}
+
+final class CancelBox: @unchecked Sendable { var value = false }
+
 // MARK: - Archives
 
 do {

@@ -871,6 +871,7 @@ enum SelfTest {
         }
         let pane = controller.activePaneRef
         let home = pane.currentURL
+        func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap { descendants($0) } }
         let manager = FileManager.default
         let target = home.appendingPathComponent("jobs-target")
         try? manager.createDirectory(at: target, withIntermediateDirectories: true)
@@ -888,6 +889,33 @@ enum SelfTest {
         check(queue.jobs.isEmpty && controller.jobsBar.isHidden, "the bar hides when the queue is empty")
         check(manager.fileExists(atPath: target.appendingPathComponent("one.txt").path), "the running job finished")
         check(!manager.fileExists(atPath: target.appendingPathComponent("two.txt").path), "the cancelled job copied nothing")
+
+        // Ghosts: a paused job's items show in the destination before they exist.
+        let big = home.appendingPathComponent("ghost-big.bin")
+        try? Data(count: 4 << 20).write(to: big)
+        pane.navigate(to: target)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.8))
+        let blocker = home.appendingPathComponent("one.txt")
+        queue.enqueue(FileOperationRequest(kind: .copy, sources: [blocker], destination: target, policy: .keepBoth)) { _ in }
+        let ghostJob = queue.enqueue(FileOperationRequest(kind: .copy, sources: [big], destination: target)) { reports["ghost"] = $0 }
+        queue.togglePause(ghostJob)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 1.0))
+        let ghostURL = target.appendingPathComponent("ghost-big.bin")
+        check(ghostJob.isRunning && ghostJob.isPaused, "a job can be paused")
+        check(controller.jobsBar.rowTexts.first?.hasPrefix("Paused:") == true, "the jobs bar says the job is paused")
+        check(!manager.fileExists(atPath: ghostURL.path) && pane.allItems.contains { $0.name == "ghost-big.bin" },
+              "an item being copied shows in the destination before it exists")
+        let ghostCells = descendants(pane.view).compactMap { $0 as? FileNameCell }.filter { $0.ghostFraction != nil }
+        check(ghostCells.count == 1 && ghostCells[0].alphaValue < 1, "the ghost is drawn dimmed with its progress")
+        queue.togglePause(ghostJob)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 1.5))
+        check(reports["ghost"]?.succeeded.count == 1 && queue.jobs.isEmpty, "a resumed job finishes")
+        check(manager.fileExists(atPath: ghostURL.path)
+              && descendants(pane.view).compactMap { $0 as? FileNameCell }.allSatisfy { $0.ghostFraction == nil },
+              "the ghost becomes the real item")
+        pane.navigate(to: home)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
+        try? manager.removeItem(at: big)
         try? manager.removeItem(at: target)
         if failed { exit(1) }
     }

@@ -80,6 +80,21 @@ public struct FileOperationRequest: Sendable {
         }
     }
 
+    /// Where each copied or moved item is expected to land, for items whose
+    /// name is still free in the destination. The UI shows these as ghosts
+    /// until they are written.
+    public var plannedTargets: [(source: URL, target: URL)] {
+        guard kind == .copy || kind == .move, let destination else { return [] }
+        return sources.compactMap { source in
+            let name = choices[source.standardizedFileURL.path]?.newName.flatMap { $0.isEmpty ? nil : $0 }
+                ?? source.lastPathComponent
+            let target = destination.appendingPathComponent(name)
+            guard target.standardizedFileURL != source.standardizedFileURL,
+                  !FileManager.default.fileExists(atPath: target.path) else { return nil }
+            return (source, target)
+        }
+    }
+
     public init(kind: FileOperationKind,
                 sources: [URL],
                 destination: URL? = nil,
@@ -97,7 +112,51 @@ public struct FileOperationProgress: Sendable {
     public let completed: Int
     public let total: Int
     public let currentName: String
-    public var fraction: Double { total == 0 ? 0 : Double(completed) / Double(total) }
+    /// Bytes copied so far and in all, for copies and moves; zero otherwise.
+    public var bytesCompleted: Int64 = 0
+    public var bytesTotal: Int64 = 0
+    /// The top-level item being written, and how far along it is.
+    public var currentTarget: URL?
+    public var itemFraction: Double = 0
+
+    public init(completed: Int, total: Int, currentName: String) {
+        self.completed = completed
+        self.total = total
+        self.currentName = currentName
+    }
+
+    public var fraction: Double {
+        if bytesTotal > 0 { return min(1, Double(bytesCompleted) / Double(bytesTotal)) }
+        return total == 0 ? 0 : Double(completed) / Double(total)
+    }
+}
+
+/// Lets a running operation be paused between (and within) files. The worker
+/// blocks in `waitWhilePaused` until resumed or cancelled.
+public final class PauseGate: @unchecked Sendable {
+    private let condition = NSCondition()
+    private var paused = false
+
+    public init() {}
+
+    public var isPaused: Bool {
+        condition.lock(); defer { condition.unlock() }
+        return paused
+    }
+
+    public func pause() {
+        condition.lock(); paused = true; condition.unlock()
+    }
+
+    public func resume() {
+        condition.lock(); paused = false; condition.broadcast(); condition.unlock()
+    }
+
+    public func waitWhilePaused(isCancelled: () -> Bool) {
+        condition.lock()
+        while paused && !isCancelled() { _ = condition.wait(until: Date(timeIntervalSinceNow: 0.2)) }
+        condition.unlock()
+    }
 }
 
 public struct FileOperationFailure: Sendable {
@@ -158,10 +217,11 @@ public final class FileOperations {
     /// are delivered on the main queue. `isCancelled` is polled between items.
     public func run(_ request: FileOperationRequest,
                     isCancelled: (@Sendable () -> Bool)? = nil,
+                    pause: PauseGate? = nil,
                     progress: @escaping (FileOperationProgress) -> Void,
                     completion: @escaping (FileOperationReport) -> Void) {
         DispatchQueue.global(qos: .userInitiated).async {
-            let report = self.perform(request, isCancelled: isCancelled) { update in
+            let report = self.perform(request, isCancelled: isCancelled, pause: pause) { update in
                 DispatchQueue.main.async { progress(update) }
             }
             DispatchQueue.main.async { completion(report) }
@@ -171,6 +231,7 @@ public final class FileOperations {
     /// Synchronous execution path.
     public func perform(_ request: FileOperationRequest,
                         isCancelled: (@Sendable () -> Bool)? = nil,
+                        pause: PauseGate? = nil,
                         progress: ((FileOperationProgress) -> Void)? = nil) -> FileOperationReport {
         var report = FileOperationReport(kind: request.kind)
         let total = max(request.sources.count, 1)
@@ -179,6 +240,7 @@ public final class FileOperations {
             progress?(FileOperationProgress(completed: index, total: total, currentName: name))
         }
         func stopped() -> Bool {
+            pause?.waitWhilePaused { isCancelled?() == true }
             if isCancelled?() == true { report.cancelled = true; return true }
             return false
         }
@@ -283,23 +345,32 @@ public final class FileOperations {
         case .copy, .move:
             guard let destination = request.destination else { break }
             let isMove = request.kind == .move
+            // Only real data copies need byte totals; a move on the same volume
+            // is a rename and finishes at once.
+            let destinationVolume = volumeID(destination)
+            let sizes = request.sources.map { source -> Int64 in
+                if isMove, let volume = volumeID(source), volume == destinationVolume { return 0 }
+                return byteSize(of: source)
+            }
+            let meter = ByteMeter(total: sizes.reduce(0, +), count: total, emit: progress)
+            let context = CopyContext(meter: meter, isCancelled: { isCancelled?() == true }, pause: pause)
             for (index, source) in request.sources.enumerated() {
                 if stopped() { break }
-                reportProgress(index, source.lastPathComponent)
                 let choice = request.choices[source.standardizedFileURL.path]
                     ?? ConflictChoice(policy: request.policy)
-                if let newName = choice.newName, !newName.isEmpty {
-                    // A name typed in the conflict dialog must not clash again.
-                    transfer(source, to: destination.appendingPathComponent(newName), policy: .stop,
-                             isMove: isMove, report: &report)
-                } else {
-                    let target = destination.appendingPathComponent(source.lastPathComponent)
-                    transfer(source, to: target, policy: choice.policy, isMove: isMove, report: &report)
-                }
+                let named = choice.newName.flatMap { $0.isEmpty ? nil : $0 }
+                let target = destination.appendingPathComponent(named ?? source.lastPathComponent)
+                meter.begin(index: index, name: source.lastPathComponent, target: target, size: sizes[index])
+                // A name typed in the conflict dialog must not clash again.
+                transfer(source, to: target, policy: named == nil ? choice.policy : .stop,
+                         isMove: isMove, context: context, report: &report)
+                meter.finishItem()
             }
         }
 
-        progress?(FileOperationProgress(completed: total, total: total, currentName: ""))
+        var done = FileOperationProgress(completed: total, total: total, currentName: "")
+        done.itemFraction = 1
+        progress?(done)
         return report
     }
 
@@ -380,6 +451,7 @@ public final class FileOperations {
                           to target: URL,
                           policy: ConflictPolicy,
                           isMove: Bool,
+                          context: CopyContext,
                           report: inout FileOperationReport) {
         var destination = target
         var policy = policy
@@ -424,17 +496,60 @@ public final class FileOperations {
                     try fileManager.moveItem(at: source, to: destination)
                 } catch {
                     // Cross-volume move: copy, then remove the original.
-                    try fileManager.copyItem(at: source, to: destination)
+                    guard try copyWithProgress(source, to: destination, context: context) else { return }
                     try fileManager.removeItem(at: source)
                 }
             } else {
-                try fileManager.copyItem(at: source, to: destination)
+                guard try copyWithProgress(source, to: destination, context: context) else { return }
             }
             report.succeeded.append(destination)
             report.undoSteps.insert(isMove ? .move(from: destination, to: source) : .trash(destination), at: 0)
         } catch {
             report.failures.append(FileOperationFailure(url: source, message: error.localizedDescription))
         }
+    }
+
+    /// Copies with `copyfile(3)`, reporting bytes as they are written and
+    /// honouring pause and cancel inside large files. Returns false when
+    /// cancelled; the partial copy is removed either way it stops early.
+    private func copyWithProgress(_ source: URL, to destination: URL, context: CopyContext) throws -> Bool {
+        guard let state = copyfile_state_alloc() else {
+            try fileManager.copyItem(at: source, to: destination)
+            return true
+        }
+        defer { copyfile_state_free(state) }
+        context.fileCopied = 0
+        let opaque = Unmanaged.passUnretained(context).toOpaque()
+        copyfile_state_set(state, UInt32(COPYFILE_STATE_STATUS_CB), unsafeBitCast(copyProgressCallback, to: UnsafeRawPointer.self))
+        copyfile_state_set(state, UInt32(COPYFILE_STATE_STATUS_CTX), opaque)
+        let flags = copyfile_flags_t(COPYFILE_ALL | COPYFILE_RECURSIVE | COPYFILE_NOFOLLOW | COPYFILE_CLONE)
+        let result = copyfile(source.path, destination.path, state, flags)
+        let code = errno
+        if result == 0 && !context.isCancelled() { return true }
+        try? fileManager.removeItem(at: destination)
+        if context.isCancelled() { return false }
+        throw NSError(domain: NSPOSIXErrorDomain, code: Int(code == 0 ? EIO : code))
+    }
+
+    private func volumeID(_ url: URL) -> String? {
+        let values = try? url.resourceValues(forKeys: [.volumeIdentifierKey])
+        return values?.volumeIdentifier.map { "\($0)" }
+    }
+
+    /// Logical size of a file, or of everything inside a folder. Links count
+    /// as themselves, not what they point to.
+    func byteSize(of url: URL) -> Int64 {
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .fileSizeKey]
+        guard let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey]) else { return 0 }
+        if values.isDirectory != true || values.isSymbolicLink == true { return Int64(values.fileSize ?? 0) }
+        var total: Int64 = 0
+        let enumerator = fileManager.enumerator(at: url, includingPropertiesForKeys: Array(keys), options: [], errorHandler: { _, _ in true })
+        while let child = enumerator?.nextObject() as? URL {
+            if let values = try? child.resourceValues(forKeys: keys), values.isRegularFile == true {
+                total += Int64(values.fileSize ?? 0)
+            }
+        }
+        return total
     }
 
     /// Returns a non-colliding variant of `url`: "name 2", "name 3", … matching
@@ -470,6 +585,102 @@ public final class FileOperations {
         let name = ext.isEmpty ? "\(base) copy" : "\(base) copy.\(ext)"
         return uniqueURL(for: directory.appendingPathComponent(name))
     }
+}
+
+/// Totals bytes across a copy and turns them into throttled progress updates.
+final class ByteMeter {
+    let total: Int64
+    let count: Int
+    private let emit: ((FileOperationProgress) -> Void)?
+    private var done: Int64 = 0
+    private var index = 0
+    private var name = ""
+    private var target: URL?
+    private var itemSize: Int64 = 0
+    private var itemDone: Int64 = 0
+    private var lastSent = Date.distantPast
+
+    init(total: Int64, count: Int, emit: ((FileOperationProgress) -> Void)?) {
+        self.total = total
+        self.count = count
+        self.emit = emit
+    }
+
+    func begin(index: Int, name: String, target: URL, size: Int64) {
+        self.index = index
+        self.name = name
+        self.target = target
+        itemSize = size
+        itemDone = 0
+        send(force: true)
+    }
+
+    func add(_ bytes: Int64) {
+        guard bytes > 0 else { return }
+        done += bytes
+        itemDone += bytes
+        send(force: false)
+    }
+
+    /// Counts whatever the item did not report (clones, skips, failures), so
+    /// the overall bar still reaches the end.
+    func finishItem() {
+        let rest = itemSize - itemDone
+        if rest > 0 { done += rest; itemDone = itemSize }
+        send(force: true)
+    }
+
+    private func send(force: Bool) {
+        guard let emit else { return }
+        let now = Date()
+        if !force && now.timeIntervalSince(lastSent) < 0.1 { return }
+        lastSent = now
+        var update = FileOperationProgress(completed: index, total: max(count, 1), currentName: name)
+        update.bytesCompleted = done
+        update.bytesTotal = total
+        update.currentTarget = target
+        update.itemFraction = itemSize > 0 ? min(1, Double(itemDone) / Double(itemSize)) : (itemDone > 0 ? 1 : 0)
+        emit(update)
+    }
+}
+
+/// What the `copyfile` callback needs; passed to it as an unretained pointer.
+final class CopyContext {
+    let meter: ByteMeter
+    let isCancelled: () -> Bool
+    let pause: PauseGate?
+    var fileCopied: Int64 = 0
+
+    init(meter: ByteMeter, isCancelled: @escaping () -> Bool, pause: PauseGate?) {
+        self.meter = meter
+        self.isCancelled = isCancelled
+        self.pause = pause
+    }
+
+    func handle(what: Int32, stage: Int32, state: copyfile_state_t?, source: UnsafePointer<CChar>?) -> Int32 {
+        if what == COPYFILE_RECURSE_FILE && stage == COPYFILE_START {
+            fileCopied = 0
+        } else if what == COPYFILE_COPY_DATA && stage == COPYFILE_PROGRESS, let state {
+            var copied: off_t = 0
+            copyfile_state_get(state, UInt32(COPYFILE_STATE_COPIED), &copied)
+            meter.add(Int64(copied) - fileCopied)
+            fileCopied = Int64(copied)
+        } else if what == COPYFILE_RECURSE_FILE && stage == COPYFILE_FINISH, let source {
+            var info = stat()
+            if lstat(source, &info) == 0 { meter.add(Int64(info.st_size) - fileCopied) }
+            fileCopied = 0
+        } else if stage == COPYFILE_ERR {
+            return COPYFILE_QUIT
+        }
+        pause?.waitWhilePaused(isCancelled: isCancelled)
+        return isCancelled() ? COPYFILE_QUIT : COPYFILE_CONTINUE
+    }
+}
+
+private let copyProgressCallback: copyfile_callback_t = { what, stage, state, source, _, context in
+    guard let context else { return COPYFILE_CONTINUE }
+    return Unmanaged<CopyContext>.fromOpaque(context).takeUnretainedValue()
+        .handle(what: what, stage: stage, state: state, source: source)
 }
 
 private extension FileOperationReport {

@@ -652,7 +652,7 @@ final class IconItem: NSCollectionViewItem {
                 self.icon.image = image
             }
         }
-        view.alphaValue = FileClipboard.isCut(item.url) ? 0.4 : 1.0
+        view.alphaValue = FileClipboard.isCut(item.url) || JobQueue.shared.ghostFraction(for: item.url) != nil ? 0.4 : 1.0
         view.toolTip = item.name
         updateSelectionAppearance()
     }

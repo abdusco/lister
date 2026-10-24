@@ -34,6 +34,31 @@ public struct FileItem: Hashable, Sendable, Identifiable {
 
     public var id: URL { url }
 
+    /// A placeholder for an item still being copied to `url`: it looks like
+    /// `source` under its new name.
+    public init(ghostOf source: FileItem, at url: URL) {
+        self.url = url
+        name = url.lastPathComponent
+        isDirectory = source.isDirectory
+        isSymlink = source.isSymlink
+        isPackage = source.isPackage
+        isAlias = source.isAlias
+        isHidden = source.isHidden
+        isApplication = source.isApplication
+        isReadable = source.isReadable
+        isWritable = source.isWritable
+        size = source.size
+        allocatedSize = source.allocatedSize
+        modified = source.modified
+        created = source.created
+        accessed = source.accessed
+        added = nil
+        kind = source.kind
+        contentType = source.contentType
+        extensionName = url.pathExtension.lowercased()
+        tags = source.tags
+    }
+
     public init(url: URL, values: URLResourceValues) {
         self.url = url
         self.name = values.name ?? url.lastPathComponent

@@ -17,15 +17,47 @@ final class Job {
     let title: String
     let request: FileOperationRequest
     let cancel = CancelFlag()
+    let pause = PauseGate()
     var fraction: Double = 0
     var current = ""
+    var bytesCompleted: Int64 = 0
+    var bytesTotal: Int64 = 0
     var isRunning = false
+    var isPaused: Bool { pause.isPaused }
+    /// Items not yet written to their destination, keyed by standardized
+    /// target path: what they will look like, and how far along each is.
+    fileprivate(set) var ghosts: [String: Ghost] = [:]
     fileprivate let completion: (FileOperationReport) -> Void
+
+    struct Ghost {
+        let source: URL
+        let target: URL
+        var fraction: Double
+    }
 
     fileprivate init(title: String, request: FileOperationRequest, completion: @escaping (FileOperationReport) -> Void) {
         self.title = title
         self.request = request
         self.completion = completion
+        for planned in request.plannedTargets {
+            ghosts[planned.target.standardizedFileURL.path] = Ghost(source: planned.source, target: planned.target, fraction: 0)
+        }
+    }
+
+    /// Takes in a progress update: the current item's ghost moves on, and
+    /// items before it are written, so their ghosts go.
+    fileprivate func apply(_ update: FileOperationProgress) {
+        fraction = update.fraction
+        current = update.currentName
+        bytesCompleted = update.bytesCompleted
+        bytesTotal = update.bytesTotal
+        guard !ghosts.isEmpty else { return }
+        let done = Set(request.sources.prefix(update.completed).map(\.standardizedFileURL))
+        ghosts = ghosts.filter { !done.contains($0.value.source.standardizedFileURL) }
+        if let target = update.currentTarget?.standardizedFileURL.path, ghosts[target] != nil {
+            ghosts[target]?.fraction = update.itemFraction
+            if update.itemFraction >= 1 { ghosts[target] = nil }
+        }
     }
 }
 
@@ -66,6 +98,7 @@ final class JobQueue {
 
     func cancel(_ job: Job) {
         job.cancel.set()
+        job.pause.resume()
         if !job.isRunning, let index = jobs.firstIndex(where: { $0 === job }) {
             jobs.remove(at: index)
             var report = FileOperationReport(kind: job.request.kind)
@@ -75,14 +108,31 @@ final class JobQueue {
         }
     }
 
+    func togglePause(_ job: Job) {
+        if job.isPaused { job.pause.resume() } else { job.pause.pause() }
+        changed()
+    }
+
+    /// Items still on their way into `folder`, from every queued job.
+    func ghosts(in folder: URL) -> [Job.Ghost] {
+        let path = folder.standardizedFileURL.path
+        return jobs.flatMap { $0.ghosts.values.filter { $0.target.deletingLastPathComponent().standardizedFileURL.path == path } }
+    }
+
+    /// How far along the copy to `url` is, when it is still being written.
+    func ghostFraction(for url: URL) -> Double? {
+        let key = url.standardizedFileURL.path
+        for job in jobs { if let ghost = job.ghosts[key] { return ghost.fraction } }
+        return nil
+    }
+
     private func startNext() {
         guard !jobs.contains(where: \.isRunning), let job = jobs.first else { return }
         job.isRunning = true
         let flag = job.cancel
-        engine.run(job.request, isCancelled: { flag.isSet }, progress: { [weak self, weak job] update in
+        engine.run(job.request, isCancelled: { flag.isSet }, pause: job.pause, progress: { [weak self, weak job] update in
             guard let job else { return }
-            job.fraction = update.fraction
-            job.current = update.currentName
+            job.apply(update)
             self?.changed()
         }, completion: { [weak self] report in
             MainActor.assumeIsolated {
@@ -141,8 +191,15 @@ final class JobsBar: NSStackView {
             DispatchQueue.main.asyncAfter(deadline: .now() + presentationDelay, execute: work)
             return
         }
-        arrangedSubviews.forEach { removeArrangedSubview($0); $0.removeFromSuperview() }
         isHidden = jobs.isEmpty
+        // Rows are updated in place: rebuilding them on every progress tick
+        // would swallow clicks on their buttons.
+        let existing = arrangedSubviews.compactMap { $0 as? JobRow }
+        if existing.map(\.job).elementsEqual(jobs, by: ===) {
+            existing.forEach { $0.update() }
+            return
+        }
+        arrangedSubviews.forEach { removeArrangedSubview($0); $0.removeFromSuperview() }
         for job in jobs {
             let row = JobRow(job: job)
             addArrangedSubview(row)
@@ -152,10 +209,19 @@ final class JobsBar: NSStackView {
 
     /// Test hook: how many rows the bar shows.
     var rowCount: Int { arrangedSubviews.count }
+
+    /// Test hook: the text of each row.
+    var rowTexts: [String] { arrangedSubviews.compactMap { ($0 as? JobRow)?.text } }
 }
 
 private final class JobRow: NSView {
-    private let job: Job
+    let job: Job
+    private let label = NSTextField(labelWithString: "")
+    private let detail = NSTextField(labelWithString: "")
+    private let bar = NSProgressIndicator()
+    private let pauseButton = NSButton(title: "", target: nil, action: nil)
+
+    var text: String { label.stringValue + " " + detail.stringValue }
 
     init(job: Job) {
         self.job = job
@@ -163,20 +229,23 @@ private final class JobRow: NSView {
         translatesAutoresizingMaskIntoConstraints = false
         heightAnchor.constraint(equalToConstant: 28).isActive = true
 
-        let label = NSTextField(labelWithString: job.isRunning && !job.current.isEmpty
-                                ? "\(job.title) — \(job.current)" : (job.isRunning ? job.title : "Waiting: \(job.title)"))
         label.font = .systemFont(ofSize: 11)
         label.lineBreakMode = .byTruncatingMiddle
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        detail.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+        detail.textColor = .secondaryLabelColor
+        detail.setContentHuggingPriority(.required, for: .horizontal)
 
-        let bar = NSProgressIndicator()
         bar.style = .bar
-        bar.isIndeterminate = !job.isRunning
         bar.minValue = 0
         bar.maxValue = 1
-        bar.doubleValue = job.fraction
-        if !job.isRunning { bar.isIndeterminate = false; bar.doubleValue = 0 }
+        bar.isIndeterminate = false
         bar.controlSize = .small
+
+        pauseButton.target = self
+        pauseButton.action = #selector(togglePause)
+        pauseButton.isBordered = false
+        pauseButton.contentTintColor = .secondaryLabelColor
 
         let cancel = NSButton(title: "", target: self, action: #selector(cancelJob))
         cancel.isBordered = false
@@ -185,28 +254,53 @@ private final class JobRow: NSView {
         cancel.setAccessibilityLabel("Cancel job")
         cancel.toolTip = "Cancel"
 
-        for view in [label, bar, cancel] {
+        for view in [label, detail, bar, pauseButton, cancel] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
         NSLayoutConstraint.activate([
             label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
             label.centerYAnchor.constraint(equalTo: centerYAnchor),
-            bar.leadingAnchor.constraint(equalTo: label.trailingAnchor, constant: 10),
+            detail.leadingAnchor.constraint(equalTo: label.trailingAnchor, constant: 8),
+            detail.centerYAnchor.constraint(equalTo: centerYAnchor),
+            bar.leadingAnchor.constraint(equalTo: detail.trailingAnchor, constant: 10),
             bar.widthAnchor.constraint(equalToConstant: 160),
             bar.centerYAnchor.constraint(equalTo: centerYAnchor),
-            cancel.leadingAnchor.constraint(equalTo: bar.trailingAnchor, constant: 8),
+            pauseButton.leadingAnchor.constraint(equalTo: bar.trailingAnchor, constant: 8),
+            pauseButton.centerYAnchor.constraint(equalTo: centerYAnchor),
+            pauseButton.widthAnchor.constraint(equalToConstant: 18),
+            cancel.leadingAnchor.constraint(equalTo: pauseButton.trailingAnchor, constant: 4),
             cancel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
             cancel.centerYAnchor.constraint(equalTo: centerYAnchor),
             cancel.widthAnchor.constraint(equalToConstant: 18),
         ])
+        update()
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
+    func update() {
+        let state = job.isPaused ? "Paused: " : (job.isRunning ? "" : "Waiting: ")
+        label.stringValue = state + job.title + (job.isRunning && !job.current.isEmpty ? " — \(job.current)" : "")
+        if job.isRunning && job.bytesTotal > 0 {
+            detail.stringValue = "\(Format.bytes(job.bytesCompleted)) of \(Format.bytes(job.bytesTotal))"
+        } else {
+            detail.stringValue = ""
+        }
+        bar.doubleValue = job.isRunning ? job.fraction : 0
+        let paused = job.isPaused
+        pauseButton.image = Symbol.image(paused ? "play.circle.fill" : "pause.circle.fill", size: 13)
+        pauseButton.toolTip = paused ? "Resume" : "Pause"
+        pauseButton.setAccessibilityLabel(paused ? "Resume job" : "Pause job")
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         NSColor.separatorColor.setFill()
         NSRect(x: 0, y: bounds.maxY - 1, width: bounds.width, height: 1).fill()
+    }
+
+    @objc private func togglePause() {
+        JobQueue.shared.togglePause(job)
     }
 
     @objc private func cancelJob() {

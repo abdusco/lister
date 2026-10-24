@@ -423,6 +423,9 @@ final class PaneView: NSViewController {
 
         NotificationCenter.default.addObserver(self, selector: #selector(selectionChanged(_:)),
                                                name: .paneSelectionChanged, object: nil)
+        NotificationCenter.default.addObserver(forName: .jobsChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.jobsDidChange() }
+        }
         NotificationCenter.default.addObserver(forName: .fileClipboardChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.detailsView.refreshAppearance()
@@ -762,7 +765,7 @@ final class PaneView: NSViewController {
         updatePathBar()
 
         detailsView.setLocationVisible(flatView != .off || isShowingCollection)
-        var items = listing.visibleItems.filter { !hiddenByUser.contains($0.url) }
+        var items = withGhosts(listing.visibleItems.filter { !hiddenByUser.contains($0.url) }, listing: listing)
         groups = []
         if let grouping {
             let arranged = FileGrouper.arrange(items, by: grouping)
@@ -838,6 +841,45 @@ final class PaneView: NSViewController {
         updateFilterIndicators()
         updateDirectoryWatch()
         NotificationCenter.default.post(name: .paneDidNavigate, object: self)
+    }
+
+    // MARK: - Ghosts
+
+    /// Paths of the ghosts last merged into the listing, to tell when the set
+    /// changes and the listing needs rebuilding.
+    private var shownGhosts: Set<String> = []
+    private var ghostSources: [URL: FileItem] = [:]
+
+    /// Adds placeholders for items still being copied into this folder, in
+    /// their sorted place, unless the real item is already listed.
+    private func withGhosts(_ items: [FileItem], listing: DirectoryListing) -> [FileItem] {
+        let ghosts = isShowingCollection || flatView != .off ? [] : JobQueue.shared.ghosts(in: currentURL)
+        shownGhosts = Set(ghosts.map { $0.target.standardizedFileURL.path })
+        guard !ghosts.isEmpty else { return items }
+        let present = Set(items.map { $0.url.standardizedFileURL.path })
+        var extra: [FileItem] = []
+        for ghost in ghosts where !present.contains(ghost.target.standardizedFileURL.path) {
+            if ghostSources[ghost.source] == nil,
+               let values = try? ghost.source.resourceValues(forKeys: Set(FileItem.resourceKeys)) {
+                ghostSources[ghost.source] = FileItem(url: ghost.source, values: values)
+            }
+            guard let source = ghostSources[ghost.source] else { continue }
+            let item = FileItem(ghostOf: source, at: ghost.target)
+            if item.isHidden && !filter.showHidden { continue }
+            extra.append(item)
+        }
+        guard !extra.isEmpty else { return items }
+        return FileSorter.sort(items + extra, by: sortOrder)
+    }
+
+    /// Rebuilds the listing when ghosts arrive in, or leave, this folder.
+    /// Progress alone is drawn by the cells themselves.
+    private func jobsDidChange() {
+        guard listing != nil, !isShowingCollection else { return }
+        let ghosts = Set(JobQueue.shared.ghosts(in: currentURL).map { $0.target.standardizedFileURL.path })
+        guard ghosts != shownGhosts else { return }
+        if ghosts.isEmpty { ghostSources.removeAll() }
+        applyListing()
     }
 
     // MARK: - External changes
