@@ -851,12 +851,18 @@ final class PaneView: NSViewController {
         // or move), the cursor stays at the old row instead of jumping to the
         // top on the next arrow key.
         var fallbackRow: Int?
+        // A refresh of the same folder (new files arriving) keeps the selected
+        // or top item where it was on screen, instead of jumping the list.
+        var anchor: ScrollAnchor?
         if pendingSelection == nil {
             let selected = selectedItems
             pendingSelection = Set(selected.map(\.url))
-            if appliedListingURL == currentURL, let first = selected.first {
-                let previous = allItems.map { $0.url.standardizedFileURL.path }
-                fallbackRow = previous.firstIndex(of: first.url.standardizedFileURL.path)
+            if appliedListingURL == currentURL {
+                anchor = currentScrollAnchor()
+                if let first = selected.first {
+                    let previous = allItems.map { $0.url.standardizedFileURL.path }
+                    fallbackRow = previous.firstIndex(of: first.url.standardizedFileURL.path)
+                }
             }
         }
         appliedListingURL = currentURL
@@ -879,6 +885,7 @@ final class PaneView: NSViewController {
                 rows = IndexSet(integer: min(row, shown.count - 1))
             }
             selectRows(rows)
+            if let anchor { restoreScrollAnchor(anchor) }
             // The row index often stays the same after a delete, so the table
             // posts no selection change; keep an open Quick Look panel current.
             (view.window?.windowController as? MainWindowController)?.refreshQuickLook()
@@ -1488,6 +1495,24 @@ final class PaneView: NSViewController {
             refreshCheckboxDisplay()
         } else {
             selectRows(rows)
+        }
+    }
+
+    func currentScrollAnchor() -> ScrollAnchor? {
+        switch viewMode {
+        case .details: return detailsView.scrollAnchor()
+        case .list: return listView.scrollAnchor()
+        case .icons: return iconsView.scrollAnchor()
+        case .columns: return nil
+        }
+    }
+
+    private func restoreScrollAnchor(_ anchor: ScrollAnchor) {
+        switch viewMode {
+        case .details: detailsView.restore(anchor)
+        case .list: listView.restore(anchor)
+        case .icons: iconsView.restore(anchor)
+        case .columns: break
         }
     }
 

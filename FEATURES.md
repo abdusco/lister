@@ -81,6 +81,10 @@ Each pane watches its folder. Files that other apps create, rename, change or
 delete show up within a moment, without pressing Refresh. Your selection,
 sort, filter and calculated folder sizes are kept. If you are in the middle of
 renaming a file or typing to find one, the update waits until you finish.
+The list doesn't jump: the selected file (or the top file, if the selection is
+off screen) stays in the same place on screen while files appear around it.
+An open Quick Look preview keeps its zoom and position, because it only
+reloads when the selection changes.
 **Cmd-R** forces a full refresh, recalculating folder sizes too.
 
 ### Context menus

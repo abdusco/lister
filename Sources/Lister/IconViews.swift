@@ -203,6 +203,15 @@ final class FileListView: NSView, NSTableViewDataSource, NSTableViewDelegate, Pa
         }
         return true
     }
+    func scrollAnchor() -> ScrollAnchor? {
+        tableView.scrollAnchor { $0 < self.items.count ? self.items[$0].url : nil }
+    }
+
+    func restore(_ anchor: ScrollAnchor) {
+        guard let row = items.firstIndex(where: { $0.url.standardizedFileURL.path == anchor.path }) else { return }
+        tableView.restore(anchor, row: row)
+    }
+
     func selectRows(_ indexes: IndexSet) {
         tableView.selectRowIndexes(indexes, byExtendingSelection: false)
         if let first = indexes.first { tableView.scrollRowToVisible(first) }
@@ -423,6 +432,25 @@ final class FileIconsView: NSView, NSCollectionViewDataSource, NSCollectionViewD
     func selectAll() {
         collectionView.selectItems(at: Set((0..<items.count).map { IndexPath(item: $0, section: 0) }),
                                    scrollPosition: [])
+    }
+
+    func scrollAnchor() -> ScrollAnchor? {
+        guard let clip = collectionView.enclosingScrollView?.contentView else { return nil }
+        let visible = collectionView.indexPathsForVisibleItems().map(\.item).filter { $0 < items.count }.sorted()
+        let selected = collectionView.selectionIndexPaths.map(\.item).sorted().first { visible.contains($0) }
+        guard let index = selected ?? visible.first,
+              let frame = collectionView.collectionViewLayout?.layoutAttributesForItem(at: IndexPath(item: index, section: 0))?.frame
+        else { return nil }
+        return ScrollAnchor(path: items[index].url.standardizedFileURL.path, offset: frame.minY - clip.bounds.minY)
+    }
+
+    func restore(_ anchor: ScrollAnchor) {
+        guard let scroll = collectionView.enclosingScrollView,
+              let index = items.firstIndex(where: { $0.url.standardizedFileURL.path == anchor.path }) else { return }
+        collectionView.layoutSubtreeIfNeeded()
+        guard let frame = collectionView.collectionViewLayout?.layoutAttributesForItem(at: IndexPath(item: index, section: 0))?.frame
+        else { return }
+        scroll.scrollDocument(toY: frame.minY - anchor.offset)
     }
 
     func selectRows(_ indexes: IndexSet) {

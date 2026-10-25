@@ -859,6 +859,12 @@ check "fayt expression invert" $'ok\tcolon-tilde-equals previews the rest'
 check "fayt expression applies" $'ok\tReturn selects an expression\'s matches'
 check "fayt appearance" $'ok\tthe find bar follows a dark to light appearance change'
 
+output="$("$BIN" --function "Go $fixture" --verify-scroll-anchor --settle 0.3 2>/dev/null)"
+echo "$output"
+for view in details list icons; do
+  check "scroll anchor $view" $'ok\t'"$view: new files keep the selected item in place on screen"
+done
+
 output="$("$BIN" --function "Go $fixture" --verify-quicklook --settle 0.6 2>/dev/null)"
 echo "$output"
 check "quick look accepts the panel" $'ok\tthe window controller accepts control of the Quick Look panel'

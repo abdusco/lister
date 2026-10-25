@@ -72,6 +72,7 @@ enum SelfTest {
         case verifyFriendlyDates
         case verifyFlatView
         case verifyQuickLook
+        case verifyScrollAnchor
         case verifyFind
         case verifyNavigation
         case verifyFindFiles
@@ -265,6 +266,8 @@ enum SelfTest {
                 options.steps.append(.verifyFind)
             case "--verify-quicklook":
                 options.steps.append(.verifyQuickLook)
+            case "--verify-scroll-anchor":
+                options.steps.append(.verifyScrollAnchor)
             case "--verify-flat-view":
                 options.steps.append(.verifyFlatView)
             case "--verify-friendly-dates":
@@ -413,6 +416,8 @@ enum SelfTest {
                 verifyFind(controller)
             case .verifyQuickLook:
                 verifyQuickLook(controller)
+            case .verifyScrollAnchor:
+                verifyScrollAnchor(controller)
             case .verifyFlatView:
                 verifyFlatView(controller)
             case .verifyFriendlyDates:
@@ -1815,6 +1820,50 @@ enum SelfTest {
         check(controller.previewPanel(panel, previewItemAt: count) == nil, "asking past the end gives no item")
         pane.deselectAll()
         check(controller.numberOfPreviewItems(in: panel) == 0, "nothing is previewed with nothing selected")
+        if failed { exit(1) }
+    }
+
+    /// New files arriving in the folder keep the selected item where it was
+    /// on screen, in every view that scrolls.
+    private static func verifyScrollAnchor(_ controller: MainWindowController) {
+        let pane = controller.activePaneRef
+        let fm = FileManager.default
+        let folder = fm.temporaryDirectory.appendingPathComponent("lister-anchor-\(UUID().uuidString)")
+        try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: folder) }
+        for i in 0..<300 {
+            fm.createFile(atPath: folder.appendingPathComponent(String(format: "m%03d.txt", i)).path, contents: nil)
+        }
+        func settle(_ seconds: TimeInterval) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)) }
+        var failed = false
+        func check(_ condition: Bool, _ message: String) {
+            print("\(condition ? "ok" : "FAIL")\t\(message)")
+            if !condition { failed = true }
+        }
+        pane.navigate(to: folder)
+        settle(0.8)
+        var added = 0
+        for (mode, name) in [(ViewMode.details, "details"), (.list, "list"), (.icons, "icons")] {
+            pane.setViewMode(mode)
+            settle(0.4)
+            guard let index = pane.allItems.firstIndex(where: { $0.name == "m200.txt" }) else {
+                check(false, "the fixture is listed")
+                break
+            }
+            pane.selectRows(IndexSet(integer: index))
+            settle(0.3)
+            let before = pane.currentScrollAnchor()
+            for _ in 0..<10 {
+                fm.createFile(atPath: folder.appendingPathComponent(String(format: "a%03d.txt", added)).path, contents: nil)
+                added += 1
+            }
+            pane.reload()
+            settle(0.8)
+            let after = pane.currentScrollAnchor()
+            check(before?.path.hasSuffix("m200.txt") == true && after?.path == before?.path
+                  && abs((after?.offset ?? 0) - (before?.offset ?? 1)) < 1,
+                  "\(name): new files keep the selected item in place on screen")
+        }
         if failed { exit(1) }
     }
 

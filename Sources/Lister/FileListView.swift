@@ -638,6 +638,16 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         }
     }
 
+    func scrollAnchor() -> ScrollAnchor? {
+        tableView.scrollAnchor { self.itemIndex(row: $0).map { self.items[$0].url } }
+    }
+
+    func restore(_ anchor: ScrollAnchor) {
+        guard let index = items.firstIndex(where: { $0.url.standardizedFileURL.path == anchor.path }),
+              let row = itemRows[index] else { return }
+        tableView.restore(anchor, row: row)
+    }
+
     /// Selects the items at these positions in the arranged item list.
     func selectRows(_ indexes: IndexSet) {
         let rows = IndexSet(indexes.compactMap { itemRows[$0] })
@@ -1363,4 +1373,42 @@ extension Notification.Name {
     static let paneDidNavigate = Notification.Name("lister.paneDidNavigate")
     /// The pane's folder format changed or was saved.
     static let paneFormatChanged = Notification.Name("lister.paneFormatChanged")
+}
+
+/// An item and how far below the top of the visible area it sits, so a
+/// refreshed listing can put it back in the same place on screen.
+struct ScrollAnchor {
+    let path: String
+    let offset: CGFloat
+}
+
+extension NSScrollView {
+    func scrollDocument(toY y: CGFloat) {
+        let clip = contentView
+        let target = NSRect(origin: NSPoint(x: clip.bounds.minX, y: y), size: clip.bounds.size)
+        clip.setBoundsOrigin(clip.constrainBoundsRect(target).origin)
+        reflectScrolledClipView(clip)
+    }
+}
+
+extension NSTableView {
+    /// The first selected row on screen, else the top visible row.
+    func scrollAnchor(url: (Int) -> URL?) -> ScrollAnchor? {
+        guard let clip = enclosingScrollView?.contentView, numberOfRows > 0 else { return nil }
+        let range = rows(in: clip.documentVisibleRect)
+        guard range.length > 0 else { return nil }
+        let visible = range.location..<(range.location + range.length)
+        let candidates = selectedRowIndexes.filter { visible.contains($0) } + Array(visible)
+        for row in candidates {
+            if let url = url(row) {
+                return ScrollAnchor(path: url.standardizedFileURL.path, offset: rect(ofRow: row).minY - clip.bounds.minY)
+            }
+        }
+        return nil
+    }
+
+    func restore(_ anchor: ScrollAnchor, row: Int) {
+        guard let scroll = enclosingScrollView, row < numberOfRows else { return }
+        scroll.scrollDocument(toY: rect(ofRow: row).minY - anchor.offset)
+    }
 }
