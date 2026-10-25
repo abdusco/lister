@@ -282,6 +282,13 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         tableView.selectRowIndexes(selection, byExtendingSelection: false)
     }
 
+    /// Updates the cut dimming on the rows on screen, without a full reload.
+    func refreshCutDisplay() {
+        tableView.enumerateAvailableRowViews { rowView, _ in
+            for case let cell as FileNameCell in rowView.subviews { cell.applyCutDimming() }
+        }
+    }
+
     /// Repaints the checkboxes on visible rows without rebuilding the table.
     /// Checkbox state is cheap, and a full reload here made a multi-row Space
     /// press wait on icon and cell creation.
@@ -1320,6 +1327,12 @@ final class FileNameCell: NSTableCellView {
         ghostFraction = fraction
         alphaValue = fraction != nil ? 0.45 : (FileClipboard.isCut(item.url) ? 0.4 : 1.0)
         needsDisplay = true
+    }
+
+    /// Re-applies the cut dimming after the clipboard changed.
+    func applyCutDimming() {
+        guard let item else { return }
+        alphaValue = ghostFraction != nil ? 0.45 : (FileClipboard.isCut(item.url) ? 0.4 : 1.0)
     }
 
     override func draw(_ dirtyRect: NSRect) {

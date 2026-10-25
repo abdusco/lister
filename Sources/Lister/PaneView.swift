@@ -438,11 +438,13 @@ final class PaneView: NSViewController {
             }
         }
         NotificationCenter.default.addObserver(forName: .fileClipboardChanged, object: nil, queue: .main) { [weak self] _ in
+            // Only the dimming changes, so touch the cells on screen instead of
+            // reloading every view; a reload of thousands of rows stalled cut/paste.
             MainActor.assumeIsolated {
-                self?.detailsView.refreshAppearance()
-                self?.listView.refreshAppearance()
-                self?.iconsView.refreshAppearance()
-                self?.columnsView.refreshAppearance()
+                self?.detailsView.refreshCutDisplay()
+                self?.listView.refreshCutDisplay()
+                self?.iconsView.refreshCutDisplay()
+                self?.columnsView.refreshCutDisplay()
             }
         }
         NotificationCenter.default.addObserver(forName: .displayZoomChanged, object: nil, queue: .main) { [weak self] _ in

@@ -257,6 +257,14 @@ final class FileColumnsView: NSView, PaneActivating {
         }
     }
 
+    func refreshCutDisplay() {
+        for column in columns {
+            column.table.enumerateAvailableRowViews { rowView, _ in
+                for case let cell as FileNameCell in rowView.subviews { cell.applyCutDimming() }
+            }
+        }
+    }
+
     func refreshCheckboxDisplay(for urls: Set<URL>? = nil) {
         for column in columns {
             for (row, item) in column.items.enumerated() {

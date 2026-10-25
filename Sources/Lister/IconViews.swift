@@ -163,6 +163,12 @@ final class FileListView: NSView, NSTableViewDataSource, NSTableViewDelegate, Pa
         tableView.selectRowIndexes(selection, byExtendingSelection: false)
     }
 
+    func refreshCutDisplay() {
+        tableView.enumerateAvailableRowViews { rowView, _ in
+            for case let cell as FileNameCell in rowView.subviews { cell.applyCutDimming() }
+        }
+    }
+
     func refreshCheckboxDisplay(for urls: Set<URL>? = nil) {
         for (row, item) in items.enumerated() {
             if let urls, !urls.contains(item.url) { continue }
@@ -390,6 +396,10 @@ final class FileIconsView: NSView, NSCollectionViewDataSource, NSCollectionViewD
         (collectionView.collectionViewLayout as? NSCollectionViewFlowLayout)?.itemSize = Self.itemSize
         collectionView.reloadData()
         collectionView.selectionIndexPaths = selection
+    }
+
+    func refreshCutDisplay() {
+        for case let cell as IconItem in collectionView.visibleItems() { cell.applyCutDimming() }
     }
 
     func refreshCheckboxDisplay(for urls: Set<URL>? = nil) {
@@ -672,6 +682,12 @@ final class IconItem: NSCollectionViewItem {
 
     private let renamer = InlineRenamer()
     private var shownURL: URL?
+
+    /// Re-applies the cut dimming after the clipboard changed.
+    func applyCutDimming() {
+        guard let url = shownURL else { return }
+        view.alphaValue = FileClipboard.isCut(url) || JobQueue.shared.ghostFraction(for: url) != nil ? 0.4 : 1.0
+    }
 
     /// Edits the name in place.
     func beginRename(name: String, isDirectory: Bool, commit: @escaping (String) -> Void, cancel: @escaping () -> Void) {
