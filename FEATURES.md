@@ -389,6 +389,14 @@ on a server removes items outright, because servers have no Trash, and these
 changes can't be undone. Double-clicking a file downloads a copy and opens
 it; changes to that copy stay on your Mac. Server folders don't update on
 their own, so use Refresh (**Cmd-R**) to see changes made elsewhere.
+
+Renaming and moving within a server happen on the server. SFTP and FTP can
+only delete a folder's contents one item at a time, and copying within a
+server goes through your Mac. For SFTP servers you can turn on **Settings →
+General → Servers → Use server commands for SFTP folders**: Lister then
+runs `rm -rf` and `cp -Rp` on the server through your SSH login, which is much
+faster for big folders. It's off by default. Servers that only allow SFTP, or
+don't have a Unix shell, keep working item by item.
 **Go → Disconnect from Server** closes the connection and goes back to your
 home folder.
 

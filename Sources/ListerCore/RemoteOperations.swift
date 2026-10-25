@@ -83,7 +83,10 @@ final class RemoteOperations {
             try remote.downloadItem(path, isDirectory: entry.isDirectory, to: target, progress: progress)
         case (nil, let to?):
             try connection(to).uploadItem(source, to: RemotePath.path(of: target), progress: progress)
-        case (.some, .some):
+        case (.some(let from), .some(let to)):
+            if from == to, try connection(from).copyOnServer(RemotePath.path(of: source), to: RemotePath.path(of: target)) {
+                return
+            }
             // Between servers, by way of a local staging copy.
             let staging = fileManager.temporaryDirectory.appendingPathComponent("lister-transfer-\(UUID().uuidString)")
             try fileManager.createDirectory(at: staging, withIntermediateDirectories: true)

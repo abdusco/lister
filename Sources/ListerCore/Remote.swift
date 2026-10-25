@@ -167,6 +167,17 @@ public protocol RemoteFileSystem: AnyObject {
     func removeDirectory(_ path: String) throws
     func rename(_ path: String, to newPath: String) throws
     func close()
+    /// Deletes a folder and everything in it in one step on the server.
+    /// False when the server can't, so the caller does it item by item.
+    func removeTreeOnServer(_ path: String) throws -> Bool
+    /// Copies a file or folder within the server without downloading it.
+    /// False when the server can't.
+    func copyOnServer(_ path: String, to newPath: String) throws -> Bool
+}
+
+public extension RemoteFileSystem {
+    func removeTreeOnServer(_ path: String) throws -> Bool { false }
+    func copyOnServer(_ path: String, to newPath: String) throws -> Bool { false }
 }
 
 public extension RemoteFileSystem {
@@ -199,6 +210,7 @@ public extension RemoteFileSystem {
     func removeItem(_ path: String) throws {
         guard let entry = try stat(path) else { throw RemoteError.noSuchFile(path) }
         guard entry.isDirectory && !entry.isSymlink else { return try removeFile(path) }
+        if try removeTreeOnServer(path) { return }
         for child in try list(path) {
             try removeItem(RemotePath.join(path, child.name))
         }

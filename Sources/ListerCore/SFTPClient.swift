@@ -13,6 +13,12 @@ final class SFTPClient: RemoteFileSystem {
     private var nextID: UInt32 = 1
     private let lock = NSRecursiveLock()
     private let hostName: String
+    private let commandSSHPath: String
+    /// ssh's arguments up to and including the host, for running commands.
+    private let commandArguments: [String]
+    private let commandEnvironment: [String: String]
+    /// False once the server has refused to run a command (SFTP-only accounts).
+    private var canRunCommands = true
 
     private enum Packet: UInt8 {
         case initialize = 1, version = 2, open = 3, close = 4, read = 5, write = 6, lstat = 7, fstat = 8
@@ -59,6 +65,9 @@ final class SFTPClient: RemoteFileSystem {
         arguments += extraOptions
         if let port = endpoint.port { arguments += ["-p", String(port)] }
         if let user = endpoint.user { arguments += ["-l", user] }
+        commandSSHPath = sshPath
+        commandArguments = arguments + ["--", endpoint.host]
+        commandEnvironment = environment
         arguments += ["-s", "--", endpoint.host, "sftp"]
 
         let stdin = Pipe(), stdout = Pipe(), stderr = Pipe()
@@ -467,6 +476,44 @@ final class SFTPClient: RemoteFileSystem {
 
     func rename(_ path: String, to newPath: String) throws {
         try simple(.rename, path: path) { buffer in buffer.string(path); buffer.string(newPath) }
+    }
+
+    // MARK: - Server-side commands
+
+    /// Quotes a path for a POSIX shell.
+    static func shellQuote(_ text: String) -> String {
+        "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+
+    /// Runs a shell command on the server over the same sign-in. False when
+    /// the server won't run it (SFTP-only accounts, no POSIX shell) or it fails.
+    private func runCommand(_ command: String) -> Bool {
+        guard canRunCommands, Preferences.shared.serverCommands else { return false }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: commandSSHPath)
+        process.arguments = commandArguments + [command]
+        process.environment = commandEnvironment
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        do { try process.run() } catch { canRunCommands = false; return false }
+        process.waitUntilExit()
+        // 126/127: no shell or command; 255: ssh itself failed. Don't retry.
+        if [126, 127, 255].contains(process.terminationStatus) { canRunCommands = false }
+        return process.terminationStatus == 0
+    }
+
+    func removeTreeOnServer(_ path: String) throws -> Bool {
+        guard runCommand("rm -rf -- " + Self.shellQuote(path)) else { return false }
+        return try stat(path) == nil
+    }
+
+    func copyOnServer(_ path: String, to newPath: String) throws -> Bool {
+        guard try stat(newPath) == nil else { return false }
+        if runCommand("cp -Rp -- \(Self.shellQuote(path)) \(Self.shellQuote(newPath))"), try stat(newPath) != nil { return true }
+        // A failed copy may leave part of the target behind.
+        if try stat(newPath) != nil { try removeItem(newPath) }
+        return false
     }
 }
 

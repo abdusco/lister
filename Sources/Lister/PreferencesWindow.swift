@@ -237,6 +237,7 @@ final class GeneralSettingsViewController: NSViewController {
     private let folderSizes = NSButton(checkboxWithTitle: "Show folder sizes", target: nil, action: nil)
     private let expandable = NSButton(checkboxWithTitle: "Open folders in place in the Details view (expandable folders)", target: nil, action: nil)
     private let confirmDelete = NSButton(checkboxWithTitle: "Ask before deleting permanently", target: nil, action: nil)
+    private let serverCommands = NSButton(checkboxWithTitle: "Use server commands for SFTP folders", target: nil, action: nil)
     private let checkboxExit = NSPopUpButton()
     private let checkboxExitLabel = NSTextField(labelWithString: "When turned off:")
     private let renameSelection = NSPopUpButton()
@@ -246,7 +247,7 @@ final class GeneralSettingsViewController: NSViewController {
     private let graphsBehindSize = NSButton(checkboxWithTitle: "Show graphs behind the Size column", target: nil, action: nil)
 
     override func loadView() {
-        let controls = [showHidden, foldersFirst, caseSensitive, folderSizes, expandable, confirmDelete, renameRetain,
+        let controls = [showHidden, foldersFirst, caseSensitive, folderSizes, expandable, confirmDelete, serverCommands, renameRetain,
                         graphsSeparate, graphsBehindSize]
         for control in controls {
             control.target = self
@@ -275,14 +276,21 @@ final class GeneralSettingsViewController: NSViewController {
         listing.orientation = .vertical
         listing.alignment = .leading
         listing.spacing = 6
+        let serverNote = SettingsLayout.note("Deletes and copies whole folders with rm -rf and cp -Rp on the server. Faster, but runs commands through your SSH login. Off: item by item over SFTP.")
+        serverNote.preferredMaxLayoutWidth = 460
         let operations = NSStackView(views: [confirmDelete])
         operations.orientation = .vertical
         operations.alignment = .leading
-        let size = NSSize(width: 520, height: 420)
+        let servers = NSStackView(views: [serverCommands, serverNote])
+        servers.orientation = .vertical
+        servers.alignment = .leading
+        servers.spacing = 4
+        let size = NSSize(width: 520, height: 480)
         let page = SettingsLayout.page([SettingsLayout.header("File Displays"), listing,
                                         SettingsLayout.header("Checkbox Mode"), checkboxRow,
                                         SettingsLayout.header("Inline Rename"), renaming,
                                         SettingsLayout.header("File Operations"), operations,
+                                        SettingsLayout.header("Servers"), servers,
                                         SettingsLayout.note("Changes apply to every open window straight away.")],
                                        size: size)
         view = page
@@ -300,6 +308,7 @@ final class GeneralSettingsViewController: NSViewController {
         folderSizes.state = preferences.calculateFolderSizes ? .on : .off
         expandable.state = preferences.expandableFolders ? .on : .off
         confirmDelete.state = preferences.confirmDelete ? .on : .off
+        serverCommands.state = preferences.serverCommands ? .on : .off
         checkboxExit.selectItem(at: CheckboxModeExit.allCases.firstIndex(of: preferences.checkboxModeExit) ?? 1)
         renameSelection.selectItem(at: InlineRenameSelection.allCases.firstIndex(of: preferences.inlineRenameSelection) ?? 0)
         renameRetain.state = preferences.inlineRenameRetainCursor ? .on : .off
@@ -315,6 +324,7 @@ final class GeneralSettingsViewController: NSViewController {
         preferences.calculateFolderSizes = folderSizes.state == .on
         preferences.expandableFolders = expandable.state == .on
         preferences.confirmDelete = confirmDelete.state == .on
+        preferences.serverCommands = serverCommands.state == .on
         preferences.checkboxModeExit = CheckboxModeExit.allCases[max(0, checkboxExit.indexOfSelectedItem)]
         preferences.inlineRenameSelection = InlineRenameSelection.allCases[max(0, renameSelection.indexOfSelectedItem)]
         preferences.inlineRenameRetainCursor = renameRetain.state == .on
@@ -325,7 +335,7 @@ final class GeneralSettingsViewController: NSViewController {
 
     /// Test hook: flips a control as a click would.
     func click(_ name: String) {
-        let box: NSButton? = ["hidden": showHidden, "expandable": expandable, "confirm": confirmDelete,
+        let box: NSButton? = ["hidden": showHidden, "expandable": expandable, "confirm": confirmDelete, "serverCommands": serverCommands,
                               "foldersFirst": foldersFirst, "caseSensitive": caseSensitive,
                               "folderSizes": folderSizes, "graphsSeparate": graphsSeparate,
                               "graphsBehindSize": graphsBehindSize][name]

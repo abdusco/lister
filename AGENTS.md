@@ -168,6 +168,11 @@ state, add it to `Preferences` rather than writing ad-hoc defaults elsewhere.
   archive formats).
 - Keep dark-mode row backgrounds subtle. Use translucent label-color tints, not
   opaque system alternating colors.
+- Settings: put every option under a section header that names its topic
+  (`SettingsLayout.header`), adding a new section rather than appending to an
+  unrelated one. Keep checkbox and popup labels short (a few words); put
+  explanations, caveats and command names in a `SettingsLayout.note` below the
+  control. Make sure the page's size still fits everything.
 - Avoid blocking the main thread with directory reads, folder sizing or archive
   work. Use the existing background queues/jobs.
 

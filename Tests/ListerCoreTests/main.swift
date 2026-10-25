@@ -1974,7 +1974,9 @@ do {
     run("/usr/bin/ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-f", key("client")])
     run("/usr/bin/ssh-keygen", ["-q", "-t", "ed25519", "-N", "open sesame", "-f", key("locked")])
     run("/usr/bin/ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-f", key("stranger")])
+    run("/usr/bin/ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-f", key("sftponly")])
     let authorized = [key("client"), key("locked")].compactMap { try? String(contentsOfFile: $0 + ".pub", encoding: .utf8) }.joined()
+        + ((try? String(contentsOfFile: key("sftponly") + ".pub", encoding: .utf8)).map { "restrict,command=\"internal-sftp\" " + $0 } ?? "")
     try? authorized.write(toFile: key("authorized_keys"), atomically: true, encoding: .utf8)
     let port = 22000 + Int.random(in: 0..<2000)
     let config = """
@@ -2070,6 +2072,36 @@ do {
             let delete = ops.perform(FileOperationRequest(kind: .trash, sources: [remoteBase.appendingPathComponent("tree"),
                                                                                   remoteBase.appendingPathComponent("renamed")]))
             check(delete.failures.isEmpty && !fm.fileExists(atPath: base + "/tree"), "sftp: deleting on the server")
+
+            checkEqual(SFTPClient.shellQuote("it's"), "'it'\\''s'", "sftp: paths are quoted for the shell")
+            let savedPreferences = Preferences.shared
+            let suite = "lister-tests-\(UUID().uuidString)"
+            Preferences.shared = Preferences(defaults: UserDefaults(suiteName: suite)!)
+            defer { Preferences.shared = savedPreferences; UserDefaults().removePersistentDomain(forName: suite) }
+            let odd = base + "/it's a $dir"
+            try client.uploadItem(tree, to: odd) { _ in true }
+            check(!Preferences.shared.serverCommands, "sftp: server commands are off by default")
+            check(try !client.removeTreeOnServer(odd) && fm.fileExists(atPath: odd),
+                  "sftp: with server commands off, nothing runs on the server")
+            check(try !client.copyOnServer(odd, to: base + "/copied") && !fm.fileExists(atPath: base + "/copied"),
+                  "sftp: with server commands off, nothing is copied on the server")
+            Preferences.shared.serverCommands = true
+            check(try client.copyOnServer(odd, to: base + "/copied"), "sftp: folders are copied on the server")
+            check(fm.fileExists(atPath: base + "/copied/inner/deep.txt"), "sftp: a server-side copy has everything")
+            let sameServer = ops.perform(FileOperationRequest(kind: .copy, sources: [endpoint.url(path: odd)],
+                                                              destination: remoteBase.appendingPathComponent("copied")))
+            check(sameServer.failures.isEmpty && fm.fileExists(atPath: base + "/copied/it's a $dir/inner/deep.txt"),
+                  "sftp: copying within a server works")
+            check(try client.removeTreeOnServer(odd), "sftp: folders are deleted on the server in one step")
+            check(!fm.fileExists(atPath: odd), "sftp: a server-side delete removes everything")
+
+            sessions.setCredentials(RemoteCredentials(auth: .publicKey, identityFile: key("sftponly")), for: endpoint)
+            let limited = try sessions.makeConnection(endpoint)
+            defer { limited.close() }
+            check(try !limited.removeTreeOnServer(base + "/copied"), "sftp: an SFTP-only account can't run commands")
+            try limited.removeItem(base + "/copied")
+            check(!fm.fileExists(atPath: base + "/copied"), "sftp: without commands, folders are deleted item by item")
+            sessions.setCredentials(RemoteCredentials(auth: .publicKey, identityFile: key("client")), for: endpoint)
         } catch {
             check(false, "sftp: \(error.localizedDescription)")
         }

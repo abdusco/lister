@@ -61,6 +61,7 @@ public final class Preferences {
         static let calculateFolderSizes = "lister.calculateFolderSizes"
         static let friendlyDates = "lister.friendlyDates"
         static let confirmDelete = "lister.confirmDelete"
+        static let serverCommands = "lister.serverCommands"
         static let useTrash = "lister.useTrash"
         static let favourites = "lister.favourites"
         static let favouriteNames = "lister.favouriteNames"
@@ -370,6 +371,13 @@ public final class Preferences {
     public var confirmDelete: Bool {
         get { defaults.bool(forKey: Key.confirmDelete) }
         set { defaults.set(newValue, forKey: Key.confirmDelete) }
+    }
+
+    /// Lets SFTP delete and copy folders with `rm -rf` and `cp -Rp` run on
+    /// the server, rather than item by item. Off unless turned on.
+    public var serverCommands: Bool {
+        get { defaults.bool(forKey: Key.serverCommands) }
+        set { defaults.set(newValue, forKey: Key.serverCommands) }
     }
 
     public var useTrash: Bool {
