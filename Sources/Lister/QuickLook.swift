@@ -37,17 +37,25 @@ extension MainWindowController: QLPreviewPanelDataSource, QLPreviewPanelDelegate
         }
     }
 
-    /// Called when the selection changes, to keep an open panel current.
+    /// Called when the selection changes, to keep an open panel current. A
+    /// refresh that leaves the same files selected (new files arriving in the
+    /// folder) leaves the panel alone, so its zoom and pan survive.
     func refreshQuickLook() {
         guard QLPreviewPanel.sharedPreviewPanelExists(), let panel = QLPreviewPanel.shared(), panel.isVisible else { return }
+        let urls = activePaneRef.selectedItems.map { $0.url.standardizedFileURL }
+        guard urls != Self.previewedURLs else { return }
+        Self.previewedURLs = urls
         panel.reloadData()
         // With the same item count and index the panel keeps its cached item,
         // e.g. after a delete moved the next file into the deleted one's row.
         panel.refreshCurrentPreviewItem()
     }
 
+    nonisolated(unsafe) private static var previewedURLs: [URL] = []
+
     func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int {
-        activePaneRef.selectedItems.count
+        Self.previewedURLs = activePaneRef.selectedItems.map { $0.url.standardizedFileURL }
+        return Self.previewedURLs.count
     }
 
     func previewPanel(_ panel: QLPreviewPanel!, previewItemAt index: Int) -> QLPreviewItem! {
