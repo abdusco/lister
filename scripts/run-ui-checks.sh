@@ -722,6 +722,8 @@ check "connect typed address" $'ok\ta full address typed as the server is unders
 check "connect pasted address" $'ok\ta pasted address fills in the form'
 check "connect webdav http/https" $'ok\tone WebDAV option covers HTTP and HTTPS'
 check "smb subfolder" $'ok\tSMB opens the share, then the folder inside it'
+check "unmount other" $'ok\tunmounting another volume leaves the pane alone'
+check "unmount goes home" $'ok\ta pane on an unmounted volume goes home'
 check "sftp refused" $'ok\ta refused sign-in is reported and the pane stays put'
 check "sftp go" $'ok\tGo opens a folder on an SFTP server'
 check "sftp folders" $'ok\tremote folders are listed as folders'

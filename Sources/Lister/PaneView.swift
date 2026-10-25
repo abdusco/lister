@@ -426,6 +426,10 @@ final class PaneView: NSViewController {
         NotificationCenter.default.addObserver(forName: .jobsChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.jobsDidChange() }
         }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didUnmountNotification, object: nil, queue: .main) { [weak self] note in
+            let volume = note.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL
+            MainActor.assumeIsolated { self?.volumeDidUnmount(volume) }
+        }
         NotificationCenter.default.addObserver(forName: .fileClipboardChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.detailsView.refreshAppearance()
@@ -933,6 +937,18 @@ final class PaneView: NSViewController {
         guard ghosts != shownGhosts else { return }
         if ghosts.isEmpty { ghostSources.removeAll() }
         applyListing()
+    }
+
+    // MARK: - Unmounted volumes
+
+    /// A pane showing a volume that was unmounted or ejected (a network share,
+    /// a disk) goes to the home folder instead of an empty mount point.
+    func volumeDidUnmount(_ volume: URL?) {
+        guard let volume, currentURL.isFileURL else { return }
+        let root = volume.standardizedFileURL.path
+        let here = currentURL.standardizedFileURL.path
+        guard here == root || here.hasPrefix(root.hasSuffix("/") ? root : root + "/") else { return }
+        navigate(to: URL(fileURLWithPath: NSHomeDirectory()))
     }
 
     // MARK: - External changes

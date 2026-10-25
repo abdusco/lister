@@ -46,6 +46,17 @@ extension SelfTest {
               "SMB opens the share, then the folder inside it")
 
         let environment = ProcessInfo.processInfo.environment
+        do {
+            let pane = controller.activePaneRef
+            let start = pane.currentURL
+            pane.volumeDidUnmount(URL(fileURLWithPath: "/Volumes/not-this-one"))
+            check(pane.currentURL == start, "unmounting another volume leaves the pane alone")
+            pane.volumeDidUnmount(start.deletingLastPathComponent())
+            wait { pane.currentURL != start }
+            check(pane.currentURL.path == NSHomeDirectory(), "a pane on an unmounted volume goes home")
+            pane.navigate(to: start)
+            wait { pane.currentURL == start }
+        }
         guard let portText = environment["LISTER_TEST_SFTP_PORT"], let port = Int(portText),
               let key = environment["LISTER_TEST_SFTP_KEY"], let served = environment["LISTER_TEST_SFTP_DIR"] else {
             print("note\tno test sshd; remote browsing not checked")
