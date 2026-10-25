@@ -12,13 +12,21 @@ enum FileIconProvider {
     private static let cache = NSCache<NSString, NSImage>()
 
     static func icon(for item: FileItem, size: CGFloat) -> NSImage? {
-        let key = "\(item.url.path)|\(Int(size))" as NSString
+        let key = "\(PathUtil.identity(item.url))|\(Int(size))" as NSString
         if let cached = cache.object(forKey: key) { return cached }
 
-        let image = typeIcon(for: item) ?? NSWorkspace.shared.icon(forFile: item.url.path)
+        let image = remoteIcon(for: item) ?? typeIcon(for: item) ?? NSWorkspace.shared.icon(forFile: item.url.path)
         image.size = NSSize(width: size, height: size)
         cache.setObject(image, forKey: key)
         return image
+    }
+
+    /// Items on a server have no local path to ask for an icon, so they get
+    /// the icon of their type: a folder, or what the extension says.
+    private static func remoteIcon(for item: FileItem) -> NSImage? {
+        guard !item.url.isFileURL else { return nil }
+        let type = item.isDirectory ? UTType.folder : (item.contentType.flatMap(UTType.init) ?? .data)
+        return NSWorkspace.shared.icon(for: type).copy() as? NSImage
     }
 
     /// Plain files share one icon per content type, so a folder of mp3s costs
@@ -644,9 +652,9 @@ final class IconItem: NSCollectionViewItem {
         iconWidth.constant = Zoom.size(52)
         iconHeight.constant = Zoom.size(52)
         icon.alphaValue = item.isHidden ? 0.5 : 1.0
-        icon.image = NSWorkspace.shared.icon(forFile: item.url.path)
+        icon.image = FileIconProvider.icon(for: item, size: Zoom.size(52))
         shownURL = item.url
-        if !item.isDirectory {
+        if !item.isDirectory && item.url.isFileURL {
             FileIconProvider.thumbnail(for: item.url, size: Zoom.size(104)) { [weak self] image in
                 guard let self, let image, self.shownURL == item.url else { return }
                 self.icon.image = image

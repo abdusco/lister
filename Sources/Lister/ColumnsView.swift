@@ -334,9 +334,9 @@ final class FileColumnsView: NSView, PaneActivating {
         let view = NSView()
         view.wantsLayer = true
         previewURL = item.url
-        let icon = NSImageView(image: NSWorkspace.shared.icon(forFile: item.url.path))
+        let icon = NSImageView(image: FileIconProvider.icon(for: item, size: 192) ?? NSImage())
         icon.imageScaling = .scaleProportionallyUpOrDown
-        if !item.isDirectory {
+        if !item.isDirectory && item.url.isFileURL {
             FileIconProvider.thumbnail(for: item.url, size: 192) { [weak self, weak icon] image in
                 guard let image, let icon, self?.previewURL == item.url else { return }
                 icon.image = image

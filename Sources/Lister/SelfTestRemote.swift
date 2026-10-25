@@ -93,6 +93,12 @@ extension SelfTest {
         check(controller.sidebarController.sectionsForTesting.first { $0.title == "Servers" }?.entries == [endpoint.displayName],
               "a connected server shows in the sidebar")
         check(pane.allItems.first { $0.name == "inner" }?.isDirectory == true, "remote folders are listed as folders")
+        if let inner = pane.allItems.first(where: { $0.name == "inner" }) {
+            let folder = NSWorkspace.shared.icon(for: .folder)
+            folder.size = NSSize(width: 16, height: 16)
+            check(FileIconProvider.icon(for: inner, size: 16)?.tiffRepresentation == folder.tiffRepresentation,
+                  "remote folders get the folder icon")
+        }
         check(pane.pathBar.crumbTitles.first == endpoint.displayName && pane.pathBar.crumbTitles.last == (served as NSString).lastPathComponent,
               "the path bar starts at the server")
 
