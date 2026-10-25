@@ -253,6 +253,10 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
 
     func outlineView(_ outlineView: NSOutlineView, validateDrop info: NSDraggingInfo,
                      proposedItem item: Any?, proposedChildIndex index: Int) -> NSDragOperation {
+        if info.draggingPasteboard.string(forType: Self.favouriteDragType) == nil,
+           let (_, _, operation) = fileDrop(info, item: item, childIndex: index) {
+            return operation
+        }
         guard let destination = dropDestination(item: item, childIndex: index) else { return [] }
         if let path = info.draggingPasteboard.string(forType: Self.favouriteDragType) {
             guard FavouritesModel.contains(path, in: Preferences.shared.favourites) else { return [] }
@@ -269,6 +273,11 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
 
     func outlineView(_ outlineView: NSOutlineView, acceptDrop info: NSDraggingInfo,
                      item: Any?, childIndex index: Int) -> Bool {
+        if info.draggingPasteboard.string(forType: Self.favouriteDragType) == nil,
+           let (urls, folder, operation) = fileDrop(info, item: item, childIndex: index) {
+            onDropFiles?(urls, folder, FileDragPolicy.kind(for: operation))
+            return true
+        }
         guard let destination = dropDestination(item: item, childIndex: index) else { return false }
         if let path = info.draggingPasteboard.string(forType: Self.favouriteDragType) {
             let existing = Preferences.shared.favourites
@@ -287,6 +296,30 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         guard !folders.isEmpty else { return false }
         addFavourites(folders, at: destination.1)
         return true
+    }
+
+    /// Copies or moves dropped files into a folder.
+    var onDropFiles: (([URL], URL, FileOperationKind) -> Void)?
+    /// Pastes the file clipboard into a folder.
+    var onPasteInto: ((URL) -> Void)?
+
+    /// Files dropped *onto* a place row go into that folder, with the same
+    /// modifier rules as the file display. Drops between rows are left to the
+    /// favourites editing above.
+    private func fileDrop(_ info: NSDraggingInfo, item: Any?,
+                          childIndex index: Int) -> ([URL], URL, NSDragOperation)? {
+        guard index == NSOutlineViewDropOnItemIndex,
+              let entry = item as? SidebarEntry, entry.kind != .server,
+              entry.url.isFileURL else { return nil }
+        let urls = FileDropTarget.urls(from: info.draggingPasteboard)
+        guard !urls.isEmpty else { return nil }
+        let sourceView = info.draggingSource as? NSView
+        let isLocal = sourceView?.window?.windowController is MainWindowController
+        let allowed = isLocal ? FileDragPolicy.supported : info.draggingSourceOperationMask
+        let operation = FileDragPolicy.operation(modifiers: NSEvent.modifierFlags, allowed: allowed,
+                                                sameVolume: FileDragPolicy.sameVolume(urls, destination: entry.url))
+        guard FileDragPolicy.accepts(urls, destination: entry.url, operation: operation) else { return nil }
+        return (urls, entry.url, operation)
     }
 
     // MARK: - Delegate
@@ -418,6 +451,11 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         menu.addItem(.separator())
         if !isServer { add("Reveal in Finder", "magnifyingglass", #selector(revealFromMenu(_:)), enabled: exists) }
         add(isServer ? "Copy Address" : "Copy Path", "doc.on.doc", #selector(copyPathFromMenu(_:)))
+        if !isServer {
+            let canPaste = NSPasteboard.general.canReadObject(forClasses: [NSURL.self],
+                                                              options: [.urlReadingFileURLsOnly: true])
+            add("Paste Into Folder", "doc.on.clipboard", #selector(pasteIntoFromMenu(_:)), enabled: exists && canPaste)
+        }
 
         switch entry.kind {
         case .server:
@@ -466,6 +504,10 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         guard let url = sender.representedObject as? URL else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(PathUtil.identity(url), forType: .string)
+    }
+
+    @objc private func pasteIntoFromMenu(_ sender: NSMenuItem) {
+        if let url = sender.representedObject as? URL { onPasteInto?(url) }
     }
 
     @objc private func disconnectFromMenu(_ sender: NSMenuItem) {

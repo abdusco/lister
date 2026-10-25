@@ -18,6 +18,7 @@ enum PaneAction: Equatable {
     case copy
     case cut
     case paste
+    case pasteIntoFolder
     case moveToFolder
     case copyToOtherPane
     case moveToOtherPane
@@ -151,6 +152,9 @@ enum ContextMenuBuilder {
             add("Copy", .copy, key: "c")
             add("Cut", .cut, key: "x")
             add("Paste", .paste, enabled: canPaste, key: "v")
+            if items.count == 1, items[0].isDirectory {
+                add("Paste Into Folder", .pasteIntoFolder, enabled: canPaste)
+            }
             add("Move to Folder…", .moveToFolder)
             add("Copy to Other Pane", .copyToOtherPane)
             add("Move to Other Pane", .moveToOtherPane)

@@ -247,6 +247,12 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         sidebarController.onOpenInNewWindow = { [weak self] url in
             self?.openWindow(navigatingTo: url)
         }
+        sidebarController.onDropFiles = { [weak self] urls, folder, kind in
+            self?.root.activePane.acceptDrop(urls: urls, destination: folder, kind: kind)
+        }
+        sidebarController.onPasteInto = { [weak self] folder in
+            self?.root.activePane.pasteFromClipboard(into: folder)
+        }
 
         horizontal.addArrangedSubview(sidebarContainer)
         horizontal.addArrangedSubview(splitView)

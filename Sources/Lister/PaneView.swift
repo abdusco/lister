@@ -2391,6 +2391,9 @@ final class PaneView: NSViewController {
             FileClipboard.copy(targets.map(\.url), asCut: true)
         case .paste:
             pasteFromClipboard()
+        case .pasteIntoFolder:
+            guard let folder = targets.first, targets.count == 1, folder.isDirectory else { return }
+            pasteFromClipboard(into: folder.url)
         case .copyToOtherPane:
             guard let destination = otherPaneProvider?()?.currentURL else {
                 promptTransferToFolder(targets, move: false)
@@ -2432,12 +2435,20 @@ final class PaneView: NSViewController {
 
     /// Pastes what is on the pasteboard into this folder: a move if it was cut
     /// here, otherwise a copy (a copy into its own folder gets a new name).
-    func pasteFromClipboard() {
+    func pasteFromClipboard(into folder: URL? = nil) {
+        let destination = folder ?? currentURL
         var (urls, move) = FileClipboard.pending()
-        if move { urls = urls.filter { PathUtil.identity($0.deletingLastPathComponent()) != PathUtil.identity(currentURL) } }
+        if move { urls = urls.filter { PathUtil.identity($0.deletingLastPathComponent()) != PathUtil.identity(destination) } }
+        if folder != nil {
+            // A folder cannot be pasted into itself or one of its own subfolders.
+            let target = destination.resolvingSymlinksInPath().standardizedFileURL.pathComponents
+            urls = urls.filter { !target.starts(with: $0.resolvingSymlinksInPath().standardizedFileURL.pathComponents) }
+        }
         guard !urls.isEmpty else { return }
-        pendingSelection = Set(urls.map { currentURL.appendingPathComponent($0.lastPathComponent) })
-        runOperation(FileOperationRequest(kind: move ? .move : .copy, sources: urls, destination: currentURL,
+        if folder == nil {
+            pendingSelection = Set(urls.map { currentURL.appendingPathComponent($0.lastPathComponent) })
+        }
+        runOperation(FileOperationRequest(kind: move ? .move : .copy, sources: urls, destination: destination,
                                           policy: .stop))
         if move { FileClipboard.clearCut() }
     }
