@@ -329,12 +329,10 @@ final class ConnectDialog: NSObject, NSWindowDelegate, NSTextFieldDelegate {
 }
 
 extension MainWindowController {
-    /// Closes the active pane's server connection and goes home. Other panes
-    /// and tabs on the same server reconnect when they next list.
+    /// Disconnects the active pane's server. Every pane showing it goes home.
     @objc func disconnectFromServer(_ sender: Any?) {
         guard let endpoint = RemoteEndpoint(url: activePaneRef.directoryURL) else { return }
         RemoteSessions.shared.disconnect(endpoint)
-        activePaneRef.navigate(to: URL(fileURLWithPath: NSHomeDirectory()))
     }
 
     @objc func connectToServer(_ sender: Any?) {

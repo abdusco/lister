@@ -430,6 +430,13 @@ final class PaneView: NSViewController {
             let volume = note.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL
             MainActor.assumeIsolated { self?.volumeDidUnmount(volume) }
         }
+        NotificationCenter.default.addObserver(forName: .remoteServerDisconnected, object: nil, queue: .main) { [weak self] note in
+            let key = note.userInfo?["endpoint"] as? String
+            MainActor.assumeIsolated {
+                guard let self, let key, RemoteEndpoint(url: self.currentURL)?.key == key else { return }
+                self.navigate(to: URL(fileURLWithPath: NSHomeDirectory()))
+            }
+        }
         NotificationCenter.default.addObserver(forName: .fileClipboardChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.detailsView.refreshAppearance()

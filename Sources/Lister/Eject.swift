@@ -1,4 +1,5 @@
 import AppKit
+import ListerCore
 
 /// Ejecting volumes, the way Finder does it.
 enum VolumeEjector {
@@ -36,6 +37,7 @@ enum VolumeEjector {
 /// The small eject button at the end of a volume's sidebar row.
 final class EjectButton: NSButton {
     var volume: URL?
+    var server: RemoteEndpoint?
 }
 
 extension Notification.Name {

@@ -89,6 +89,9 @@ extension SelfTest {
         wait { pane.allItems.contains { $0.name == "remote.txt" } }
         check(pane.currentURL == remoteFolder && pane.allItems.contains { $0.name == "remote.txt" },
               "Go opens a folder on an SFTP server")
+        wait { controller.sidebarController.sectionsForTesting.contains { $0.title == "Servers" } }
+        check(controller.sidebarController.sectionsForTesting.first { $0.title == "Servers" }?.entries == [endpoint.displayName],
+              "a connected server shows in the sidebar")
         check(pane.allItems.first { $0.name == "inner" }?.isDirectory == true, "remote folders are listed as folders")
         check(pane.pathBar.crumbTitles.first == endpoint.displayName && pane.pathBar.crumbTitles.last == (served as NSString).lastPathComponent,
               "the path bar starts at the server")
@@ -128,6 +131,9 @@ extension SelfTest {
         controller.disconnectFromServer(nil)
         wait { pane.currentURL.isFileURL }
         check(pane.currentURL.isFileURL, "disconnecting returns to a local folder")
+        wait { !controller.sidebarController.sectionsForTesting.contains { $0.title == "Servers" } }
+        check(!controller.sidebarController.sectionsForTesting.contains { $0.title == "Servers" },
+              "a disconnected server leaves the sidebar")
         if failed { exit(1) }
     }
 }

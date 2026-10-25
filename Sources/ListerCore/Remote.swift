@@ -356,13 +356,42 @@ public final class RemoteSessions: @unchecked Sendable {
                 lock.lock(); browsing[endpoint.key] = connection; lock.unlock()
             }
             do {
-                return try body(connection)
+                let result = try body(connection)
+                markConnected(endpoint)
+                return result
             } catch RemoteError.disconnected where attempt == 0 && existing != nil {
                 lock.lock(); browsing[endpoint.key] = nil; lock.unlock()
                 connection.close()
             }
         }
         throw RemoteError.disconnected
+    }
+
+    // MARK: - Connected servers
+
+    /// A server in use this session, for the sidebar.
+    public struct ConnectedServer: Sendable {
+        public let endpoint: RemoteEndpoint
+        /// Where the server opens: its starting folder when known, else `/`.
+        public let url: URL
+    }
+
+    private var connectedOrder: [RemoteEndpoint] = []
+
+    /// Servers connected to and not disconnected, oldest first.
+    public var connectedServers: [ConnectedServer] {
+        lock.lock(); defer { lock.unlock() }
+        return connectedOrder.map { endpoint in
+            ConnectedServer(endpoint: endpoint, url: endpoint.url(path: RemotePath.normalize(homes[endpoint.key] ?? "/")))
+        }
+    }
+
+    private func markConnected(_ endpoint: RemoteEndpoint) {
+        lock.lock()
+        let isNew = !connectedOrder.contains(endpoint)
+        if isNew { connectedOrder.append(endpoint) }
+        lock.unlock()
+        if isNew { NotificationCenter.default.post(name: .remoteServersChanged, object: nil) }
     }
 
     /// Fills in the starting folder for a URL without a path.
@@ -379,16 +408,28 @@ public final class RemoteSessions: @unchecked Sendable {
         lock.unlock()
         let home = try cached ?? withConnection(endpoint) { try $0.home() }
         lock.lock(); homes[endpoint.key] = home; lock.unlock()
+        if cached == nil { NotificationCenter.default.post(name: .remoteServersChanged, object: nil) }
         return endpoint.url(path: RemotePath.normalize(home))
     }
 
-    /// Closes the browsing connection to `endpoint`.
+    /// Closes the connection to `endpoint` and drops it from the connected
+    /// servers. Panes showing it are told through `remoteServerDisconnected`.
     public func disconnect(_ endpoint: RemoteEndpoint) {
         lock.lock()
         let old = browsing.removeValue(forKey: endpoint.key)
+        connectedOrder.removeAll { $0 == endpoint }
         lock.unlock()
         old?.close()
+        NotificationCenter.default.post(name: .remoteServerDisconnected, object: nil, userInfo: ["endpoint": endpoint.key])
+        NotificationCenter.default.post(name: .remoteServersChanged, object: nil)
     }
+}
+
+public extension Notification.Name {
+    /// The list of connected servers changed. May be posted off the main thread.
+    static let remoteServersChanged = Notification.Name("lister.remoteServersChanged")
+    /// A server was disconnected; `userInfo["endpoint"]` is its `RemoteEndpoint.key`.
+    static let remoteServerDisconnected = Notification.Name("lister.remoteServerDisconnected")
 }
 
 /// A server from Connect to Server's history.

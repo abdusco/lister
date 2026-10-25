@@ -82,6 +82,9 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
                 MainActor.assumeIsolated { self?.reload() }
             }
         }
+        NotificationCenter.default.addObserver(forName: .remoteServersChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.reload() }
+        }
     }
 
     func reload() {
@@ -157,6 +160,11 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     }
 
     /// Test access: the icon currently shown for a favourite row.
+    /// Test hook: each section's title with its entries' titles.
+    var sectionsForTesting: [(title: String, entries: [String])] {
+        sections.map { ($0.title, $0.entries.map(\.title)) }
+    }
+
     func favouriteIconForTesting(path: String) -> NSImage? {
         let target = PathUtil.normalize(path: path).path
         guard let section = favouriteSection,
@@ -372,13 +380,18 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         }
         if let button = cell.subviews.compactMap({ $0 as? EjectButton }).first {
             let volume = entry.kind == .volume ? VolumeEjector.ejectableVolume(entry.url) : nil
+            let server = entry.kind == .server ? RemoteEndpoint(url: entry.url) : nil
             button.volume = volume
-            button.isHidden = volume == nil
+            button.server = server
+            button.toolTip = server != nil ? "Disconnect" : "Eject"
+            button.isHidden = volume == nil && server == nil
         }
+        if entry.kind == .server { cell.toolTip = entry.url.absoluteString }
         return cell
     }
 
     @objc private func ejectClicked(_ sender: EjectButton) {
+        if let server = sender.server { RemoteSessions.shared.disconnect(server); return }
         guard let volume = sender.volume else { return }
         VolumeEjector.eject(volume)
     }
@@ -386,7 +399,8 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     func menu(forRow row: Int) -> NSMenu? {
         guard row >= 0, let entry = outline.item(atRow: row) as? SidebarEntry else { return nil }
         let menu = NSMenu()
-        let exists = FileManager.default.fileExists(atPath: entry.url.path)
+        let isServer = entry.kind == .server
+        let exists = isServer || FileManager.default.fileExists(atPath: entry.url.path)
         func add(_ title: String, _ symbol: String, _ action: Selector,
                  _ object: Any? = nil, enabled: Bool = true) {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
@@ -402,10 +416,15 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         add("Open in Other Pane", "arrow.up.right.square", #selector(openInOtherPaneFromMenu(_:)), enabled: exists)
         add("Open in New Window", "macwindow.badge.plus", #selector(openInNewWindowFromMenu(_:)), enabled: exists)
         menu.addItem(.separator())
-        add("Reveal in Finder", "magnifyingglass", #selector(revealFromMenu(_:)), enabled: exists)
-        add("Copy Path", "doc.on.doc", #selector(copyPathFromMenu(_:)))
+        if !isServer { add("Reveal in Finder", "magnifyingglass", #selector(revealFromMenu(_:)), enabled: exists) }
+        add(isServer ? "Copy Address" : "Copy Path", "doc.on.doc", #selector(copyPathFromMenu(_:)))
 
         switch entry.kind {
+        case .server:
+            if let endpoint = RemoteEndpoint(url: entry.url) {
+                menu.addItem(.separator())
+                add("Disconnect “\(entry.title)”", "eject", #selector(disconnectFromMenu(_:)), endpoint.key)
+            }
         case .favourite:
             menu.addItem(.separator())
             add("Change Folder…", "pencil", #selector(changeFolderFromMenu(_:)))
@@ -446,7 +465,13 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     @objc private func copyPathFromMenu(_ sender: NSMenuItem) {
         guard let url = sender.representedObject as? URL else { return }
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(url.path, forType: .string)
+        NSPasteboard.general.setString(PathUtil.identity(url), forType: .string)
+    }
+
+    @objc private func disconnectFromMenu(_ sender: NSMenuItem) {
+        guard let key = sender.representedObject as? String,
+              let server = RemoteSessions.shared.connectedServers.first(where: { $0.endpoint.key == key }) else { return }
+        RemoteSessions.shared.disconnect(server.endpoint)
     }
 
     @objc private func addToFavouritesFromMenu(_ sender: NSMenuItem) {

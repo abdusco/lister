@@ -727,6 +727,7 @@ check "unmount other" $'ok\tunmounting another volume leaves the pane alone'
 check "unmount goes home" $'ok\ta pane on an unmounted volume goes home'
 check "sftp refused" $'ok\ta refused sign-in is reported and the pane stays put'
 check "sftp go" $'ok\tGo opens a folder on an SFTP server'
+check "sftp sidebar" $'ok\ta connected server shows in the sidebar'
 check "sftp folders" $'ok\tremote folders are listed as folders'
 check "sftp path bar" $'ok\tthe path bar starts at the server'
 check "sftp upload" $'ok\ta file copied to the server shows in its listing'
@@ -734,6 +735,7 @@ check "sftp download" $'ok\ta remote folder copies down with its contents'
 check "sftp delete" $'ok\tdeleting on the server removes the item'
 check "sftp up" $'ok\tgoing up stays on the server'
 check "sftp disconnect" $'ok\tdisconnecting returns to a local folder'
+check "sftp sidebar gone" $'ok\ta disconnected server leaves the sidebar'
 
 arcfix="$(mktemp -d)"
 mkdir -p "$arcfix/src/sub"; echo a > "$arcfix/src/inside.txt"; echo b > "$arcfix/src/sub/deep.txt"

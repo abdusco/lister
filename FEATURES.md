@@ -401,6 +401,13 @@ don't have a Unix shell, keep working item by item.
 **Go → Disconnect from Server** closes the connection and goes back to your
 home folder.
 
+SFTP and FTP servers aren't mounted, so they don't appear under Volumes.
+While you're connected, each one is listed in the sidebar's **Servers**
+section: click it to go back to the server, or click its eject button (or
+right-click → Disconnect) to disconnect. Any pane showing that server goes to
+your home folder. SMB and WebDAV shares are mounted by macOS and appear under
+**Volumes**; ejecting one also sends panes showing it home.
+
 ### Synchronize
 Compare two folders and copy across what is new or different.
 

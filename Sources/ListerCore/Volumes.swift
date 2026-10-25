@@ -8,6 +8,8 @@ public final class SidebarEntry: NSObject, Identifiable, @unchecked Sendable {
         case volume
         case favourite
         case special
+        /// A connected SFTP or FTP server.
+        case server
     }
 
     public let id: String
@@ -124,6 +126,13 @@ public enum SidebarModel {
                                                           names: Preferences.shared.favouriteNames)))
         result.append(SidebarSection(id: "places", title: "Places", entries: specialFolders()))
         result.append(SidebarSection(id: "volumes", title: "Volumes", entries: volumes()))
+        let servers = RemoteSessions.shared.connectedServers.map { server in
+            SidebarEntry(id: "server.\(server.endpoint.key)", title: server.endpoint.displayName, url: server.url,
+                         kind: .server, symbolName: "server.rack", isRemovable: true)
+        }
+        // SFTP and FTP servers aren't mounted, so they get their own section
+        // while connected; SMB and WebDAV shares are volumes.
+        if !servers.isEmpty { result.append(SidebarSection(id: "servers", title: "Servers", entries: servers)) }
         return result
     }
 }
