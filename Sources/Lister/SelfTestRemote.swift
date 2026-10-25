@@ -39,6 +39,13 @@ extension SelfTest {
               && dialog.userField.stringValue == "ann" && dialog.passwordField.stringValue == "p@ss"
               && dialog.pathField.stringValue == "/files/team",
               "a pasted address fills in the form")
+        dialog.fillFromAddress("https://dav.example.com/files/team/report.final.pdf")
+        let folderKept = dialog.pathField.stringValue == "/files/team"
+        dialog.fillFromAddress("https://dav.example.com/files/v1.2/")
+        let dottedFolder = dialog.pathField.stringValue == "/files/v1.2/"
+        dialog.fillFromAddress("sftp://h/home/me/.config")
+        check(folderKept && dottedFolder && dialog.pathField.stringValue == "/home/me/.config",
+              "a pasted link to a file opens its folder")
         dialog.fillFromAddress("http://dav.example.com/files")
         check(dialog.kind == .webdav && !dialog.secure && dialog.request()?.url?.scheme == "http",
               "one WebDAV option covers HTTP and HTTPS")

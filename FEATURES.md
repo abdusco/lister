@@ -365,7 +365,8 @@ and a starting folder. Servers you've connected to are listed under
 full address, such as `sftp://me@example.com/var/www`, into the Server field,
 into **Go to Folder** (**Shift-Cmd-G**) or after a `Go` command. Pasting an
 address like `https://user:password@server:8443/path` into the Server field
-fills in the protocol, server, port, user, password and folder for you.
+fills in the protocol, server, port, user, password and folder for you. A link
+to a file, such as `…/team/report.pdf`, opens the folder it's in.
 
 - **SFTP** signs in one of three ways:
   - **Password**: type the password. Tick **Remember password in the

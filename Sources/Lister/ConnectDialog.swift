@@ -252,9 +252,19 @@ final class ConnectDialog: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             passwordField.stringValue = password
             if kind == .sftp { authPopup.selectItem(at: RemoteAuth.allCases.firstIndex(of: .password) ?? 0) }
         }
-        pathField.stringValue = components.path
+        pathField.stringValue = Self.folderPath(components.path)
         updateFields()
         return true
+    }
+
+    /// The folder part of a pasted path: a last part that looks like a file
+    /// name (`report.pdf`, not `.config` or a path ending in `/`) is dropped.
+    static func folderPath(_ path: String) -> String {
+        guard !path.hasSuffix("/") else { return path }
+        let last = (path as NSString).lastPathComponent
+        let ext = (last as NSString).pathExtension
+        guard !ext.isEmpty, !last.hasPrefix("."), ext.allSatisfy({ $0.isLetter || $0.isNumber }) else { return path }
+        return (path as NSString).deletingLastPathComponent
     }
 
     func controlTextDidChange(_ notification: Notification) {
@@ -283,7 +293,7 @@ final class ConnectDialog: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         if host.contains("://"), let url = URL(string: host), let kind = url.scheme.flatMap(ConnectRequest.Kind.init(scheme:)) {
             return ConnectRequest(kind: kind, secure: ConnectRequest.Kind.isSecure(scheme: url.scheme ?? ""),
                                   host: url.host ?? "", port: url.port, user: url.user ?? userField.stringValue,
-                                  path: url.path, auth: kind == .sftp ? auth : .password, password: url.password ?? passwordField.stringValue,
+                                  path: Self.folderPath(URLComponents(string: host)?.path ?? url.path), auth: kind == .sftp ? auth : .password, password: url.password ?? passwordField.stringValue,
                                   identityFile: keyField.stringValue, remember: rememberCheck.state == .on)
         }
         return ConnectRequest(kind: kind, secure: secure, host: host,
