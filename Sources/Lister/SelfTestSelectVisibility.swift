@@ -69,9 +69,10 @@ extension SelfTest {
         pane.navigate(to: root)
         settle()
         pane.selectMatching("*.txt", action: .select)
-        NSApp.sendAction(#selector(FileCommandActions.filterSelection(_:)), to: nil, from: nil)
+        // Sent to the controller: the off-screen test window is not always key.
+        NSApp.sendAction(#selector(FileCommandActions.filterSelection(_:)), to: controller, from: nil)
         check(names(pane) == ["one.txt", "two.txt"], "filter selection: shows only the selected items")
-        NSApp.sendAction(#selector(FileCommandActions.filterSelection(_:)), to: nil, from: nil)
+        NSApp.sendAction(#selector(FileCommandActions.filterSelection(_:)), to: controller, from: nil)
         check(names(pane) == expected, "filter selection: a second use shows everything again")
 
         if failed { exit(1) }
