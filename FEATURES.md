@@ -51,9 +51,12 @@ Tab)**. Double-clicking sub-folders opens them in a neighbouring tab, and the
 project folder is always one click away.
 
 ### Sidebar
-The sidebar shows your favourite folders and mounted volumes. Drop a folder on
-it to add a favourite, drag rows to reorder them, and press Delete to remove
-one. Show or hide the sidebar with **Option-Cmd-S**.
+The sidebar shows your favourite folders and mounted volumes. Drop a folder
+between rows to add a favourite, drag rows to reorder them, and press Delete to
+remove one. Drop files onto a row to copy or move them into that folder, using
+the same modifier keys as the file display. Right-click a row and choose
+**Paste Into Folder** to paste copied or cut files there. Show or hide the
+sidebar with **Option-Cmd-S**.
 
 **Settings → Favourites** manages the same list. Click **+** below the list to
 choose folders, or drop folders onto the list; **−** removes the selected ones. Double-click a name to give the
@@ -327,7 +330,8 @@ without asking. Every choice can be undone with **Cmd-Z**.
 
 ### Cut and paste
 Cut files with **Cmd-X** (they dim until pasted) and paste them elsewhere to
-move them.
+move them. Right-click a folder and choose **Paste Into Folder** to paste into
+it without opening it.
 
 ### Inline rename
 Rename in place. Press F2 to cycle between the name, extension and whole name,
