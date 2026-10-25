@@ -33,6 +33,15 @@ extension SelfTest {
         let typed = dialog.request()
         check(typed?.kind == .sftp && typed?.port == 2200 && typed?.user == "me" && typed?.path == "/srv/www",
               "a full address typed as the server is understood")
+        dialog.fillFromAddress("https://ann:p%40ss@dav.example.com:8443/files/team")
+        check(dialog.kind == .webdav && dialog.secure && dialog.showsHTTPS
+              && dialog.hostField.stringValue == "dav.example.com" && dialog.portField.stringValue == "8443"
+              && dialog.userField.stringValue == "ann" && dialog.passwordField.stringValue == "p@ss"
+              && dialog.pathField.stringValue == "/files/team",
+              "a pasted address fills in the form")
+        dialog.fillFromAddress("http://dav.example.com/files")
+        check(dialog.kind == .webdav && !dialog.secure && dialog.request()?.url?.scheme == "http",
+              "one WebDAV option covers HTTP and HTTPS")
         check(NetworkMounts.mountRequest(for: URL(string: "smb://nas/share/a/b")!).below == ["a", "b"],
               "SMB opens the share, then the folder inside it")
 

@@ -4,7 +4,7 @@ import ListerCore
 /// What Connect to Server asks for.
 struct ConnectRequest {
     enum Kind: Int, CaseIterable {
-        case sftp, ftp, ftps, smb, webdav, webdavs
+        case sftp, ftp, ftps, smb, webdav
 
         var title: String {
             switch self {
@@ -12,34 +12,31 @@ struct ConnectRequest {
             case .ftp: return "FTP"
             case .ftps: return "FTP with TLS"
             case .smb: return "SMB"
-            case .webdav: return "WebDAV (HTTP)"
-            case .webdavs: return "WebDAV (HTTPS)"
+            case .webdav: return "WebDAV"
             }
         }
 
-        var scheme: String {
+        func scheme(secure: Bool) -> String {
             switch self {
             case .sftp: return "sftp"
             case .ftp: return "ftp"
             case .ftps: return "ftps"
             case .smb: return "smb"
-            case .webdav: return "http"
-            case .webdavs: return "https"
+            case .webdav: return secure ? "https" : "http"
             }
         }
 
-        var defaultPort: Int {
+        func defaultPort(secure: Bool) -> Int {
             switch self {
             case .sftp: return 22
             case .ftp, .ftps: return 21
             case .smb: return 445
-            case .webdav: return 80
-            case .webdavs: return 443
+            case .webdav: return secure ? 443 : 80
             }
         }
 
         /// Mounted by macOS rather than browsed inside Lister.
-        var isMounted: Bool { self == .smb || self == .webdav || self == .webdavs }
+        var isMounted: Bool { self == .smb || self == .webdav }
 
         init?(scheme: String) {
             switch scheme.lowercased() {
@@ -47,14 +44,18 @@ struct ConnectRequest {
             case "ftp": self = .ftp
             case "ftps": self = .ftps
             case "smb": self = .smb
-            case "http", "webdav": self = .webdav
-            case "https", "davs": self = .webdavs
+            case "http", "https", "webdav", "davs": self = .webdav
             default: return nil
             }
         }
+
+        /// Whether a scheme means a TLS connection (`https`, `davs`).
+        static func isSecure(scheme: String) -> Bool { ["https", "davs"].contains(scheme.lowercased()) }
     }
 
     var kind: Kind
+    /// HTTPS rather than HTTP, for WebDAV.
+    var secure: Bool = true
     var host: String
     var port: Int?
     var user: String
@@ -67,7 +68,7 @@ struct ConnectRequest {
     /// The address, without the password.
     var url: URL? {
         var components = URLComponents()
-        components.scheme = kind.scheme
+        components.scheme = kind.scheme(secure: secure)
         components.host = host
         components.port = port
         components.user = user.isEmpty ? nil : user
@@ -79,7 +80,7 @@ struct ConnectRequest {
 
 /// Connect to Server: SFTP and FTP are browsed in the pane; SMB and WebDAV
 /// shares are mounted by macOS and opened as folders.
-final class ConnectDialog: NSObject, NSWindowDelegate {
+final class ConnectDialog: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     let recentPopup = NSPopUpButton()
     let kindPopup = NSPopUpButton()
     let hostField = NSTextField()
@@ -90,6 +91,8 @@ final class ConnectDialog: NSObject, NSWindowDelegate {
     let passwordField = NSSecureTextField()
     let keyField = NSTextField()
     let rememberCheck = NSButton(checkboxWithTitle: "Remember password in the keychain", target: nil, action: nil)
+    let secureCheck = NSButton(checkboxWithTitle: "Use HTTPS", target: nil, action: nil)
+    private var secureRow: NSGridRow?
     private let passwordLabel = NSTextField(labelWithString: "Password:")
     private let chooseKey = NSButton(title: "Choose…", target: nil, action: nil)
     private var authRow: NSGridRow?
@@ -116,7 +119,11 @@ final class ConnectDialog: NSObject, NSWindowDelegate {
         for auth in RemoteAuth.allCases { authPopup.addItem(withTitle: auth.title) }
         authPopup.target = self
         authPopup.action = #selector(updateFields)
+        secureCheck.state = .on
+        secureCheck.target = self
+        secureCheck.action = #selector(updateFields)
         hostField.placeholderString = "server.example.com or an ~/.ssh/config host"
+        hostField.delegate = self
         userField.placeholderString = "Optional"
         pathField.placeholderString = "Starting folder (optional)"
         keyField.placeholderString = "~/.ssh/id_ed25519"
@@ -132,6 +139,7 @@ final class ConnectDialog: NSObject, NSWindowDelegate {
         let grid = NSGridView(views: [
             [NSTextField(labelWithString: "Recent:"), recentPopup],
             [NSTextField(labelWithString: "Protocol:"), kindPopup],
+            [NSGridCell.emptyContentView, secureCheck],
             [NSTextField(labelWithString: "Server:"), hostField],
             [NSTextField(labelWithString: "Port:"), portField],
             [NSTextField(labelWithString: "User:"), userField],
@@ -145,8 +153,9 @@ final class ConnectDialog: NSObject, NSWindowDelegate {
         grid.columnSpacing = 8
         grid.column(at: 0).xPlacement = .trailing
         grid.rowAlignment = .firstBaseline
-        authRow = grid.row(at: 5)
-        keyRow = grid.row(at: 6)
+        secureRow = grid.row(at: 2)
+        authRow = grid.row(at: 6)
+        keyRow = grid.row(at: 7)
 
         let cancel = NSButton(title: "Cancel", target: self, action: #selector(cancel))
         cancel.keyEquivalent = "\u{1b}"
@@ -171,7 +180,7 @@ final class ConnectDialog: NSObject, NSWindowDelegate {
         panel.defaultButtonCell = connect.cell as? NSButtonCell
         panel.initialFirstResponder = hostField
         panel.autorecalculatesKeyViewLoop = false
-        FormKeyLoop.install(in: content, order: [hostField, recentPopup, kindPopup, portField, userField, authPopup,
+        FormKeyLoop.install(in: content, order: [hostField, recentPopup, kindPopup, secureCheck, portField, userField, authPopup,
                                                  keyField, chooseKey, passwordField, rememberCheck, pathField,
                                                  cancel, connect])
         updateFields()
@@ -182,17 +191,20 @@ final class ConnectDialog: NSObject, NSWindowDelegate {
 
     var kind: ConnectRequest.Kind { ConnectRequest.Kind(rawValue: kindPopup.indexOfSelectedItem) ?? .sftp }
     var auth: RemoteAuth { RemoteAuth.allCases[max(0, authPopup.indexOfSelectedItem)] }
+    var secure: Bool { secureCheck.state == .on }
 
     /// Test hooks: which optional rows show.
     var showsSignInMethod: Bool { authRow?.isHidden == false }
     var showsKeyFile: Bool { keyRow?.isHidden == false }
+    var showsHTTPS: Bool { secureRow?.isHidden == false }
 
     /// Shows only what the chosen protocol and sign-in method use.
     @objc func updateFields() {
         let sftp = kind == .sftp
+        secureRow?.isHidden = kind != .webdav
         authRow?.isHidden = !sftp
         keyRow?.isHidden = !(sftp && auth == .publicKey)
-        portField.placeholderString = String(kind.defaultPort)
+        portField.placeholderString = String(kind.defaultPort(secure: secure))
         passwordLabel.stringValue = sftp && auth == .publicKey ? "Passphrase:" : "Password:"
         let usesSecret = !(sftp && auth == .sshConfig)
         passwordField.isEnabled = usesSecret
@@ -212,6 +224,7 @@ final class ConnectDialog: NSObject, NSWindowDelegate {
     func fill(from server: RecentServer) {
         guard let url = URL(string: server.address), let kind = url.scheme.flatMap(ConnectRequest.Kind.init(scheme:)) else { return }
         kindPopup.selectItem(at: kind.rawValue)
+        secureCheck.state = ConnectRequest.Kind.isSecure(scheme: url.scheme ?? "") ? .on : .off
         hostField.stringValue = url.host ?? ""
         portField.stringValue = url.port.map(String.init) ?? ""
         userField.stringValue = url.user ?? ""
@@ -220,6 +233,35 @@ final class ConnectDialog: NSObject, NSWindowDelegate {
         keyField.stringValue = server.identityFile ?? ""
         passwordField.stringValue = ""
         updateFields()
+    }
+
+    /// Spreads a full address typed or pasted into the Server field
+    /// (`https://user:pass@server:port/path`) over the form's fields.
+    @discardableResult
+    func fillFromAddress(_ text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.contains("://"), let components = URLComponents(string: trimmed),
+              let kind = components.scheme.flatMap(ConnectRequest.Kind.init(scheme:)),
+              let host = components.host, !host.isEmpty else { return false }
+        kindPopup.selectItem(at: kind.rawValue)
+        if kind == .webdav { secureCheck.state = ConnectRequest.Kind.isSecure(scheme: components.scheme ?? "") ? .on : .off }
+        hostField.stringValue = host
+        portField.stringValue = components.port.map(String.init) ?? ""
+        userField.stringValue = components.user ?? ""
+        if let password = components.password {
+            passwordField.stringValue = password
+            if kind == .sftp { authPopup.selectItem(at: RemoteAuth.allCases.firstIndex(of: .password) ?? 0) }
+        }
+        pathField.stringValue = components.path
+        updateFields()
+        return true
+    }
+
+    func controlTextDidChange(_ notification: Notification) {
+        guard (notification.object as? NSTextField) === hostField else { return }
+        if fillFromAddress(hostField.stringValue), let editor = hostField.currentEditor() {
+            editor.selectedRange = NSRange(location: hostField.stringValue.count, length: 0)
+        }
     }
 
     @objc private func chooseKeyFile() {
@@ -239,11 +281,13 @@ final class ConnectDialog: NSObject, NSWindowDelegate {
         guard !host.isEmpty else { return nil }
         // A full address typed into the Server field wins over the popups.
         if host.contains("://"), let url = URL(string: host), let kind = url.scheme.flatMap(ConnectRequest.Kind.init(scheme:)) {
-            return ConnectRequest(kind: kind, host: url.host ?? "", port: url.port, user: url.user ?? userField.stringValue,
+            return ConnectRequest(kind: kind, secure: ConnectRequest.Kind.isSecure(scheme: url.scheme ?? ""),
+                                  host: url.host ?? "", port: url.port, user: url.user ?? userField.stringValue,
                                   path: url.path, auth: kind == .sftp ? auth : .password, password: url.password ?? passwordField.stringValue,
                                   identityFile: keyField.stringValue, remember: rememberCheck.state == .on)
         }
-        return ConnectRequest(kind: kind, host: host, port: Int(portField.stringValue.trimmingCharacters(in: .whitespaces)),
+        return ConnectRequest(kind: kind, secure: secure, host: host,
+                              port: Int(portField.stringValue.trimmingCharacters(in: .whitespaces)),
                               user: userField.stringValue.trimmingCharacters(in: .whitespaces),
                               path: pathField.stringValue, auth: kind == .sftp ? auth : .password,
                               password: passwordField.stringValue, identityFile: keyField.stringValue,

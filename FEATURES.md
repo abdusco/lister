@@ -360,7 +360,9 @@ Pick the protocol, type the server name and, if you like, a port, a user name
 and a starting folder. Servers you've connected to are listed under
 **Recent** so you can fill the form again in one click. You can also type a
 full address, such as `sftp://me@example.com/var/www`, into the Server field,
-into **Go to Folder** (**Shift-Cmd-G**) or after a `Go` command.
+into **Go to Folder** (**Shift-Cmd-G**) or after a `Go` command. Pasting an
+address like `https://user:password@server:8443/path` into the Server field
+fills in the protocol, server, port, user, password and folder for you.
 
 - **SFTP** signs in one of three ways:
   - **Password**: type the password. Tick **Remember password in the
@@ -374,7 +376,7 @@ into **Go to Folder** (**Shift-Cmd-G**) or after a `Go` command.
   anonymously when you leave the user name empty.
 - **SMB** and **WebDAV** shares are mounted by macOS, the same way Finder's
   Connect to Server does it, and open as ordinary folders. macOS asks for a
-  password if it needs one.
+  password if it needs one. WebDAV uses HTTPS unless you untick **Use HTTPS**.
 
 SFTP and FTP folders open inside Lister, starting in your home folder on the
 server when you don't give one. The path bar starts with the server's name.
