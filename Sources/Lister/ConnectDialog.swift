@@ -98,7 +98,7 @@ final class ConnectDialog: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     private var authRow: NSGridRow?
     private var keyRow: NSGridRow?
     private var panel: NSPanel?
-    private let recents = Preferences.shared.recentServers
+    private var recents = Preferences.shared.recentServers
 
     func makeWindow() -> NSPanel {
         if let panel { return panel }
@@ -108,9 +108,7 @@ final class ConnectDialog: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         panel.isReleasedWhenClosed = false
         panel.delegate = self
 
-        recentPopup.addItem(withTitle: recents.isEmpty ? "No Recent Servers" : "Recent Servers")
-        for server in recents { recentPopup.addItem(withTitle: server.address) }
-        recentPopup.isEnabled = !recents.isEmpty
+        rebuildRecents()
         recentPopup.target = self
         recentPopup.action = #selector(recentChosen)
         for kind in ConnectRequest.Kind.allCases { kindPopup.addItem(withTitle: kind.title) }
@@ -213,9 +211,55 @@ final class ConnectDialog: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         if !rememberCheck.isEnabled { rememberCheck.state = .off }
     }
 
+    /// The Recent menu: each server, with a Remove alternate shown while
+    /// Option is held, then Clear Recent Servers.
+    private func rebuildRecents() {
+        recentPopup.removeAllItems()
+        recentPopup.addItem(withTitle: recents.isEmpty ? "No Recent Servers" : "Recent Servers")
+        guard let menu = recentPopup.menu else { return }
+        menu.autoenablesItems = false
+        for (index, server) in recents.enumerated() {
+            let item = NSMenuItem(title: server.address, action: #selector(recentChosen), keyEquivalent: "")
+            item.target = self
+            item.tag = index
+            menu.addItem(item)
+            let remove = NSMenuItem(title: "Remove \(server.address)", action: #selector(removeRecent(_:)), keyEquivalent: "")
+            remove.target = self
+            remove.tag = index
+            remove.isAlternate = true
+            remove.keyEquivalentModifierMask = .option
+            menu.addItem(remove)
+        }
+        if !recents.isEmpty {
+            menu.addItem(.separator())
+            let clear = NSMenuItem(title: "Clear Recent Servers", action: #selector(clearRecents), keyEquivalent: "")
+            clear.target = self
+            menu.addItem(clear)
+        }
+        recentPopup.isEnabled = !recents.isEmpty
+        recentPopup.selectItem(at: 0)
+    }
+
+    @objc func removeRecent(_ sender: NSMenuItem) {
+        guard recents.indices.contains(sender.tag) else { return }
+        let address = recents[sender.tag].address
+        Preferences.shared.removeRecentServer(address)
+        recents = Preferences.shared.recentServers
+        rebuildRecents()
+    }
+
+    @objc func clearRecents() {
+        Preferences.shared.recentServers = []
+        recents = []
+        rebuildRecents()
+    }
+
+    /// Test hook: the addresses in the Recent menu.
+    var recentAddressesForTesting: [String] { recents.map(\.address) }
+
     @objc private func recentChosen() {
-        let index = recentPopup.indexOfSelectedItem - 1
-        guard recents.indices.contains(index) else { return }
+        let index = recentPopup.selectedItem?.tag ?? -1
+        guard recentPopup.indexOfSelectedItem > 0, recents.indices.contains(index) else { return }
         fill(from: recents[index])
         recentPopup.selectItem(at: 0)
     }

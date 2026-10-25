@@ -231,6 +231,10 @@ public final class Preferences {
         recentServers = servers
     }
 
+    public func removeRecentServer(_ address: String) {
+        recentServers.removeAll { $0.address == address }
+    }
+
     /// Command-palette usage, used for frequency ranking. It stays in the same
     /// preferences suite as the rest of the settings so a self-test can use a
     /// scratch suite and never touch real usage.

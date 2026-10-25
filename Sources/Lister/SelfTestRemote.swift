@@ -51,6 +51,19 @@ extension SelfTest {
               "one WebDAV option covers HTTP and HTTPS")
         check(NetworkMounts.mountRequest(for: URL(string: "smb://nas/share/a/b")!).below == ["a", "b"],
               "SMB opens the share, then the folder inside it")
+        Preferences.shared.recordRecentServer(RecentServer(address: "sftp://one.example"))
+        Preferences.shared.recordRecentServer(RecentServer(address: "ftp://two.example"))
+        let history = ConnectDialog()
+        _ = history.makeWindow()
+        let removeTwo = NSMenuItem()
+        removeTwo.tag = history.recentAddressesForTesting.firstIndex(of: "ftp://two.example") ?? -1
+        history.removeRecent(removeTwo)
+        check(history.recentAddressesForTesting == ["sftp://one.example"]
+              && Preferences.shared.recentServers.map(\.address) == ["sftp://one.example"],
+              "a recent server can be removed")
+        history.clearRecents()
+        check(history.recentAddressesForTesting.isEmpty && Preferences.shared.recentServers.isEmpty
+              && !history.recentPopup.isEnabled, "recent servers can be cleared")
 
         let environment = ProcessInfo.processInfo.environment
         do {

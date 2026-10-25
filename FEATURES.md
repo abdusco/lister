@@ -365,7 +365,9 @@ Browse into zip, 7z, rar and tar archives, extract them, and create new ones.
 **Go → Connect to Server…** (**Cmd-K**) opens a server in the active pane.
 Pick the protocol, type the server name and, if you like, a port, a user name
 and a starting folder. Servers you've connected to are listed under
-**Recent** so you can fill the form again in one click. You can also type a
+**Recent** so you can fill the form again in one click. To remove one, open
+the Recent menu and hold Option: each server turns into **Remove …**. **Clear
+Recent Servers** at the bottom removes them all. You can also type a
 full address, such as `sftp://me@example.com/var/www`, into the Server field,
 into **Go to Folder** (**Shift-Cmd-G**) or after a `Go` command. Pasting an
 address like `https://user:password@server:8443/path` into the Server field
