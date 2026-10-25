@@ -27,6 +27,10 @@ final class Job {
     /// Items not yet written to their destination, keyed by standardized
     /// target path: what they will look like, and how far along each is.
     fileprivate(set) var ghosts: [String: Ghost] = [:]
+    /// Ghost keys in source order, and how many leading sources are done, so
+    /// each progress update only drops the newly finished items.
+    private var ghostKeys: [String?] = []
+    private var finishedCount = 0
     fileprivate let completion: (FileOperationReport) -> Void
 
     struct Ghost {
@@ -39,8 +43,13 @@ final class Job {
         self.title = title
         self.request = request
         self.completion = completion
-        for planned in request.plannedTargets {
-            ghosts[PathUtil.identity(planned.target)] = Ghost(source: planned.source, target: planned.target, fraction: 0)
+        let planned = Dictionary(request.plannedTargets.map { ($0.source.standardizedFileURL.path, $0) },
+                                 uniquingKeysWith: { first, _ in first })
+        ghostKeys = request.sources.map { source in
+            guard let target = planned[source.standardizedFileURL.path]?.target else { return nil }
+            let key = PathUtil.identity(target)
+            ghosts[key] = Ghost(source: source, target: target, fraction: 0)
+            return key
         }
     }
 
@@ -52,8 +61,11 @@ final class Job {
         bytesCompleted = update.bytesCompleted
         bytesTotal = update.bytesTotal
         guard !ghosts.isEmpty else { return }
-        let done = Set(request.sources.prefix(update.completed).map(\.standardizedFileURL))
-        ghosts = ghosts.filter { !done.contains($0.value.source.standardizedFileURL) }
+        let completed = min(update.completed, ghostKeys.count)
+        while finishedCount < completed {
+            if let key = ghostKeys[finishedCount] { ghosts[key] = nil }
+            finishedCount += 1
+        }
         if let target = update.currentTarget.map(PathUtil.identity), ghosts[target] != nil {
             ghosts[target]?.fraction = update.itemFraction
             if update.itemFraction >= 1 { ghosts[target] = nil }
@@ -133,7 +145,7 @@ final class JobQueue {
         engine.run(job.request, isCancelled: { flag.isSet }, pause: job.pause, progress: { [weak self, weak job] update in
             guard let job else { return }
             job.apply(update)
-            self?.changed()
+            self?.progressChanged()
         }, completion: { [weak self] report in
             MainActor.assumeIsolated {
                 guard let self else { return }
@@ -146,7 +158,25 @@ final class JobQueue {
     }
 
     private func changed() {
+        pendingProgress?.cancel()
+        pendingProgress = nil
+        lastPost = Date()
         NotificationCenter.default.post(name: .jobsChanged, object: nil)
+    }
+
+    private var lastPost = Date.distantPast
+    private var pendingProgress: DispatchWorkItem?
+
+    /// Progress can arrive once per file, thousands of times for a quick move,
+    /// and every pane reacts to the notification, so post it at most ten
+    /// times a second, always ending with the latest state.
+    private func progressChanged() {
+        let wait = 0.1 - Date().timeIntervalSince(lastPost)
+        guard wait > 0 else { return changed() }
+        guard pendingProgress == nil else { return }
+        let work = DispatchWorkItem { [weak self] in self?.changed() }
+        pendingProgress = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: work)
     }
 }
 
