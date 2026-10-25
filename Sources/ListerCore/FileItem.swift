@@ -59,6 +59,32 @@ public struct FileItem: Hashable, Sendable, Identifiable {
         tags = source.tags
     }
 
+    /// An item built from known values rather than read from disk.
+    public init(url: URL, name: String, isDirectory: Bool, isSymlink: Bool = false, isHidden: Bool = false,
+                isReadable: Bool = true, isWritable: Bool = true, size: Int64 = 0, modified: Date? = nil,
+                kind: String, contentType: String? = nil) {
+        self.url = url
+        self.name = name
+        self.isDirectory = isDirectory
+        self.isSymlink = isSymlink
+        isPackage = false
+        isAlias = false
+        self.isHidden = isHidden
+        isApplication = false
+        self.isReadable = isReadable
+        self.isWritable = isWritable
+        self.size = size
+        allocatedSize = size
+        self.modified = modified
+        created = nil
+        accessed = nil
+        added = nil
+        self.kind = kind
+        self.contentType = contentType
+        extensionName = (name as NSString).pathExtension.lowercased()
+        tags = []
+    }
+
     public init(url: URL, values: URLResourceValues) {
         self.url = url
         self.name = values.name ?? url.lastPathComponent

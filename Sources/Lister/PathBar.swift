@@ -117,7 +117,7 @@ final class PathBar: ActivatingView {
                     .foregroundColor: index == components.count - 1 ? NSColor.labelColor : NSColor.secondaryLabelColor,
                 ])
             button.sizeToFit()
-            button.identifier = NSUserInterfaceItemIdentifier(component.url.path)
+            button.identifier = NSUserInterfaceItemIdentifier(PathUtil.identity(component.url))
             button.translatesAutoresizingMaskIntoConstraints = false
             crumbStack.addArrangedSubview(button)
         }
@@ -129,6 +129,9 @@ final class PathBar: ActivatingView {
         }
     }
 
+    /// Test hook: the breadcrumb titles, root first.
+    var crumbTitles: [String] { crumbStack.arrangedSubviews.compactMap { ($0 as? NSButton)?.title } }
+
     @objc private func crumbClicked(_ sender: NSButton) {
         guard let path = sender.identifier?.rawValue else { return }
         onNavigate?(PathUtil.normalize(path: path))
@@ -138,7 +141,7 @@ final class PathBar: ActivatingView {
         guard shownCollection == nil else { return nil }
         for case let button as NSButton in crumbStack.arrangedSubviews {
             if button.bounds.contains(button.convert(point, from: nil)), let path = button.identifier?.rawValue {
-                return FileDropLocation(url: URL(fileURLWithPath: path), rect: convert(button.bounds, from: button),
+                return FileDropLocation(url: PathUtil.normalize(path: path), rect: convert(button.bounds, from: button),
                                         highlight: .row)
             }
         }
@@ -147,7 +150,7 @@ final class PathBar: ActivatingView {
 
     func dropLocation(for url: URL) -> FileDropLocation? {
         for case let button as NSButton in crumbStack.arrangedSubviews
-        where button.identifier?.rawValue == url.standardizedFileURL.path {
+        where button.identifier?.rawValue == PathUtil.identity(url) {
             return FileDropLocation(url: url, rect: convert(button.bounds, from: button), highlight: .row)
         }
         return nil

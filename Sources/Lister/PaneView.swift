@@ -534,6 +534,59 @@ final class PaneView: NSViewController {
     // MARK: - Navigation
 
     func navigate(to url: URL, recordHistory: Bool = true) {
+        if NetworkMounts.isMountable(url) {
+            connect(statusText: "Connecting to \(url.host ?? "server")…", title: "Could not connect to “\(url.host ?? "")”") { done in
+                NetworkMounts.mount(url, allowUI: Interaction.automaticAnswer == nil) { done($0) }
+            } then: { [weak self] mounted in
+                self?.navigate(to: mounted, recordHistory: recordHistory)
+            }
+            return
+        }
+        if let endpoint = RemoteEndpoint(url: url),
+           RemotePath.path(of: url).isEmpty || RemoteEndpoint(url: currentURL) != endpoint {
+            // Connect first, so a sign-in problem shows instead of an empty folder.
+            connect(statusText: "Connecting to \(url.host ?? "server")…", title: "Could not connect to “\(url.host ?? "")”") { done in
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let result = Result { try RemoteSessions.shared.resolve(url) }
+                    DispatchQueue.main.async { MainActor.assumeIsolated { done(result) } }
+                }
+            } then: { [weak self] resolved in
+                self?.navigateDirectly(to: resolved, recordHistory: recordHistory)
+            }
+            return
+        }
+        navigateDirectly(to: url, recordHistory: recordHistory)
+    }
+
+    /// Test hook: the last reason a server connection failed.
+    private(set) var connectionFailure: String?
+
+    /// Runs a connection step, showing progress in the status bar and the
+    /// reason in an alert when it fails.
+    private func connect(statusText: String, title: String,
+                         _ work: (@escaping @MainActor (Result<URL, Error>) -> Void) -> Void,
+                         then proceed: @escaping (URL) -> Void) {
+        statusBar.update(message: statusText)
+        connectionFailure = nil
+        work { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success(let url):
+                proceed(url)
+            case .failure(let error):
+                self.refreshStatusBar()
+                self.connectionFailure = error.localizedDescription
+                if Interaction.automaticAnswer == nil {
+                    let alert = NSAlert()
+                    alert.messageText = title
+                    alert.informativeText = error.localizedDescription
+                    alert.runModal()
+                }
+            }
+        }
+    }
+
+    private func navigateDirectly(to url: URL, recordHistory: Bool) {
         var target = PathUtil.normalize(url)
         if redirectLockedNavigation(target) { return }
         if let (archive, relative) = ArchiveSupport.split(target) {
@@ -714,7 +767,7 @@ final class PaneView: NSViewController {
     private func startFolderSizing(for items: [FileItem]) {
         sizingJob?.cancel()
         sizingJob = nil
-        guard Preferences.shared.calculateFolderSizes else {
+        guard Preferences.shared.calculateFolderSizes, currentURL.isFileURL else {
             folderSizes = [:]
             detailsView.setFolderSizes([:])
             return
@@ -854,11 +907,11 @@ final class PaneView: NSViewController {
     /// their sorted place, unless the real item is already listed.
     private func withGhosts(_ items: [FileItem], listing: DirectoryListing) -> [FileItem] {
         let ghosts = isShowingCollection || flatView != .off ? [] : JobQueue.shared.ghosts(in: currentURL)
-        shownGhosts = Set(ghosts.map { $0.target.standardizedFileURL.path })
+        shownGhosts = Set(ghosts.map { PathUtil.identity($0.target) })
         guard !ghosts.isEmpty else { return items }
-        let present = Set(items.map { $0.url.standardizedFileURL.path })
+        let present = Set(items.map { PathUtil.identity($0.url) })
         var extra: [FileItem] = []
-        for ghost in ghosts where !present.contains(ghost.target.standardizedFileURL.path) {
+        for ghost in ghosts where !present.contains(PathUtil.identity(ghost.target)) {
             if ghostSources[ghost.source] == nil,
                let values = try? ghost.source.resourceValues(forKeys: Set(FileItem.resourceKeys)) {
                 ghostSources[ghost.source] = FileItem(url: ghost.source, values: values)
@@ -876,7 +929,7 @@ final class PaneView: NSViewController {
     /// Progress alone is drawn by the cells themselves.
     private func jobsDidChange() {
         guard listing != nil, !isShowingCollection else { return }
-        let ghosts = Set(JobQueue.shared.ghosts(in: currentURL).map { $0.target.standardizedFileURL.path })
+        let ghosts = Set(JobQueue.shared.ghosts(in: currentURL).map { PathUtil.identity($0.target) })
         guard ghosts != shownGhosts else { return }
         if ghosts.isEmpty { ghostSources.removeAll() }
         applyListing()
@@ -892,7 +945,7 @@ final class PaneView: NSViewController {
             directoryWatcher.stop()
             return
         }
-        guard !isShowingCollection else {
+        guard !isShowingCollection, currentURL.isFileURL else {
             directoryWatcher.stop()
             return
         }
@@ -1327,10 +1380,34 @@ final class PaneView: NSViewController {
     }
 
     private func open(_ item: FileItem) {
-        if item.isBrowsable || ArchiveSupport.isArchive(item.url) && !item.isDirectory {
+        if item.isBrowsable || ArchiveSupport.isArchive(item.url) && !item.isDirectory && item.url.isFileURL {
             navigate(to: item.url)
         } else {
-            NSWorkspace.shared.open(item.url)
+            openFiles([item])
+        }
+    }
+
+    /// Opens documents in their default apps. Remote ones are downloaded to a
+    /// cache folder first; changes made there stay local.
+    private func openFiles(_ items: [FileItem]) {
+        let local = items.filter { $0.url.isFileURL }
+        local.forEach { NSWorkspace.shared.open($0.url) }
+        let remote = items.filter { !$0.url.isFileURL && !$0.isDirectory }
+        guard !remote.isEmpty else { return }
+        statusBar.update(message: "Downloading \(remote.count == 1 ? remote[0].name : "\(remote.count) items")…")
+        let cache = FileManager.default.temporaryDirectory.appendingPathComponent("lister-remote-open")
+            .appendingPathComponent(UUID().uuidString)
+        let request = FileOperationRequest(kind: .copy, sources: remote.map(\.url), destination: cache, policy: .keepBoth)
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            try? FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
+            let report = FileOperations().perform(request)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self?.refreshStatusBar()
+                    report.succeeded.forEach { NSWorkspace.shared.open($0) }
+                    if !report.failures.isEmpty { self?.presentReport(report) }
+                }
+            }
         }
     }
 
@@ -1339,14 +1416,12 @@ final class PaneView: NSViewController {
         guard !selection.isEmpty else { return }
         // Opening many items at once mirrors Finder: folders navigate nowhere,
         // documents open in their default app.
-        let enterable: (FileItem) -> Bool = { $0.isBrowsable || (!$0.isDirectory && ArchiveSupport.isArchive($0.url)) }
+        let enterable: (FileItem) -> Bool = { $0.isBrowsable || (!$0.isDirectory && $0.url.isFileURL && ArchiveSupport.isArchive($0.url)) }
         if selection.count == 1, enterable(selection[0]) {
             navigate(to: selection[0].url)
             return
         }
-        for item in selection where !enterable(item) {
-            NSWorkspace.shared.open(item.url)
-        }
+        openFiles(selection.filter { !enterable($0) })
     }
 
     func selectAll() {
@@ -2324,7 +2399,7 @@ final class PaneView: NSViewController {
     /// here, otherwise a copy (a copy into its own folder gets a new name).
     func pasteFromClipboard() {
         var (urls, move) = FileClipboard.pending()
-        if move { urls = urls.filter { $0.deletingLastPathComponent().standardizedFileURL != currentURL } }
+        if move { urls = urls.filter { PathUtil.identity($0.deletingLastPathComponent()) != PathUtil.identity(currentURL) } }
         guard !urls.isEmpty else { return }
         pendingSelection = Set(urls.map { currentURL.appendingPathComponent($0.lastPathComponent) })
         runOperation(FileOperationRequest(kind: move ? .move : .copy, sources: urls, destination: currentURL,
@@ -2428,7 +2503,7 @@ final class PaneView: NSViewController {
             Preferences.shared.recordInlineRenameName(name)
             let target = item.url.deletingLastPathComponent().appendingPathComponent(name)
             let caseOnly = name.lowercased() == item.name.lowercased()
-            if !caseOnly, FileManager.default.fileExists(atPath: target.path) {
+            if !caseOnly, itemExists(at: target) {
                 let alert = NSAlert()
                 alert.alertStyle = .warning
                 alert.messageText = "The name “\(name)” is already taken"
@@ -2682,8 +2757,8 @@ final class PaneView: NSViewController {
     private func resolveConflicts(_ request: FileOperationRequest) -> FileOperationRequest? {
         var request = request
         let key = { (url: URL) in url.standardizedFileURL.path }
-        if let destination = request.destination?.standardizedFileURL {
-            for source in request.sources where source.deletingLastPathComponent().standardizedFileURL == destination {
+        if let destination = request.destination.map(PathUtil.identity) {
+            for source in request.sources where PathUtil.identity(source.deletingLastPathComponent()) == destination {
                 request.choices[key(source)] = ConflictChoice(policy: .keepBoth)
             }
         }

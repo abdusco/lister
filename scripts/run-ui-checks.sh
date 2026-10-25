@@ -687,6 +687,49 @@ check "ghost drawn" $'ok\tthe ghost is drawn dimmed with its progress'
 check "job resumes" $'ok\ta resumed job finishes'
 check "ghost becomes real" $'ok\tthe ghost becomes the real item'
 
+# Remote folders: a private sshd on localhost, signed in with a throwaway key.
+remfix="$(mktemp -d)"
+mkdir -p "$remfix/keys" "$remfix/served/inner" "$remfix/local"
+echo r > "$remfix/served/remote.txt"; echo d > "$remfix/served/inner/deep.txt"; echo u > "$remfix/local/up.txt"
+ssh-keygen -q -t ed25519 -N "" -f "$remfix/keys/host"
+ssh-keygen -q -t ed25519 -N "" -f "$remfix/keys/client"
+cp "$remfix/keys/client.pub" "$remfix/keys/authorized_keys"
+sshport=$((23000 + RANDOM % 2000))
+cat > "$remfix/keys/sshd_config" <<EOF
+Port $sshport
+ListenAddress 127.0.0.1
+HostKey $remfix/keys/host
+AuthorizedKeysFile $remfix/keys/authorized_keys
+UsePAM no
+StrictModes no
+PasswordAuthentication no
+PidFile $remfix/keys/pid
+Subsystem sftp /usr/libexec/sftp-server
+EOF
+/usr/sbin/sshd -D -f "$remfix/keys/sshd_config" 2>/dev/null &
+sshd_pid=$!
+sleep 0.7
+output="$(LISTER_TEST_SFTP_PORT=$sshport LISTER_TEST_SFTP_KEY="$remfix/keys/client" LISTER_TEST_SFTP_DIR="$remfix/served" \
+    "$BIN" --function "Go $remfix/local" --verify-remote --settle 0.6 2>/dev/null)" || true
+kill "$sshd_pid" 2>/dev/null || true
+rm -rf "$remfix"
+echo "$output"
+check "connect dialog focus" $'ok\tthe Connect to Server dialog starts in the server field'
+check "connect sftp options" $'ok\tSFTP offers a sign-in method'
+check "connect key file" $'ok\tpublic key sign-in asks for a key file'
+check "connect smb options" $'ok\tSMB hides the SSH sign-in options'
+check "connect typed address" $'ok\ta full address typed as the server is understood'
+check "smb subfolder" $'ok\tSMB opens the share, then the folder inside it'
+check "sftp refused" $'ok\ta refused sign-in is reported and the pane stays put'
+check "sftp go" $'ok\tGo opens a folder on an SFTP server'
+check "sftp folders" $'ok\tremote folders are listed as folders'
+check "sftp path bar" $'ok\tthe path bar starts at the server'
+check "sftp upload" $'ok\ta file copied to the server shows in its listing'
+check "sftp download" $'ok\ta remote folder copies down with its contents'
+check "sftp delete" $'ok\tdeleting on the server removes the item'
+check "sftp up" $'ok\tgoing up stays on the server'
+check "sftp disconnect" $'ok\tdisconnecting returns to a local folder'
+
 arcfix="$(mktemp -d)"
 mkdir -p "$arcfix/src/sub"; echo a > "$arcfix/src/inside.txt"; echo b > "$arcfix/src/sub/deep.txt"
 (cd "$arcfix/src" && bsdtar -a -cf ../test.zip inside.txt sub); rm -rf "$arcfix/src"

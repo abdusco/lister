@@ -99,6 +99,7 @@ public enum ArchiveSupport {
     /// For a path that goes through an archive file (`/x/a.zip/sub`), the archive
     /// and what follows it, or nil for an ordinary path.
     public static func split(_ url: URL) -> (archive: URL, relative: String)? {
+        guard url.isFileURL else { return nil }
         let manager = FileManager.default
         var current = url.standardizedFileURL
         var tail: [String] = []

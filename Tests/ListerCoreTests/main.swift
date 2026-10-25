@@ -1916,6 +1916,179 @@ do {
     try? manager.removeItem(at: root)
 }
 
+// MARK: - Remote locations
+
+do {
+    let url = URL(string: "sftp://me@example.com:2222/home/me/../me/docs/")!
+    let endpoint = RemoteEndpoint(url: url)
+    checkEqual(endpoint?.host, "example.com", "remote: the host comes from the URL")
+    checkEqual(endpoint?.port, 2222, "remote: a non-default port is kept")
+    checkEqual(RemoteEndpoint(url: URL(string: "sftp://h:22/")!)?.port, nil, "remote: the default port is dropped")
+    checkEqual(PathUtil.normalize(url).absoluteString, "sftp://me@example.com:2222/home/me/docs", "remote: paths normalize")
+    checkEqual(PathUtil.parent(of: PathUtil.normalize(url))?.absoluteString, "sftp://me@example.com:2222/home/me", "remote: parent folder")
+    checkEqual(PathUtil.parent(of: URL(string: "sftp://h/")!), nil, "remote: the root has no parent")
+    checkEqual(PathUtil.breadcrumbs(for: PathUtil.normalize(url)).map(\.title), ["me@example.com", "home", "me", "docs"],
+               "remote: breadcrumbs start at the server")
+    checkEqual(PathUtil.normalize(path: "ftp://h/pub/").absoluteString, "ftp://h/pub", "remote: typed server URLs are kept")
+    check(!RemotePath.isRemote(URL(fileURLWithPath: "/tmp")), "remote: local paths are not remote")
+    let item = FileItem(remote: RemoteEntry(name: ".notes.txt", isDirectory: false, size: 12, permissions: 0o100444),
+                        url: URL(string: "sftp://h/.notes.txt")!)
+    check(item.isHidden && !item.isWritable && item.size == 12 && item.extensionName == "txt", "remote: entries become items")
+
+    let mlsd = "type=cdir;modify=20240101000000; .\r\ntype=dir;modify=20240102030405;unix.mode=0755; pub\r\ntype=file;size=42;modify=20240101120000; read me.txt\r\n"
+    let parsed = FTPClient.parseMachineListing(mlsd)
+    checkEqual(parsed.map(\.name), ["pub", "read me.txt"], "ftp: MLSD names, with spaces")
+    check(parsed[0].isDirectory && parsed[1].size == 42 && parsed[0].permissions == 0o755, "ftp: MLSD facts")
+    let list = """
+    drwxr-xr-x    2 ftp      ftp          4096 Mar 05  2023 old dir
+    -rw-r--r--    1 ftp      ftp           120 Jan 10 09:30 file.txt
+    lrwxrwxrwx    1 ftp      ftp             7 Jan 10 09:30 link -> file.txt
+    01-31-24  09:15PM       <DIR>          Windows Folder
+    01-31-24  09:15PM                  999 win.txt
+    """
+    let rows = FTPClient.parseList(list, now: ISO8601DateFormatter().date(from: "2024-06-01T00:00:00Z")!)
+    checkEqual(rows.map(\.name), ["old dir", "file.txt", "link", "Windows Folder", "win.txt"], "ftp: LIST names")
+    check(rows[0].isDirectory && rows[1].size == 120 && rows[2].isSymlink && rows[3].isDirectory && rows[4].size == 999,
+          "ftp: LIST types and sizes")
+    checkEqual(rows[1].modified.map { Calendar(identifier: .gregorian).component(.year, from: $0) }, 2024, "ftp: LIST times get this year")
+}
+
+// MARK: - SFTP against a private sshd
+
+do {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent("sftp-\(UUID().uuidString)")
+    try? fm.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: root) }
+    func run(_ tool: String, _ arguments: [String]) {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: tool)
+        process.arguments = arguments
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try? process.run()
+        process.waitUntilExit()
+    }
+    let key = { (name: String) in root.appendingPathComponent(name).path }
+    run("/usr/bin/ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-f", key("host")])
+    run("/usr/bin/ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-f", key("client")])
+    run("/usr/bin/ssh-keygen", ["-q", "-t", "ed25519", "-N", "open sesame", "-f", key("locked")])
+    run("/usr/bin/ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-f", key("stranger")])
+    let authorized = [key("client"), key("locked")].compactMap { try? String(contentsOfFile: $0 + ".pub", encoding: .utf8) }.joined()
+    try? authorized.write(toFile: key("authorized_keys"), atomically: true, encoding: .utf8)
+    let port = 22000 + Int.random(in: 0..<2000)
+    let config = """
+    Port \(port)
+    ListenAddress 127.0.0.1
+    HostKey \(key("host"))
+    AuthorizedKeysFile \(key("authorized_keys"))
+    UsePAM no
+    StrictModes no
+    PasswordAuthentication no
+    PidFile \(key("pid"))
+    Subsystem sftp /usr/libexec/sftp-server
+    """
+    try? config.write(toFile: key("sshd_config"), atomically: true, encoding: .utf8)
+    let server = Process()
+    server.executableURL = URL(fileURLWithPath: "/usr/sbin/sshd")
+    server.arguments = ["-D", "-e", "-f", key("sshd_config")]
+    server.standardError = FileHandle.nullDevice
+    try? server.run()
+    defer { server.terminate() }
+    Thread.sleep(forTimeInterval: 0.7)
+
+    let quiet = ["-o", "UserKnownHostsFile=/dev/null", "-o", "StrictHostKeyChecking=no"]
+    let endpoint = RemoteEndpoint(scheme: .sftp, user: NSUserName(), host: "127.0.0.1", port: port)
+    let sessions = RemoteSessions.shared
+    sessions.sshOptions = quiet
+    sessions.setCredentials(RemoteCredentials(auth: .publicKey, identityFile: key("client")), for: endpoint)
+
+    if server.isRunning {
+        do {
+            let client = try sessions.makeConnection(endpoint)
+            defer { client.close() }
+            checkEqual(try client.home(), NSHomeDirectory(), "sftp: the session starts in the home folder")
+            let base = root.appendingPathComponent("remote").path
+            try client.makeDirectory(base)
+            let payload = Data((0..<(1 << 20) + 777).map { UInt8($0 % 251) })
+            let local = root.appendingPathComponent("payload.bin")
+            try payload.write(to: local)
+            var sent: Int64 = 0
+            try client.upload(local, to: base + "/up.bin") { sent += $0; return true }
+            checkEqual(sent, Int64(payload.count), "sftp: upload reports every byte")
+            checkEqual(fm.contents(atPath: base + "/up.bin"), payload, "sftp: an upload arrives intact")
+            let back = root.appendingPathComponent("back.bin")
+            try client.download(base + "/up.bin", to: back) { _ in true }
+            checkEqual(fm.contents(atPath: back.path), payload, "sftp: a download arrives intact")
+            let stopped = root.appendingPathComponent("stopped.bin")
+            check((try? client.download(base + "/up.bin", to: stopped) { _ in false }) == nil && !fm.fileExists(atPath: stopped.path),
+                  "sftp: a stopped download leaves nothing behind")
+            try client.rename(base + "/up.bin", to: base + "/renamed.bin")
+            let names = try client.list(base).map(\.name)
+            checkEqual(names, ["renamed.bin"], "sftp: listing after a rename")
+            checkEqual(try client.stat(base + "/renamed.bin")?.size, Int64(payload.count), "sftp: stat gives the size")
+            checkEqual(try client.stat(base + "/missing"), nil, "sftp: stat of a missing item is nil")
+            check((try? client.removeDirectory(base + "/nope")) == nil, "sftp: errors are reported")
+
+            let tree = root.appendingPathComponent("tree")
+            try fm.createDirectory(at: tree.appendingPathComponent("inner"), withIntermediateDirectories: true)
+            try Data("deep".utf8).write(to: tree.appendingPathComponent("inner/deep.txt"))
+            try client.uploadItem(tree, to: base + "/tree") { _ in true }
+            check(fm.fileExists(atPath: base + "/tree/inner/deep.txt"), "sftp: folders upload with their contents")
+            try client.downloadItem(base + "/tree", isDirectory: true, to: root.appendingPathComponent("tree-back")) { _ in true }
+            check(fm.fileExists(atPath: root.appendingPathComponent("tree-back/inner/deep.txt").path), "sftp: folders download with their contents")
+            try client.removeItem(base + "/tree")
+            check(!fm.fileExists(atPath: base + "/tree"), "sftp: folders are deleted with their contents")
+
+            let remoteBase = endpoint.url(path: base)
+            let listing = DirectoryModel.read(url: remoteBase, order: .default, filter: FileFilter(pattern: "", showHidden: true))
+            checkEqual(listing.allItems.map(\.name), ["renamed.bin"], "sftp: a remote folder lists in the pane model")
+            checkEqual(listing.allItems.first?.url, endpoint.url(path: base + "/renamed.bin"), "sftp: listed items have remote URLs")
+
+            let ops = FileOperations()
+            var updates: [FileOperationProgress] = []
+            let copyUp = ops.perform(FileOperationRequest(kind: .copy, sources: [local, tree], destination: remoteBase)) { updates.append($0) }
+            check(copyUp.failures.isEmpty && fm.fileExists(atPath: base + "/payload.bin") && fm.fileExists(atPath: base + "/tree/inner/deep.txt"),
+                  "sftp: copying to the server")
+            check(updates.contains { $0.bytesCompleted >= Int64(payload.count) }, "sftp: copies report bytes")
+            let conflict = FileOperationRequest(kind: .copy, sources: [local], destination: remoteBase)
+            checkEqual(conflict.conflicts.map(\.existing.lastPathComponent), ["payload.bin"], "sftp: clashing names are found on the server")
+            let keepBoth = ops.perform(FileOperationRequest(kind: .copy, sources: [local], destination: remoteBase, policy: .keepBoth))
+            checkEqual(keepBoth.succeeded.map(\.lastPathComponent), ["payload 2.bin"], "sftp: keep both picks a free name")
+            let downloads = root.appendingPathComponent("downloads")
+            try fm.createDirectory(at: downloads, withIntermediateDirectories: true)
+            let copyDown = ops.perform(FileOperationRequest(kind: .copy, sources: [remoteBase.appendingPathComponent("tree")], destination: downloads))
+            check(copyDown.failures.isEmpty && fm.fileExists(atPath: downloads.appendingPathComponent("tree/inner/deep.txt").path),
+                  "sftp: copying from the server")
+            let move = ops.perform(FileOperationRequest(kind: .move, sources: [remoteBase.appendingPathComponent("payload 2.bin")],
+                                                        destination: remoteBase.appendingPathComponent("tree")))
+            check(move.failures.isEmpty && fm.fileExists(atPath: base + "/tree/payload 2.bin"), "sftp: moving on the server renames")
+            let folder = ops.perform(FileOperationRequest(kind: .newFolder, sources: [], destination: remoteBase, newName: "made"))
+            check(folder.failures.isEmpty && fm.fileExists(atPath: base + "/made"), "sftp: new folder on the server")
+            let rename = ops.perform(FileOperationRequest(kind: .rename, sources: [remoteBase.appendingPathComponent("made")], newName: "renamed"))
+            check(rename.failures.isEmpty && fm.fileExists(atPath: base + "/renamed"), "sftp: rename on the server")
+            let delete = ops.perform(FileOperationRequest(kind: .trash, sources: [remoteBase.appendingPathComponent("tree"),
+                                                                                  remoteBase.appendingPathComponent("renamed")]))
+            check(delete.failures.isEmpty && !fm.fileExists(atPath: base + "/tree"), "sftp: deleting on the server")
+        } catch {
+            check(false, "sftp: \(error.localizedDescription)")
+        }
+
+        sessions.setCredentials(RemoteCredentials(auth: .publicKey, password: "open sesame", identityFile: key("locked")), for: endpoint)
+        check((try? sessions.makeConnection(endpoint).home()) != nil, "sftp: a key passphrase is given through askpass")
+        sessions.setCredentials(RemoteCredentials(auth: .publicKey, identityFile: key("stranger")), for: endpoint)
+        do {
+            _ = try sessions.makeConnection(endpoint)
+            check(false, "sftp: an unknown key is refused")
+        } catch {
+            check(error.localizedDescription.contains("Permission denied"), "sftp: an unknown key is refused with ssh's reason")
+        }
+    } else {
+        print("skipped: sshd could not start")
+    }
+    sessions.sshOptions = []
+}
+
 // MARK: - Summary
 print("\(checks - failures)/\(checks) checks passed")
 if failures > 0 {

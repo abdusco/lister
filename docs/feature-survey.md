@@ -107,10 +107,16 @@ compare-with-other-pane commands are menu-only; Opus's equivalents are
 
 ## Virtual file system (`basic_concepts__virtual_file_system__*`)
 
-Archives are done ([Archives](../FEATURES.md#archives)). FTP/SFTP (`ftp`),
-MTP, libraries, collections (`file_collections`) and system virtual folders
-are todo. SFTP and SMB are the useful next ones on a Mac; MTP, libraries and
-system folders have no counterpart.
+Archives are done ([Archives](../FEATURES.md#archives)). FTP and SFTP
+(`ftp`) are browsed in the pane; SMB and WebDAV are mounted by macOS
+([Servers](../FEATURES.md#servers-sftp-ftp-smb-and-webdav)). MTP, libraries,
+collections (`file_collections`) and system virtual folders are todo; MTP,
+libraries and system folders have no counterpart on a Mac.
+
+| Feature | Status | Notes | User docs |
+| ------- | ------ | ----- | --------- |
+| FTP / SFTP | done | SFTP over the system `ssh` (password, key, SSH config/agent); FTP/FTPS over `curl`. No server-side symlink creation, no live updates, no undo, no Opus FTP address book | [Servers](../FEATURES.md#servers-sftp-ftp-smb-and-webdav) |
+| SMB / WebDAV | done | Mounted with NetFS, then ordinary folders | [Servers](../FEATURES.md#servers-sftp-ftp-smb-and-webdav) |
 
 ## Additional functionality (`additional_functionality__*`)
 
@@ -158,5 +164,6 @@ Recent, Show, Split, Toolbar.
    groups.
 4. User-editable toolbars, user-defined commands and file types.
 5. Metadata editing, advanced selection and filtered operations.
-6. SFTP/SMB and other remote virtual folders.
+6. Remote folders beyond SFTP/FTP/SMB/WebDAV (cloud storage), and a saved
+   server address book.
 7. Image viewer, split/join, print folder and filetype summary.

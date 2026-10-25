@@ -90,6 +90,9 @@ public final class DirectoryModel {
 
     public static func read(url: URL, order: ListingSort, filter: FileFilter, flat: FlatView = .off) -> DirectoryListing {
         let started = Date()
+        if let endpoint = RemoteEndpoint(url: url) {
+            return readRemote(url: url, endpoint: endpoint, order: order, filter: filter, started: started)
+        }
         let fileManager = FileManager()
 
         var collected: [FileItem] = []
@@ -145,5 +148,21 @@ public final class DirectoryModel {
                                 skipped: skipped,
                                 duration: Date().timeIntervalSince(started),
                                 error: failure)
+    }
+
+    /// Lists a folder on an SFTP or FTP server. Flat View doesn't apply.
+    private static func readRemote(url: URL, endpoint: RemoteEndpoint, order: ListingSort,
+                                   filter: FileFilter, started: Date) -> DirectoryListing {
+        let path = RemotePath.path(of: url)
+        do {
+            let entries = try RemoteSessions.shared.withConnection(endpoint) { try $0.list(path.isEmpty ? "/" : path) }
+            let items = entries.map { FileItem(remote: $0, url: endpoint.url(path: RemotePath.join(path.isEmpty ? "/" : path, $0.name))) }
+            let all = FileSorter.sort(items, by: order)
+            return DirectoryListing(url: url, allItems: all, visibleItems: filter.apply(to: all, flat: false), skipped: 0,
+                                    duration: Date().timeIntervalSince(started), error: nil)
+        } catch {
+            return DirectoryListing(url: url, allItems: [], visibleItems: [], skipped: 0,
+                                    duration: Date().timeIntervalSince(started), error: error.localizedDescription)
+        }
     }
 }

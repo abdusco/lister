@@ -79,6 +79,7 @@ enum SelfTest {
         case verifyClipboard
         case verifyGrouping
         case verifyJobs
+        case verifyRemote
         case verifyHotkeys
         case verifyFocusOutline
         case shootSettings(String)
@@ -250,6 +251,8 @@ enum SelfTest {
                 requested = true
             case "--verify-jobs":
                 options.steps.append(.verifyJobs)
+            case "--verify-remote":
+                options.steps.append(.verifyRemote)
             case "--verify-grouping":
                 options.steps.append(.verifyGrouping)
             case "--verify-clipboard":
@@ -394,6 +397,8 @@ enum SelfTest {
                 verifySettings(controller)
             case .verifyJobs:
                 verifyJobs(controller)
+            case .verifyRemote:
+                verifyRemote(controller)
             case .verifyGrouping:
                 verifyGrouping(controller)
             case .verifyClipboard:

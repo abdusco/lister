@@ -89,15 +89,31 @@ public enum PathUtil {
     /// Expands `~`, resolves symlinks, and standardises the URL so that
     /// comparing two locations does not produce false negatives.
     public static func normalize(_ url: URL) -> URL {
+        if RemotePath.isRemote(url) { return RemotePath.normalize(url) }
         let expanded = (url.path as NSString).expandingTildeInPath
         return URL(fileURLWithPath: expanded).standardizedFileURL
     }
 
+    /// A typed location: a path, or a server URL such as `sftp://host/path`.
     public static func normalize(path: String) -> URL {
-        normalize(URL(fileURLWithPath: path))
+        if path.contains("://"), let url = URL(string: path), url.scheme != "file" {
+            return url.scheme.flatMap({ RemoteProtocol(rawValue: $0.lowercased()) }) != nil ? RemotePath.normalize(url) : url
+        }
+        return normalize(URL(fileURLWithPath: path))
+    }
+
+    /// A string naming a location: the path for local folders, the whole URL
+    /// for remote ones. `normalize(path:)` turns it back into a URL.
+    public static func identity(_ url: URL) -> String {
+        url.isFileURL ? url.standardizedFileURL.path : RemotePath.normalize(url).absoluteString
     }
 
     public static func parent(of url: URL) -> URL? {
+        if let endpoint = RemoteEndpoint(url: url) {
+            let path = RemotePath.normalize(url.path)
+            guard !path.isEmpty, path != "/" else { return nil }
+            return endpoint.url(path: RemotePath.parent(path))
+        }
         let standardized = url.standardizedFileURL
         guard standardized.path != "/" else { return nil }
         return standardized.deletingLastPathComponent()
@@ -105,6 +121,15 @@ public enum PathUtil {
 
     /// Split a path into clickable breadcrumb segments, root first.
     public static func breadcrumbs(for url: URL) -> [(title: String, url: URL)] {
+        if let endpoint = RemoteEndpoint(url: url) {
+            var result: [(String, URL)] = [(endpoint.displayName, endpoint.url(path: "/"))]
+            var path = ""
+            for part in RemotePath.normalize(url.path).split(separator: "/") {
+                path += "/" + part
+                result.append((String(part), endpoint.url(path: path)))
+            }
+            return result
+        }
         var result: [(String, URL)] = []
         var current = url.standardizedFileURL
         while true {

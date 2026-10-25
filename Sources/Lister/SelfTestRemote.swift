@@ -1,0 +1,106 @@
+import AppKit
+import ListerCore
+
+extension SelfTest {
+    /// Remote folders over SFTP, against the private sshd that
+    /// `run-ui-checks.sh` starts. Its port, client key and a served folder
+    /// come from `LISTER_TEST_SFTP_PORT`, `LISTER_TEST_SFTP_KEY` and
+    /// `LISTER_TEST_SFTP_DIR`. Run in a folder with `up.txt`.
+    static func verifyRemote(_ controller: MainWindowController) {
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
+        var failed = false
+        func check(_ condition: Bool, _ message: String) {
+            print("\(condition ? "ok" : "FAIL")\t\(message)")
+            if !condition { failed = true }
+        }
+        func wait(_ seconds: TimeInterval = 8, until done: () -> Bool) {
+            let deadline = Date(timeIntervalSinceNow: seconds)
+            while !done() && Date() < deadline { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
+        }
+
+        // The dialog first: it needs no server.
+        let dialog = ConnectDialog()
+        let window = dialog.makeWindow()
+        check(window.initialFirstResponder === dialog.hostField, "the Connect to Server dialog starts in the server field")
+        check(dialog.showsSignInMethod && !dialog.showsKeyFile, "SFTP offers a sign-in method")
+        dialog.authPopup.selectItem(at: RemoteAuth.allCases.firstIndex(of: .publicKey)!)
+        dialog.updateFields()
+        check(dialog.showsKeyFile, "public key sign-in asks for a key file")
+        dialog.kindPopup.selectItem(at: ConnectRequest.Kind.smb.rawValue)
+        dialog.updateFields()
+        check(!dialog.showsSignInMethod && !dialog.showsKeyFile, "SMB hides the SSH sign-in options")
+        dialog.hostField.stringValue = "sftp://me@example.com:2200/srv/www"
+        let typed = dialog.request()
+        check(typed?.kind == .sftp && typed?.port == 2200 && typed?.user == "me" && typed?.path == "/srv/www",
+              "a full address typed as the server is understood")
+        check(NetworkMounts.mountRequest(for: URL(string: "smb://nas/share/a/b")!).below == ["a", "b"],
+              "SMB opens the share, then the folder inside it")
+
+        let environment = ProcessInfo.processInfo.environment
+        guard let portText = environment["LISTER_TEST_SFTP_PORT"], let port = Int(portText),
+              let key = environment["LISTER_TEST_SFTP_KEY"], let served = environment["LISTER_TEST_SFTP_DIR"] else {
+            print("note\tno test sshd; remote browsing not checked")
+            if failed { exit(1) }
+            return
+        }
+        RemoteSessions.shared.sshOptions = ["-o", "UserKnownHostsFile=/dev/null", "-o", "StrictHostKeyChecking=no"]
+        let endpoint = RemoteEndpoint(scheme: .sftp, user: NSUserName(), host: "127.0.0.1", port: port)
+        let pane = controller.activePaneRef
+        let home = pane.currentURL
+        let manager = FileManager.default
+
+        // Refused sign-in: the pane stays where it was and says why.
+        RemoteSessions.shared.setCredentials(RemoteCredentials(auth: .password, password: "wrong"), for: endpoint)
+        pane.navigate(to: endpoint.url(path: served))
+        wait { pane.connectionFailure != nil }
+        check(pane.connectionFailure?.contains("Permission denied") == true && pane.currentURL == home,
+              "a refused sign-in is reported and the pane stays put")
+
+        RemoteSessions.shared.setCredentials(RemoteCredentials(auth: .publicKey, identityFile: key), for: endpoint)
+        let remoteFolder = endpoint.url(path: served)
+        OpusRunner(controller: controller).run("Go \(remoteFolder.absoluteString)")
+        wait { pane.allItems.contains { $0.name == "remote.txt" } }
+        check(pane.currentURL == remoteFolder && pane.allItems.contains { $0.name == "remote.txt" },
+              "Go opens a folder on an SFTP server")
+        check(pane.allItems.first { $0.name == "inner" }?.isDirectory == true, "remote folders are listed as folders")
+        check(pane.pathBar.crumbTitles.first == endpoint.displayName && pane.pathBar.crumbTitles.last == (served as NSString).lastPathComponent,
+              "the path bar starts at the server")
+
+        var done = false
+        _ = JobQueue.shared.enqueue(FileOperationRequest(kind: .copy, sources: [home.appendingPathComponent("up.txt")],
+                                                         destination: remoteFolder)) { _ in done = true }
+        wait { done }
+        pane.reload()
+        wait { pane.allItems.contains { $0.name == "up.txt" } }
+        check(manager.fileExists(atPath: served + "/up.txt") && pane.allItems.contains { $0.name == "up.txt" },
+              "a file copied to the server shows in its listing")
+
+        done = false
+        let downloads = home.appendingPathComponent("downloads")
+        try? manager.createDirectory(at: downloads, withIntermediateDirectories: true)
+        _ = JobQueue.shared.enqueue(FileOperationRequest(kind: .copy, sources: [remoteFolder.appendingPathComponent("inner")],
+                                                         destination: downloads)) { _ in done = true }
+        wait { done }
+        check(manager.fileExists(atPath: downloads.appendingPathComponent("inner/deep.txt").path),
+              "a remote folder copies down with its contents")
+
+        done = false
+        _ = JobQueue.shared.enqueue(FileOperationRequest(kind: .trash, sources: [remoteFolder.appendingPathComponent("up.txt")])) { _ in done = true }
+        wait { done }
+        pane.reload()
+        wait { !pane.allItems.contains { $0.name == "up.txt" } }
+        check(!manager.fileExists(atPath: served + "/up.txt") && !pane.allItems.contains { $0.name == "up.txt" },
+              "deleting on the server removes the item")
+
+        pane.navigate(to: remoteFolder.appendingPathComponent("inner"))
+        wait { pane.allItems.contains { $0.name == "deep.txt" } }
+        pane.goUp()
+        wait { pane.currentURL == remoteFolder && pane.allItems.contains { $0.name == "remote.txt" } }
+        check(pane.currentURL == remoteFolder, "going up stays on the server")
+
+        controller.disconnectFromServer(nil)
+        wait { pane.currentURL.isFileURL }
+        check(pane.currentURL.isFileURL, "disconnecting returns to a local folder")
+        if failed { exit(1) }
+    }
+}

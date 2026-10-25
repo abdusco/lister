@@ -228,6 +228,8 @@ enum AppMenu {
         menu.addItem(.separator())
 
         menu.addItem(entry("Go to Folder…", #selector(FileCommandActions.goToFolder(_:)), "g", [.command, .shift]))
+        menu.addItem(entry("Connect to Server…", #selector(FileCommandActions.connectToServer(_:)), "k"))
+        menu.addItem(entry("Disconnect from Server", #selector(FileCommandActions.disconnectFromServer(_:)), ""))
         let recent = NSMenuItem(title: "Recent Folders", action: nil, keyEquivalent: "")
         let recentMenu = NSMenu(title: "Recent Folders")
         recentMenu.delegate = recentMenuDelegate

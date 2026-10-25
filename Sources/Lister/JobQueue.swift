@@ -40,7 +40,7 @@ final class Job {
         self.request = request
         self.completion = completion
         for planned in request.plannedTargets {
-            ghosts[planned.target.standardizedFileURL.path] = Ghost(source: planned.source, target: planned.target, fraction: 0)
+            ghosts[PathUtil.identity(planned.target)] = Ghost(source: planned.source, target: planned.target, fraction: 0)
         }
     }
 
@@ -54,7 +54,7 @@ final class Job {
         guard !ghosts.isEmpty else { return }
         let done = Set(request.sources.prefix(update.completed).map(\.standardizedFileURL))
         ghosts = ghosts.filter { !done.contains($0.value.source.standardizedFileURL) }
-        if let target = update.currentTarget?.standardizedFileURL.path, ghosts[target] != nil {
+        if let target = update.currentTarget.map(PathUtil.identity), ghosts[target] != nil {
             ghosts[target]?.fraction = update.itemFraction
             if update.itemFraction >= 1 { ghosts[target] = nil }
         }
@@ -115,13 +115,13 @@ final class JobQueue {
 
     /// Items still on their way into `folder`, from every queued job.
     func ghosts(in folder: URL) -> [Job.Ghost] {
-        let path = folder.standardizedFileURL.path
-        return jobs.flatMap { $0.ghosts.values.filter { $0.target.deletingLastPathComponent().standardizedFileURL.path == path } }
+        let path = PathUtil.identity(folder)
+        return jobs.flatMap { $0.ghosts.values.filter { PathUtil.identity($0.target.deletingLastPathComponent()) == path } }
     }
 
     /// How far along the copy to `url` is, when it is still being written.
     func ghostFraction(for url: URL) -> Double? {
-        let key = url.standardizedFileURL.path
+        let key = PathUtil.identity(url)
         for job in jobs { if let ghost = job.ghosts[key] { return ghost.fraction } }
         return nil
     }

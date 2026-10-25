@@ -354,6 +354,39 @@ Change the locked and hidden flags, file dates and Finder comments.
 ### Archives
 Browse into zip, 7z, rar and tar archives, extract them, and create new ones.
 
+### Servers: SFTP, FTP, SMB and WebDAV
+**Go → Connect to Server…** (**Cmd-K**) opens a server in the active pane.
+Pick the protocol, type the server name and, if you like, a port, a user name
+and a starting folder. Servers you've connected to are listed under
+**Recent** so you can fill the form again in one click. You can also type a
+full address, such as `sftp://me@example.com/var/www`, into the Server field,
+into **Go to Folder** (**Shift-Cmd-G**) or after a `Go` command.
+
+- **SFTP** signs in one of three ways:
+  - **Password**: type the password. Tick **Remember password in the
+    keychain** to skip typing it next time.
+  - **Public Key**: choose a private key file. If the key has a passphrase,
+    type it in the password field.
+  - **SSH Config / Agent**: uses whatever your `~/.ssh/config` and SSH agent
+    give the host. Host aliases from the config work as the server name, with
+    their users, ports, keys and jump hosts.
+- **FTP** and **FTP with TLS** sign in with a user name and password, or
+  anonymously when you leave the user name empty.
+- **SMB** and **WebDAV** shares are mounted by macOS, the same way Finder's
+  Connect to Server does it, and open as ordinary folders. macOS asks for a
+  password if it needs one.
+
+SFTP and FTP folders open inside Lister, starting in your home folder on the
+server when you don't give one. The path bar starts with the server's name.
+You can browse, copy and move files to and from the server (with progress,
+pause and cancel in the jobs bar), rename, make folders and delete. Deleting
+on a server removes items outright, because servers have no Trash, and these
+changes can't be undone. Double-clicking a file downloads a copy and opens
+it; changes to that copy stay on your Mac. Server folders don't update on
+their own, so use Refresh (**Cmd-R**) to see changes made elsewhere.
+**Go → Disconnect from Server** closes the connection and goes back to your
+home folder.
+
 ### Synchronize
 Compare two folders and copy across what is new or different.
 
@@ -448,6 +481,7 @@ typing.
 | **Ctrl-Tab** or **Ctrl-Right Arrow** | Next folder tab |
 | **Ctrl-Left Arrow** | Previous folder tab |
 | **Shift-Cmd-G** | Go to a folder by typing its path |
+| **Cmd-K** | Connect to a server (SFTP, FTP, SMB, WebDAV) |
 | **Option-Shift-Cmd-H** / **D** / **L** / **A** | Home, Desktop, Downloads, Applications |
 | **Shift-Cmd-U** | Swap the two panes' folders |
 

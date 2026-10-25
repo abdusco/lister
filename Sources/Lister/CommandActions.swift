@@ -83,6 +83,8 @@ import ListerCore
     func goDownloads(_ sender: Any?)
     func goApplications(_ sender: Any?)
     func goToFolder(_ sender: Any?)
+    func connectToServer(_ sender: Any?)
+    func disconnectFromServer(_ sender: Any?)
     func openRecentFolder(_ sender: Any?)
     func clearRecentFolders(_ sender: Any?)
     func swapPanes(_ sender: Any?)
@@ -123,6 +125,9 @@ extension MainWindowController: NSMenuItemValidation {
         if item.action == #selector(FileCommandActions.selectByPattern(_:))
             || item.action == #selector(FileCommandActions.deselectByPattern(_:)), InlineRenamer.isRenaming {
             return false
+        }
+        if item.action == #selector(FileCommandActions.disconnectFromServer(_:)) {
+            return RemotePath.isRemote(activePaneRef.directoryURL)
         }
         let zoom = Preferences.shared.displayZoom
         if item.action == #selector(FileCommandActions.zoomIn(_:)) { return zoom < DisplayZoom.steps.last! }
@@ -342,6 +347,10 @@ extension MainWindowController: FileCommandActions {
 
     @objc func openRecentFolder(_ sender: Any?) {
         guard let path = (sender as? NSMenuItem)?.representedObject as? String else { return }
+        if path.contains("://") {
+            activePaneRef.navigate(to: PathUtil.normalize(path: path))
+            return
+        }
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory),
               isDirectory.boolValue else {
@@ -360,12 +369,12 @@ extension MainWindowController: FileCommandActions {
     func makeGoToFolderAlert() -> (alert: NSAlert, field: NSTextField) {
         let alert = NSAlert()
         alert.messageText = "Go to Folder"
-        alert.informativeText = "Enter a path. `~` expands to your home folder."
+        alert.informativeText = "Enter a path or a server address (sftp://, ftp://, smb:// or https:// for WebDAV). `~` expands to your home folder."
         alert.addButton(withTitle: "Go")
         alert.addButton(withTitle: "Cancel")
 
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 380, height: 24))
-        field.stringValue = activePaneRef.directoryURL.path
+        field.stringValue = PathUtil.identity(activePaneRef.directoryURL)
         alert.accessoryView = field
         FormKeyLoop.prepare(alert)
         return (alert, field)
@@ -377,6 +386,10 @@ extension MainWindowController: FileCommandActions {
         guard prompt.alert.runModal() == .alertFirstButtonReturn else { return }
         let raw = field.stringValue.trimmingCharacters(in: .whitespaces)
         guard !raw.isEmpty else { return }
+        if raw.contains("://") {
+            activePaneRef.navigate(to: PathUtil.normalize(path: raw))
+            return
+        }
 
         let url = PathUtil.normalize(path: raw)
         var isDirectory: ObjCBool = false
@@ -494,6 +507,8 @@ final class CommandFallback: NSResponder, FileCommandActions {
     @objc func goDownloads(_ sender: Any?) {}
     @objc func goApplications(_ sender: Any?) {}
     @objc func goToFolder(_ sender: Any?) {}
+    @objc func connectToServer(_ sender: Any?) {}
+    @objc func disconnectFromServer(_ sender: Any?) {}
     @objc func openRecentFolder(_ sender: Any?) {}
     @objc func clearRecentFolders(_ sender: Any?) {}
     @objc func swapPanes(_ sender: Any?) {}

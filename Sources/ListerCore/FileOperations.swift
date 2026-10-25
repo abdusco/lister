@@ -69,13 +69,26 @@ public struct FileOperationRequest: Sendable {
     /// standardized path. Items without one use `policy`.
     public var choices: [String: ConflictChoice] = [:]
 
+    /// Names already in a remote destination, read once rather than per item.
+    private var remoteNames: Set<String>? {
+        guard let destination, let endpoint = RemoteEndpoint(url: destination) else { return nil }
+        let entries = try? RemoteSessions.shared.withConnection(endpoint) { try $0.list(RemotePath.path(of: destination)) }
+        return Set((entries ?? []).map(\.name))
+    }
+
+    private func exists(_ url: URL, remoteNames: Set<String>?) -> Bool {
+        if let remoteNames { return remoteNames.contains(url.lastPathComponent) }
+        return FileManager.default.fileExists(atPath: url.path)
+    }
+
     /// The clashing items of a copy or move, in source order.
     public var conflicts: [FileConflict] {
         guard kind == .copy || kind == .move, let destination else { return [] }
+        let names = remoteNames
         return sources.compactMap { source in
             let existing = destination.appendingPathComponent(source.lastPathComponent)
             guard existing.standardizedFileURL != source.standardizedFileURL,
-                  FileManager.default.fileExists(atPath: existing.path) else { return nil }
+                  exists(existing, remoteNames: names) else { return nil }
             return FileConflict(source: source, existing: existing)
         }
     }
@@ -85,12 +98,13 @@ public struct FileOperationRequest: Sendable {
     /// until they are written.
     public var plannedTargets: [(source: URL, target: URL)] {
         guard kind == .copy || kind == .move, let destination else { return [] }
+        let names = remoteNames
         return sources.compactMap { source in
             let name = choices[source.standardizedFileURL.path]?.newName.flatMap { $0.isEmpty ? nil : $0 }
                 ?? source.lastPathComponent
             let target = destination.appendingPathComponent(name)
             guard target.standardizedFileURL != source.standardizedFileURL,
-                  !FileManager.default.fileExists(atPath: target.path) else { return nil }
+                  !exists(target, remoteNames: names) else { return nil }
             return (source, target)
         }
     }
@@ -233,6 +247,9 @@ public final class FileOperations {
                         isCancelled: (@Sendable () -> Bool)? = nil,
                         pause: PauseGate? = nil,
                         progress: ((FileOperationProgress) -> Void)? = nil) -> FileOperationReport {
+        if request.involvesRemote {
+            return RemoteOperations().perform(request, isCancelled: isCancelled, pause: pause, progress: progress)
+        }
         var report = FileOperationReport(kind: request.kind)
         let total = max(request.sources.count, 1)
 

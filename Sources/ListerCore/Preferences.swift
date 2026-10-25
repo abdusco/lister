@@ -72,6 +72,7 @@ public final class Preferences {
         static let savedFormats = "lister.savedFolderFormats"
         static let defaultFormat = "lister.defaultFolderFormat"
         static let recentFolders = "lister.recentFolders"
+        static let recentServers = "lister.recentServers"
         static let checkboxModeExit = "lister.checkboxModeExit"
         static let commandUsage = "lister.commandUsage"
         static let displayZoom = "lister.displayZoom"
@@ -198,7 +199,7 @@ public final class Preferences {
     }
 
     public func recordRecentFolder(_ url: URL) {
-        let path = url.standardizedFileURL.path
+        let path = PathUtil.identity(url)
         var paths = recentFolders
         paths.removeAll { $0 == path }
         paths.insert(path, at: 0)
@@ -211,6 +212,22 @@ public final class Preferences {
 
     public func clearRecentFolders() {
         recentFolders = []
+    }
+
+    /// Servers connected to from Connect to Server, newest first: the
+    /// address (never a password) and how to sign in.
+    public var recentServers: [RecentServer] {
+        get {
+            (defaults.array(forKey: Key.recentServers) as? [[String: String]] ?? []).compactMap(RecentServer.init(dictionary:))
+        }
+        set { defaults.set(Array(newValue.prefix(12)).map(\.dictionary), forKey: Key.recentServers) }
+    }
+
+    public func recordRecentServer(_ server: RecentServer) {
+        var servers = recentServers
+        servers.removeAll { $0.address == server.address }
+        servers.insert(server, at: 0)
+        recentServers = servers
     }
 
     /// Command-palette usage, used for frequency ranking. It stays in the same

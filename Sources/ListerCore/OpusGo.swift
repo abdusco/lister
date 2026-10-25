@@ -67,9 +67,11 @@ public enum OpusAlias {
         return url(forPath: token)
     }
 
-    /// Expands a `~`-prefixed path and standardises it.
+    /// Expands a `~`-prefixed path and standardises it. Server addresses
+    /// (`sftp://host/path`, `smb://nas/share`) are kept as URLs.
     public static func url(forPath path: String) -> URL {
-        URL(fileURLWithPath: (path as NSString).expandingTildeInPath).standardizedFileURL
+        if path.contains("://") { return PathUtil.normalize(path: path) }
+        return URL(fileURLWithPath: (path as NSString).expandingTildeInPath).standardizedFileURL
     }
 }
 
