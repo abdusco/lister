@@ -1661,6 +1661,18 @@ final class PaneView: NSViewController {
         applyListing()
     }
 
+    /// Filter Selection: narrows the view to the selected items, or shows
+    /// everything again when a selection filter is already in effect.
+    func toggleFilterSelection() {
+        if !hiddenByUser.isEmpty {
+            revealHidden(scope: .any)
+        } else if !selectedItems.isEmpty {
+            hideSelection(hideSelected: false, pattern: nil, scope: .any)
+        } else {
+            NSSound.beep()
+        }
+    }
+
     /// Test access: how many items `Select HIDESEL` / `HIDEUNSEL` are hiding.
     var hiddenSelectionCount: Int { hiddenByUser.count }
 

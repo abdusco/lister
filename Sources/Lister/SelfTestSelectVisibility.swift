@@ -66,6 +66,14 @@ extension SelfTest {
         _ = runner.run("Select NOPATTERN MAKEVISIBLE")
         check(pane.selectedItems.map(\.name) == ["one.txt"], "select: MAKEVISIBLE keeps the selection")
 
+        pane.navigate(to: root)
+        settle()
+        pane.selectMatching("*.txt", action: .select)
+        NSApp.sendAction(#selector(FileCommandActions.filterSelection(_:)), to: nil, from: nil)
+        check(names(pane) == ["one.txt", "two.txt"], "filter selection: shows only the selected items")
+        NSApp.sendAction(#selector(FileCommandActions.filterSelection(_:)), to: nil, from: nil)
+        check(names(pane) == expected, "filter selection: a second use shows everything again")
+
         if failed { exit(1) }
     }
 }

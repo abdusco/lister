@@ -222,6 +222,9 @@ is selected in the other pane.
 For example, **Option-=** (Select by Pattern) with `*.png` selects every PNG,
 and **Option-Minus** with `draft*` then deselects the drafts among them.
 
+**Tools → Filter Selection** hides everything except the selected items. Choose
+it again, or click the hidden-items count in the filter bar, to show everything.
+
 ### Checkbox mode
 Show a checkbox on every row and tick files instead of selecting them. Space
 ticks the current row.
