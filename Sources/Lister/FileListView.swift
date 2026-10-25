@@ -1256,6 +1256,7 @@ final class FileNameCell: NSTableCellView {
     }
 
     private func applyTextColor() {
+        guard !renamer.isEditing else { return }
         label.textColor = backgroundStyle == .emphasized ? .alternateSelectedControlTextColor : normalTextColor
     }
     /// The filter labels this cell is drawn with, for checks.

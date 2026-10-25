@@ -53,9 +53,10 @@ final class InlineRenamer: NSObject, NSTextFieldDelegate {
 
         let wasEditable = field.isEditable, wasSelectable = field.isSelectable
         let wasBezeled = field.isBezeled, wasDrawing = field.drawsBackground
-        let wasDelegate = field.delegate
+        let wasDelegate = field.delegate, wasColor = field.textColor
         restore = { [weak field] in
             guard let field else { return }
+            field.textColor = wasColor
             field.isEditable = wasEditable
             field.isSelectable = wasSelectable
             field.isBezeled = wasBezeled
@@ -69,6 +70,10 @@ final class InlineRenamer: NSObject, NSTextFieldDelegate {
         field.isBezeled = true
         field.bezelStyle = .squareBezel
         field.drawsBackground = true
+        // A selected row's label is in the white selected-text colour, which
+        // would leave the unselected part of the name invisible on the field.
+        field.textColor = .textColor
+        field.backgroundColor = .textBackgroundColor
         field.delegate = self
         Self.active = self
         field.window?.makeFirstResponder(field)
