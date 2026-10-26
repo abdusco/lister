@@ -305,6 +305,8 @@ final class RunFunctionSheet: NSViewController {
 
     @objc private func close() {
         guard let sheet = view.window else { return }
+        // Drops console variables and event listeners along with the sheet.
+        engine = nil
         sheet.sheetParent?.endSheet(sheet)
     }
 }

@@ -946,6 +946,10 @@ final class PaneView: NSViewController {
         updateFilterIndicators()
         updateDirectoryWatch()
         NotificationCenter.default.post(name: .paneDidNavigate, object: self)
+        if announcedFolder != currentURL {
+            announcedFolder = currentURL
+            NotificationCenter.default.post(name: .paneDidShowFolder, object: self)
+        }
     }
 
     // MARK: - Ghosts
@@ -2577,6 +2581,8 @@ final class PaneView: NSViewController {
     private var batchInlineQueue: [FileItem] = []
     private var pendingBatchInlineAdvance = false
     private var listingDeferred = false
+    /// The folder `paneDidShowFolder` was last posted for; refreshes of the same folder are not announced.
+    private var announcedFolder: URL?
     /// New names given during a run of Up/Down moves, before the listing shows them.
     private var inlineRenamedNames: [String: String] = [:]
     /// The row Up/Down/Tab asked to edit next, picked up when the commit runs.

@@ -33,6 +33,8 @@ final class ScriptLibrary: NSObject {
     }
 
     private(set) var commands: [Command] = []
+    /// Every loaded script's engine, kept alive so its event listeners keep running.
+    private var engines: [ScriptEngine] = []
     /// Why scripts did not load, one line each.
     private(set) var problems: [String] = []
     /// Scripts not allowed this session, by hash, so a reload does not ask again.
@@ -44,6 +46,7 @@ final class ScriptLibrary: NSObject {
     /// Runs every script in the folder and rebuilds the Scripts menu.
     func load() {
         commands = []
+        engines = []
         problems = []
         let manager = FileManager.default
         try? manager.createDirectory(at: Self.folder, withIntermediateDirectories: true)
@@ -69,6 +72,7 @@ final class ScriptLibrary: NSObject {
                 problem(file, error)
                 continue
             }
+            engines.append(engine)
             for definition in registered {
                 if commands.contains(where: { $0.id == definition.id }) {
                     problem(file, "command id \(definition.id) is already used")

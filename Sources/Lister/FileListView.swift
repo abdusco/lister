@@ -1390,6 +1390,8 @@ extension Notification.Name {
     /// Posted when a pane finishes loading a folder, so the window title can
     /// follow navigation as well as focus changes.
     static let paneDidNavigate = Notification.Name("lister.paneDidNavigate")
+    /// Posted once when a pane first shows a different folder (not on refreshes).
+    static let paneDidShowFolder = Notification.Name("lister.paneDidShowFolder")
     /// The pane's folder format changed or was saved.
     static let paneFormatChanged = Notification.Name("lister.paneFormatChanged")
 }

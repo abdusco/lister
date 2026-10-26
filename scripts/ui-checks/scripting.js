@@ -106,5 +106,31 @@ const tagFailures = lister.fs.tag(`${fixture}/one.txt`, ["Red"]);
 await pane.refresh();
 check(tagFailures.length === 0 && pane.items.find(f => f.name === "one.txt").tags.includes("Red"), "fs.tag applies Finder tags");
 
+const seen = [];
+const stopNavigate = lister.on("navigate", e => seen.push(`navigate ${e.pane.side} ${e.path}`));
+lister.on("selectionChange", e => seen.push(`selection ${e.pane.side} ${e.pane.selection.length}`));
+lister.on("fileOperation", e => seen.push(`${e.kind} ${e.succeeded.length}`));
+lister.on("navigate", () => { throw new Error("listener on purpose"); });
+await pane.go(`${fixture}/Alpha`);
+check(seen.includes(`navigate ${pane.side} ${fixture}/Alpha`), "navigate fires once the folder is shown");
+await pane.refresh();
+check(seen.filter(s => s.startsWith("navigate")).length === 1, "a refresh is not a navigation");
+await pane.up();
+seen.length = 0;
+pane.selectAll();
+await lister.wait(50);
+check(seen.filter(s => s.startsWith("selection")).length === 1 && seen.includes(`selection ${pane.side} ${pane.items.length}`),
+      "selectionChange fires once per change");
+await lister.fs.copy(`${fixture}/one.txt`, `${fixture}/Alpha`);
+check(seen.includes("copy 1"), "fileOperation reports a finished job");
+stopNavigate();
+seen.length = 0;
+await pane.go(`${fixture}/Beta`);
+check(!seen.some(s => s.startsWith("navigate")), "the function returned by on() removes the listener");
+let badEvent = false;
+try { lister.on("explode", () => {}); } catch (_) { badEvent = true; }
+check(badEvent, "an unknown event throws");
+await pane.go(fixture);
+
 if (failed) throw new Error("scripting checks failed");
 return "all scripting checks ran";

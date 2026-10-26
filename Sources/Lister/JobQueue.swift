@@ -3,6 +3,8 @@ import ListerCore
 
 extension Notification.Name {
     static let jobsChanged = Notification.Name("lister.jobsChanged")
+    /// A queued file job finished; `userInfo[JobQueue.reportKey]` is its `FileOperationReport`.
+    static let fileOperationFinished = Notification.Name("lister.fileOperationFinished")
 }
 
 final class CancelFlag: @unchecked Sendable {
@@ -79,6 +81,7 @@ final class Job {
 /// thread only.
 final class JobQueue {
     nonisolated(unsafe) static let shared = JobQueue()
+    static let reportKey = "report"
 
     private(set) var jobs: [Job] = []
     private let engine = FileOperations()
@@ -152,6 +155,9 @@ final class JobQueue {
                 guard let self else { return }
                 self.jobs.removeAll { $0 === job }
                 self.changed()
+                // Before the completion, so listeners hear of it before the caller resumes.
+                NotificationCenter.default.post(name: .fileOperationFinished, object: nil,
+                                                userInfo: [Self.reportKey: report])
                 job.completion(report)
                 self.startNext()
             }

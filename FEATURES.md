@@ -570,6 +570,22 @@ lister.opus("Set VIEW=Thumbnails")
   10 seconds.
 - `lister.opus("…")` runs any Opus command.
 
+Scripts can also react to what happens in Lister with `lister.on(event,
+listener)`. The events are `navigate` (a pane opened a different folder),
+`selectionChange`, `activate` (the other pane became the source) and
+`fileOperation` (a copy, move, trash or other file job finished). For
+example, a script in the Scripts folder could always sort Downloads by date:
+
+```js
+lister.on("navigate", e => {
+  if (e.path.endsWith("/Downloads")) e.pane.sort = { key: "modified", ascending: false }
+})
+```
+
+`lister.on` gives back a function that stops listening. Listeners in Scripts
+folder scripts stay active until you reload scripts; ones added in Run
+Function stop when you close it.
+
 A script that keeps the app busy for more than 10 seconds without pausing is
 stopped. See `docs/scripting.md` for the full reference.
 

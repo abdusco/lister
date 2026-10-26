@@ -85,6 +85,34 @@ enum ScriptPrelude {
   };
   const log = (...values) => native.log(values.map(format).join(" "));
 
+  const eventNames = ["navigate", "selectionChange", "activate", "fileOperation"];
+  const listeners = new Map(eventNames.map(name => [name, []]));
+  const syncListening = () => native.events(dispatch, eventNames.filter(name => listeners.get(name).length > 0));
+  const report = (name, error) => log(`${name} listener failed: ${format(error)}`);
+  function dispatch(name, payload) {
+    const event = Object.freeze(Object.assign({ type: name }, payload,
+      typeof payload.pane === "number" ? { pane: panes[payload.pane] } : {}));
+    for (const listener of listeners.get(name).slice()) {
+      try {
+        const result = listener(event);
+        if (result && typeof result.then === "function") result.then(null, error => report(name, error));
+      } catch (error) { report(name, error); }
+    }
+  }
+  const off = (name, listener) => {
+    const list = listeners.get(name);
+    if (!list) return;
+    const at = list.indexOf(listener);
+    if (at >= 0) { list.splice(at, 1); syncListening(); }
+  };
+  const on = (name, listener) => {
+    if (!listeners.has(name)) throw new TypeError(`unknown event ${name}; events are ${eventNames.join(", ")}`);
+    if (typeof listener !== "function") throw new TypeError("a listener must be a function");
+    listeners.get(name).push(listener);
+    syncListening();
+    return () => off(name, listener);
+  };
+
   const lister = Object.freeze({
     version: 1,
     get panes() { return panes; },
@@ -137,12 +165,14 @@ enum ScriptPrelude {
     // Read on request only, so printing `lister` never shows the environment.
     get env() { return Object.freeze(Object.assign({}, native.env)); },
     log,
+    on,
+    off,
     toast: (text, timeout) => lister.ui.toast(text, timeout),
     // What the console shows for `lister`: a summary, not every file and setting.
     toJSON() {
       return { version: 1, isDual: native.isDual(), activePane: panes[native.activeIndex()],
                otherPane: panes[1 - native.activeIndex()],
-               api: ["panes", "activePane", "otherPane", "fs", "ui", "commands", "opus", "wait", "env", "log", "toast"] };
+               api: ["panes", "activePane", "otherPane", "fs", "ui", "commands", "opus", "wait", "env", "log", "toast", "on", "off"] };
     },
   });
 

@@ -34,6 +34,19 @@ final class ScriptEngine {
     /// Called for `lister.commands.register`; scripts outside the library cannot register.
     var onRegister: ((ScriptCommandDefinition) -> Void)?
 
+    /// The prelude's event dispatcher, `(name, payload) => void`.
+    private var dispatcher: JSValue?
+    /// Event names with at least one listener; nothing is sent for the rest.
+    private var listening: Set<String> = []
+    /// Events being delivered, so a listener that causes the same event does not recurse.
+    private var emitting: Set<String> = []
+    private var selectionChanges: Set<Int> = []
+    private var observers: [NSObjectProtocol] = []
+
+    deinit {
+        observers.forEach(NotificationCenter.default.removeObserver)
+    }
+
     convenience init(controller: MainWindowController) {
         self.init { [weak controller] in controller }
     }
@@ -53,6 +66,61 @@ final class ScriptEngine {
         if let error = lastException {
             DebugLog.shared.error("Script", "prelude failed: \(error)")
         }
+        observeEvents()
+    }
+
+    // MARK: - Events
+
+    private func observeEvents() {
+        let center = NotificationCenter.default
+        func observe(_ name: Notification.Name, _ handler: @escaping (ScriptEngine, Notification) -> Void) {
+            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    handler(self, note)
+                }
+            })
+        }
+        observe(.paneDidShowFolder) { engine, note in
+            guard let pane = note.object as? PaneView, let index = engine.index(of: pane) else { return }
+            engine.emit("navigate", ["pane": index, "path": pane.directoryURL.path])
+        }
+        observe(.paneDidActivate) { engine, note in
+            guard let pane = note.object as? PaneView, let index = engine.index(of: pane) else { return }
+            engine.emit("activate", ["pane": index])
+        }
+        observe(.paneSelectionChanged) { engine, note in
+            guard engine.listening.contains("selectionChange") else { return }
+            guard let view = note.object as? NSView,
+                  let index = engine.actions?.panes.firstIndex(where: { view.isDescendant(of: $0.view) }) else { return }
+            // A table posts once per row while a selection is built; send one event.
+            let first = engine.selectionChanges.isEmpty
+            engine.selectionChanges.insert(index)
+            guard first else { return }
+            DispatchQueue.main.async { [weak engine] in
+                guard let engine else { return }
+                let changed = engine.selectionChanges.sorted()
+                engine.selectionChanges = []
+                for index in changed { engine.emit("selectionChange", ["pane": index]) }
+            }
+        }
+        observe(.fileOperationFinished) { engine, note in
+            guard let report = note.userInfo?[JobQueue.reportKey] as? FileOperationReport else { return }
+            var payload = Self.describe(report: report)
+            payload["kind"] = report.kind.rawValue
+            engine.emit("fileOperation", payload)
+        }
+    }
+
+    private func index(of pane: PaneView) -> Int? {
+        actions?.panes.firstIndex { $0 === pane }
+    }
+
+    private func emit(_ name: String, _ payload: [String: Any]) {
+        guard listening.contains(name), !emitting.contains(name), let dispatcher else { return }
+        emitting.insert(name)
+        defer { emitting.remove(name) }
+        dispatcher.call(withArguments: [name, payload])
     }
 
     // MARK: - Running
@@ -431,6 +499,11 @@ final class ScriptEngine {
             guard Interaction.confirm(alert) else { return nil }
             return field.stringValue
         } as @convention(block) (String, JSValue?) -> String?)
+
+        define("events", { [weak self] (dispatch: JSValue, names: [String]) in
+            self?.dispatcher = dispatch
+            self?.listening = Set(names)
+        } as @convention(block) (JSValue, [String]) -> Void)
 
         define("toast", { [weak self] (text: String, milliseconds: Double) -> Bool in
             guard let window = self?.controller?.window else { return false }

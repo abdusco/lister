@@ -102,7 +102,21 @@ lister.commands.register({ id, title, run })  // Scripts folder only; id: [A-Za-
 lister.wait(ms): Promise<void>
 lister.env: { [name]: string }      // the process environment; left out when `lister` is printed
 lister.log(...values) / console.log(...values)
+
+lister.on(event, listener): () => void   // returns a function that removes the listener
+lister.off(event, listener)
+// "navigate"        { pane, path }    a pane shows a different folder (not on refresh)
+// "selectionChange" { pane }          coalesced: once per change, not per row
+// "activate"        { pane }          a pane became the source
+// "fileOperation"   { kind, succeeded, skipped, failed, cancelled }   a queued job finished
 ```
+
+Events are delivered on the main thread for panes in the window the engine
+follows. An event a listener causes itself (selecting files from a
+`selectionChange` listener) is not delivered again to avoid loops. A listener
+that throws is logged and the others still run. Listeners in Scripts folder
+scripts live until the scripts are reloaded; listeners added in the console
+live until the Run Function sheet closes.
 
 `files` and `to` accept `FileItem`s, `Pane`s (for `to`) or path strings.
 File operations go through the job queue: progress, Undo and the conflict
