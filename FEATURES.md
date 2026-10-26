@@ -205,17 +205,22 @@ picks the mode:
 
 | Type | What happens | Example |
 | ---- | ------------ | ------- |
-| plain text | jumps to the first name containing it | `rep` jumps to `report.pdf` |
+| plain text | selects the first matching name, preferring names that start with it | `rep` jumps to `report.pdf` |
 | `:` | selects every name containing the text | `:.jpg` selects all JPEGs |
 | `:~` | selects everything that does *not* match | `:~.jpg` selects all but JPEGs |
 | `:=` | selects by expression | `:=ext == "txt"` selects text files |
 | `:~=` | selects what the expression does not match | `:~=ext == "txt"` |
 | `#` | selects rows by position | `#5-10`, `#1,3,7-9`, `#+10` (next ten), `#-5` (previous five) |
 
-Matches are previewed with a coloured edge until you press **Return**, so
-your old selection stays put if you change your mind. **Shift-Return** adds
-the matches to the selection and **Option-Shift-Return** removes them.
-**F3** and **Shift-F3** jump to the next and previous match.
+In plain-text Find mode only one file is ever selected: the other matches are
+highlighted, **Up Arrow** and **Down Arrow** move between them while you
+type, and **Return** or **Escape** closes the bar leaving the selection on
+the match. **F3** and **Shift-F3** jump to the next and previous match.
+
+In the selecting modes, matches are previewed with a coloured edge until you
+press **Return**, so your old selection stays put if you change your mind.
+**Shift-Return** adds the matches to the selection and
+**Option-Shift-Return** removes them.
 
 ### Quick filter
 Filter the current pane to names that match what you type
@@ -334,8 +339,8 @@ without asking. Every choice can be undone with **Cmd-Z**.
 
 ### Cut and paste
 Cut files with **Cmd-X** (they dim until pasted) and paste them elsewhere to
-move them. Right-click a folder and choose **Paste Into Folder** to paste into
-it without opening it.
+move them. The pasted files are selected once they arrive. Right-click a
+folder and choose **Paste Into Folder** to paste into it without opening it.
 
 ### Inline rename
 Rename in place. Press F2 to cycle between the name, extension and whole name,

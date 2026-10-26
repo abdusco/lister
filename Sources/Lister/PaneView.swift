@@ -29,6 +29,7 @@ final class PaneView: NSViewController {
     private var inlineRenameActive = false
     private var findSnapshot: Set<URL> = []
     private var lastFind = ""
+    private var findMovedSelection = false
     private var findMatches: [Int] = []
     /// Rows the find bar would select. They are previewed with a left edge
     /// until Return commits them, so the real selection is never lost while
@@ -359,6 +360,7 @@ final class PaneView: NSViewController {
             self?.endFind(keepingSelection: true, modifiers: modifiers)
         }
         findBar.onCancel = { [weak self] in self?.endFind(keepingSelection: false) }
+        findBar.onStep = { [weak self] forward in self?.findNext(forward: forward) }
 
         paneDropFeedback.translatesAutoresizingMaskIntoConstraints = false
         contentHost.addSubview(paneDropFeedback)
@@ -1769,12 +1771,22 @@ final class PaneView: NSViewController {
         let items = allItems
         let names = items.map(\.name)
         let (mode, body) = FindAsYouType.parse(text)
+        if mode != .find && findMovedSelection {
+            selectRows(IndexSet(items.indices.filter { findSnapshot.contains(items[$0].url) }))
+            findMovedSelection = false
+        }
         switch mode {
         case .find:
             lastFind = text
             findMatches = FindAsYouType.find(names, text: text)
             previewRows = IndexSet(findMatches)
             findBar.setHint(text.isEmpty ? "" : "\(findMatches.count) match\(findMatches.count == 1 ? "" : "es")")
+            // Like Opus, Find moves the selection to a single match; the
+            // other matches are only highlighted.
+            if let first = FindAsYouType.firstMatch(names, matches: findMatches, text: text) {
+                selectRows(IndexSet(integer: first))
+                findMovedSelection = true
+            }
         case .select:
             previewRows = FindAsYouType.select(names, body: body)
             findBar.setHint(body.isEmpty ? "type a name or pattern" : "\(previewRows.count) selected")
@@ -1830,7 +1842,11 @@ final class PaneView: NSViewController {
     private func endFind(keepingSelection keep: Bool, modifiers: NSEvent.ModifierFlags = []) {
         findBar.hide()
         setFindBarSpace(false)
-        if keep {
+        let wasFinding = FindAsYouType.parse(findBar.text).mode == .find
+        if wasFinding {
+            // Find has already put the selection on the match; Return and
+            // Escape both leave it there, as in Opus.
+        } else if keep {
             let items = allItems
             let preview = IndexSet(previewRows.filter { $0 < items.count })
             let selected = Set(selectedItems.map(\.url))
@@ -1847,6 +1863,7 @@ final class PaneView: NSViewController {
         }
         clearPreview()
         findSnapshot = []
+        findMovedSelection = false
         focusContent()
         resumeDeferredExternalRefresh()
     }
@@ -2487,11 +2504,8 @@ final class PaneView: NSViewController {
             urls = urls.filter { !target.starts(with: $0.resolvingSymlinksInPath().standardizedFileURL.pathComponents) }
         }
         guard !urls.isEmpty else { return }
-        if folder == nil {
-            pendingSelection = Set(urls.map { currentURL.appendingPathComponent($0.lastPathComponent) })
-        }
         runOperation(FileOperationRequest(kind: move ? .move : .copy, sources: urls, destination: destination,
-                                          policy: .stop))
+                                          policy: .stop), selectResults: folder == nil)
         if move { FileClipboard.clearCut() }
     }
 
@@ -2798,7 +2812,7 @@ final class PaneView: NSViewController {
     /// Wraps conflicts: on a blocked item we ask once and re-run with the chosen
     /// policy, which keeps the engine free of UI concerns.
     func runOperation(_ request: FileOperationRequest, retryOnConflict: Bool = true,
-                      completion: (() -> Void)? = nil) {
+                      selectResults: Bool = false, completion: (() -> Void)? = nil) {
         let isTransfer = request.kind == .copy || request.kind == .move
         var request = request
         if isTransfer, request.policy == .stop {
@@ -2823,12 +2837,19 @@ final class PaneView: NSViewController {
                     if let policy {
                         var retry = request
                         retry.policy = policy
-                        self.runOperation(retry, retryOnConflict: policy != .stop, completion: completion)
+                        self.runOperation(retry, retryOnConflict: policy != .stop, selectResults: selectResults,
+                                          completion: completion)
                         return
                     }
                 }
             }
 
+            // Selected from the report rather than up front: a watcher reload
+            // during the job would spend a selection set before the files
+            // arrived, and "keep both" can give them new names.
+            if selectResults, !report.succeeded.isEmpty {
+                self.pendingSelection = Set(report.succeeded)
+            }
             self.reload()
             self.otherPaneProvider?()?.reload()
 

@@ -134,6 +134,13 @@ public enum FindAsYouType {
         }
     }
 
+    /// The match Find mode jumps to as you type: the first name that starts
+    /// with `text`, otherwise the first that contains it.
+    public static func firstMatch(_ names: [String], matches: [Int], text: String) -> Int? {
+        let needle = FileFilter.fold(text)
+        return matches.first { FileFilter.fold(names[$0]).hasPrefix(needle) } ?? matches.first
+    }
+
     /// The match to move to: `forward` from `current` for F3, backwards for
     /// Shift-F3, wrapping round the ends. With no `current`, the first match.
     public static func step(_ matches: [Int], from current: Int?, forward: Bool) -> Int? {

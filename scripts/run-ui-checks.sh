@@ -512,6 +512,10 @@ check "zoom names" $'ok\tzooming in makes names larger'
 check "zoom out" $'ok\tzoom out steps back'
 check "zoom reset" $'ok\tactual size restores the standard rows'
 
+output="$("$BIN" --verify-paste-selection --settle 0.3 2>/dev/null)"
+echo "$output"
+check "paste selects pasted files" $'ok\tpaste selection: the pasted files are selected'
+
 formatfix="$(mktemp -d)"
 mkdir -p "$formatfix/Saved/Deep" "$formatfix/Other" "$formatfix/Plain"
 output="$("$BIN" --function "Go $formatfix" --verify-folder-format --settle 0.6 2>/dev/null)"
@@ -848,8 +852,10 @@ check "tilde inverts" $'ok\ta tilde previews what does not match and keeps the o
 check "escape restores" $'ok\tEscape leaves the earlier selection untouched'
 check "range mode" $'ok\trange mode previews by index'
 check "range applies" $'ok\trange mode applies the previewed rows'
-check "find mode" $'ok\ttyping a letter previews the first match'
-check "find applies" $'ok\tReturn selects the match'
+check "find mode" $'ok\tFind selects one match and only highlights the others'
+check "find moves" $'ok\ttyping moves the selection to the first match'
+check "find applies" $'ok\tReturn leaves the selection on the match'
+check "find escape" $'ok\tEscape in Find mode also leaves the selection on the match'
 check "shift adds" $'ok\tShift-Return adds the preview to the selection'
 check "option-shift removes" $'ok\tOption-Shift-Return removes the preview from the selection'
 check "fayt expression" $'ok\tcolon-equals previews an expression\'s matches'

@@ -74,6 +74,7 @@ enum SelfTest {
         case verifyQuickLook
         case verifyScrollAnchor
         case verifySortRefresh
+        case verifyPasteSelection
         case verifyFind
         case verifyNavigation
         case verifyFindFiles
@@ -271,6 +272,9 @@ enum SelfTest {
                 options.steps.append(.verifyScrollAnchor)
             case "--verify-sort-refresh":
                 options.steps.append(.verifySortRefresh)
+            case "--verify-paste-selection":
+                options.steps.append(.verifyPasteSelection)
+                requested = true
             case "--verify-flat-view":
                 options.steps.append(.verifyFlatView)
             case "--verify-friendly-dates":
@@ -423,6 +427,8 @@ enum SelfTest {
                 verifyScrollAnchor(controller)
             case .verifySortRefresh:
                 verifySortRefresh(controller)
+            case .verifyPasteSelection:
+                verifyPasteSelection(controller)
             case .verifyFlatView:
                 verifyFlatView(controller)
             case .verifyFriendlyDates:
@@ -1744,13 +1750,23 @@ enum SelfTest {
         check(selected().count == 2, "range mode applies the previewed rows")
 
         pane.deselectAll()
+        pane.selectMatching("one", action: .select)
         pane.beginFind(initial: "t")
+        pane.typeIntoFindBar("t")
+        settle()
+        check(selected().count == 1 && pane.previewedRowCount > 1,
+              "Find selects one match and only highlights the others")
         pane.typeIntoFindBar("tw")
         settle()
-        check(selected().isEmpty && pane.previewedRowCount == 1,
-              "typing a letter previews the first match")
-        pane.commitFind()
-        check(selected() == ["two.txt"], "Return selects the match")
+        check(selected() == ["two.txt"] && pane.previewedRowCount == 1,
+              "typing moves the selection to the first match")
+        pane.commitFind(modifiers: .shift)
+        check(selected() == ["two.txt"], "Return leaves the selection on the match")
+        pane.beginFind(initial: "o")
+        pane.typeIntoFindBar("one")
+        settle()
+        pane.cancelFind()
+        check(selected() == ["one.txt"], "Escape in Find mode also leaves the selection on the match")
 
         pane.deselectAll()
         pane.selectMatching("two", action: .select)
@@ -1914,6 +1930,35 @@ enum SelfTest {
         print("rows\t\(pane.detailsDisplayedNames.joined(separator: " "))")
         check(pane.detailsDisplayedNames == byName(), "sort refresh: new folders land in name order")
         if failed { exit(1) }
+    }
+
+    /// Pasting cut files into another folder selects the pasted files, not
+    /// whatever was selected there before.
+    private static func verifyPasteSelection(_ controller: MainWindowController) {
+        let pane = controller.activePaneRef
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("lister-paste-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: root) }
+        let source = root.appendingPathComponent("Source")
+        let target = root.appendingPathComponent("Target")
+        for folder in [source, target] { try? fm.createDirectory(at: folder, withIntermediateDirectories: true) }
+        for name in ["one.txt", "two.txt"] { fm.createFile(atPath: source.appendingPathComponent(name).path, contents: Data()) }
+        fm.createFile(atPath: target.appendingPathComponent("already.txt").path, contents: Data())
+        func settle(_ seconds: TimeInterval) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)) }
+        func selected() -> [String] { pane.selectedItems.map(\.name).sorted() }
+
+        pane.navigate(to: source)
+        settle(0.6)
+        pane.selectRows(IndexSet(pane.allItems.indices))
+        pane.perform(.cut, on: nil)
+        pane.navigate(to: target)
+        settle(0.6)
+        if let index = pane.allItems.firstIndex(where: { $0.name == "already.txt" }) { pane.selectRows(IndexSet(integer: index)) }
+        pane.perform(.paste, on: nil)
+        settle(1.5)
+        let ok = selected() == ["one.txt", "two.txt"]
+        print("\(ok ? "ok" : "FAIL")\tpaste selection: the pasted files are selected (\(selected().joined(separator: ", ")))")
+        if !ok { exit(1) }
     }
 
     private static func verifyFlatView(_ controller: MainWindowController) {

@@ -16,6 +16,8 @@ final class FindBar: NSView, NSTextFieldDelegate {
     var onChange: ((String) -> Void)?
     var onCommit: ((NSEvent.ModifierFlags) -> Void)?
     var onCancel: (() -> Void)?
+    /// Find mode's Up and Down arrows: previous or next match.
+    var onStep: ((Bool) -> Void)?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -195,6 +197,12 @@ final class FindBar: NSView, NSTextFieldDelegate {
             return true
         case #selector(NSResponder.cancelOperation(_:)):
             onCancel?()
+            return true
+        case #selector(NSResponder.moveUp(_:)) where mode == .find:
+            onStep?(false)
+            return true
+        case #selector(NSResponder.moveDown(_:)) where mode == .find:
+            onStep?(true)
             return true
         default:
             return false

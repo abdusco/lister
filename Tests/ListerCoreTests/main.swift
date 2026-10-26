@@ -936,6 +936,8 @@ do {
     checkEqual(FindAsYouType.step([0, 1, 3], from: 3, forward: true), 0, "fayt find: F3 wraps")
     checkEqual(FindAsYouType.step([0, 1, 3], from: 0, forward: false), 3, "fayt find: Shift-F3 wraps back")
     checkEqual(FindAsYouType.step([], from: 0, forward: true), nil, "fayt find: no matches, nowhere to go")
+    checkEqual(FindAsYouType.firstMatch(["a two", "two", "tw"], matches: [0, 1, 2], text: "tw"), 1, "fayt find: a name starting with the text comes first")
+    checkEqual(FindAsYouType.firstMatch(["a two", "b two"], matches: [0, 1], text: "tw"), 0, "fayt find: otherwise the first containing it")
 }
 
 // MARK: - Find Files

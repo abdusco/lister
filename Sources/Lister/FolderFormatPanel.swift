@@ -202,18 +202,30 @@ final class FolderFormatPanel: NSWindowController {
             control.action = action
         }
 
-        let grid = NSGridView(views: [
-            [label("View:"), viewPopup],
-            [label("Sort by:"), sortPopup],
-            [label("Order:"), orderPopup],
-            [label("Group by:"), groupPopup],
-            [NSGridCell.emptyContentView, foldersGroup],
-        ])
-        grid.rowSpacing = 8
-        grid.columnSpacing = 8
-        grid.column(at: 0).xPlacement = .trailing
-        grid.rowAlignment = .firstBaseline
-        grid.setContentHuggingPriority(.required, for: .vertical)
+        // Plain stacked rows: a first-baseline NSGridView let the pop-ups
+        // overlap the path and each other.
+        let titles = ["View:", "Sort by:", "Order:", "Group by:"].map(label)
+        let popups = [viewPopup, sortPopup, orderPopup, groupPopup]
+        var rows: [NSView] = zip(titles, popups).map { title, popup in
+            let row = NSStackView(views: [title, popup])
+            row.orientation = .horizontal
+            row.alignment = .centerY
+            row.spacing = 8
+            return row
+        }
+        let indent = NSView()
+        indent.translatesAutoresizingMaskIntoConstraints = false
+        let checkRow = NSStackView(views: [indent, foldersGroup])
+        checkRow.orientation = .horizontal
+        checkRow.spacing = 8
+        rows.append(checkRow)
+        let grid = NSStackView(views: rows)
+        grid.orientation = .vertical
+        grid.alignment = .leading
+        grid.spacing = 10
+        for title in titles.dropFirst().map({ $0 as NSView }) + [indent] {
+            title.widthAnchor.constraint(equalTo: titles[0].widthAnchor).isActive = true
+        }
 
         let columns = NSStackView()
         columns.orientation = .vertical
