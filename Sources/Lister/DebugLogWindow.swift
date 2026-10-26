@@ -22,7 +22,7 @@ private final class DebugLogTableView: NSTableView {
 
 /// Window → Debug Log: recent problems and events, such as failed server
 /// connections and commands that did nothing, with filters and copying.
-final class DebugLogWindow: NSWindowController, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate {
+final class DebugLogWindow: NSWindowController, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate, NSSplitViewDelegate {
     static let shared = DebugLogWindow()
 
     static func present() { shared.show() }
@@ -36,6 +36,7 @@ final class DebugLogWindow: NSWindowController, NSTableViewDataSource, NSTableVi
     private let tableScroll = NSScrollView()
     private let detail = NSTextView()
     private var observer: NSObjectProtocol?
+    private var split: NSSplitView?
     private var reloadPending = false
     private var positioned = false
 
@@ -74,6 +75,10 @@ final class DebugLogWindow: NSWindowController, NSTableViewDataSource, NSTableVi
             }
             if !NSScreen.screens.contains(where: { $0.visibleFrame.intersects(window.frame) }) { window.center() }
             positioned = true
+            if let split {
+                window.contentView?.layoutSubtreeIfNeeded()
+                split.setPosition(max(split.bounds.height - 140, split.bounds.height * 0.6), ofDividerAt: 0)
+            }
             scrollToEnd()
         }
         showWindow(nil)
@@ -115,6 +120,8 @@ final class DebugLogWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         let clear = NSButton(title: "Clear", target: self, action: #selector(clearLog))
         let bar = NSStackView(views: [levelPopup, categoryPopup, searchField, countLabel, copy, clear])
         bar.spacing = 8
+        // The list, not the filter bar, takes any spare height.
+        bar.setHuggingPriority(.required, for: .vertical)
         searchField.setContentHuggingPriority(.defaultLow, for: .horizontal)
         searchField.widthAnchor.constraint(greaterThanOrEqualToConstant: 160).isActive = true
 
@@ -152,6 +159,7 @@ final class DebugLogWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         let split = NSSplitView()
         split.isVertical = false
         split.dividerStyle = .thin
+        split.delegate = self
         split.addArrangedSubview(tableScroll)
         split.addArrangedSubview(detailScroll)
         split.setHoldingPriority(.defaultLow, forSubviewAt: 0)
@@ -169,11 +177,8 @@ final class DebugLogWindow: NSWindowController, NSTableViewDataSource, NSTableVi
             split.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             split.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             split.bottomAnchor.constraint(equalTo: content.bottomAnchor),
-            detailScroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 60),
-            tableScroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 120),
         ])
-        content.layoutSubtreeIfNeeded()
-        split.setPosition(content.bounds.height - 150, ofDividerAt: 0)
+        self.split = split
 
         window?.autorecalculatesKeyViewLoop = false
         FormKeyLoop.install(in: content, order: [searchField, levelPopup, categoryPopup, copy, clear, table, detail])
@@ -281,6 +286,18 @@ final class DebugLogWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         table.selectRowIndexes(rows, byExtendingSelection: false)
     }
 
+    /// Test access: whether the filter bar sits at the top with the list
+    /// directly beneath it and the details pane below that.
+    var layoutIsSound: Bool {
+        guard let content = window?.contentView, let split, split.subviews.count == 2 else { return false }
+        content.layoutSubtreeIfNeeded()
+        let bar = searchField.convert(searchField.bounds, to: content)
+        let list = split.subviews[0].convert(split.subviews[0].bounds, to: content)
+        let details = split.subviews[1].convert(split.subviews[1].bounds, to: content)
+        return content.bounds.maxY - bar.maxY < 20 && bar.minY - list.maxY < 20 && list.height >= 100
+            && details.height >= 50 && details.maxY <= list.minY + 2
+    }
+
     private func updateDetail() {
         let entries = selectedEntries
         detail.string = entries.isEmpty ? "" : entries.map(\.text).joined(separator: "\n\n")
@@ -288,6 +305,19 @@ final class DebugLogWindow: NSWindowController, NSTableViewDataSource, NSTableVi
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) { updateDetail() }
+
+    // MARK: Split
+
+    // Minimum pane heights live here rather than in constraints: the split
+    // view sizes its panes by frame, and height constraints on them conflict
+    // with that and break the window's other constraints.
+    func splitView(_ splitView: NSSplitView, constrainMinCoordinate proposedMinimumPosition: CGFloat, ofSubviewAt dividerIndex: Int) -> CGFloat {
+        max(proposedMinimumPosition, 120)
+    }
+
+    func splitView(_ splitView: NSSplitView, constrainMaxCoordinate proposedMaximumPosition: CGFloat, ofSubviewAt dividerIndex: Int) -> CGFloat {
+        min(proposedMaximumPosition, splitView.bounds.height - 60)
+    }
 
     // MARK: Table
 

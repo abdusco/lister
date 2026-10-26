@@ -37,6 +37,7 @@ extension SelfTest {
         let window = DebugLogWindow.shared
         window.window?.setFrameOrigin(NSPoint(x: -10_000, y: -10_000))
         check(window.window?.isVisible == true, "the palette command opens the window")
+        check(window.layoutIsSound, "the filter bar is at the top, the list below it, details at the bottom")
         window.minimumLevel = .debug
         window.category = nil
         window.searchText = ""
