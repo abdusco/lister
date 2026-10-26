@@ -324,7 +324,13 @@ extension MainWindowController: FileCommandActions {
     @objc func focusFilter(_ sender: Any?) { activePaneRef.focusFilter() }
     @objc func filterSelection(_ sender: Any?) { activePaneRef.toggleFilterSelection() }
     @objc func findFiles(_ sender: Any?) {
-        findPanel?.present(location: activePaneRef.currentURL)
+        guard let findPanel else { return }
+        if findPanel.isHidden {
+            findPanel.present(location: activePaneRef.currentURL)
+        } else {
+            findPanel.close()
+            activePaneRef.focusContent()
+        }
     }
     @objc func synchronize(_ sender: Any?) {
         syncPanel?.present()

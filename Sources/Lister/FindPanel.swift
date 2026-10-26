@@ -186,9 +186,7 @@ final class FindPanelController: NSView {
         for view in [common, buttons] { view.trailingAnchor.constraint(equalTo: right.trailingAnchor).isActive = true }
 
         // Title bar: tool name on the left, shrink and close on the right.
-        let title = NSPopUpButton()
-        title.addItem(withTitle: "Find Files")
-        title.isBordered = false
+        let title = NSTextField(labelWithString: "Find Files")
         title.font = .systemFont(ofSize: 12, weight: .semibold)
         shrinkButton.isBordered = false
         shrinkButton.target = self

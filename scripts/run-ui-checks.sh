@@ -827,6 +827,8 @@ check "format lock" $'ok\tthe format lock stops the format changing on navigatio
 output="$("$BIN" --function "Go $fixture" --verify-find-files --settle 0.6 2>/dev/null)"
 echo "$output"
 check "find files opens its panel" $'ok\tFind Files opens its panel'
+check "find files toggles closed" $'ok\tFind Files again closes its panel'
+check "find files reopens" $'ok\tFind Files a third time reopens it'
 check "find inputs share a margin" $'ok\tinputs run to the same right margin'
 check "find inputs stay anchored" $'ok\tinputs stay anchored when the window is resized'
 check "find panel docked" $'ok\tthe panel is docked below the panes, full width'

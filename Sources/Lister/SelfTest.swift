@@ -1614,6 +1614,10 @@ enum SelfTest {
         controller.findFiles(nil)
         guard let panel = controller.findPanel else { print("FAIL\tFind Files opens its panel"); exit(1) }
         check(!panel.isHidden, "Find Files opens its panel")
+        controller.findFiles(nil)
+        check(panel.isHidden, "Find Files again closes its panel")
+        controller.findFiles(nil)
+        check(!panel.isHidden, "Find Files a third time reopens it")
         controller.window?.contentView?.layoutSubtreeIfNeeded()
         let panelBox = panel.convert(panel.bounds, to: nil)
         let paneBox = pane.view.convert(pane.view.bounds, to: nil)

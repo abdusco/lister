@@ -252,8 +252,7 @@ default), or add them to the current selection.
 ### Find Files
 Search a folder and its sub-folders by name, wildcard, regular expression,
 text inside files, kind, date and size. Results open in their own list and can
-be refined.
-
+be refined. Press Cmd-F to open the Find panel and Cmd-F again to close it.
 Turn on **Use Spotlight index** to search with macOS's Spotlight index instead
 of reading every folder. It's nearly instant, even for a whole drive (enter `/`
 in **Find in**), and its text search also looks inside documents like PDFs.
