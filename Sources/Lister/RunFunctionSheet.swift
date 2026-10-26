@@ -32,7 +32,12 @@ final class RunFunctionSheet: NSViewController {
 
     private weak var controller: MainWindowController?
     private let textView = FunctionTextView()
-    private let statusLabel = NSTextField(labelWithString: "")
+    private let outputScroll = NSScrollView()
+    private let output = NSTextView()
+    /// The most a single result adds to the transcript, and the most the
+    /// transcript keeps; huge values are cut rather than laid out in full.
+    static let maxEntryLength = 20_000
+    static let maxTranscriptLength = 200_000
     private let caption = NSTextField(labelWithString: "")
     private let hint = NSTextField(labelWithString: "")
     private let language = NSSegmentedControl(labels: ["JavaScript", "Opus"], trackingMode: .selectOne,
@@ -58,7 +63,9 @@ final class RunFunctionSheet: NSViewController {
         let palette = RunFunctionSheet(controller: controller)
         let sheet = NSWindow(contentViewController: palette)
         sheet.title = "Run Function"
-        sheet.styleMask = [.titled]
+        sheet.styleMask = [.titled, .resizable]
+        sheet.contentMinSize = NSSize(width: 480, height: 320)
+        sheet.setContentSize(NSSize(width: 640, height: 440))
         sheet.autorecalculatesKeyViewLoop = false
         parent.beginSheet(sheet)
     }
@@ -66,7 +73,7 @@ final class RunFunctionSheet: NSViewController {
     // MARK: - View
 
     override func loadView() {
-        let root = NSView(frame: NSRect(x: 0, y: 0, width: 560, height: 340))
+        let root = NSView(frame: NSRect(x: 0, y: 0, width: 640, height: 440))
 
         caption.font = .systemFont(ofSize: 11)
         caption.textColor = .secondaryLabelColor
@@ -86,53 +93,86 @@ final class RunFunctionSheet: NSViewController {
         textView.string = ""
         textView.onRun = { [weak self] in self?.runFunction() }
 
-        let scroll = NSScrollView()
-        scroll.hasVerticalScroller = true
-        scroll.borderType = .bezelBorder
-        scroll.documentView = textView
+        let input = NSScrollView()
+        input.hasVerticalScroller = true
+        input.borderType = .bezelBorder
+        input.documentView = textView
+        textView.minSize = NSSize(width: 0, height: 0)
+        textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        textView.isVerticallyResizable = true
+        textView.isHorizontallyResizable = false
+        textView.autoresizingMask = [.width]
+        textView.textContainer?.widthTracksTextView = true
 
         hint.font = .monospacedSystemFont(ofSize: 10, weight: .regular)
         hint.textColor = .tertiaryLabelColor
         hint.maximumNumberOfLines = 4
+        hint.lineBreakMode = .byTruncatingTail
+        hint.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         updateLanguage()
 
-        statusLabel.font = .systemFont(ofSize: 11)
-        statusLabel.textColor = .secondaryLabelColor
-        statusLabel.lineBreakMode = .byTruncatingTail
-        statusLabel.stringValue = " "
-        statusLabel.maximumNumberOfLines = 3
+        // Results go into a scrolling transcript, never into a label: a label
+        // sizes itself to its text, and one long result would stretch the sheet.
+        output.isEditable = false
+        output.isSelectable = true
+        output.isRichText = false
+        output.minSize = NSSize(width: 0, height: 0)
+        output.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        output.isVerticallyResizable = true
+        output.isHorizontallyResizable = false
+        output.autoresizingMask = [.width]
+        output.textContainer?.widthTracksTextView = true
+        output.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
+        output.textContainerInset = NSSize(width: 4, height: 6)
+        output.setAccessibilityLabel("Output")
+        outputScroll.documentView = output
+        outputScroll.hasVerticalScroller = true
+        outputScroll.borderType = .bezelBorder
+
+        let split = NSSplitView()
+        split.isVertical = false
+        split.dividerStyle = .thin
+        split.addArrangedSubview(input)
+        split.addArrangedSubview(outputScroll)
+        split.setHoldingPriority(.defaultLow + 1, forSubviewAt: 0)
 
         let runButton = NSButton(title: "Run", target: self, action: #selector(runFunction))
         runButton.keyEquivalent = "\r"
+        let clearButton = NSButton(title: "Clear", target: self, action: #selector(clearOutput))
         let closeButton = NSButton(title: "Done", target: self, action: #selector(close))
         closeButton.keyEquivalent = "\u{1b}"
 
-        let buttons = NSStackView(views: [statusLabel, NSView(), closeButton, runButton])
+        let buttons = NSStackView(views: [clearButton, NSView(), closeButton, runButton])
         buttons.orientation = .horizontal
         buttons.spacing = 8
-        statusLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
-        let stack = NSStackView(views: [header, scroll, hint, buttons])
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 8
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        root.addSubview(stack)
-
+        // The rows keep their natural height; their spacer views would otherwise let them stretch.
+        for row in [header, buttons] {
+            row.setHuggingPriority(.required, for: .vertical)
+        }
+        let rows: [NSView] = [header, split, hint, buttons]
+        for row in rows {
+            row.translatesAutoresizingMaskIntoConstraints = false
+            root.addSubview(row)
+            NSLayoutConstraint.activate([
+                row.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 16),
+                row.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -16),
+            ])
+        }
+        // The split view takes whatever height the fixed rows leave.
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 16),
-            stack.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -16),
-            stack.topAnchor.constraint(equalTo: root.topAnchor, constant: 16),
-            stack.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -16),
-            scroll.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            header.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 120),
-            buttons.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            header.topAnchor.constraint(equalTo: root.topAnchor, constant: 16),
+            split.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 8),
+            hint.topAnchor.constraint(equalTo: split.bottomAnchor, constant: 8),
+            buttons.topAnchor.constraint(equalTo: hint.bottomAnchor, constant: 8),
+            buttons.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -16),
+            split.heightAnchor.constraint(greaterThanOrEqualToConstant: 160),
         ])
 
         view = root
-        FormKeyLoop.install(in: root, order: [textView, language, closeButton, runButton])
+        FormKeyLoop.install(in: root, order: [textView, language, output, clearButton, closeButton, runButton])
         preferredContentSize = root.frame.size
+        DispatchQueue.main.async { split.setPosition(max(70, split.bounds.height * 0.35), ofDividerAt: 0) }
     }
 
     override func viewDidAppear() {
@@ -182,18 +222,51 @@ final class RunFunctionSheet: NSViewController {
             DebugLog.shared.log(.warning, "Script", "\(text.replacingOccurrences(of: "\n", with: " ")) → \(error)")
         }
         let lines = logLines + [outcome.error.map { "Error: \($0)" } ?? outcome.value.map { "→ \($0)" } ?? "Done"]
-        return (lines.suffix(3).joined(separator: "\n"), outcome.error == nil)
+        return (lines.joined(separator: "\n"), outcome.error == nil)
+    }
+
+    /// Text the transcript shows: everything so far, for tests.
+    var transcript: String { output.string }
+
+    private func append(_ input: String, _ result: (summary: String, succeeded: Bool)) {
+        var summary = result.summary
+        if summary.count > Self.maxEntryLength {
+            let extra = summary.count - Self.maxEntryLength
+            summary = String(summary.prefix(Self.maxEntryLength)) + "… (\(extra) more characters)"
+        }
+        let font = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
+        let entry = NSMutableAttributedString()
+        if !output.string.isEmpty { entry.append(NSAttributedString(string: "\n")) }
+        entry.append(NSAttributedString(string: "> " + input.replacingOccurrences(of: "\n", with: "\n  ") + "\n",
+                                        attributes: [.font: font, .foregroundColor: NSColor.secondaryLabelColor]))
+        entry.append(NSAttributedString(string: summary + "\n",
+                                        attributes: [.font: font, .foregroundColor: result.succeeded ? NSColor.labelColor : NSColor.systemOrange]))
+        guard let storage = output.textStorage else { return }
+        storage.append(entry)
+        if storage.length > Self.maxTranscriptLength {
+            storage.deleteCharacters(in: NSRange(location: 0, length: storage.length - Self.maxTranscriptLength))
+        }
+        output.scrollToEndOfDocument(nil)
+    }
+
+    @objc private func clearOutput() {
+        output.string = ""
+    }
+
+    /// Test hook: types text into the input and presses Run.
+    func submit(_ text: String) {
+        textView.string = text
+        runFunction()
     }
 
     @objc private func runFunction() {
         let text = textView.string
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            statusLabel.stringValue = usesOpus ? "Type a command first." : "Type some JavaScript first."
+            NSSound.beep()
             return
         }
         let result = run(text)
-        statusLabel.stringValue = result.summary
-        statusLabel.textColor = result.succeeded ? .secondaryLabelColor : .systemOrange
+        append(text, result)
 
         // Clear on success so the sheet is ready for the next command, but keep
         // the text when nothing ran, so a skipped or unimplemented function can

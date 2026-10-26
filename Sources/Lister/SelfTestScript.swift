@@ -47,6 +47,28 @@ extension SelfTest {
         let opus = RunFunctionSheet(controller: controller)
         _ = opus.view
         check(opus.run("Select ALL").summary.hasPrefix("Select"), "the Opus mode still runs Opus commands")
+
+        Preferences.shared.runFunctionUsesOpus = false
+        RunFunctionSheet.present(for: controller)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
+        if let window = controller.window?.attachedSheet, let shown = window.contentViewController as? RunFunctionSheet {
+            check(window.styleMask.contains(.resizable), "the sheet can be resized")
+            let before = window.frame.size
+            shown.submit("'x'.repeat(100000)")
+            shown.submit("lister")
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
+            check(window.frame.size == before && before.width <= 800,
+                  "long results scroll instead of growing the sheet (\(Int(window.frame.width))×\(Int(window.frame.height)))")
+            check(shown.transcript.contains("more characters") && shown.transcript.contains("> lister"),
+                  "the transcript keeps each run and cuts huge results")
+            check(shown.transcript.contains("\"activePane\"") && !shown.transcript.contains("\"PATH\""),
+                  "printing lister shows a summary, not the environment")
+            window.setContentSize(NSSize(width: 900, height: 600))
+            check(window.frame.width > before.width, "a larger size sticks")
+            controller.window?.endSheet(window)
+        } else {
+            check(false, "the sheet opens")
+        }
         if failed { exit(1) }
     }
 

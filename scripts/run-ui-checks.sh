@@ -365,6 +365,10 @@ check "console await" $'ok\tconsole: top-level await works'
 check "console promise" $'ok\tconsole: a returned promise is awaited'
 check "console errors" $'ok\tconsole: errors are reported'
 check "console opus" $'ok\tconsole: the Opus mode still runs Opus commands'
+check "console resizable" $'ok\tconsole: the sheet can be resized'
+check "console long output" $'ok\tconsole: long results scroll instead of growing the sheet'
+check "console transcript" $'ok\tconsole: the transcript keeps each run and cuts huge results'
+check "console lister summary" $'ok\tconsole: printing lister shows a summary, not the environment'
 
 output="$("$BIN" --verify-script-commands --settle 0.3 2>/dev/null)"
 echo "$output"

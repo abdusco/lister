@@ -42,6 +42,11 @@ enum ScriptPrelude {
     refresh() { native.step(this.index, "refresh"); return this.loaded(); }
     loaded() { return native.whenLoaded(this.index).then(() => this); }
     toString() { return `[Pane ${this.side} ${this.path}]`; }
+    toJSON() {
+      return { side: this.side, path: this.path, isActive: this.isActive, view: this.view,
+               filter: this.filter, items: native.items(this.index, false).length,
+               selected: native.items(this.index, true).length };
+    }
   }
 
   const panes = Object.freeze([new Pane(0), new Pane(1)]);
@@ -88,8 +93,15 @@ enum ScriptPrelude {
       },
     }),
     wait: milliseconds => native.wait(Number(milliseconds) || 0),
-    env: Object.freeze(Object.assign({}, native.env)),
+    // Read on request only, so printing `lister` never shows the environment.
+    get env() { return Object.freeze(Object.assign({}, native.env)); },
     log,
+    // What the console shows for `lister`: a summary, not every file and setting.
+    toJSON() {
+      return { version: 1, isDual: native.isDual(), activePane: panes[native.activeIndex()],
+               otherPane: panes[1 - native.activeIndex()],
+               api: ["panes", "activePane", "otherPane", "fs", "ui", "commands", "opus", "wait", "env", "log"] };
+    },
   });
 
   Object.defineProperty(globalThis, "lister", { value: lister, enumerable: true });

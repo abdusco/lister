@@ -69,7 +69,7 @@ lister.ui.clipboard: string         // read/write
 lister.opus(text): string           // runs Opus commands, returns the report summary
 lister.commands.register({ id, title, run })  // Scripts folder only; id: [A-Za-z0-9._-]+
 lister.wait(ms): Promise<void>
-lister.env: { [name]: string }      // the process environment
+lister.env: { [name]: string }      // the process environment; left out when `lister` is printed
 lister.log(...values) / console.log(...values)
 ```
 
