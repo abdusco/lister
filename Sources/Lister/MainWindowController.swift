@@ -396,7 +396,7 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
             rightTabs.append(state)
             rightTabIndex = rightTabs.count - 1
         }
-        pane.restoreTab(state)
+        pane.restoreTab(state, resolveFormat: true)
         makeSource(pane)
         refreshTabs()
         resetNavigationLockSync()

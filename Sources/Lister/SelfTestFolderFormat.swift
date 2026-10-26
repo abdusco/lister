@@ -113,6 +113,18 @@ extension SelfTest {
         panel.resetToDefault(nil)
         check(Preferences.shared.savedFormats.count == 0 && pane.viewMode == .columns, "reset removes a saved format too")
 
+        pane.setViewMode(.icons)
+        controller.openInNewTab(url: plain)
+        settle()
+        check(controller.activePaneRef.viewMode == .columns && controller.activePaneRef.formatSource == .userDefault,
+              "a new tab shows its folder's format, not the previous tab's")
+        controller.openInNewTab(url: saved)
+        settle()
+        check(controller.activePaneRef.viewMode == .icons, "a new tab shows its folder's remembered format")
+        controller.closeCurrentTab()
+        controller.closeCurrentTab()
+        settle()
+
         controller.showFolderFormat(nil)
         settle()
         check(panel.window?.isVisible == false, "⌘J again closes the panel")

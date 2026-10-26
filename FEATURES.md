@@ -129,6 +129,9 @@ came from: a remembered change, a saved format or the default.
 - **Reset to Default** forgets this folder's own look and goes back to the
   default.
 
+New tabs, and the panes when Lister starts, open with their folder's own
+format (or the default) rather than copying the tab they came from.
+
 Press **Cmd-J** or **Esc** again to close the panel. Saved formats can be
 removed, and the default forgotten, in **Settings → Saved**.
 

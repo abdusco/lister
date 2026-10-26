@@ -191,7 +191,9 @@ final class PaneView: NSViewController {
         }
     }
 
-    func restoreTab(_ state: TabState) {
+    /// `resolveFormat` shows the folder's own format (remembered, saved or
+    /// default) instead of the one in `state`, as a freshly opened tab should.
+    func restoreTab(_ state: TabState, resolveFormat: Bool = false) {
         tabLock = state.lock
         tabHome = state.home
         currentURL = state.url
@@ -204,6 +206,7 @@ final class PaneView: NSViewController {
         filterField.stringValue = filter.pattern
         pendingSelection = state.selection
         listing = nil
+        if resolveFormat { applyRememberedFormat() }
         applyViewMode()
         updatePathBar()
         reload()
@@ -556,6 +559,7 @@ final class PaneView: NSViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        applyRememberedFormat()
         reload()
     }
 
