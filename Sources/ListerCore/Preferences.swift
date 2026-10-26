@@ -82,6 +82,7 @@ public final class Preferences {
         static let thumbnailSize = "lister.thumbnailSize"
         static let graphsSeparateFilesFolders = "lister.graphsSeparateFilesFolders"
         static let sizeGraphsBehindSize = "lister.sizeGraphsBehindSize"
+        static let iconArrowsWrap = "lister.iconArrowsWrap"
     }
 
     private func register() {
@@ -99,6 +100,7 @@ public final class Preferences {
             Key.useTrash: true,
             Key.graphsSeparateFilesFolders: true,
             Key.sizeGraphsBehindSize: false,
+            Key.iconArrowsWrap: true,
         ])
     }
 
@@ -111,6 +113,13 @@ public final class Preferences {
 
     /// Opus "Show graphs behind size columns": draws the relative size bar
     /// behind the Size column's text.
+    /// Left and Right in the Icons and Thumbnails views carry on to the
+    /// previous or next row instead of stopping at the edge.
+    public var iconArrowsWrap: Bool {
+        get { defaults.bool(forKey: Key.iconArrowsWrap) }
+        set { defaults.set(newValue, forKey: Key.iconArrowsWrap) }
+    }
+
     public var sizeGraphsBehindSize: Bool {
         get { defaults.bool(forKey: Key.sizeGraphsBehindSize) }
         set { defaults.set(newValue, forKey: Key.sizeGraphsBehindSize) }

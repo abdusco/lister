@@ -126,6 +126,12 @@ picture. Files with no preview show their icon at the same size. Use
 256 points. The size is shared by every pane and remembered. The Opus command
 `Set VIEW=Thumbnails` also switches to this view.
 
+In the Icons and Thumbnails views, Left Arrow and Right Arrow move through the
+files in order, carrying on to the next or previous row at the edge. Hold Shift
+to extend the selection. Turn this off with **Settings → General → Icons and
+Thumbnails → Arrow keys wrap between rows** to have the arrows stop at the end
+of each row.
+
 ### Folder Format
 Press **Cmd-J** (or **View → Folder Format…**) to open a small panel for the
 active pane. Changing the view, sort, grouping or the ticked Details columns

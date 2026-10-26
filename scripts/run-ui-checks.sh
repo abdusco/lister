@@ -901,6 +901,10 @@ check "smaller thumbnails" $'ok\tthumbnails: Smaller Thumbnails steps the size d
 check "icons keep their size" $'ok\tthumbnails: Icons keeps its own size'
 check "Set VIEW=Thumbnails" $'ok\tthumbnails: Set VIEW=Thumbnails selects the view'
 check "thumbnails toolbar button" $'ok\tthumbnails: the toolbar has a Thumbnails button'
+check "Right wraps to the next row" $'ok\tthumbnails: Right at the end of a row moves to the next row'
+check "Left wraps to the previous row" $'ok\tthumbnails: Left at the start of a row moves to the previous row'
+check "Shift-Right extends across rows" $'ok\tthumbnails: Shift-Right extends across the row break'
+check "wrapping can be turned off" $'ok\tthumbnails: with wrapping off, Right stops at the row\'s edge'
 
 output="$("$BIN" --verify-links --settle 0.3 2>/dev/null)"
 echo "$output"

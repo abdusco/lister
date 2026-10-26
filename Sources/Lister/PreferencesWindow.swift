@@ -245,10 +245,11 @@ final class GeneralSettingsViewController: NSViewController {
     private let renameRetain = NSButton(checkboxWithTitle: "Keep the cursor position when moving to the next or previous file", target: nil, action: nil)
     private let graphsSeparate = NSButton(checkboxWithTitle: "Scale relative size graphs separately for files and folders", target: nil, action: nil)
     private let graphsBehindSize = NSButton(checkboxWithTitle: "Show graphs behind the Size column", target: nil, action: nil)
+    private let arrowsWrap = NSButton(checkboxWithTitle: "Arrow keys wrap between rows", target: nil, action: nil)
 
     override func loadView() {
         let controls = [showHidden, foldersFirst, caseSensitive, folderSizes, expandable, confirmDelete, serverCommands, renameRetain,
-                        graphsSeparate, graphsBehindSize]
+                        graphsSeparate, graphsBehindSize, arrowsWrap]
         for control in controls {
             control.target = self
             control.action = #selector(apply)
@@ -285,8 +286,15 @@ final class GeneralSettingsViewController: NSViewController {
         servers.orientation = .vertical
         servers.alignment = .leading
         servers.spacing = 4
-        let size = NSSize(width: 520, height: 480)
+        let arrowsNote = SettingsLayout.note("In the Icons and Thumbnails views, Left and Right go on to the previous or next row instead of stopping at its edge.")
+        arrowsNote.preferredMaxLayoutWidth = 460
+        let grid = NSStackView(views: [arrowsWrap, arrowsNote])
+        grid.orientation = .vertical
+        grid.alignment = .leading
+        grid.spacing = 4
+        let size = NSSize(width: 520, height: 560)
         let page = SettingsLayout.page([SettingsLayout.header("File Displays"), listing,
+                                        SettingsLayout.header("Icons and Thumbnails"), grid,
                                         SettingsLayout.header("Checkbox Mode"), checkboxRow,
                                         SettingsLayout.header("Inline Rename"), renaming,
                                         SettingsLayout.header("File Operations"), operations,
@@ -314,6 +322,7 @@ final class GeneralSettingsViewController: NSViewController {
         renameRetain.state = preferences.inlineRenameRetainCursor ? .on : .off
         graphsSeparate.state = preferences.graphsSeparateFilesFolders ? .on : .off
         graphsBehindSize.state = preferences.sizeGraphsBehindSize ? .on : .off
+        arrowsWrap.state = preferences.iconArrowsWrap ? .on : .off
     }
 
     @objc private func apply() {
@@ -330,6 +339,7 @@ final class GeneralSettingsViewController: NSViewController {
         preferences.inlineRenameRetainCursor = renameRetain.state == .on
         preferences.graphsSeparateFilesFolders = graphsSeparate.state == .on
         preferences.sizeGraphsBehindSize = graphsBehindSize.state == .on
+        preferences.iconArrowsWrap = arrowsWrap.state == .on
         PreferencesWindow.pushToWindows()
     }
 
@@ -338,7 +348,7 @@ final class GeneralSettingsViewController: NSViewController {
         let box: NSButton? = ["hidden": showHidden, "expandable": expandable, "confirm": confirmDelete, "serverCommands": serverCommands,
                               "foldersFirst": foldersFirst, "caseSensitive": caseSensitive,
                               "folderSizes": folderSizes, "graphsSeparate": graphsSeparate,
-                              "graphsBehindSize": graphsBehindSize][name]
+                              "graphsBehindSize": graphsBehindSize, "arrowsWrap": arrowsWrap][name]
         guard let box else { return }
         _ = view
         box.state = box.state == .on ? .off : .on

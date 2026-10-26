@@ -1,4 +1,5 @@
 import AppKit
+import ListerCore
 
 // MARK: - Symbols
 
@@ -283,7 +284,38 @@ final class ActivatingCollectionView: NSCollectionView, PaneActivating {
         slowClick.cancel()
         onPaneActivate?()
         if PaneKeys.handle(event) { return }
+        if Preferences.shared.iconArrowsWrap, handleWrappingArrow(event) { return }
         super.keyDown(with: event)
+    }
+
+    private var wrapCursor: Int?
+
+    /// Left and Right step through items in order, carrying on to the next or
+    /// previous row; NSCollectionView stops at the row's edge.
+    private func handleWrappingArrow(_ event: NSEvent) -> Bool {
+        guard event.modifierFlags.isDisjoint(with: [.command, .option, .control]),
+              let key = event.charactersIgnoringModifiers?.unicodeScalars.first?.value,
+              key == UInt32(NSLeftArrowFunctionKey) || key == UInt32(NSRightArrowFunctionKey) else { return false }
+        return moveWrapping(by: key == UInt32(NSRightArrowFunctionKey) ? 1 : -1,
+                            extend: event.modifierFlags.contains(.shift))
+    }
+
+    /// Moves the selection one item along, extending it when `extend` is set.
+    @discardableResult
+    func moveWrapping(by delta: Int, extend: Bool) -> Bool {
+        let count = numberOfSections > 0 ? numberOfItems(inSection: 0) : 0
+        guard count > 0 else { return false }
+        let selected = selectionIndexPaths.map(\.item).sorted()
+        let current = wrapCursor.flatMap { selected.contains($0) ? $0 : nil }
+            ?? (delta > 0 ? selected.last : selected.first)
+        let target = current.map { min(max($0 + delta, 0), count - 1) } ?? (delta > 0 ? 0 : count - 1)
+        let path = IndexPath(item: target, section: 0)
+        selectionIndexPaths = extend ? selectionIndexPaths.union([path]) : [path]
+        wrapCursor = target
+        // Programmatic selection doesn't reach the delegate, which reports it.
+        delegate?.collectionView?(self, didSelectItemsAt: [path])
+        scrollToItems(at: [path], scrollPosition: .nearestHorizontalEdge)
+        return true
     }
 
     override func mouseDown(with event: NSEvent) {
