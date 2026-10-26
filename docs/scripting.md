@@ -12,13 +12,18 @@ The direction ("middle path"):
    translations onto the JavaScript-facing Swift API, and retire the parts of
    `OpusRunner` that duplicate it.
 
-Step 3 has started: `ListerActions` (`Sources/Lister/ListerActions.swift`) is
-the shared Swift layer. JavaScript natives and `OpusRunner` both call it for
-navigation (`Go`), basic selection (`Select ALL/NONE/INVERT`), transfers
-(`Copy`/`Move`), `Refresh`, the clipboard and most of `Set` (view, sort,
-filter, dual, tree, hidden files, source/destination, status bar). Opus-only
-behaviour without a JavaScript equivalent yet (pattern selection, rename
-presets, attributes, grouping) still calls the pane directly.
+Step 3 is done for everything that changes files or display state:
+`ListerActions` (`Sources/Lister/ListerActions.swift`) is the shared Swift
+layer, and JavaScript natives and `OpusRunner` both call it for navigation
+(`Go`), selection (`Select ALL/NONE/INVERT`, patterns, evaluator filters),
+transfers (`Copy`/`Move`), renames (`Rename PATTERN/PRESET`), attributes and
+times (`SetAttr`), tags (`Properties SETLABEL`), `Refresh`, the clipboard and
+`Set` (view, sort, grouping, filter, dual, tree, hidden files,
+source/destination, status bar). What `OpusRunner` still sends straight to the
+pane is interactive: commands that open a dialog or start inline editing
+(`Rename` with no pattern, `CreateFolder`, `Delete` with its confirmation),
+cursor moves (`Select NEXT/PREV/FIRST/LAST`), saved selections, and
+`HIDESEL`/`SHOWHIDDEN`.
 
 ## Where things live
 
@@ -55,6 +60,10 @@ Pane.filter: string                 // the filter bar text
 Pane.sort: { key, ascending, foldersFirst }  // assignable: an object or a key;
                                     // keys: name ext size modified created kind
 Pane.statusBar: boolean             // assignable
+Pane.grouping: { key, ascending, foldersOwnGroup } | null  // assignable: object, key or null;
+                                    // keys: name ext size modified created kind
+Pane.collapseGroups(collapse = true)
+Pane.selectPattern(pattern, { regexp?, caseSensitive?, deselect?, only?: "files" | "folders" }): FileItem[]
 Pane.go(path, { newTab?, newWindow? }): Promise<Pane>   // ~ and relative paths allowed
 Pane.up() / back() / forward() / refresh(): Promise<Pane>
 Pane.loaded(): Promise<Pane>
@@ -70,6 +79,13 @@ lister.fs.copy(files, to, { onConflict? }): Promise<Report>
 lister.fs.move(files, to, { onConflict? }): Promise<Report>
 lister.fs.link(files, to): Promise<Report>
 lister.fs.trash(files): Promise<Report>
+lister.fs.rename(files, { from?, to?, mode?: "wildcard" | "replace" | "regex",
+                 caseSensitive?, ignoreExtension?, applyIfNoMatch?, numberOnClash?,
+                 case?: "upper" | "lower" | "firstWord" | "allWords" | "upperExtension" | "lowerExtension",
+                 number?, step?, width? }): Promise<Report>   // files shown in the active pane
+lister.fs.setAttributes(files, { hidden?, locked?, modified?: Date, created?: Date, comment? })
+  : Promise<{ failed: string[] }>
+lister.fs.tag(files, names, mode = "replace" | "add" | "toggle"): string[]   // paths that failed
   // onConflict: "ask" (default) | "replace" | "skip" | "keepBoth" | "renameOld" | "keepNewer"
   // Report: { succeeded: string[], skipped: string[],
   //           failed: {path, message}[], cancelled: boolean }

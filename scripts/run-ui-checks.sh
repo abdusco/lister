@@ -348,6 +348,11 @@ rm -rf "$script_fixture"
 echo "$output"
 refute "no scripting check fails" $'FAIL\t'
 check "script finishes" $'script\tscripting.js\tall scripting checks ran'
+check "script selectPattern" $'ok\tscripting: Opus pattern Select reaches the same selection'
+check "script grouping" $'ok\tscripting: Opus Set GROUPBY reaches the same grouping'
+check "script rename" $'ok\tscripting: fs.rename renames and the pane shows it'
+check "script attributes" $'ok\tscripting: fs.setAttributes sets the modified time'
+check "script tags" $'ok\tscripting: fs.tag applies Finder tags'
 check "script navigation" $'ok\tscripting: go() resolves once the folder is shown'
 check "script items" $'ok\tscripting: items lists the folder'
 check "script selection" $'ok\tscripting: selectWhere selects by a predicate'

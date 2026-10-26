@@ -236,7 +236,7 @@ final class OpusRunner {
                 let mode = command.value(of: "INLINE")?.lowercased() ?? ""
                 pane.renameInline(selection: InlineRenameSelection(rawValue: mode), single: command.has("SINGLE"))
             } else if let job {
-                pane.renameWithPreset(job)
+                controller.actions.rename(pane, job)
             } else {
                 pane.perform(.rename, on: nil)
             }
@@ -251,10 +251,10 @@ final class OpusRunner {
                 let names = value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
                 let urls = pane.selectedItems.map(\.url)
                 if names == ["!reset"] {
-                    pane.applyTags([], mode: .replace, to: urls)
+                    controller.actions.tag(pane, [], mode: .replace, urls: urls)
                 } else {
                     let mode: FinderTags.Mode = command.has("SETLABELTOGGLE") ? .toggle : (command.has("ADDLABEL") ? .add : .replace)
-                    pane.applyTags(names.filter { !$0.hasPrefix("!") }, mode: mode, to: urls)
+                    controller.actions.tag(pane, names.filter { !$0.hasPrefix("!") }, mode: mode, urls: urls)
                 }
             } else {
                 pane.perform(.getInfo, on: nil)
@@ -275,7 +275,7 @@ final class OpusRunner {
                     return [name.hasPrefix("/") ? URL(fileURLWithPath: name) : folder.appendingPathComponent(name)]
                 }
             }
-            pane.changeAttributes(request, urls: urls)
+            controller.actions.setAttributes(pane, request, urls: urls)
             report.performed.append(command.name)
 
         case "prefs":
@@ -474,7 +474,7 @@ final class OpusRunner {
                 text = Preferences.shared.savedFilters[name] ?? ""
             }
             if text.hasPrefix("=") {
-                pane.selectMatching(expression: String(text.dropFirst()))
+                controller.actions.select(pane, expression: String(text.dropFirst()))
                 report.performed.append("Select")
             } else {
                 report.unsupported.append("Select FILTER (only evaluator filters, starting with =, are supported)")
@@ -522,13 +522,14 @@ final class OpusRunner {
                 report.unsupported.append("Select with no recognised argument")
                 return
             }
-            let other = controller.otherPane(besides: pane)
+            let actions = controller.actions
+            let other = actions.other(than: pane)
             if command.has("SOURCETODEST") {
-                other.applySelect(request, reference: pane)
+                actions.select(other, matching: request, reference: pane)
             } else if command.has("DESTTOSOURCE") {
-                pane.applySelect(request, reference: other)
+                actions.select(pane, matching: request, reference: other)
             } else {
-                pane.applySelect(request)
+                actions.select(pane, matching: request)
             }
         }
         if command.has("MAKEVISIBLE") { pane.makeSelectionVisible() }
@@ -623,13 +624,13 @@ final class OpusRunner {
         if let spec = request.groupBy {
             let parts = spec.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
             if parts.first == "off" {
-                pane.setGrouping(nil)
+                actions.setGrouping(pane, nil)
                 applied.append("GROUPBY=off")
             } else if let name = parts.first, let key = OpusSetRequest.groupKey(named: name) {
                 if parts.contains("toggle"), pane.grouping?.key == key {
-                    pane.setGrouping(nil)
+                    actions.setGrouping(pane, nil)
                 } else {
-                    pane.setGrouping(Grouping(key: key, foldersOwnGroup: key != .size))
+                    actions.setGrouping(pane, Grouping(key: key, foldersOwnGroup: key != .size))
                 }
                 applied.append("GROUPBY=\(spec)")
             } else {
@@ -637,7 +638,7 @@ final class OpusRunner {
             }
         }
         if let collapse = request.groupCollapse {
-            pane.collapseGroups(collapse.resolve(current: false))
+            actions.collapseGroups(pane, collapse.resolve(current: false))
             applied.append("GROUPCOLLAPSE=\(collapse.rawValue)")
         }
 

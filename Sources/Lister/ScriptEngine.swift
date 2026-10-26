@@ -223,6 +223,120 @@ final class ScriptEngine {
             }
         } as @convention(block) (String, JSValue?) -> Bool)
 
+        define("selectPattern", { [weak self] (index: Int, pattern: String, options: [String: Any]) in
+            guard let actions = self?.actions, let pane = actions.pane(index) else { return }
+            var request = SelectRequest()
+            request.pattern = pattern
+            request.regexp = options["regexp"] as? Bool ?? false
+            request.caseSensitive = options["caseSensitive"] as? Bool ?? false
+            request.deselect = options["deselect"] as? Bool ?? false
+            switch options["only"] as? String {
+            case "files": request.scope = .files
+            case "folders", "dirs": request.scope = .dirs
+            default: break
+            }
+            actions.select(pane, matching: request)
+        } as @convention(block) (Int, String, [String: Any]) -> Void)
+
+        define("group", { [weak self] (index: Int, set: Bool, key: JSValue?, ascending: Bool, foldersOwnGroup: JSValue?) -> [String: Any]? in
+            guard let actions = self?.actions, let pane = actions.pane(index) else { return nil }
+            if set {
+                if let name = key?.optionalString {
+                    guard let groupKey = GroupKey(rawValue: name) ?? OpusSetRequest.groupKey(named: name) else {
+                        self?.throwError("unknown group key \(name)")
+                        return nil
+                    }
+                    let folders = foldersOwnGroup.flatMap { $0.isBoolean ? $0.toBool() : nil } ?? (groupKey != .size)
+                    actions.setGrouping(pane, Grouping(key: groupKey, ascending: ascending, foldersOwnGroup: folders))
+                } else {
+                    actions.setGrouping(pane, nil)
+                }
+            }
+            guard let grouping = pane.grouping else { return nil }
+            return ["key": grouping.key.rawValue, "ascending": grouping.ascending, "foldersOwnGroup": grouping.foldersOwnGroup]
+        } as @convention(block) (Int, Bool, JSValue?, Bool, JSValue?) -> [String: Any]?)
+
+        define("collapseGroups", { [weak self] (index: Int, collapse: Bool) in
+            guard let actions = self?.actions, let pane = actions.pane(index) else { return }
+            actions.collapseGroups(pane, collapse)
+        } as @convention(block) (Int, Bool) -> Void)
+
+        define("rename", { [weak self] (paths: [String], options: [String: Any]) -> JSValue? in
+            guard let self else { return nil }
+            return self.promise { resolve, reject in
+                guard let actions = self.actions else { return reject("Lister has no window to run this in") }
+                let pane = actions.activePane
+                let wanted = Set(paths.map { Self.resolve($0, relativeTo: pane.directoryURL).path })
+                let items = pane.allItems.filter { wanted.contains($0.url.standardizedFileURL.path) }
+                guard items.count == wanted.count else {
+                    return reject("rename works on files shown in the active pane")
+                }
+                var job = BatchRename()
+                switch options["mode"] as? String ?? "wildcard" {
+                case "wildcard": job.mode = .wildcard
+                case "replace", "findReplace": job.mode = .findReplace
+                case "regex", "regexp": job.mode = .regex
+                case let other: return reject("unknown rename mode \(other)")
+                }
+                job.oldPattern = options["from"] as? String ?? ""
+                job.newPattern = options["to"] as? String ?? (job.mode == .wildcard ? "*" : "")
+                job.caseSensitive = options["caseSensitive"] as? Bool ?? false
+                job.ignoreExtension = options["ignoreExtension"] as? Bool ?? false
+                job.applyEvenIfNoMatch = options["applyIfNoMatch"] as? Bool ?? false
+                job.numberOnClash = options["numberOnClash"] as? Bool ?? false
+                if let name = options["case"] as? String {
+                    guard let capitalization = BatchRename.Capitalization(rawValue: name) else {
+                        return reject("unknown case \(name)")
+                    }
+                    job.capitalization = capitalization
+                }
+                if let start = options["number"] as? NSNumber {
+                    job.numberingStart = start.intValue
+                    job.numberingStep = (options["step"] as? NSNumber)?.intValue ?? 1
+                    job.numberingWidth = (options["width"] as? NSNumber)?.intValue ?? 0
+                }
+                actions.rename(pane, job, items: items) { report in
+                    resolve(report.map(Self.describe(report:)) ?? ["succeeded": [String](), "skipped": [String](),
+                                                                    "failed": [Any](), "cancelled": false])
+                }
+            }
+        } as @convention(block) ([String], [String: Any]) -> JSValue?)
+
+        define("setAttributes", { [weak self] (paths: [String], options: [String: Any]) -> JSValue? in
+            guard let self else { return nil }
+            return self.promise { resolve, reject in
+                guard let actions = self.actions else { return reject("Lister has no window to run this in") }
+                let pane = actions.activePane
+                var request = SetAttrRequest()
+                for (key, letter) in [("hidden", "H"), ("locked", "R")] {
+                    guard let value = options[key] as? Bool else { continue }
+                    if value { request.turnOn += letter } else { request.turnOff += letter }
+                }
+                let calendar = Calendar.current
+                func time(_ key: String) -> SetAttrRequest.TimeSource? {
+                    guard let date = options[key] as? Date else { return nil }
+                    return .absolute(date: calendar.dateComponents([.year, .month, .day], from: date),
+                                     time: calendar.dateComponents([.hour, .minute, .second], from: date))
+                }
+                request.modified = time("modified")
+                request.created = time("created")
+                request.description = options["comment"] as? String
+                let urls = paths.map { Self.resolve($0, relativeTo: pane.directoryURL) }
+                guard request.changesAnything else { return reject("setAttributes needs hidden, locked, modified, created or comment") }
+                actions.setAttributes(pane, request, urls: urls) { failures in
+                    resolve(["failed": failures])
+                }
+            }
+        } as @convention(block) ([String], [String: Any]) -> JSValue?)
+
+        define("tag", { [weak self] (paths: [String], names: [String], mode: String) -> [String] in
+            guard let self, let actions = self.actions else { return paths }
+            let pane = actions.activePane
+            let tagMode: FinderTags.Mode = mode == "add" ? .add : (mode == "toggle" ? .toggle : .replace)
+            let urls = paths.map { Self.resolve($0, relativeTo: pane.directoryURL) }
+            return actions.tag(pane, names, mode: tagMode, urls: urls, presentsFailures: false).map(\.path)
+        } as @convention(block) ([String], [String], String) -> [String])
+
         define("statusBar", { [weak self] (index: Int, value: JSValue?) -> Bool in
             guard let actions = self?.actions, let pane = actions.pane(index) else { return false }
             if let value, value.isBoolean { actions.setStatusBar(pane, visible: value.toBool()) }

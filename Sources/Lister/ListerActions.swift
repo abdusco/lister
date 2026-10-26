@@ -68,6 +68,23 @@ struct ListerActions {
         pane.selectRows(IndexSet(pane.allItems.indices.filter { wanted.contains(pane.allItems[$0].url.standardizedFileURL.path) }))
     }
 
+    /// Opus-style selection by pattern, date, size and so on. With a
+    /// `reference` pane, relations (`similar`, matching names) compare to it.
+    func select(_ pane: PaneView, matching request: SelectRequest, reference: PaneView? = nil) {
+        pane.applySelect(request, reference: reference)
+    }
+
+    /// Adds items for which the evaluator expression is true to the selection.
+    func select(_ pane: PaneView, expression: String) {
+        pane.selectMatching(expression: expression)
+    }
+
+    // MARK: - Grouping
+
+    func setGrouping(_ pane: PaneView, _ grouping: Grouping?) { pane.setGrouping(grouping) }
+
+    func collapseGroups(_ pane: PaneView, _ collapse: Bool) { pane.collapseGroups(collapse) }
+
     // MARK: - Display
 
     func setView(_ pane: PaneView, _ mode: ViewMode) {
@@ -113,6 +130,37 @@ struct ListerActions {
                  presentsFailures: Bool = true,
                  completion: ((FileOperationReport?) -> Void)? = nil) {
         pane.runOperation(request, presentsFailures: presentsFailures, completion: completion)
+    }
+
+    /// Renames `items` (the selection by default) in `pane`'s folder. With a
+    /// completion the caller gets the report, nil when nothing changed, and no
+    /// alert is shown. Returns how many names change.
+    @discardableResult
+    func rename(_ pane: PaneView, _ job: BatchRename, items: [FileItem]? = nil,
+                completion: ((FileOperationReport?) -> Void)? = nil) -> Int {
+        pane.renameWithPreset(job, items: items, completion: completion)
+    }
+
+    /// Changes attributes and times; nil `urls` means the selection. With a
+    /// completion, failures go to it instead of an alert.
+    func setAttributes(_ pane: PaneView, _ request: SetAttrRequest, urls: [URL]? = nil,
+                       completion: (([String]) -> Void)? = nil) {
+        pane.changeAttributes(request, urls: urls, completion: completion)
+    }
+
+    /// Applies Finder tags. Returns the files that could not be changed when
+    /// `presentsFailures` is false; otherwise those are shown in an alert.
+    @discardableResult
+    func tag(_ pane: PaneView, _ names: [String], mode: FinderTags.Mode, urls: [URL],
+             presentsFailures: Bool = true) -> [URL] {
+        if presentsFailures {
+            pane.applyTags(names, mode: mode, to: urls)
+            return []
+        }
+        guard !urls.isEmpty else { return [] }
+        let failed = FinderTags.apply(names, mode: mode, to: urls)
+        pane.reload()
+        return failed
     }
 
     // MARK: - Clipboard

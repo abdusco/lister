@@ -73,5 +73,38 @@ let threw = false;
 try { await lister.fs.copy("/definitely/not/here", other, { onConflict: "skip" }).then(r => { threw = r.failed.length > 0; }); } catch (_) { threw = true; }
 check(threw, "a failed copy reports its failure");
 
+await pane.go(fixture);
+pane.selectNone();
+pane.selectPattern("*.txt");
+check(pane.selection.map(f => f.name).sort().join() === "one.txt,two.txt", "selectPattern selects by wildcard");
+pane.selectNone();
+pane.selectPattern("^o", { regexp: true, only: "files" });
+check(pane.selection.map(f => f.name).join() === "one.txt", "selectPattern takes a regexp and a scope");
+lister.opus("Select NONE");
+lister.opus("Select *.txt");
+check(pane.selection.length === 2, "Opus pattern Select reaches the same selection");
+
+pane.grouping = "ext";
+check(pane.grouping && pane.grouping.key === "extensionName", "grouping can be set");
+pane.grouping = null;
+check(pane.grouping === null, "grouping can be turned off");
+lister.opus("Set GROUPBY=size");
+check(pane.grouping && pane.grouping.key === "size", "Opus Set GROUPBY reaches the same grouping");
+pane.grouping = null;
+
+const renamed = await lister.fs.rename(pane.items.filter(f => f.name === "two.txt"), { from: "two.*", to: "three.*" });
+check(renamed.succeeded.length === 1 && pane.items.some(f => f.name === "three.txt"), "fs.rename renames and the pane shows it");
+const cased = await lister.fs.rename(`${fixture}/three.txt`, { case: "upper" });
+check(pane.items.some(f => f.name === "THREE.TXT") && cased.failed.length === 0, "fs.rename changes case");
+
+const when = new Date(2001, 1, 3, 4, 5, 6);
+const attrs = await lister.fs.setAttributes(`${fixture}/one.txt`, { modified: when });
+const one = pane.items.find(f => f.name === "one.txt");
+check(attrs.failed.length === 0 && one && Math.abs(one.modified - when) < 2000, "fs.setAttributes sets the modified time");
+
+const tagFailures = lister.fs.tag(`${fixture}/one.txt`, ["Red"]);
+await pane.refresh();
+check(tagFailures.length === 0 && pane.items.find(f => f.name === "one.txt").tags.includes("Red"), "fs.tag applies Finder tags");
+
 if (failed) throw new Error("scripting checks failed");
 return "all scripting checks ran";

@@ -2007,16 +2007,30 @@ final class PaneView: NSViewController {
 
     /// SetAttr: with nothing to change the dialog opens; otherwise the request
     /// is applied to `urls` (the selection by default).
-    func changeAttributes(_ request: SetAttrRequest? = nil, urls: [URL]? = nil) {
+    /// With a `completion`, failures go to it rather than to an alert, and no
+    /// dialog opens when the request changes nothing.
+    func changeAttributes(_ request: SetAttrRequest? = nil, urls: [URL]? = nil,
+                          completion: (([String]) -> Void)? = nil) {
         let targets = urls ?? selectedItems.map(\.url)
-        guard !targets.isEmpty else { return }
+        guard !targets.isEmpty else { completion?([]); return }
         var change = request ?? SetAttrRequest()
         if !change.changesAnything {
-            guard let chosen = SetAttrDialog(items: targets).run() else { return }
+            guard completion == nil, let chosen = SetAttrDialog(items: targets).run() else { completion?([]); return }
             change = chosen
         }
         let final = change
-        guard final.changesAnything else { return }
+        guard final.changesAnything else { completion?([]); return }
+        if let completion {
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                let report = AttributeEngine.apply(final, to: targets)
+                DispatchQueue.main.async {
+                    self?.reload()
+                    (self?.view.window?.windowController as? MainWindowController)?.fileInfo.refresh()
+                    completion(report.failures)
+                }
+            }
+            return
+        }
         runArchiveJob({
             let report = AttributeEngine.apply(final, to: targets)
             if !report.failures.isEmpty { throw AttributeFailure(message: report.failures.joined(separator: "\n")) }
@@ -2756,18 +2770,20 @@ final class PaneView: NSViewController {
     /// Renames the selection with a saved preset, without opening the dialog
     /// (Opus's `Rename PRESET=`). Returns how many items changed.
     @discardableResult
-    func renameWithPreset(_ job: BatchRename, items: [FileItem]? = nil, wait: Bool = false) -> Int {
+    func renameWithPreset(_ job: BatchRename, items: [FileItem]? = nil, wait: Bool = false,
+                          completion: ((FileOperationReport?) -> Void)? = nil) -> Int {
         let targets = items ?? selectedItems
-        guard !targets.isEmpty else { return 0 }
+        guard !targets.isEmpty else { completion?(nil); return 0 }
         let others = Set((listing?.allItems ?? []).map(\.name)).subtracting(targets.map(\.name))
         let changes = job.plan(for: targets.map(\.name), others: others).filter { $0.isChange && $0.problem == nil }
-        guard !changes.isEmpty else { return 0 }
+        guard !changes.isEmpty else { completion?(nil); return 0 }
         Preferences.shared.recordRename(job)
-        applyRenameChanges(changes)
+        applyRenameChanges(changes, completion: completion)
         return changes.count
     }
 
-    private func applyRenameChanges(_ changes: [BatchRename.Entry]) {
+    private func applyRenameChanges(_ changes: [BatchRename.Entry],
+                                    completion: ((FileOperationReport?) -> Void)? = nil) {
         let folder = currentURL
         let engine = operations
         let undo = (view.window?.windowController as? MainWindowController)?.fileUndo
@@ -2787,6 +2803,10 @@ final class PaneView: NSViewController {
                 undo?.record(report)
                 self?.pendingSelection = Set(reselect)
                 self?.reload()
+                if let completion {
+                    completion(report)
+                    return
+                }
                 guard !report.failures.isEmpty, Interaction.automaticAnswer == nil else { return }
                 let failure = NSAlert()
                 failure.messageText = "Some items could not be renamed"

@@ -550,14 +550,19 @@ lister.opus("Set VIEW=Thumbnails")
 ```
 
 - `lister.activePane` and `lister.otherPane` give you the panes: their `path`,
-  `items`, `selection`, `view`, `filter`, `sort` and `statusBar`, and `go`
+  `items`, `selection`, `view`, `filter`, `sort`, `grouping` and `statusBar`, and `go`
   (also with `newTab` or `newWindow`), `up`, `back`,
-  `forward`, `refresh`, `select`, `selectWhere`, `selectAll`, `selectNone`
-  and `invertSelection`.
+  `forward`, `refresh`, `select`, `selectWhere`, `selectPattern` (wildcards
+  such as `*.jpg`, or a regular expression), `selectAll`, `selectNone`,
+  `invertSelection` and `collapseGroups`.
 - `lister.isDual`, `lister.showsTree` and `lister.showsHidden` read or switch
   the dual display, the folder tree and hidden files.
 - `lister.fs.copy`, `move`, `link` and `trash` run as normal file jobs, with
   progress and Undo, and give back what succeeded and what failed.
+- `lister.fs.rename` renames files in the active pane by pattern, find and
+  replace, or regular expression, and can change case or add numbers.
+  `lister.fs.setAttributes` hides, locks, comments or re-dates files, and
+  `lister.fs.tag` sets Finder tags.
 - `lister.ui.alert`, `confirm`, `prompt` and `lister.ui.clipboard` talk to you.
 - `lister.opus("…")` runs any Opus command.
 

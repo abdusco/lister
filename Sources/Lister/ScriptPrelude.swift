@@ -38,6 +38,21 @@ enum ScriptPrelude {
     selectAll() { native.selection(this.index, "all"); }
     selectNone() { native.selection(this.index, "none"); }
     invertSelection() { native.selection(this.index, "invert"); }
+    // Wildcards (*.jpg) or, with { regexp: true }, a regular expression; adds to the selection.
+    selectPattern(pattern, options = {}) {
+      native.selectPattern(this.index, String(pattern), {
+        regexp: !!options.regexp, caseSensitive: !!options.caseSensitive,
+        deselect: !!options.deselect, only: options.only == null ? "" : String(options.only) });
+      return this.selection;
+    }
+    get grouping() { const g = native.group(this.index, false, null, true, null); return g ? Object.freeze(g) : null; }
+    set grouping(group) {
+      if (group == null || group === false) { native.group(this.index, true, null, true, null); return; }
+      const { key, ascending, foldersOwnGroup } = typeof group === "string" ? { key: group } : group;
+      native.group(this.index, true, String(key), ascending !== false,
+                   foldersOwnGroup == null ? null : !!foldersOwnGroup);
+    }
+    collapseGroups(collapse = true) { native.collapseGroups(this.index, !!collapse); }
     activate() { native.step(this.index, "activate"); return this; }
 
     go(path, options = {}) {
@@ -87,6 +102,16 @@ enum ScriptPrelude {
       move: (files, to, options) => operate("move", files, to, options),
       link: (files, to) => operate("symlink", files, to, { onConflict: "keepBoth" }),
       trash: files => operate("trash", files, null),
+      // Files must be shown in the active pane. Resolves once the pane has reloaded.
+      rename: (files, options = {}) =>
+        native.rename(paths(files), Object.assign({}, options))
+          .then(report => lister.activePane.loaded().then(() => report)),
+      setAttributes: (files, options = {}) =>
+        native.setAttributes(paths(files), Object.assign({}, options))
+          .then(result => lister.activePane.loaded().then(() => result)),
+      // mode: "replace" (default) | "add" | "toggle"; returns paths that failed.
+      tag: (files, names, mode = "replace") =>
+        native.tag(paths(files), (Array.isArray(names) ? names : [names]).map(String), String(mode)),
     }),
 
     ui: Object.freeze({
