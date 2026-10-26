@@ -80,12 +80,29 @@ enum FileIconProvider {
         let request = QLThumbnailGenerator.Request(fileAt: url, size: CGSize(width: size, height: size),
                                                    scale: scale, representationTypes: .thumbnail)
         QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { representation, _ in
-            let image = representation?.nsImage
+            // Quick Look picks its reader from the extension, so a mislabelled
+            // file (a WebP named .jpeg) gets nothing; ImageIO sniffs the bytes.
+            let image = representation?.nsImage ?? imageIOThumbnail(for: url, size: size, scale: scale)
             DispatchQueue.main.async {
                 if let image { thumbnails.setObject(image, forKey: key) }
                 completion(image)
             }
         }
+    }
+
+    private static func imageIOThumbnail(for url: URL, size: CGFloat, scale: CGFloat) -> NSImage? {
+        guard let type = (try? url.resourceValues(forKeys: [.contentTypeKey]))?.contentType,
+              type.conforms(to: .image),
+              let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: Int(size * scale),
+        ]
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        // Points, so the backing pixels stay sharp on Retina.
+        return NSImage(cgImage: cgImage, size: NSSize(width: CGFloat(cgImage.width) / scale,
+                                                       height: CGFloat(cgImage.height) / scale))
     }
 }
 

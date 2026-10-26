@@ -25,6 +25,14 @@ extension SelfTest {
             }
             let png = NSBitmapImageRep(data: image.tiffRepresentation!)!.representation(using: .png, properties: [:])!
             try png.write(to: root.appendingPathComponent("picture.png"))
+            // Another format under a .jpeg name, as downloads often are.
+            let bitmap = NSBitmapImageRep(data: png)!.cgImage!
+            let mislabelled = root.appendingPathComponent("mislabelled.jpeg")
+            for type in ["org.webmproject.webp", "public.heic"] {
+                guard let destination = CGImageDestinationCreateWithURL(mislabelled as CFURL, type as CFString, 1, nil) else { continue }
+                CGImageDestinationAddImage(destination, bitmap, nil)
+                if CGImageDestinationFinalize(destination) { break }
+            }
             try Data("text".utf8).write(to: root.appendingPathComponent("notes.txt"))
             for index in 1...12 {
                 try Data("\(index)".utf8).write(to: root.appendingPathComponent(String(format: "z%02d.txt", index)))
@@ -39,6 +47,16 @@ extension SelfTest {
         pane.navigate(to: root)
         settle()
         ThumbnailZoom.set(ThumbnailSize.standard)
+
+        var mislabelledThumbnail: NSImage?
+        var answered = false
+        FileIconProvider.thumbnail(for: root.appendingPathComponent("mislabelled.jpeg"), size: 128) {
+            mislabelledThumbnail = $0
+            answered = true
+        }
+        let deadline = Date(timeIntervalSinceNow: 10)
+        while !answered && Date() < deadline { settle(0.1) }
+        check(mislabelledThumbnail != nil, "thumbnails: an image with the wrong extension still gets a picture")
 
         func firstCell() -> IconItem? {
             pane.iconsView.collectionView.layoutSubtreeIfNeeded()
