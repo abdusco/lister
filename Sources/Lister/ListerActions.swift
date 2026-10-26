@@ -1,0 +1,131 @@
+import AppKit
+import ListerCore
+
+/// The operations Lister's automation layers share.
+///
+/// JavaScript (`ScriptEngine`) and the Opus command language (`OpusRunner`)
+/// both translate onto these, so a behaviour such as "navigate in a new tab"
+/// or "copy without an alert" is implemented once. Opus keeps only parsing
+/// and the mapping from its keywords; JavaScript keeps only argument
+/// conversion and promises.
+struct ListerActions {
+    let controller: MainWindowController
+
+    // MARK: - Panes
+
+    var panes: [PaneView] { controller.allPanes() }
+    var activePane: PaneView { controller.activePaneRef }
+
+    func pane(_ index: Int) -> PaneView? {
+        panes.indices.contains(index) ? panes[index] : nil
+    }
+
+    func other(than pane: PaneView) -> PaneView { controller.otherPane(besides: pane) }
+
+    func activate(_ pane: PaneView) { controller.makeSource(pane) }
+
+    // MARK: - Navigation
+
+    enum Placement { case pane, newTab, newWindow }
+
+    func go(_ pane: PaneView, to url: URL, placement: Placement = .pane) {
+        switch placement {
+        case .pane:
+            pane.navigate(to: url)
+        case .newTab:
+            controller.makeSource(pane)
+            controller.openInNewTab(url: url)
+        case .newWindow:
+            controller.openWindow(navigatingTo: url)
+        }
+    }
+
+    enum Step: String { case up, back, forward, refresh }
+
+    func step(_ pane: PaneView, _ step: Step) {
+        switch step {
+        case .up: pane.goUp()
+        case .back: pane.goBack()
+        case .forward: pane.goForward()
+        case .refresh: pane.reload()
+        }
+    }
+
+    // MARK: - Selection
+
+    enum Selection: String { case all, none, invert }
+
+    func select(_ pane: PaneView, _ selection: Selection) {
+        switch selection {
+        case .all: pane.selectAll()
+        case .none: pane.deselectAll()
+        case .invert: pane.invertSelection()
+        }
+    }
+
+    func select(_ pane: PaneView, urls: [URL]) {
+        let wanted = Set(urls.map { $0.standardizedFileURL.path })
+        pane.selectRows(IndexSet(pane.allItems.indices.filter { wanted.contains(pane.allItems[$0].url.standardizedFileURL.path) }))
+    }
+
+    // MARK: - Display
+
+    func setView(_ pane: PaneView, _ mode: ViewMode) {
+        pane.setViewMode(mode)
+        controller.syncToolbarViewMode()
+    }
+
+    func setFilter(_ pane: PaneView, _ text: String) {
+        pane.filterText = text
+    }
+
+    func setSort(_ pane: PaneView, key: SortKey? = nil, ascending: Bool? = nil, foldersFirst: Bool? = nil) {
+        var order = pane.currentSortOrder
+        if let key, key != order.key {
+            order.key = key
+            order.ascending = true
+        }
+        if let ascending { order.ascending = ascending }
+        if let foldersFirst { order.foldersFirst = foldersFirst }
+        pane.setSortOrder(order)
+    }
+
+    /// Hidden files are a setting of the whole window, so every pane follows.
+    func setShowsHidden(_ shown: Bool) {
+        guard shown != activePane.showsHidden else { return }
+        activePane.toggleHidden()
+        for each in panes { each.syncPreferences() }
+    }
+
+    func setStatusBar(_ pane: PaneView, visible: Bool) { pane.setStatusBarVisible(visible) }
+
+    func setDual(_ dual: Bool, closing side: String? = nil, remember: Bool = false, newSource: Bool = false) {
+        controller.setDualPane(dual, closing: side, remember: remember, newSource: newSource)
+    }
+
+    func setTree(_ visible: Bool) { controller.setSidebar(visible: visible) }
+
+    // MARK: - Files
+
+    /// Starts a file operation from `pane`. With `presentsFailures` false the
+    /// caller gets the report and no alert is shown.
+    func operate(_ request: FileOperationRequest, from pane: PaneView,
+                 presentsFailures: Bool = true,
+                 completion: ((FileOperationReport?) -> Void)? = nil) {
+        pane.runOperation(request, presentsFailures: presentsFailures, completion: completion)
+    }
+
+    // MARK: - Clipboard
+
+    static var clipboardText: String { NSPasteboard.general.string(forType: .string) ?? "" }
+
+    static func setClipboardText(_ text: String) {
+        let board = NSPasteboard.general
+        board.clearContents()
+        board.setString(text, forType: .string)
+    }
+}
+
+extension MainWindowController {
+    var actions: ListerActions { ListerActions(controller: self) }
+}

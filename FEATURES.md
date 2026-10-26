@@ -550,9 +550,12 @@ lister.opus("Set VIEW=Thumbnails")
 ```
 
 - `lister.activePane` and `lister.otherPane` give you the panes: their `path`,
-  `items`, `selection`, `view` and `filter`, and `go`, `up`, `back`,
+  `items`, `selection`, `view`, `filter`, `sort` and `statusBar`, and `go`
+  (also with `newTab` or `newWindow`), `up`, `back`,
   `forward`, `refresh`, `select`, `selectWhere`, `selectAll`, `selectNone`
   and `invertSelection`.
+- `lister.isDual`, `lister.showsTree` and `lister.showsHidden` read or switch
+  the dual display, the folder tree and hidden files.
 - `lister.fs.copy`, `move`, `link` and `trash` run as normal file jobs, with
   progress and Undo, and give back what succeeded and what failed.
 - `lister.ui.alert`, `confirm`, `prompt` and `lister.ui.clipboard` talk to you.

@@ -12,6 +12,14 @@ The direction ("middle path"):
    translations onto the JavaScript-facing Swift API, and retire the parts of
    `OpusRunner` that duplicate it.
 
+Step 3 has started: `ListerActions` (`Sources/Lister/ListerActions.swift`) is
+the shared Swift layer. JavaScript natives and `OpusRunner` both call it for
+navigation (`Go`), basic selection (`Select ALL/NONE/INVERT`), transfers
+(`Copy`/`Move`), `Refresh`, the clipboard and most of `Set` (view, sort,
+filter, dual, tree, hidden files, source/destination, status bar). Opus-only
+behaviour without a JavaScript equivalent yet (pattern selection, rename
+presets, attributes, grouping) still calls the pane directly.
+
 ## Where things live
 
 - `Sources/Lister/ScriptEngine.swift` — the `JSContext`, native functions on
@@ -33,7 +41,9 @@ lister.version: 1
 lister.panes: [Pane, Pane]          // left, right
 lister.activePane: Pane             // the source pane
 lister.otherPane: Pane              // the destination pane
-lister.isDual: boolean
+lister.isDual: boolean              // assignable
+lister.showsTree: boolean           // assignable: the folder tree
+lister.showsHidden: boolean         // assignable: hidden files, all panes
 
 Pane.side: "left" | "right"
 Pane.path: string
@@ -42,7 +52,10 @@ Pane.items: FileItem[]              // what the pane shows, in display order
 Pane.selection: FileItem[]          // assignable: files or paths
 Pane.view: "details" | "list" | "icons" | "columns" | "thumbnails"
 Pane.filter: string                 // the filter bar text
-Pane.go(path, { newTab? }): Promise<Pane>   // ~ and relative paths allowed
+Pane.sort: { key, ascending, foldersFirst }  // assignable: an object or a key;
+                                    // keys: name ext size modified created kind
+Pane.statusBar: boolean             // assignable
+Pane.go(path, { newTab?, newWindow? }): Promise<Pane>   // ~ and relative paths allowed
 Pane.up() / back() / forward() / refresh(): Promise<Pane>
 Pane.loaded(): Promise<Pane>
 Pane.select(files): FileItem[]

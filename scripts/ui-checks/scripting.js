@@ -35,6 +35,26 @@ pane.view = "list";
 check(pane.view === "list", "the view can be set");
 pane.view = "details";
 
+pane.sort = { key: "size", ascending: false };
+check(pane.sort.key === "size" && pane.sort.ascending === false, "the sort order can be set");
+pane.sort = "name";
+check(pane.sort.key === "name" && pane.sort.ascending === true, "a new sort key starts ascending");
+let badSort = false;
+try { pane.sort = "colour"; } catch (_) { badSort = true; }
+check(badSort, "an unknown sort key throws");
+lister.opus("Set SORTBY=size SORTREVERSE=on");
+check(pane.sort.key === "size" && pane.sort.ascending === false, "Opus Set SORTBY reaches the same sort");
+pane.sort = "name";
+
+pane.statusBar = false;
+check(pane.statusBar === false, "the status bar can be hidden");
+pane.statusBar = true;
+
+const hidden = lister.showsHidden;
+lister.showsHidden = !hidden;
+check(lister.showsHidden === !hidden, "hidden files can be toggled");
+lister.showsHidden = hidden;
+
 const other = lister.otherPane;
 await other.go(`${fixture}/Beta`);
 const copied = await lister.fs.copy(pane.items.filter(f => f.name === "one.txt"), other);

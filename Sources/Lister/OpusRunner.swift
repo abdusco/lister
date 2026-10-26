@@ -289,7 +289,7 @@ final class OpusRunner {
             executeSet(command, pane: pane, into: &report)
 
         case "refresh":
-            pane.reload()
+            controller.actions.step(pane, .refresh)
             report.performed.append(command.name)
 
         case "close":
@@ -314,34 +314,36 @@ final class OpusRunner {
             report.unsupported.append(contentsOf: request.unhandledKeywords.map { "Go \($0)" })
         }
 
-        let destinationPane = request.opensInDestinationPane
-            ? controller.allPanes().first { $0 !== pane }
-            : pane
+        let actions = controller.actions
+        // In a single display there is no destination pane to go to.
+        guard !request.opensInDestinationPane || controller.isDualPane
+                || request.opensInNewTab || request.opensInNewLister else {
+            report.skipped.append("Go: no destination pane")
+            return
+        }
+        let target = request.opensInDestinationPane ? actions.other(than: pane) : pane
 
         switch request.destination {
         case .up:
-            destinationPane?.goUp()
+            actions.step(target, .up)
         case .back:
-            destinationPane?.goBack()
+            actions.step(target, .back)
         case .forward:
-            destinationPane?.goForward()
+            actions.step(target, .forward)
         case .root:
-            destinationPane?.navigate(to: URL(fileURLWithPath: "/"))
+            actions.go(target, to: URL(fileURLWithPath: "/"))
         case .alias, .path:
             guard let url = request.resolvedURL() else { break }
-            if request.opensInNewLister {
-                controller.openWindow(navigatingTo: url)
-            } else if request.opensInNewTab {
-                controller.openInNewTab(url: url)
-            } else {
-                destinationPane?.navigate(to: url)
-            }
+            let placement: ListerActions.Placement = request.opensInNewLister ? .newWindow
+                : (request.opensInNewTab ? .newTab : .pane)
+            // A new tab opens beside the pane it was asked from, as before.
+            actions.go(placement == .newTab ? pane : target, to: url, placement: placement)
         case .none:
             report.unsupported.append("Go with no destination")
             return
         }
 
-        if request.refreshes { destinationPane?.reload() }
+        if request.refreshes { actions.step(target, .refresh) }
         report.performed.append("Go \(request.destination.map(Self.describe) ?? "?")")
     }
 
@@ -387,10 +389,11 @@ final class OpusRunner {
             }
             kind = .symlink
         }
-        pane.runOperation(FileOperationRequest(kind: kind,
-                                               sources: sources,
-                                               destination: destination,
-                                               policy: kind == .symlink ? .keepBoth : .stop))
+        controller.actions.operate(FileOperationRequest(kind: kind,
+                                                        sources: sources,
+                                                        destination: destination,
+                                                        policy: kind == .symlink ? .keepBoth : .stop),
+                                   from: pane)
         report.performed.append("\(command.name) to \(destination.lastPathComponent)")
     }
 
@@ -421,9 +424,7 @@ final class OpusRunner {
                 }
                 return options.contains("quote") ? "\"\(text)\"" : text
             }
-            let board = NSPasteboard.general
-            board.clearContents()
-            board.setString(lines.joined(separator: "\n"), forType: .string)
+            ListerActions.setClipboardText(lines.joined(separator: "\n"))
         } else {
             report.unsupported.append("Clipboard with no recognised argument")
             return
@@ -482,11 +483,11 @@ final class OpusRunner {
         }
 
         if command.has("ALL") {
-            pane.selectAll()
+            controller.actions.select(pane, .all)
         } else if command.has("INVERT") {
-            pane.invertSelection()
+            controller.actions.select(pane, .invert)
         } else if command.has("NONE") {
-            pane.deselectAll()
+            controller.actions.select(pane, .none)
         } else if command.has("FIRST") {
             pane.moveSelection(.first, keepSelection: false)
         } else if command.has("LAST") {
@@ -538,32 +539,31 @@ final class OpusRunner {
                             pane: PaneView,
                             into report: inout Report) {
         guard let request = OpusSetRequest.decode(command) else { return }
+        let actions = controller.actions
         var applied: [String] = []
 
         switch request.view {
         case .mode(let mode):
-            pane.setViewMode(mode)
-            controller.syncToolbarViewMode()
+            actions.setView(pane, mode)
             applied.append("VIEW=\(mode.displayName)")
         case .cycle:
             let modes = ViewMode.allCases
             let next = modes[(modes.firstIndex(of: pane.viewMode).map { $0 + 1 } ?? 0) % modes.count]
-            pane.setViewMode(next)
-            controller.syncToolbarViewMode()
+            actions.setView(pane, next)
             applied.append("VIEW=Cycle")
         case nil:
             break
         }
 
         if let tree = request.tree {
-            controller.setSidebar(visible: tree.resolve(current: controller.isSidebarVisible))
+            actions.setTree(tree.resolve(current: controller.isSidebarVisible))
             applied.append("TREE=\(tree.rawValue)")
         }
 
         if let dual = request.dual {
-            controller.setDualPane(dual.resolve(current: controller.isDualPane),
-                                   closing: request.dualCloseSide, remember: request.dualRemember,
-                                   newSource: request.dualNewSource)
+            actions.setDual(dual.resolve(current: controller.isDualPane),
+                            closing: request.dualCloseSide, remember: request.dualRemember,
+                            newSource: request.dualNewSource)
             applied.append("DUAL")
         }
 
@@ -581,41 +581,38 @@ final class OpusRunner {
             }
         }
 
-        var order = pane.currentSortOrder
-        var sortChanged = false
+        var sortKey: SortKey?
+        var ascending: Bool?
+        var foldersFirst: Bool?
         if let name = request.sortBy {
             if let key = OpusSetRequest.sortKey(named: name) {
-                if order.key != key {
-                    order.key = key
-                    order.ascending = true
-                }
+                sortKey = key
                 applied.append("SORTBY=\(name)")
-                sortChanged = true
             } else {
                 report.unsupported.append("Set SORTBY=\(name)")
             }
         }
         if let reverse = request.sortReverse {
-            order.ascending = !reverse.resolve(current: !order.ascending)
+            // A new key starts ascending, so REVERSE toggles against that.
+            let current = sortKey.map { $0 == pane.currentSortOrder.key ? pane.currentSortOrder.ascending : true }
+                ?? pane.currentSortOrder.ascending
+            ascending = !reverse.resolve(current: !current)
             applied.append("SORTREVERSE=\(reverse.rawValue)")
-            sortChanged = true
         }
         switch request.sortOrder {
         case .folders:
-            order.foldersFirst = true
+            foldersFirst = true
             applied.append("SORTORDER=Folders")
-            sortChanged = true
         case .files:
-            order.foldersFirst = false
+            foldersFirst = false
             applied.append("SORTORDER=Files")
-            sortChanged = true
         case .mixed, .cycle:
             report.unsupported.append("Set SORTORDER=\(request.sortOrder!.rawValue)")
         case nil:
             break
         }
-        if sortChanged {
-            pane.setSortOrder(order)
+        if sortKey != nil || ascending != nil || foldersFirst != nil {
+            actions.setSort(pane, key: sortKey, ascending: ascending, foldersFirst: foldersFirst)
         }
 
         if let expandable = request.expandableFolders {
@@ -645,19 +642,15 @@ final class OpusRunner {
         }
 
         if request.clearsFilter {
-            pane.filterText = ""
+            actions.setFilter(pane, "")
             applied.append("filter cleared")
         } else if let pattern = request.filterPattern {
-            pane.filterText = pattern
+            actions.setFilter(pane, pattern)
             applied.append("filter=\(pattern)")
         }
 
         if let hide = request.hidesSystemFiles {
-            let shouldHide = hide.resolve(current: !pane.showsHidden)
-            if shouldHide == pane.showsHidden {
-                pane.toggleHidden()
-                for other in controller.allPanes() { other.syncPreferences() }
-            }
+            actions.setShowsHidden(!hide.resolve(current: !pane.showsHidden))
             applied.append("HIDESYSTEMFILES=\(hide.rawValue)")
         }
 
@@ -685,17 +678,16 @@ final class OpusRunner {
         if let state = request.state {
             switch state {
             case .source:
-                controller.makeSource(pane)
+                actions.activate(pane)
                 applied.append("STATE=Source")
             case .dest:
-                controller.makeSource(controller.otherPane(besides: pane))
+                actions.activate(actions.other(than: pane))
                 applied.append("STATE=Dest")
             }
         }
 
         if let statusBar = request.statusBar {
-            let visible = statusBar.resolve(current: pane.isStatusBarVisible)
-            pane.setStatusBarVisible(visible)
+            actions.setStatusBar(pane, visible: statusBar.resolve(current: pane.isStatusBarVisible))
             applied.append("STATUSBAR=\(statusBar.rawValue)")
         }
 
@@ -708,22 +700,6 @@ final class OpusRunner {
     }
 
     // MARK: - Argument lookup
-
-    private static func viewMode(named name: String) -> ViewMode? {
-        ViewMode.allCases.first { $0.displayName.compare(name, options: .caseInsensitive) == .orderedSame }
-    }
-
-    private static func sortKey(named name: String) -> SortKey? {
-        switch name.lowercased() {
-        case "name": return .name
-        case "ext", "extension": return .extensionName
-        case "size": return .size
-        case "date", "modified": return .modified
-        case "created": return .created
-        case "type", "kind": return .kind
-        default: return nil
-        }
-    }
 
     private static func describe(_ destination: OpusGoRequest.Destination) -> String {
         switch destination {

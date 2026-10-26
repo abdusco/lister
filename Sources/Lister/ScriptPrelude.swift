@@ -24,6 +24,14 @@ enum ScriptPrelude {
     set view(mode) { native.view(this.index, String(mode)); }
     get filter() { return native.filter(this.index, null); }
     set filter(text) { native.filter(this.index, String(text ?? "")); }
+    get sort() { return Object.freeze(native.sort(this.index, null, null, null)); }
+    set sort(order) {
+      const { key, ascending, foldersFirst } = typeof order === "string" ? { key: order } : (order ?? {});
+      native.sort(this.index, key == null ? null : String(key),
+                  ascending == null ? null : !!ascending, foldersFirst == null ? null : !!foldersFirst);
+    }
+    get statusBar() { return native.statusBar(this.index, null); }
+    set statusBar(shown) { native.statusBar(this.index, !!shown); }
 
     select(files) { this.selection = files; return this.selection; }
     selectWhere(test) { return this.select(this.items.filter(test)); }
@@ -33,8 +41,9 @@ enum ScriptPrelude {
     activate() { native.step(this.index, "activate"); return this; }
 
     go(path, options = {}) {
-      native.go(this.index, String(path), !!options.newTab);
-      return this.loaded();
+      const placement = options.newWindow ? "window" : options.newTab ? "tab" : "pane";
+      native.go(this.index, String(path), placement);
+      return options.newWindow ? Promise.resolve(this) : this.loaded();
     }
     up() { native.step(this.index, "up"); return this.loaded(); }
     back() { native.step(this.index, "back"); return this.loaded(); }
@@ -67,6 +76,11 @@ enum ScriptPrelude {
     get activePane() { return panes[native.activeIndex()]; },
     get otherPane() { return panes[1 - native.activeIndex()]; },
     get isDual() { return native.isDual(); },
+    set isDual(on) { native.windowState("dual", !!on); },
+    get showsTree() { return native.windowState("tree", null); },
+    set showsTree(on) { native.windowState("tree", !!on); },
+    get showsHidden() { return native.windowState("hidden", null); },
+    set showsHidden(on) { native.windowState("hidden", !!on); },
 
     fs: Object.freeze({
       copy: (files, to, options) => operate("copy", files, to, options),

@@ -163,43 +163,71 @@ final class ScriptEngine {
         } as @convention(block) (Int, Bool) -> [[String: Any]])
 
         define("select", { [weak self] (index: Int, paths: [String]) in
-            guard let pane = self?.pane(index) else { return }
-            let wanted = Set(paths.map { URL(fileURLWithPath: $0).standardizedFileURL.path })
-            pane.selectRows(IndexSet(pane.allItems.indices.filter { wanted.contains(pane.allItems[$0].url.standardizedFileURL.path) }))
+            guard let actions = self?.actions, let pane = actions.pane(index) else { return }
+            actions.select(pane, urls: paths.map { URL(fileURLWithPath: $0) })
         } as @convention(block) (Int, [String]) -> Void)
 
         define("selection", { [weak self] (index: Int, action: String) in
-            guard let pane = self?.pane(index) else { return }
-            switch action {
-            case "all": pane.selectAll()
-            case "none": pane.deselectAll()
-            case "invert": pane.invertSelection()
-            default: break
-            }
+            guard let actions = self?.actions, let pane = actions.pane(index),
+                  let selection = ListerActions.Selection(rawValue: action) else { return }
+            actions.select(pane, selection)
         } as @convention(block) (Int, String) -> Void)
 
-        define("go", { [weak self] (index: Int, path: String, newTab: Bool) in
-            guard let self, let controller = self.controller, let pane = self.pane(index) else { return }
-            let url = Self.resolve(path, relativeTo: pane.directoryURL)
-            if newTab {
-                controller.makeSource(pane)
-                controller.openInNewTab(url: url)
-            } else {
-                pane.navigate(to: url)
-            }
-        } as @convention(block) (Int, String, Bool) -> Void)
+        define("go", { [weak self] (index: Int, path: String, placement: String) in
+            guard let actions = self?.actions, let pane = actions.pane(index) else { return }
+            let where_: ListerActions.Placement = placement == "tab" ? .newTab : (placement == "window" ? .newWindow : .pane)
+            actions.go(pane, to: Self.resolve(path, relativeTo: pane.directoryURL), placement: where_)
+        } as @convention(block) (Int, String, String) -> Void)
 
         define("step", { [weak self] (index: Int, action: String) in
-            guard let pane = self?.pane(index) else { return }
-            switch action {
-            case "up": pane.goUp()
-            case "back": pane.goBack()
-            case "forward": pane.goForward()
-            case "refresh": pane.reload()
-            case "activate": self?.controller?.makeSource(pane)
-            default: break
+            guard let actions = self?.actions, let pane = actions.pane(index) else { return }
+            if action == "activate" {
+                actions.activate(pane)
+            } else if let step = ListerActions.Step(rawValue: action) {
+                actions.step(pane, step)
             }
         } as @convention(block) (Int, String) -> Void)
+
+        define("sort", { [weak self] (index: Int, key: JSValue?, ascending: JSValue?, foldersFirst: JSValue?) -> [String: Any] in
+            guard let actions = self?.actions, let pane = actions.pane(index) else { return [:] }
+            let flag = { (value: JSValue?) -> Bool? in value.flatMap { $0.isBoolean ? $0.toBool() : nil } }
+            let named = key?.optionalString
+            let sortKey = named.flatMap { SortKey(rawValue: $0) ?? OpusSetRequest.sortKey(named: $0) }
+            if let named, sortKey == nil {
+                self?.throwError("unknown sort key \(named)")
+                return [:]
+            }
+            if sortKey != nil || flag(ascending) != nil || flag(foldersFirst) != nil {
+                actions.setSort(pane, key: sortKey,
+                                ascending: flag(ascending), foldersFirst: flag(foldersFirst))
+            }
+            let order = pane.currentSortOrder
+            return ["key": order.key.rawValue, "ascending": order.ascending, "foldersFirst": order.foldersFirst]
+        } as @convention(block) (Int, JSValue?, JSValue?, JSValue?) -> [String: Any])
+
+        define("windowState", { [weak self] (name: String, value: JSValue?) -> Bool in
+            guard let actions = self?.actions else { return false }
+            let wanted = value.flatMap { $0.isBoolean ? $0.toBool() : nil }
+            switch name {
+            case "dual":
+                if let wanted { actions.setDual(wanted) }
+                return actions.controller.isDualPane
+            case "tree":
+                if let wanted { actions.setTree(wanted) }
+                return actions.controller.isSidebarVisible
+            case "hidden":
+                if let wanted { actions.setShowsHidden(wanted) }
+                return actions.activePane.showsHidden
+            default:
+                return false
+            }
+        } as @convention(block) (String, JSValue?) -> Bool)
+
+        define("statusBar", { [weak self] (index: Int, value: JSValue?) -> Bool in
+            guard let actions = self?.actions, let pane = actions.pane(index) else { return false }
+            if let value, value.isBoolean { actions.setStatusBar(pane, visible: value.toBool()) }
+            return pane.isStatusBarVisible
+        } as @convention(block) (Int, JSValue?) -> Bool)
 
         define("whenLoaded", { [weak self] (index: Int) -> JSValue? in
             guard let self else { return nil }
@@ -219,28 +247,32 @@ final class ScriptEngine {
         } as @convention(block) (Int) -> JSValue?)
 
         define("view", { [weak self] (index: Int, mode: JSValue?) -> String in
-            guard let self, let pane = self.pane(index) else { return "" }
-            if let mode = mode?.optionalString, let wanted = ViewMode(rawValue: mode.lowercased()) {
-                pane.setViewMode(wanted)
-                self.controller?.syncToolbarViewMode()
+            guard let actions = self?.actions, let pane = actions.pane(index) else { return "" }
+            if let mode = mode?.optionalString {
+                guard let wanted = ViewMode(rawValue: mode.lowercased()) else {
+                    self?.throwError("unknown view \(mode)")
+                    return pane.viewMode.rawValue
+                }
+                actions.setView(pane, wanted)
             }
             return pane.viewMode.rawValue
         } as @convention(block) (Int, JSValue?) -> String)
 
         define("filter", { [weak self] (index: Int, text: JSValue?) -> String in
-            guard let pane = self?.pane(index) else { return "" }
-            if let text = text?.optionalString { pane.filterText = text }
+            guard let actions = self?.actions, let pane = actions.pane(index) else { return "" }
+            if let text = text?.optionalString { actions.setFilter(pane, text) }
             return pane.filterText
         } as @convention(block) (Int, JSValue?) -> String)
 
         define("operate", { [weak self] (kind: String, paths: [String], destination: String, conflict: String) -> JSValue? in
             guard let self else { return nil }
             return self.promise { resolve, reject in
-                guard let pane = self.controller?.activePaneRef,
+                guard let actions = self.actions,
                       let kind = FileOperationKind(rawValue: kind) else {
                     reject("Lister has no window to run this in")
                     return
                 }
+                let pane = actions.activePane
                 let sources = paths.map { Self.resolve($0, relativeTo: pane.directoryURL) }
                 guard !sources.isEmpty else {
                     resolve(Self.describe(report: FileOperationReport(kind: kind)))
@@ -250,7 +282,7 @@ final class ScriptEngine {
                 let policy: ConflictPolicy = conflict == "ask" ? .stop : (ConflictPolicy(rawValue: conflict) ?? .stop)
                 // The script receives the report, so failures are not also shown in an alert.
                 let request = FileOperationRequest(kind: kind, sources: sources, destination: target, policy: policy)
-                pane.runOperation(request, presentsFailures: false) { report in
+                actions.operate(request, from: pane, presentsFailures: false) { report in
                     var result = report.map(Self.describe(report:)) ?? ["succeeded": [String](), "failed": [Any]()]
                     if report == nil { result["cancelled"] = true }
                     resolve(result)
@@ -287,12 +319,8 @@ final class ScriptEngine {
         } as @convention(block) (String, JSValue?) -> String?)
 
         define("clipboard", { (text: JSValue?) -> String in
-            let board = NSPasteboard.general
-            if let text = text?.optionalString {
-                board.clearContents()
-                board.setString(text, forType: .string)
-            }
-            return board.string(forType: .string) ?? ""
+            if let text = text?.optionalString { ListerActions.setClipboardText(text) }
+            return ListerActions.clipboardText
         } as @convention(block) (JSValue?) -> String)
 
         define("opus", { [weak self] (text: String) -> String in
@@ -326,8 +354,14 @@ final class ScriptEngine {
     }
 
     private func pane(_ index: Int) -> PaneView? {
-        guard let panes = controller?.allPanes(), panes.indices.contains(index) else { return nil }
-        return panes[index]
+        actions?.pane(index)
+    }
+
+    private var actions: ListerActions? { controller.map(ListerActions.init(controller:)) }
+
+    /// Raises a JavaScript exception from inside a native function.
+    private func throwError(_ message: String) {
+        context.exception = JSValue(newErrorFromMessage: message, in: context)
     }
 
     /// Makes a promise whose executor gets Swift closures for its outcome.
