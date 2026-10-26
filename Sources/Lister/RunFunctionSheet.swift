@@ -1,25 +1,13 @@
 import AppKit
 import ListerCore
 
-/// A text view where Return runs the function.
+/// A multi-line text view where Cmd-Return runs the function.
 ///
-/// A function can be several lines, so the view has to be multi-line, but then
-/// Return would insert a newline instead of running. Opus resolves this with a
-/// dedicated run key; here Return runs and Shift-Return (or Option-Return)
-/// inserts a line break.
+/// Return inserts a line break, as in any editor, and Cmd-Return runs (the
+/// Run button carries the same key equivalent).
 private final class FunctionTextView: FormTextView {
     var onRun: (() -> Void)?
 
-    override func insertNewline(_ sender: Any?) {
-        let modifiers = NSApp.currentEvent?.modifierFlags ?? []
-        if modifiers.contains(.shift) || modifiers.contains(.option) {
-            super.insertNewline(sender)
-        } else {
-            onRun?()
-        }
-    }
-
-    /// Cmd-Return also runs, as in other consoles and editors.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         if window?.firstResponder === self, modifiers == .command,
@@ -149,6 +137,8 @@ final class RunFunctionSheet: NSViewController {
 
         let runButton = NSButton(title: "Run", target: self, action: #selector(runFunction))
         runButton.keyEquivalent = "\r"
+        runButton.keyEquivalentModifierMask = .command
+        runButton.toolTip = "Run (Cmd-Return)"
         let clearButton = NSButton(title: "Clear", target: self, action: #selector(clearOutput))
         let closeButton = NSButton(title: "Done", target: self, action: #selector(close))
         closeButton.keyEquivalent = "\u{1b}"
@@ -201,14 +191,14 @@ final class RunFunctionSheet: NSViewController {
 
     private func updateLanguage() {
         if usesOpus {
-            caption.stringValue = "Opus commands — one per line"
+            caption.stringValue = "Opus commands — one per line, Cmd-Return to run"
             hint.stringValue = """
             Examples:  Go /Applications      Go UP      Go /desktop NEWTAB
                        Select ALL            Set VIEW=List            Refresh
                        Copy TO=/tmp          @confirm:Really delete?  Delete
             """
         } else {
-            caption.stringValue = "JavaScript — Shift-Return for a new line"
+            caption.stringValue = "JavaScript — Cmd-Return to run"
             hint.stringValue = """
             Examples:  await lister.activePane.go("~/Downloads")
                        lister.activePane.selectWhere(f => f.ext === "jpg")
@@ -268,6 +258,16 @@ final class RunFunctionSheet: NSViewController {
     func submit(_ text: String) {
         textView.string = text
         runFunction()
+    }
+
+    /// Test hook: types text into the input and presses Return; true when it
+    /// became a line break rather than a run.
+    func pressReturnInserts(_ text: String) -> Bool {
+        textView.string = text
+        textView.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
+        let before = output.string
+        textView.insertNewline(nil)
+        return textView.string == text + "\n" && output.string == before
     }
 
     /// Test hook: types text into the input and presses Cmd-Return.

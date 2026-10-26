@@ -370,6 +370,7 @@ check "console long output" $'ok\tconsole: long results scroll instead of growin
 check "console transcript" $'ok\tconsole: the transcript keeps each run and cuts huge results'
 check "console lister summary" $'ok\tconsole: printing lister shows a summary, not the environment'
 check "console cmd-return" $'ok\tconsole: Cmd-Return runs the input'
+check "console return" $'ok\tconsole: Return adds a line instead of running'
 
 output="$("$BIN" --verify-script-commands --settle 0.3 2>/dev/null)"
 echo "$output"

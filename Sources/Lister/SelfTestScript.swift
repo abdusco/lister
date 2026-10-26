@@ -65,6 +65,7 @@ extension SelfTest {
                   "printing lister shows a summary, not the environment")
             check(shown.submitWithCommandReturn("'cmd' + 'return'") && shown.transcript.contains("cmdreturn"),
                   "Cmd-Return runs the input")
+            check(shown.pressReturnInserts("let a = 1"), "Return adds a line instead of running")
             window.setContentSize(NSSize(width: 900, height: 600))
             check(window.frame.width > before.width, "a larger size sticks")
             controller.window?.endSheet(window)

@@ -535,8 +535,8 @@ switching it to **Opus** at the top right. For example:
 
 ### JavaScript
 **Run Function (Shift-Cmd-L)** is also a JavaScript console, and that is what
-it starts in. Type a line and press Return (or Cmd-Return) to run it; Shift-Return adds a new
-line. Each run and its result are added to the output area below, after
+it starts in. Type your code and press Cmd-Return (or click **Run**) to run it;
+Return starts a new line. Each run and its result are added to the output area below, after
 anything the code printed with `console.log`; very long results are cut short,
 and **Clear** empties the output. Drag the divider or resize the sheet to make
 either area bigger. Variables you define stay around until the sheet is closed, and
