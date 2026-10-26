@@ -45,6 +45,7 @@ enum SelfTest {
     /// Runs a JavaScript file to completion; its `console.log` lines go to stdout.
     case script(String)
     case verifyScriptConsole
+    case verifyScriptCommands
         /// Clicks the first enabled control carrying an accessibility label, the
         /// way a person would. Controls wired to the wrong pane only misbehave
         /// under a real click, so this is how that gets caught.
@@ -173,6 +174,9 @@ enum SelfTest {
                 options.captureFrame = true
             case "--verify-script-console":
                 options.steps.append(.verifyScriptConsole)
+                requested = true
+            case "--verify-script-commands":
+                options.steps.append(.verifyScriptCommands)
                 requested = true
             case "--verify-lister":
                 options.steps.append(.verifyLister)
@@ -356,6 +360,8 @@ enum SelfTest {
                 runScript(path, controller: controller)
             case .verifyScriptConsole:
                 verifyScriptConsole(controller)
+            case .verifyScriptCommands:
+                verifyScriptCommands(controller)
             case .findBar(let text):
                 controller.activePaneRef.typeIntoFindBar(text)
             case .click(let label):

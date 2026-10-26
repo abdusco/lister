@@ -18,6 +18,7 @@ The direction ("middle path"):
   `__native`, promise plumbing, the execution watchdog.
 - `Sources/Lister/ScriptPrelude.swift` — the public object model, written in
   JavaScript on top of `__native`. Change the API's shape here.
+- `Sources/Lister/ScriptLibrary.swift` — the Scripts folder, permission, the Scripts menu.
 - `Sources/Lister/RunFunctionSheet.swift` — the console (JavaScript or Opus).
 - `Sources/Lister/SelfTestScript.swift` — `--script` and `--verify-script-console`.
 - `scripts/ui-checks/scripting.js` — the API's own checks.
@@ -66,6 +67,7 @@ lister.ui.prompt(message, initial?): string | null
 lister.ui.clipboard: string         // read/write
 
 lister.opus(text): string           // runs Opus commands, returns the report summary
+lister.commands.register({ id, title, run })  // Scripts folder only; id: [A-Za-z0-9._-]+
 lister.wait(ms): Promise<void>
 lister.env: { [name]: string }      // the process environment
 lister.log(...values) / console.log(...values)
@@ -78,6 +80,15 @@ rather than shown in an alert.
 
 ## Running scripts
 
+- **The Scripts folder** (`~/Library/Application Support/Lister/Scripts`,
+  `ScriptLibrary`). Every `.js` file runs once at launch and on Reload Scripts,
+  each in its own engine, so its top-level state lives as long as its commands.
+  Registered commands become items in the Scripts menu
+  (`runScriptCommand:` with the id as `representedObject`); the palette picks
+  them up from the menu and `HotkeyRegistry` lists them as `script.<id>`. A
+  command's returned promise is not awaited; a rejection is logged.
+  A script runs only once allowed: the SHA-256 of the allowed contents is kept
+  in `Preferences.trustedScripts`, so an edited script is asked about again.
 - **Run Function (Shift-Cmd-L)** in JavaScript mode. The value of the last
   expression is shown; a returned promise is awaited. Code that uses `await` runs
   as an async function body, so `const`/`let` declared in such a run do not

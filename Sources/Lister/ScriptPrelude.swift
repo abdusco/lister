@@ -79,6 +79,14 @@ enum ScriptPrelude {
     }),
 
     opus: text => native.opus(String(text)),
+    commands: Object.freeze({
+      register(command) {
+        const { id, title, run } = command ?? {};
+        if (typeof id !== "string" || !/^[A-Za-z0-9._-]+$/.test(id)) throw new TypeError("a command needs an id of letters, digits, '.', '_' or '-'");
+        if (typeof run !== "function") throw new TypeError(`command ${id} needs a run function`);
+        if (!native.register(id, String(title ?? id), run)) throw new Error("only scripts in the Scripts folder can register commands");
+      },
+    }),
     wait: milliseconds => native.wait(Number(milliseconds) || 0),
     env: Object.freeze(Object.assign({}, native.env)),
     log,

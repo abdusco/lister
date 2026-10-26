@@ -24,15 +24,24 @@ final class ScriptEngine {
     /// Longest a script may run without yielding before it is stopped.
     static var executionLimit: TimeInterval = 10
 
-    private weak var controller: MainWindowController?
+    private let controllerProvider: () -> MainWindowController?
+    private var controller: MainWindowController? { controllerProvider() }
     private let context: JSContext
     private var lastException: String?
 
     /// Lines written with `console.log`, for the console view.
     var onLog: ((String) -> Void)?
+    /// Called for `lister.commands.register`; scripts outside the library cannot register.
+    var onRegister: ((ScriptCommandDefinition) -> Void)?
 
-    init(controller: MainWindowController) {
-        self.controller = controller
+    convenience init(controller: MainWindowController) {
+        self.init { [weak controller] in controller }
+    }
+
+    /// `controller` is asked each time a script touches the window, so a
+    /// long-lived engine follows whichever window is current.
+    init(controller: @escaping () -> MainWindowController?) {
+        controllerProvider = controller
         context = JSContext()
         context.name = "Lister"
         context.exceptionHandler = { [weak self] _, exception in
@@ -89,6 +98,25 @@ final class ScriptEngine {
             if !(outcome.error?.hasPrefix("SyntaxError") ?? false) { return outcome }
         }
         return runToCompletion(source, name: "console", timeout: timeout)
+    }
+
+    /// Calls a registered command. A returned promise is not waited for; its
+    /// outcome arrives in `finished`, as does a synchronous result or error.
+    func invoke(_ function: JSValue, finished: @escaping (String?) -> Void) {
+        lastException = nil
+        let result = function.call(withArguments: [])
+        if let error = lastException {
+            finished(error)
+            return
+        }
+        guard let result, result.isObject, result.objectForKeyedSubscript("then")?.isObject == true else {
+            finished(nil)
+            return
+        }
+        let fulfilled: @convention(block) (JSValue?) -> Void = { _ in finished(nil) }
+        let rejected: @convention(block) (JSValue?) -> Void = { reason in finished(reason.map(Self.describe) ?? "rejected") }
+        result.invokeMethod("then", withArguments: [JSValue(object: fulfilled, in: context)!,
+                                                    JSValue(object: rejected, in: context)!])
     }
 
     private func settle(_ promise: JSValue, timeout: TimeInterval) -> Outcome {
@@ -286,6 +314,12 @@ final class ScriptEngine {
                 fflush(stdout)
             }
         } as @convention(block) (String) -> Void)
+
+        define("register", { [weak self] (id: String, title: String, run: JSValue) -> Bool in
+            guard let self, let onRegister = self.onRegister else { return false }
+            onRegister(ScriptCommandDefinition(id: id, title: title, run: run))
+            return true
+        } as @convention(block) (String, String, JSValue) -> Bool)
 
         native.setObject(ProcessInfo.processInfo.environment, forKeyedSubscript: "env" as NSString)
         context.setObject(native, forKeyedSubscript: "__native" as NSString)

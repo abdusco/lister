@@ -205,6 +205,13 @@ public final class Preferences {
         set { defaults.set(newValue, forKey: "lister.savedFilters") }
     }
 
+    /// Scripts the person allowed to run: file path → SHA-256 of the contents
+    /// that were allowed. A changed script has to be allowed again.
+    public var trustedScripts: [String: String] {
+        get { (defaults.dictionary(forKey: "lister.trustedScripts") as? [String: String]) ?? [:] }
+        set { defaults.set(newValue, forKey: "lister.trustedScripts") }
+    }
+
     /// Most recently visited folders, newest first. Stored as paths so the
     /// Go ▸ Recent Folders menu can rebuild itself without keeping URLs alive.
     public var recentFolders: [String] {

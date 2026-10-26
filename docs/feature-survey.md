@@ -139,10 +139,10 @@ libraries and system folders have no counterpart on a Mac.
 | ------- | ------ | --------------- | ----- |
 | Opus command language | part | See the internal commands list below and `docs/opus-command-language.md` | [Opus commands](../FEATURES.md#opus-commands) |
 | Customize dialog: commands, keys, toolbars, menus | part | Keys done (Settings → Hotkeys); toolbars and menus todo | [Keyboard shortcuts](../FEATURES.md#keyboard-shortcuts) |
-| User-defined commands and buttons | todo | `creating_your_own_buttons__*` | |
+| User-defined commands and buttons | part | Commands: JavaScript files in the Scripts folder register commands for the Scripts menu, palette and hotkeys. Buttons/toolbars todo | [Script commands](../FEATURES.md#script-commands) |
 | File types (actions, context menus) | todo | Mac idiom: Launch Services plus user-defined open-with | |
 | Replacing Explorer / default file manager | done | Mac idiom; Finder keeps the Desktop, Trash and Open/Save panels | [Default file manager](../FEATURES.md#default-file-manager) |
-| Scripting (JScript, VBScript) | part | JavaScriptCore instead: `lister` object model (panes, items, selection, navigation, `fs` jobs, prompts, `lister.opus`), console in Run Function, `--script` for self-tests, 10 s watchdog. Todo: user script folder, registered commands in menus/palette/hotkeys, events, script columns, Opus commands re-implemented on top of the JS layer. See `docs/scripting.md` | [JavaScript](../FEATURES.md#javascript) |
+| Scripting (JScript, VBScript) | part | JavaScriptCore instead: `lister` object model (panes, items, selection, navigation, `fs` jobs, prompts, `lister.opus`), console in Run Function, `--script` for self-tests, 10 s watchdog, Scripts folder with permission prompts and registered commands in the menu/palette/hotkeys. Todo: events, script columns, Opus commands re-implemented on top of the JS layer. See `docs/scripting.md` | [JavaScript](../FEATURES.md#javascript) |
 | Evaluator | part | Expressions, if/else, ternary, ~40 functions; no loops, maps or arrays | |
 
 Internal commands (`reference__command_reference__internal_commands__*`):

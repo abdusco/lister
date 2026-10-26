@@ -1,0 +1,179 @@
+import AppKit
+import CryptoKit
+import JavaScriptCore
+import ListerCore
+
+/// A command a script registered with `lister.commands.register`.
+struct ScriptCommandDefinition {
+    let id: String
+    let title: String
+    let run: JSValue
+}
+
+/// The person's scripts, from `~/Library/Application Support/Lister/Scripts`.
+///
+/// Each `.js` file runs once, in its own engine, when scripts are loaded. The
+/// commands it registers go into the Scripts menu, and from there into the
+/// command palette and Settings → Hotkeys, which are both built from the menu.
+///
+/// Scripts run with the person's own permissions, so a script only runs after
+/// it has been allowed, and has to be allowed again whenever it changes.
+final class ScriptLibrary: NSObject {
+    static let shared = ScriptLibrary()
+
+    static var folder: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("Lister/Scripts", isDirectory: true)
+
+    struct Command {
+        let id: String
+        let title: String
+        let file: URL
+        let run: JSValue
+        let engine: ScriptEngine
+    }
+
+    private(set) var commands: [Command] = []
+    /// Why scripts did not load, one line each.
+    private(set) var problems: [String] = []
+    /// Scripts not allowed this session, by hash, so a reload does not ask again.
+    private var declined: Set<String> = []
+    private weak var current: MainWindowController?
+
+    // MARK: - Loading
+
+    /// Runs every script in the folder and rebuilds the Scripts menu.
+    func load() {
+        commands = []
+        problems = []
+        let manager = FileManager.default
+        try? manager.createDirectory(at: Self.folder, withIntermediateDirectories: true)
+        let files = ((try? manager.contentsOfDirectory(at: Self.folder, includingPropertiesForKeys: nil)) ?? [])
+            .filter { $0.pathExtension.lowercased() == "js" }
+            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+
+        for file in files {
+            guard let data = try? Data(contentsOf: file), let source = String(data: data, encoding: .utf8) else {
+                problem(file, "could not be read")
+                continue
+            }
+            guard isAllowed(file, hash: Self.hash(data)) else {
+                problem(file, "not allowed to run")
+                continue
+            }
+            let engine = ScriptEngine { [weak self] in self?.currentController }
+            var registered: [ScriptCommandDefinition] = []
+            engine.onRegister = { registered.append($0) }
+            engine.onLog = { DebugLog.shared.info("Script", "\(file.lastPathComponent): \($0)") }
+            let outcome = engine.runToCompletion(source, name: file.lastPathComponent, timeout: 5)
+            if let error = outcome.error {
+                problem(file, error)
+                continue
+            }
+            for definition in registered {
+                if commands.contains(where: { $0.id == definition.id }) {
+                    problem(file, "command id \(definition.id) is already used")
+                    continue
+                }
+                commands.append(Command(id: definition.id, title: definition.title, file: file,
+                                        run: definition.run, engine: engine))
+            }
+        }
+        DebugLog.shared.info("Script", "Loaded \(commands.count) command\(commands.count == 1 ? "" : "s") from \(files.count) script\(files.count == 1 ? "" : "s")")
+        installMenu()
+    }
+
+    private func problem(_ file: URL, _ message: String) {
+        problems.append("\(file.lastPathComponent): \(message)")
+        DebugLog.shared.error("Script", "\(file.lastPathComponent): \(message)")
+    }
+
+    private func isAllowed(_ file: URL, hash: String) -> Bool {
+        let key = file.standardizedFileURL.path
+        if Preferences.shared.trustedScripts[key] == hash { return true }
+        if declined.contains(hash) { return false }
+        let alert = NSAlert()
+        alert.messageText = "Allow the script “\(file.lastPathComponent)” to run?"
+        alert.informativeText = Preferences.shared.trustedScripts[key] == nil
+            ? "Scripts run with your permissions and can change or delete your files. Only allow scripts you trust."
+            : "This script has changed since you allowed it. Scripts run with your permissions and can change or delete your files."
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "Allow")
+        alert.addButton(withTitle: "Don’t Allow")
+        guard Interaction.confirm(alert) else {
+            declined.insert(hash)
+            return false
+        }
+        Preferences.shared.trustedScripts[key] = hash
+        return true
+    }
+
+    static func hash(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    // MARK: - Running
+
+    private var currentController: MainWindowController? {
+        current ?? (NSApp.keyWindow?.windowController as? MainWindowController)
+            ?? NSApp.windows.lazy.compactMap { $0.windowController as? MainWindowController }.first
+    }
+
+    /// Runs a command against a window. Errors go to the Debug Log and, when
+    /// someone is there to see it, an alert.
+    func run(_ id: String, in controller: MainWindowController) {
+        guard let command = commands.first(where: { $0.id == id }) else { return }
+        current = controller
+        command.engine.invoke(command.run) { error in
+            guard let error else { return }
+            DebugLog.shared.error("Script", "\(command.title): \(error)")
+            guard Interaction.automaticAnswer == nil else { return }
+            let alert = NSAlert()
+            alert.messageText = "“\(command.title)” failed"
+            alert.informativeText = error
+            alert.runModal()
+        }
+    }
+
+    // MARK: - Menu
+
+    static let menuTitle = "Scripts"
+
+    /// Puts the Scripts menu in the menu bar, or refreshes it, and rebuilds the
+    /// hotkey list so script commands can be given keys.
+    func installMenu() {
+        guard let mainMenu = NSApp.mainMenu else { return }
+        let menu = NSMenu(title: Self.menuTitle)
+        for command in commands.sorted(by: { $0.title.localizedStandardCompare($1.title) == .orderedAscending }) {
+            let item = NSMenuItem(title: command.title, action: #selector(FileCommandActions.runScriptCommand(_:)), keyEquivalent: "")
+            item.representedObject = command.id
+            item.toolTip = command.file.lastPathComponent
+            menu.addItem(item)
+        }
+        if !commands.isEmpty { menu.addItem(.separator()) }
+        let open = NSMenuItem(title: "Open Scripts Folder", action: #selector(openFolder(_:)), keyEquivalent: "")
+        open.target = self
+        menu.addItem(open)
+        let reload = NSMenuItem(title: "Reload Scripts", action: #selector(reload(_:)), keyEquivalent: "")
+        reload.target = self
+        menu.addItem(reload)
+
+        if let existing = mainMenu.items.first(where: { $0.submenu?.title == Self.menuTitle }) {
+            existing.submenu = menu
+        } else {
+            let item = NSMenuItem()
+            item.submenu = menu
+            let window = mainMenu.items.firstIndex { $0.submenu === NSApp.windowsMenu } ?? mainMenu.items.count
+            mainMenu.insertItem(item, at: window)
+        }
+        HotkeyRegistry.shared.build(from: mainMenu)
+    }
+
+    @objc func openFolder(_ sender: Any?) {
+        try? FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(Self.folder)
+    }
+
+    @objc func reload(_ sender: Any?) {
+        load()
+    }
+}

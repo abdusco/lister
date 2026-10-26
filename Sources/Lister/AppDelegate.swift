@@ -32,6 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         NSApp.activate(ignoringOtherApps: true)
         FullDiskAccess.offerIfNeeded()
+        ScriptLibrary.shared.load()
     }
 
     @objc func showFullDiskAccess(_ sender: Any?) {

@@ -559,6 +559,27 @@ lister.opus("Set VIEW=Thumbnails")
 A script that keeps the app busy for more than 10 seconds without pausing is
 stopped. See `docs/scripting.md` for the full reference.
 
+### Script commands
+Put `.js` files in the Scripts folder (**Scripts → Open Scripts Folder**) to
+add your own commands:
+
+```js
+lister.commands.register({
+  id: "select-large-images",
+  title: "Select Large Images",
+  run: () => lister.activePane.selectWhere(f => f.ext === "jpg" && f.size > 5_000_000),
+})
+```
+
+Each command appears in the **Scripts** menu and in the command palette
+(Shift-Cmd-P), and you can give it a key in **Settings → Hotkeys**. Scripts
+load when Lister starts; after editing one, choose **Scripts → Reload Scripts**.
+
+The first time a script would run, Lister asks whether to allow it, and asks
+again whenever the file changes. Scripts run with your permissions, so only
+allow scripts you trust. If a script fails to load or a command fails, the
+reason is shown and recorded in the Debug Log (Option-Cmd-L).
+
 ### Default file manager
 **Settings → System → Make Lister the Default** makes folders open in Lister
 everywhere macOS allows it; **Restore Finder** switches back. Other ways in:

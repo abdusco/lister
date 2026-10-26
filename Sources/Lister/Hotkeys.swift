@@ -86,7 +86,18 @@ final class HotkeyRegistry {
                 collect(submenu, category: category, prefix: prefix + item.title + " ▸ ", seen: &seen)
                 continue
             }
-            guard let action = item.action, item.representedObject == nil else { continue }
+            guard let action = item.action else { continue }
+            if action == #selector(FileCommandActions.runScriptCommand(_:)), let script = item.representedObject as? String {
+                let id = "script." + script
+                guard seen.insert(id).inserted else { continue }
+                entries.append(Entry(info: HotkeyCommandInfo(id: id, title: prefix + item.title, category: category, defaults: []),
+                                     menuItem: item,
+                                     run: { controller in
+                                         NSApp.sendAction(action, to: nil, from: item) || NSApp.sendAction(action, to: controller, from: item)
+                                     }))
+                continue
+            }
+            guard item.representedObject == nil else { continue }
             let id = NSStringFromSelector(action)
             if Self.fixed.contains(id) {
                 if let chord = Self.chord(of: item) { reserved[chord] = item.title.replacingOccurrences(of: "…", with: "") }

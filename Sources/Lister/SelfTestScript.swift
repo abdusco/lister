@@ -45,4 +45,78 @@ extension SelfTest {
         check(opus.run("Select ALL").summary.hasPrefix("Select"), "the Opus mode still runs Opus commands")
         if failed { exit(1) }
     }
+
+    /// `--verify-script-commands`: scripts in the Scripts folder register
+    /// commands that reach the menu, the palette and Settings → Hotkeys, and
+    /// only run once allowed.
+    static func verifyScriptCommands(_ controller: MainWindowController) {
+        var failed = false
+        func check(_ condition: Bool, _ message: String) {
+            print("\(condition ? "ok" : "FAIL")\tscript commands: \(message)")
+            if !condition { failed = true }
+        }
+        func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.6)) }
+        if NSApp.mainMenu == nil { AppMenu.install() }
+
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("lister-scripts-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        ScriptLibrary.folder = folder
+
+        let good = folder.appendingPathComponent("text.js")
+        let source = """
+        lister.commands.register({ id: "select-text", title: "Select Text Files",
+          run: () => lister.activePane.selectWhere(f => f.ext === "txt") })
+        lister.commands.register({ id: "fails", title: "Always Fails", run: async () => { await lister.wait(10); throw new Error("on purpose") } })
+        """
+        try? source.write(to: good, atomically: true, encoding: .utf8)
+        try? "lister.commands.register({ id: 'nope', title: 'Broken', run: 1 })".write(
+            to: folder.appendingPathComponent("broken.js"), atomically: true, encoding: .utf8)
+
+        let library = ScriptLibrary.shared
+        let confirmations = Interaction.confirmationCount
+        library.load()
+        check(library.commands.isEmpty && Interaction.confirmationCount == confirmations + 2,
+              "scripts that were not allowed do not run, and each is asked about")
+        library.load()
+        check(Interaction.confirmationCount == confirmations + 2, "a declined script is not asked about again this session")
+
+        for file in [good, folder.appendingPathComponent("broken.js")] {
+            let data = (try? Data(contentsOf: file)) ?? Data()
+            Preferences.shared.trustedScripts[file.standardizedFileURL.path] = ScriptLibrary.hash(data)
+        }
+        library.load()
+        check(library.commands.map(\.id).sorted() == ["fails", "select-text"], "allowed scripts register their commands")
+        check(library.problems.contains { $0.hasPrefix("broken.js") && $0.contains("run function") }, "a broken script is reported")
+
+        let menu = NSApp.mainMenu?.items.first { $0.submenu?.title == ScriptLibrary.menuTitle }?.submenu
+        check(menu?.items.map(\.title).prefix(2) == ["Always Fails", "Select Text Files"], "the Scripts menu lists the commands")
+        check(menu?.items.contains { $0.title == "Reload Scripts" } == true, "the Scripts menu can reload scripts")
+        check(HotkeyRegistry.shared.commands.contains { $0.id == "script.select-text" }, "script commands can be given hotkeys")
+
+        let pane = controller.activePaneRef
+        let files = folder.appendingPathComponent("files")
+        try? FileManager.default.createDirectory(at: files, withIntermediateDirectories: true)
+        for name in ["a.txt", "b.txt", "c.png"] { FileManager.default.createFile(atPath: files.appendingPathComponent(name).path, contents: Data()) }
+        pane.navigate(to: files)
+        settle()
+        pane.deselectAll()
+        let entry = CommandCatalog.build(for: controller).first { $0.title == "Select Text Files" }
+        check(entry != nil, "the command palette finds script commands")
+        _ = entry?.run(controller)
+        settle()
+        check(pane.selectedItems.map(\.name).sorted() == ["a.txt", "b.txt"],
+              "running the command acts on the window")
+
+        DebugLog.shared.clear()
+        _ = CommandCatalog.build(for: controller).first { $0.title == "Always Fails" }?.run(controller)
+        settle()
+        check(DebugLog.shared.entries.contains { $0.level == .error && $0.message.contains("on purpose") },
+              "a failing command is logged")
+
+        try? (source + "\n// edited").write(to: good, atomically: true, encoding: .utf8)
+        library.load()
+        check(!library.commands.contains { $0.id == "select-text" }, "a changed script must be allowed again")
+        if failed { exit(1) }
+    }
 }

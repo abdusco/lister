@@ -105,6 +105,7 @@ import ListerCore
     func openInTerminal(_ sender: Any?)
     func showCommandPalette(_ sender: Any?)
     func runFunction(_ sender: Any?)
+    func runScriptCommand(_ sender: Any?)
     func showPreferences(_ sender: Any?)
 }
 
@@ -472,6 +473,12 @@ extension MainWindowController: FileCommandActions {
         RunFunctionSheet.present(for: self)
     }
 
+    /// Runs a command registered by a user script; the menu item carries its id.
+    @objc func runScriptCommand(_ sender: Any?) {
+        guard let id = (sender as? NSMenuItem)?.representedObject as? String else { return }
+        ScriptLibrary.shared.run(id, in: self)
+    }
+
     @objc func showPreferences(_ sender: Any?) {
         PreferencesWindow.present()
     }
@@ -571,4 +578,5 @@ final class CommandFallback: NSResponder, FileCommandActions {
     @objc func openInTerminal(_ sender: Any?) {}
     @objc func showCommandPalette(_ sender: Any?) {}
     @objc func runFunction(_ sender: Any?) {}
+    @objc func runScriptCommand(_ sender: Any?) {}
 }

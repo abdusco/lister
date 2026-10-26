@@ -364,6 +364,20 @@ check "console promise" $'ok\tconsole: a returned promise is awaited'
 check "console errors" $'ok\tconsole: errors are reported'
 check "console opus" $'ok\tconsole: the Opus mode still runs Opus commands'
 
+output="$("$BIN" --verify-script-commands --settle 0.3 2>/dev/null)"
+echo "$output"
+refute "no script command check fails" $'FAIL\t'
+check "scripts need permission" $'ok\tscript commands: scripts that were not allowed do not run, and each is asked about'
+check "scripts declined once" $'ok\tscript commands: a declined script is not asked about again this session'
+check "scripts register" $'ok\tscript commands: allowed scripts register their commands'
+check "scripts broken" $'ok\tscript commands: a broken script is reported'
+check "scripts menu" $'ok\tscript commands: the Scripts menu lists the commands'
+check "scripts hotkeys" $'ok\tscript commands: script commands can be given hotkeys'
+check "scripts palette" $'ok\tscript commands: the command palette finds script commands'
+check "scripts run" $'ok\tscript commands: running the command acts on the window'
+check "scripts failure" $'ok\tscript commands: a failing command is logged'
+check "scripts changed" $'ok\tscript commands: a changed script must be allowed again'
+
 output="$("$BIN" --verify-navlock --settle 0.3 2>/dev/null)"
 echo "$output"
 refute "no navigation lock check fails" $'FAIL\t'
