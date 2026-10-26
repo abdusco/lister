@@ -460,6 +460,9 @@ final class PaneView: NSViewController {
                 self?.columnsView.refreshAppearance()
             }
         }
+        NotificationCenter.default.addObserver(forName: .thumbnailSizeChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.iconsView.refreshAppearance() }
+        }
     }
 
     /// The selection changed in one of the file displays, which the status bar
@@ -1311,7 +1314,7 @@ final class PaneView: NSViewController {
         switch viewMode {
         case .details: return detailsView.selectedItems
         case .list: return listView.selectedItems
-        case .icons: return iconsView.selectedItems
+        case .icons, .thumbnails: return iconsView.selectedItems
         case .columns: return columnsView.selectedItems
         }
     }
@@ -1320,7 +1323,7 @@ final class PaneView: NSViewController {
         switch viewMode {
         case .details: return detailsView.selectionCount
         case .list: return listView.selectionCount
-        case .icons: return iconsView.selectionCount
+        case .icons, .thumbnails: return iconsView.selectionCount
         case .columns: return columnsView.selectionCount
         }
     }
@@ -1423,7 +1426,7 @@ final class PaneView: NSViewController {
         switch viewMode {
         case .details: detailsView.refreshCheckboxDisplay(for: urls)
         case .list: listView.refreshCheckboxDisplay(for: urls)
-        case .icons: iconsView.refreshCheckboxDisplay(for: urls)
+        case .icons, .thumbnails: iconsView.refreshCheckboxDisplay(for: urls)
         case .columns: columnsView.refreshCheckboxDisplay(for: urls)
         }
     }
@@ -1432,7 +1435,7 @@ final class PaneView: NSViewController {
         switch viewMode {
         case .details: return detailsView.allItems
         case .list: return listView.allItems
-        case .icons: return iconsView.allItems
+        case .icons, .thumbnails: return iconsView.allItems
         case .columns: return columnsView.allItems
         }
     }
@@ -1491,7 +1494,7 @@ final class PaneView: NSViewController {
         switch viewMode {
         case .details: detailsView.selectAll()
         case .list: listView.selectAll()
-        case .icons: iconsView.selectAll()
+        case .icons, .thumbnails: iconsView.selectAll()
         case .columns: columnsView.selectAll()
         }
     }
@@ -1528,7 +1531,7 @@ final class PaneView: NSViewController {
         switch viewMode {
         case .details: return detailsView.scrollAnchor()
         case .list: return listView.scrollAnchor()
-        case .icons: return iconsView.scrollAnchor()
+        case .icons, .thumbnails: return iconsView.scrollAnchor()
         case .columns: return nil
         }
     }
@@ -1537,7 +1540,7 @@ final class PaneView: NSViewController {
         switch viewMode {
         case .details: detailsView.restore(anchor)
         case .list: listView.restore(anchor)
-        case .icons: iconsView.restore(anchor)
+        case .icons, .thumbnails: iconsView.restore(anchor)
         case .columns: break
         }
     }
@@ -1547,7 +1550,7 @@ final class PaneView: NSViewController {
         switch viewMode {
         case .details: detailsView.selectRows(indexes)
         case .list: listView.selectRows(indexes)
-        case .icons: iconsView.selectRows(indexes)
+        case .icons, .thumbnails: iconsView.selectRows(indexes)
         case .columns: columnsView.selectRows(indexes)
         }
         lastDeselected = before.subtracting(selectedItems.map(\.url))
@@ -1756,7 +1759,7 @@ final class PaneView: NSViewController {
         switch viewMode {
         case .details: detailsView.focusTable()
         case .list: listView.focusTable()
-        case .icons: iconsView.focusCollection()
+        case .icons, .thumbnails: iconsView.focusCollection()
         case .columns: columnsView.focusTable()
         }
     }
@@ -1840,7 +1843,7 @@ final class PaneView: NSViewController {
         switch viewMode {
         case .details: detailsView.scrollToRows(rows)
         case .list: listView.scrollToRows(rows)
-        case .icons: iconsView.scrollToRows(rows)
+        case .icons, .thumbnails: iconsView.scrollToRows(rows)
         case .columns: columnsView.scrollToRows(rows)
         }
     }
@@ -1959,7 +1962,9 @@ final class PaneView: NSViewController {
     private func applyViewMode() {
         detailsView?.isHidden = viewMode != .details
         listView?.isHidden = viewMode != .list
-        iconsView?.isHidden = viewMode != .icons
+        // Icons and Thumbnails share one collection view in different sizes.
+        iconsView?.isHidden = viewMode != .icons && viewMode != .thumbnails
+        iconsView?.showsThumbnails = viewMode == .thumbnails
         columnsView?.isHidden = viewMode != .columns
         // A hidden view keeps the check state but may have stale visible cells.
         // Repaint just the newly shown view; no need to rebuild all four.
@@ -2699,7 +2704,7 @@ final class PaneView: NSViewController {
         switch viewMode {
         case .details: started = index.map { detailsView.beginRename(at: $0, commit: commit, cancel: cancel) } ?? false
         case .list: started = index.map { listView.beginRename(at: $0, commit: commit, cancel: cancel) } ?? false
-        case .icons: started = index.map { iconsView.beginRename(at: $0, commit: commit, cancel: cancel) } ?? false
+        case .icons, .thumbnails: started = index.map { iconsView.beginRename(at: $0, commit: commit, cancel: cancel) } ?? false
         case .columns: started = columnsView.beginRename(item: item, commit: commit, cancel: cancel)
         }
         if started { inlineRenameActive = true }

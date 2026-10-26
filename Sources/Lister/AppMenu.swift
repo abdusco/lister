@@ -156,6 +156,9 @@ enum AppMenu {
         menu.addItem(entry("List", #selector(FileCommandActions.viewList(_:)), "2"))
         menu.addItem(entry("Icons", #selector(FileCommandActions.viewIcons(_:)), "3"))
         menu.addItem(entry("Columns", #selector(FileCommandActions.viewColumns(_:)), "4"))
+        menu.addItem(entry("Thumbnails", #selector(FileCommandActions.viewThumbnails(_:)), "3", [.command, .control]))
+        menu.addItem(entry("Larger Thumbnails", #selector(FileCommandActions.largerThumbnails(_:)), "=", [.command, .control]))
+        menu.addItem(entry("Smaller Thumbnails", #selector(FileCommandActions.smallerThumbnails(_:)), "-", [.command, .control]))
         menu.addItem(.separator())
 
         menu.addItem(entry("Sort by Name", #selector(FileCommandActions.sortByName(_:)), "1", [.command, .option]))

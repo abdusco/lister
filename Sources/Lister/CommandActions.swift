@@ -56,6 +56,9 @@ import ListerCore
     func viewList(_ sender: Any?)
     func viewIcons(_ sender: Any?)
     func viewColumns(_ sender: Any?)
+    func viewThumbnails(_ sender: Any?)
+    func largerThumbnails(_ sender: Any?)
+    func smallerThumbnails(_ sender: Any?)
     func sortByName(_ sender: Any?)
     func sortByExtension(_ sender: Any?)
     func sortBySize(_ sender: Any?)
@@ -147,6 +150,13 @@ extension MainWindowController: NSMenuItemValidation {
         if item.action == #selector(FileCommandActions.zoomIn(_:)) { return zoom < DisplayZoom.steps.last! }
         if item.action == #selector(FileCommandActions.zoomOut(_:)) { return zoom > DisplayZoom.steps.first! }
         if item.action == #selector(FileCommandActions.zoomReset(_:)) { return zoom != DisplayZoom.standard }
+        let thumbnails = Preferences.shared.thumbnailSize
+        if item.action == #selector(FileCommandActions.largerThumbnails(_:)) {
+            return activePaneRef.viewMode == .thumbnails && thumbnails < ThumbnailSize.steps.last!
+        }
+        if item.action == #selector(FileCommandActions.smallerThumbnails(_:)) {
+            return activePaneRef.viewMode == .thumbnails && thumbnails > ThumbnailSize.steps.first!
+        }
         if item.action == #selector(FileCommandActions.closeTab(_:)) {
             return canCloseCurrentTab
         }
@@ -291,6 +301,13 @@ extension MainWindowController: FileCommandActions {
     @objc func viewList(_ sender: Any?) { activePaneRef.setViewMode(.list) }
     @objc func viewIcons(_ sender: Any?) { activePaneRef.setViewMode(.icons) }
     @objc func viewColumns(_ sender: Any?) { activePaneRef.setViewMode(.columns) }
+    @objc func viewThumbnails(_ sender: Any?) { activePaneRef.setViewMode(.thumbnails) }
+    @objc func largerThumbnails(_ sender: Any?) {
+        ThumbnailZoom.set(ThumbnailSize.larger(than: Preferences.shared.thumbnailSize))
+    }
+    @objc func smallerThumbnails(_ sender: Any?) {
+        ThumbnailZoom.set(ThumbnailSize.smaller(than: Preferences.shared.thumbnailSize))
+    }
 
     @objc func sortByName(_ sender: Any?) { sort(.name) }
     @objc func sortByExtension(_ sender: Any?) { sort(.extensionName) }
@@ -507,6 +524,9 @@ final class CommandFallback: NSResponder, FileCommandActions {
     @objc func viewList(_ sender: Any?) {}
     @objc func viewIcons(_ sender: Any?) {}
     @objc func viewColumns(_ sender: Any?) {}
+    @objc func viewThumbnails(_ sender: Any?) {}
+    @objc func largerThumbnails(_ sender: Any?) {}
+    @objc func smallerThumbnails(_ sender: Any?) {}
     @objc func sortByName(_ sender: Any?) {}
     @objc func sortByExtension(_ sender: Any?) {}
     @objc func sortBySize(_ sender: Any?) {}

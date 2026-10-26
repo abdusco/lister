@@ -1301,6 +1301,15 @@ do {
     checkEqual(DisplayZoom.larger(than: 1.3), 1.5, "zoom: stepping from an odd value moves one step")
 }
 
+do {
+    checkEqual(ThumbnailSize.larger(than: 128), 160, "thumbnails: larger steps up")
+    checkEqual(ThumbnailSize.smaller(than: 128), 96, "thumbnails: smaller steps down")
+    checkEqual(ThumbnailSize.larger(than: 256), 256, "thumbnails: larger stops at the top")
+    checkEqual(ThumbnailSize.smaller(than: 64), 64, "thumbnails: smaller stops at the bottom")
+    checkEqual(ThumbnailSize.clamp(1000), 256, "thumbnails: odd sizes snap to a step")
+    checkEqual(ViewMode(rawValue: "thumbnails")?.displayName, "Thumbnails", "thumbnails: a view mode of its own")
+}
+
 // MARK: - Finder tags
 
 do {

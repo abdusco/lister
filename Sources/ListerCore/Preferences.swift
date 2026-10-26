@@ -7,6 +7,7 @@ public enum ViewMode: String, Codable, CaseIterable, Sendable {
     case list
     case icons
     case columns
+    case thumbnails
 
     public var displayName: String {
         switch self {
@@ -14,6 +15,7 @@ public enum ViewMode: String, Codable, CaseIterable, Sendable {
         case .list: return "List"
         case .icons: return "Icons"
         case .columns: return "Columns"
+        case .thumbnails: return "Thumbnails"
         }
     }
 }
@@ -77,6 +79,7 @@ public final class Preferences {
         static let checkboxModeExit = "lister.checkboxModeExit"
         static let commandUsage = "lister.commandUsage"
         static let displayZoom = "lister.displayZoom"
+        static let thumbnailSize = "lister.thumbnailSize"
         static let graphsSeparateFilesFolders = "lister.graphsSeparateFilesFolders"
         static let sizeGraphsBehindSize = "lister.sizeGraphsBehindSize"
     }
@@ -360,6 +363,13 @@ public final class Preferences {
         get { defaults.object(forKey: Key.displayZoom) == nil ? DisplayZoom.standard
               : DisplayZoom.clamp(defaults.double(forKey: Key.displayZoom)) }
         set { defaults.set(DisplayZoom.clamp(newValue), forKey: Key.displayZoom) }
+    }
+
+    /// The Thumbnails view's picture size in points, one of `ThumbnailSize.steps`.
+    public var thumbnailSize: Int {
+        get { defaults.object(forKey: Key.thumbnailSize) == nil ? ThumbnailSize.standard
+              : ThumbnailSize.clamp(defaults.integer(forKey: Key.thumbnailSize)) }
+        set { defaults.set(ThumbnailSize.clamp(newValue), forKey: Key.thumbnailSize) }
     }
 
     public var calculateFolderSizes: Bool {

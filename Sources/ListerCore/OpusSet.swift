@@ -225,12 +225,13 @@ public struct OpusSetRequest: Equatable {
 
     /// Maps an Opus view-mode name onto the modes this clone has.
     ///
-    /// `LargeIcons`, `SmallIcons`, `Thumbnails` and `Tiles` all land on the icon
-    /// view, which is the closest thing here. `Power` is a hybrid Opus mode with
-    /// no equivalent and is reported instead of being silently approximated.
+    /// `LargeIcons`, `SmallIcons` and `Tiles` land on the icon view, which is
+    /// the closest thing here. `Power` is a hybrid Opus mode with no equivalent
+    /// and is reported instead of being silently approximated.
     static func viewArgument(_ value: String) -> ViewArgument? {
         switch value.lowercased() {
-        case "largeicons", "smallicons", "thumbnails", "tiles": return .mode(.icons)
+        case "largeicons", "smallicons", "tiles": return .mode(.icons)
+        case "thumbnails": return .mode(.thumbnails)
         case "list": return .mode(.list)
         case "details": return .mode(.details)
         case "cycle": return .cycle

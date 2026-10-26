@@ -340,6 +340,11 @@ final class FileIconsView: NSView, NSCollectionViewDataSource, NSCollectionViewD
     var onToggleCheck: ((FileItem) -> Void)?
     private var previewURLs: Set<URL> = []
 
+    /// Thumbnails mode: large pictures sized by `Preferences.thumbnailSize`.
+    var showsThumbnails = false {
+        didSet { if showsThumbnails != oldValue { refreshAppearance() } }
+    }
+    private var pinch: CGFloat = 0
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         build()
@@ -365,7 +370,7 @@ final class FileIconsView: NSView, NSCollectionViewDataSource, NSCollectionViewD
         translatesAutoresizingMaskIntoConstraints = false
 
         let layout = NSCollectionViewFlowLayout()
-        layout.itemSize = Self.itemSize
+        layout.itemSize = itemSize
         layout.minimumInteritemSpacing = 8
         layout.minimumLineSpacing = 12
         layout.sectionInset = NSEdgeInsets(top: 12, left: 12, bottom: 12, right: 12)
@@ -398,13 +403,30 @@ final class FileIconsView: NSView, NSCollectionViewDataSource, NSCollectionViewD
         collectionView.reloadData()
     }
 
-    private static var itemSize: NSSize { NSSize(width: Zoom.size(108), height: Zoom.size(92)) }
+    /// The picture size in thumbnails mode, `nil` for ordinary icons.
+    var thumbnailSize: CGFloat? { showsThumbnails ? CGFloat(Preferences.shared.thumbnailSize) : nil }
+
+    private var itemSize: NSSize {
+        guard let side = thumbnailSize else { return NSSize(width: Zoom.size(108), height: Zoom.size(92)) }
+        return NSSize(width: side + 20, height: side + 14 + Zoom.size(30))
+    }
 
     func refreshAppearance() {
         let selection = collectionView.selectionIndexPaths
-        (collectionView.collectionViewLayout as? NSCollectionViewFlowLayout)?.itemSize = Self.itemSize
+        (collectionView.collectionViewLayout as? NSCollectionViewFlowLayout)?.itemSize = itemSize
         collectionView.reloadData()
         collectionView.selectionIndexPaths = selection
+    }
+
+    /// Pinching resizes thumbnails a step at a time.
+    override func magnify(with event: NSEvent) {
+        guard showsThumbnails else { return super.magnify(with: event) }
+        if event.phase == .began { pinch = 0 }
+        pinch += event.magnification
+        guard abs(pinch) >= 0.2 else { return }
+        let current = Preferences.shared.thumbnailSize
+        ThumbnailZoom.set(pinch > 0 ? ThumbnailSize.larger(than: current) : ThumbnailSize.smaller(than: current))
+        pinch = 0
     }
 
     func refreshCutDisplay() {
@@ -494,7 +516,7 @@ final class FileIconsView: NSView, NSCollectionViewDataSource, NSCollectionViewD
         let cell = collectionView.makeItem(withIdentifier: IconItem.identifier, for: indexPath) as! IconItem
         if indexPath.item < items.count {
             let item = items[indexPath.item]
-            cell.configure(item: item)
+            cell.configure(item: item, thumbnailSize: thumbnailSize)
             cell.setCheckbox(visible: showsCheckboxes, checked: checkedURLs.contains(item.url)) { [weak self] in
                 self?.onToggleCheck?(item)
             }
@@ -663,6 +685,7 @@ final class IconItem: NSCollectionViewItem {
     var checkboxVisibleForTesting: Bool { !checkButton.isHidden }
     var checkboxCheckedForTesting: Bool { checkButton.state == .on }
     var previewedForTesting: Bool { !previewEdge.isHidden }
+    var iconSideForTesting: CGFloat { iconWidth.constant }
 
     override var isSelected: Bool {
         didSet { updateSelectionAppearance() }
@@ -681,19 +704,22 @@ final class IconItem: NSCollectionViewItem {
     private var labelBackground: NSColor?
     private var isHiddenItem = false
 
-    func configure(item: FileItem) {
+    func configure(item: FileItem, thumbnailSize: CGFloat? = nil) {
         label.stringValue = item.name
         labelStyle = LabelRendering.style(for: item)
         labelBackground = LabelRendering.background(for: item)
         isHiddenItem = item.isHidden
         label.font = LabelRendering.font(.systemFont(ofSize: Zoom.size(11)), style: labelStyle)
-        iconWidth.constant = Zoom.size(52)
-        iconHeight.constant = Zoom.size(52)
+        let side = thumbnailSize ?? Zoom.size(52)
+        iconWidth.constant = side
+        iconHeight.constant = side
         icon.alphaValue = item.isHidden ? 0.5 : 1.0
-        icon.image = FileIconProvider.icon(for: item, size: Zoom.size(52))
+        icon.image = FileIconProvider.icon(for: item, size: side)
         shownURL = item.url
         if !item.isDirectory && item.url.isFileURL {
-            FileIconProvider.thumbnail(for: item.url, size: Zoom.size(104)) { [weak self] image in
+            // Icons ask for twice their size so a small picture stays sharp;
+            // thumbnails are already large.
+            FileIconProvider.thumbnail(for: item.url, size: thumbnailSize ?? Zoom.size(104)) { [weak self] image in
                 guard let self, let image, self.shownURL == item.url else { return }
                 self.icon.image = image
             }

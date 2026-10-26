@@ -113,9 +113,18 @@ often rise to the top.
 ## Viewing files
 
 ### View modes
-Choose Details, List, Icons or Columns. Lister remembers the view, sort,
+Choose Details, List, Icons, Columns or Thumbnails. Lister remembers the view, sort,
 grouping and Details columns for each folder you change. **View → Format Lock**
 stops that, keeping the current look as you move between folders.
+
+### Thumbnails
+**View → Thumbnails** (Control-Cmd-3) shows a large preview of each file's
+contents: photos, video frames, PDF pages and anything else Quick Look can
+picture. Files with no preview show their icon at the same size. Use
+**View → Larger Thumbnails** (Control-Cmd-=) and **Smaller Thumbnails**
+(Control-Cmd-Minus), or pinch on the trackpad, to change the size from 64 to
+256 points. The size is shared by every pane and remembered. The Opus command
+`Set VIEW=Thumbnails` also switches to this view.
 
 ### Folder Format
 Press **Cmd-J** (or **View → Folder Format…**) to open a small panel for the
@@ -587,6 +596,8 @@ copies.
 | Keys | Action |
 | ---- | ------ |
 | **Cmd-1** to **Cmd-4** | Details, List, Icons, Columns |
+| **Control-Cmd-3** | Thumbnails |
+| **Control-Cmd-=** / **Control-Cmd-Minus** | Larger or smaller thumbnails |
 | **Option-Cmd-1** to **Option-Cmd-5** | Sort by name, extension, size, date modified, kind |
 | **Cmd-J** | Folder Format: view, sort, grouping and columns, and save them |
 | **Cmd-=** / **Cmd-Minus** / **Cmd-0** | Zoom in, zoom out, actual size |

@@ -40,7 +40,7 @@ not started, **n/a** = no Mac equivalent worth building.
 | Favorites, SmartFavorites, recent/history | part | SmartFavorites, branches, separators/headings, favourite files, favourite hotkeys, richer history lists | [Sidebar](../FEATURES.md#sidebar) |
 | Paired folders, aliases, home folder | part | Paired folders (`navigation__paired_folders`) | |
 | Drive buttons and lists | part | Volumes are in the sidebar only | [Sidebar](../FEATURES.md#sidebar) |
-| View modes | part | Thumbnails, tiles, power mode | [View modes](../FEATURES.md#view-modes), [Zoom](../FEATURES.md#zoom) |
+| View modes | part | Thumbnails done (64–256 pt, pinch to resize). Missing: tiles, power mode, thumbnail borders/folder contents | [View modes](../FEATURES.md#view-modes), [Thumbnails](../FEATURES.md#thumbnails), [Zoom](../FEATURES.md#zoom) |
 | Filter bar | part | A full filter builder | [Quick filter](../FEATURES.md#quick-filter) |
 | Find-as-you-type | done | | [Find as you type](../FEATURES.md#find-as-you-type) |
 | Viewer pane | todo | Quick Look stands in; no in-window pane | |

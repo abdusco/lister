@@ -891,6 +891,17 @@ check "file shortcuts do not consume text edits" $'ok\tthe trash menu shortcut e
 check "escape clears the filter" $'ok\tEscape clears the filter'
 check "escape returns focus" $'ok\tEscape hands focus back to the file display'
 
+output="$("$BIN" --verify-thumbnails --settle 0.3 2>/dev/null)"
+echo "$output"
+refute "no thumbnails checks fail" $'FAIL\t'
+check "thumbnails view" $'ok\tthumbnails: View ▸ Thumbnails switches the view'
+check "thumbnails are large" $'ok\tthumbnails: pictures are much larger than icons'
+check "larger thumbnails" $'ok\tthumbnails: Larger Thumbnails steps the size up'
+check "smaller thumbnails" $'ok\tthumbnails: Smaller Thumbnails steps the size down'
+check "icons keep their size" $'ok\tthumbnails: Icons keeps its own size'
+check "Set VIEW=Thumbnails" $'ok\tthumbnails: Set VIEW=Thumbnails selects the view'
+check "thumbnails toolbar button" $'ok\tthumbnails: the toolbar has a Thumbnails button'
+
 output="$("$BIN" --verify-links --settle 0.3 2>/dev/null)"
 echo "$output"
 refute "no link checks fail" $'FAIL\t'

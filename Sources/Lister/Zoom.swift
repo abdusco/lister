@@ -17,4 +17,14 @@ enum Zoom {
 
 extension Notification.Name {
     static let displayZoomChanged = Notification.Name("ListerDisplayZoomChanged")
+    static let thumbnailSizeChanged = Notification.Name("ListerThumbnailSizeChanged")
+}
+
+/// The Thumbnails view's picture size, shared by every pane.
+enum ThumbnailZoom {
+    static func set(_ value: Int) {
+        guard value != Preferences.shared.thumbnailSize else { return }
+        Preferences.shared.thumbnailSize = value
+        NotificationCenter.default.post(name: .thumbnailSizeChanged, object: nil)
+    }
 }

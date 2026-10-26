@@ -1040,6 +1040,7 @@ extension MainWindowController: NSToolbarDelegate {
         case .list: return "list.dash"
         case .icons: return "square.grid.2x2"
         case .columns: return "rectangle.split.3x1"
+        case .thumbnails: return "photo.on.rectangle"
         }
     }
 
