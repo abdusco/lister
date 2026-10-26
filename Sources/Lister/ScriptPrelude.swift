@@ -1,0 +1,92 @@
+/// The public scripting API, built in JavaScript on top of `__native`.
+///
+/// Keep this in step with `docs/scripting.md`.
+enum ScriptPrelude {
+    static let source = #"""
+(function (native) {
+  "use strict";
+
+  const paths = files => (Array.isArray(files) ? files : [files])
+    .filter(f => f != null)
+    .map(f => typeof f === "string" ? f : String(f.path));
+  const pathOf = target => target && typeof target === "object" ? String(target.path) : String(target);
+  const item = info => Object.freeze(info);
+
+  class Pane {
+    constructor(index) { this.index = index; Object.freeze(this); }
+    get side() { return this.index === 0 ? "left" : "right"; }
+    get path() { return native.path(this.index); }
+    get isActive() { return native.activeIndex() === this.index; }
+    get items() { return native.items(this.index, false).map(item); }
+    get selection() { return native.items(this.index, true).map(item); }
+    set selection(files) { native.select(this.index, paths(files)); }
+    get view() { return native.view(this.index, null); }
+    set view(mode) { native.view(this.index, String(mode)); }
+    get filter() { return native.filter(this.index, null); }
+    set filter(text) { native.filter(this.index, String(text ?? "")); }
+
+    select(files) { this.selection = files; return this.selection; }
+    selectWhere(test) { return this.select(this.items.filter(test)); }
+    selectAll() { native.selection(this.index, "all"); }
+    selectNone() { native.selection(this.index, "none"); }
+    invertSelection() { native.selection(this.index, "invert"); }
+    activate() { native.step(this.index, "activate"); return this; }
+
+    go(path, options = {}) {
+      native.go(this.index, String(path), !!options.newTab);
+      return this.loaded();
+    }
+    up() { native.step(this.index, "up"); return this.loaded(); }
+    back() { native.step(this.index, "back"); return this.loaded(); }
+    forward() { native.step(this.index, "forward"); return this.loaded(); }
+    refresh() { native.step(this.index, "refresh"); return this.loaded(); }
+    loaded() { return native.whenLoaded(this.index).then(() => this); }
+    toString() { return `[Pane ${this.side} ${this.path}]`; }
+  }
+
+  const panes = Object.freeze([new Pane(0), new Pane(1)]);
+
+  const operate = (kind, files, to, options = {}) =>
+    native.operate(kind, paths(files), to == null ? "" : pathOf(to), String(options.onConflict ?? "ask"));
+
+  const format = value => {
+    if (typeof value === "string") return value;
+    if (value instanceof Error) return `${value.name}: ${value.message}`;
+    try { return JSON.stringify(value) ?? String(value); } catch (_) { return String(value); }
+  };
+  const log = (...values) => native.log(values.map(format).join(" "));
+
+  const lister = Object.freeze({
+    version: 1,
+    get panes() { return panes; },
+    get activePane() { return panes[native.activeIndex()]; },
+    get otherPane() { return panes[1 - native.activeIndex()]; },
+    get isDual() { return native.isDual(); },
+
+    fs: Object.freeze({
+      copy: (files, to, options) => operate("copy", files, to, options),
+      move: (files, to, options) => operate("move", files, to, options),
+      link: (files, to) => operate("symlink", files, to, { onConflict: "keepBoth" }),
+      trash: files => operate("trash", files, null),
+    }),
+
+    ui: Object.freeze({
+      alert: (message, detail) => native.alert(String(message), detail == null ? null : String(detail)),
+      confirm: (message, detail) => native.confirm(String(message), detail == null ? null : String(detail)),
+      prompt: (message, initial) => native.prompt(String(message), initial == null ? null : String(initial)),
+      get clipboard() { return native.clipboard(null); },
+      set clipboard(text) { native.clipboard(String(text)); },
+    }),
+
+    opus: text => native.opus(String(text)),
+    wait: milliseconds => native.wait(Number(milliseconds) || 0),
+    env: Object.freeze(Object.assign({}, native.env)),
+    log,
+  });
+
+  Object.defineProperty(globalThis, "lister", { value: lister, enumerable: true });
+  globalThis.console = Object.freeze({ log, info: log, warn: log, error: log });
+  try { delete globalThis.__native; } catch (_) {}
+})(__native);
+"""#
+}

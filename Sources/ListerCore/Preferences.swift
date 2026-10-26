@@ -63,6 +63,7 @@ public final class Preferences {
         static let calculateFolderSizes = "lister.calculateFolderSizes"
         static let friendlyDates = "lister.friendlyDates"
         static let confirmDelete = "lister.confirmDelete"
+        static let runFunctionUsesOpus = "lister.runFunctionUsesOpus"
         static let serverCommands = "lister.serverCommands"
         static let useTrash = "lister.useTrash"
         static let favourites = "lister.favourites"
@@ -394,6 +395,12 @@ public final class Preferences {
     public var confirmDelete: Bool {
         get { defaults.bool(forKey: Key.confirmDelete) }
         set { defaults.set(newValue, forKey: Key.confirmDelete) }
+    }
+
+    /// Whether Run Function takes Opus commands rather than JavaScript.
+    public var runFunctionUsesOpus: Bool {
+        get { defaults.bool(forKey: Key.runFunctionUsesOpus) }
+        set { defaults.set(newValue, forKey: Key.runFunctionUsesOpus) }
     }
 
     /// Lets SFTP delete and copy folders with `rm -rf` and `cp -Rp` run on

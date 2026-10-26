@@ -1,0 +1,57 @@
+// Run by scripts/run-ui-checks.sh with LISTER_FIXTURE set to a folder holding
+// Alpha/, Beta/, one.txt and two.txt.
+let failed = false;
+const check = (condition, message) => {
+  console.log(`${condition ? "ok" : "FAIL"}\tscripting: ${message}`);
+  if (!condition) failed = true;
+};
+
+const fixture = lister.env.LISTER_FIXTURE;
+check(typeof fixture === "string" && fixture.length > 0, "the fixture path is in lister.env");
+
+const pane = lister.activePane;
+check(pane.isActive && lister.otherPane !== pane, "there is an active and an other pane");
+
+await pane.go(fixture);
+check(pane.path === fixture, "go() resolves once the folder is shown");
+const names = pane.items.map(f => f.name).sort();
+check(JSON.stringify(names) === JSON.stringify(["Alpha", "Beta", "one.txt", "two.txt"]), "items lists the folder");
+check(pane.items.find(f => f.name === "Alpha").isDir === true, "items know folders");
+check(pane.items.find(f => f.name === "one.txt").size === 1 && pane.items[0].modified instanceof Date, "items carry size and dates");
+
+pane.selectWhere(f => f.ext === "txt");
+check(pane.selection.map(f => f.name).sort().join() === "one.txt,two.txt", "selectWhere selects by a predicate");
+pane.invertSelection();
+check(pane.selection.map(f => f.name).sort().join() === "Alpha,Beta", "invertSelection");
+pane.selectNone();
+check(pane.selection.length === 0, "selectNone");
+
+await pane.go("Alpha");
+check(pane.path === `${fixture}/Alpha`, "relative paths resolve against the pane");
+await pane.up();
+check(pane.path === fixture, "up()");
+
+pane.view = "list";
+check(pane.view === "list", "the view can be set");
+pane.view = "details";
+
+const other = lister.otherPane;
+await other.go(`${fixture}/Beta`);
+const copied = await lister.fs.copy(pane.items.filter(f => f.name === "one.txt"), other);
+check(copied.succeeded.length === 1 && !copied.cancelled, "fs.copy resolves with the job's report");
+await other.refresh();
+check(other.items.some(f => f.name === "one.txt"), "the copy arrives in the other pane");
+
+const opus = lister.opus("Select ALL");
+check(pane.selection.length === 4 && /Select/.test(opus), "lister.opus runs Opus commands");
+
+check(lister.ui.confirm("Proceed?") === false, "prompts are answered no in a self-test");
+lister.ui.clipboard = "from a script";
+check(lister.ui.clipboard === "from a script", "the clipboard can be read and written");
+
+let threw = false;
+try { await lister.fs.copy("/definitely/not/here", other, { onConflict: "skip" }).then(r => { threw = r.failed.length > 0; }); } catch (_) { threw = true; }
+check(threw, "a failed copy reports its failure");
+
+if (failed) throw new Error("scripting checks failed");
+return "all scripting checks ran";

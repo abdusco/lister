@@ -142,7 +142,7 @@ libraries and system folders have no counterpart on a Mac.
 | User-defined commands and buttons | todo | `creating_your_own_buttons__*` | |
 | File types (actions, context menus) | todo | Mac idiom: Launch Services plus user-defined open-with | |
 | Replacing Explorer / default file manager | done | Mac idiom; Finder keeps the Desktop, Trash and Open/Save panels | [Default file manager](../FEATURES.md#default-file-manager) |
-| Scripting (JScript, VBScript) | n/a | JavaScriptCore would be the Mac route | |
+| Scripting (JScript, VBScript) | part | JavaScriptCore instead: `lister` object model (panes, items, selection, navigation, `fs` jobs, prompts, `lister.opus`), console in Run Function, `--script` for self-tests, 10 s watchdog. Todo: user script folder, registered commands in menus/palette/hotkeys, events, script columns, Opus commands re-implemented on top of the JS layer. See `docs/scripting.md` | [JavaScript](../FEATURES.md#javascript) |
 | Evaluator | part | Expressions, if/else, ternary, ~40 functions; no loops, maps or arrays | |
 
 Internal commands (`reference__command_reference__internal_commands__*`):

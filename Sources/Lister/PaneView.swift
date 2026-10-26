@@ -72,6 +72,8 @@ final class PaneView: NSViewController {
     /// arrive meanwhile are coalesced into one refresh after it finishes,
     /// rather than starting overlapping reads that discard each other.
     private var reloadInFlight = false
+    /// Whether the listing for the current folder has arrived.
+    var isLoaded: Bool { !reloadInFlight && listing?.url == currentURL }
     private(set) var flatView: FlatView = .off
     private var pendingSelection: Set<URL>?
     /// Find results shown in place of a folder listing (Opus's results
@@ -2667,7 +2669,7 @@ final class PaneView: NSViewController {
             if next == nil { self.pendingSelection = [target] }
             self.inlineRenamedNames[item.name] = name
             self.runOperation(FileOperationRequest(kind: .rename, sources: [item.url], newName: name, policy: .stop),
-                              completion: proceed)
+                              completion: { _ in proceed() })
             if let next { self.beginInlineRename(next) }
         }
         let cancel: () -> Void = { [weak self] in
@@ -2868,12 +2870,13 @@ final class PaneView: NSViewController {
     /// Wraps conflicts: on a blocked item we ask once and re-run with the chosen
     /// policy, which keeps the engine free of UI concerns.
     func runOperation(_ request: FileOperationRequest, retryOnConflict: Bool = true,
-                      selectResults: Bool = false, completion: (() -> Void)? = nil) {
+                      selectResults: Bool = false, presentsFailures: Bool = true,
+                      completion: ((FileOperationReport?) -> Void)? = nil) {
         let isTransfer = request.kind == .copy || request.kind == .move
         var request = request
         if isTransfer, request.policy == .stop {
             guard let resolved = resolveConflicts(request) else {
-                completion?()
+                completion?(nil)
                 return
             }
             request = resolved
@@ -2894,7 +2897,7 @@ final class PaneView: NSViewController {
                         var retry = request
                         retry.policy = policy
                         self.runOperation(retry, retryOnConflict: policy != .stop, selectResults: selectResults,
-                                          completion: completion)
+                                          presentsFailures: presentsFailures, completion: completion)
                         return
                     }
                 }
@@ -2909,10 +2912,10 @@ final class PaneView: NSViewController {
             self.reload()
             self.otherPaneProvider?()?.reload()
 
-            if !report.failures.isEmpty || report.cancelled {
+            if presentsFailures, !report.failures.isEmpty || report.cancelled {
                 self.presentReport(report)
             }
-            completion?()
+            completion?(report)
         }
     }
 

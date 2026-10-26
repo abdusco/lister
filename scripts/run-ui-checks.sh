@@ -336,6 +336,34 @@ check "debug log copy" $'ok\tdebug log: Copy includes the indented detail'
 check "debug log live" $'ok\tdebug log: new entries appear while it is open'
 check "debug log clear" $'ok\tdebug log: Clear empties the list'
 
+# The scripting check copies files around, so it gets a fixture of its own.
+script_fixture="$(mktemp -d)"
+mkdir -p "$script_fixture/Alpha" "$script_fixture/Beta"
+printf 'x'  > "$script_fixture/one.txt"
+printf 'xx' > "$script_fixture/two.txt"
+output="$(LISTER_FIXTURE="$script_fixture" "$BIN" --script "$ROOT/scripts/ui-checks/scripting.js" --settle 0.3 2>/dev/null)"
+rm -rf "$script_fixture"
+echo "$output"
+refute "no scripting check fails" $'FAIL\t'
+check "script finishes" $'script\tscripting.js\tall scripting checks ran'
+check "script navigation" $'ok\tscripting: go() resolves once the folder is shown'
+check "script items" $'ok\tscripting: items lists the folder'
+check "script selection" $'ok\tscripting: selectWhere selects by a predicate'
+check "script copy" $'ok\tscripting: fs.copy resolves with the job\'s report'
+check "script opus" $'ok\tscripting: lister.opus runs Opus commands'
+check "script prompts" $'ok\tscripting: prompts are answered no in a self-test'
+check "script failure report" $'ok\tscripting: a failed copy reports its failure'
+
+output="$("$BIN" --verify-script-console --settle 0.3 2>/dev/null)"
+echo "$output"
+refute "no console check fails" $'FAIL\t'
+check "console variables" $'ok\tconsole: variables persist between runs'
+check "console log" $'ok\tconsole: console.log lines are shown before the result'
+check "console await" $'ok\tconsole: top-level await works'
+check "console promise" $'ok\tconsole: a returned promise is awaited'
+check "console errors" $'ok\tconsole: errors are reported'
+check "console opus" $'ok\tconsole: the Opus mode still runs Opus commands'
+
 output="$("$BIN" --verify-navlock --settle 0.3 2>/dev/null)"
 echo "$output"
 refute "no navigation lock check fails" $'FAIL\t'

@@ -129,6 +129,13 @@ custom "virtual table" unless profiling shows AppKit itself is the bottleneck.
 what this clone implements and reports unsupported commands instead of silently
 ignoring them. The Run Function sheet is ⌘⇧L; the command palette is ⇧⌘P.
 
+### JavaScript scripting
+
+JavaScript (JavaScriptCore) is the primary automation layer; Opus commands are
+kept on top of it. `ScriptEngine` exposes native functions and
+`ScriptPrelude` builds the public `lister` API from them. Prefer `--script
+file.js` for new self-tests over `--function`. See `docs/scripting.md`.
+
 ### Preferences and tests
 
 `Preferences.shared` wraps `UserDefaults`. A self-test run replaces it with a

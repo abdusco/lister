@@ -1,0 +1,94 @@
+# Scripting
+
+Lister is scripted in JavaScript, run by the system's JavaScriptCore. The
+JavaScript API is the primary automation layer; the Opus command language stays
+available on top of it as `lister.opus(...)` and in Run Function's Opus mode.
+
+The direction ("middle path"):
+
+1. Grow the JavaScript API until it covers what the Opus commands do.
+2. Move self-tests from `--function "…"` to `--script file.js`.
+3. Re-implement the Opus commands (`Go`, `Select`, `Copy`, `Set`, …) as thin
+   translations onto the JavaScript-facing Swift API, and retire the parts of
+   `OpusRunner` that duplicate it.
+
+## Where things live
+
+- `Sources/Lister/ScriptEngine.swift` — the `JSContext`, native functions on
+  `__native`, promise plumbing, the execution watchdog.
+- `Sources/Lister/ScriptPrelude.swift` — the public object model, written in
+  JavaScript on top of `__native`. Change the API's shape here.
+- `Sources/Lister/RunFunctionSheet.swift` — the console (JavaScript or Opus).
+- `Sources/Lister/SelfTestScript.swift` — `--script` and `--verify-script-console`.
+- `scripts/ui-checks/scripting.js` — the API's own checks.
+
+Everything runs on the main thread. Anything that completes later returns a
+promise; native code resolves it from a main-queue callback.
+
+## API (version 1)
+
+```ts
+lister.version: 1
+lister.panes: [Pane, Pane]          // left, right
+lister.activePane: Pane             // the source pane
+lister.otherPane: Pane              // the destination pane
+lister.isDual: boolean
+
+Pane.side: "left" | "right"
+Pane.path: string
+Pane.isActive: boolean
+Pane.items: FileItem[]              // what the pane shows, in display order
+Pane.selection: FileItem[]          // assignable: files or paths
+Pane.view: "details" | "list" | "icons" | "columns" | "thumbnails"
+Pane.filter: string                 // the filter bar text
+Pane.go(path, { newTab? }): Promise<Pane>   // ~ and relative paths allowed
+Pane.up() / back() / forward() / refresh(): Promise<Pane>
+Pane.loaded(): Promise<Pane>
+Pane.select(files): FileItem[]
+Pane.selectWhere(item => boolean): FileItem[]
+Pane.selectAll() / selectNone() / invertSelection()
+Pane.activate(): Pane
+
+FileItem: { name, path, ext, isDir, isPackage, isLink, isHidden,
+            size, kind, tags, modified?: Date, created?: Date }
+
+lister.fs.copy(files, to, { onConflict? }): Promise<Report>
+lister.fs.move(files, to, { onConflict? }): Promise<Report>
+lister.fs.link(files, to): Promise<Report>
+lister.fs.trash(files): Promise<Report>
+  // onConflict: "ask" (default) | "replace" | "skip" | "keepBoth" | "renameOld" | "keepNewer"
+  // Report: { succeeded: string[], skipped: string[],
+  //           failed: {path, message}[], cancelled: boolean }
+
+lister.ui.alert(message, detail?)
+lister.ui.confirm(message, detail?): boolean
+lister.ui.prompt(message, initial?): string | null
+lister.ui.clipboard: string         // read/write
+
+lister.opus(text): string           // runs Opus commands, returns the report summary
+lister.wait(ms): Promise<void>
+lister.env: { [name]: string }      // the process environment
+lister.log(...values) / console.log(...values)
+```
+
+`files` and `to` accept `FileItem`s, `Pane`s (for `to`) or path strings.
+File operations go through the job queue: progress, Undo and the conflict
+dialog work as they do for menu commands. Failures are returned in the report
+rather than shown in an alert.
+
+## Running scripts
+
+- **Run Function (Shift-Cmd-L)** in JavaScript mode. The value of the last
+  expression is shown; a returned promise is awaited. Code that uses `await` runs
+  as an async function body, so `const`/`let` declared in such a run do not
+  outlive it.
+- **`--script file.js`** in a self-test run. The file is the body of an async
+  function, so top-level `await` and `return` work. `console.log` goes to
+  stdout; a thrown error prints `FAIL` and exits 1. Prompts are answered *no*.
+
+## Safety
+
+A script may run for 10 seconds without returning to the run loop before
+JavaScriptCore stops it (`JSContextGroupSetExecutionTimeLimit`, looked up at
+run time). Awaiting a promise yields, so long jobs are not affected.
+`fs.trash` is undoable; there is deliberately no permanent delete yet.

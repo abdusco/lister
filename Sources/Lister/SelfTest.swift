@@ -42,6 +42,9 @@ enum SelfTest {
     /// One step of a run, in the order it was given on the command line.
     enum Step {
         case function(String)
+    /// Runs a JavaScript file to completion; its `console.log` lines go to stdout.
+    case script(String)
+    case verifyScriptConsole
         /// Clicks the first enabled control carrying an accessibility label, the
         /// way a person would. Controls wired to the wrong pane only misbehave
         /// under a real click, so this is how that gets caught.
@@ -130,7 +133,7 @@ enum SelfTest {
         while index < arguments.count {
             let argument = arguments[index]
             switch argument {
-            case "--function", "--capture", "--settle", "--click", "--find-bar":
+            case "--function", "--script", "--capture", "--settle", "--click", "--find-bar":
                 guard index + 1 < arguments.count else { break }
                 let value = arguments[index + 1]
                 index += 1
@@ -140,6 +143,9 @@ enum SelfTest {
                     requested = true
                 case "--function":
                     options.steps.append(.function(value))
+                    requested = true
+                case "--script":
+                    options.steps.append(.script(value))
                     requested = true
                 case "--click":
                     options.steps.append(.click(value))
@@ -165,6 +171,9 @@ enum SelfTest {
                 requested = true
             case "--capture-frame":
                 options.captureFrame = true
+            case "--verify-script-console":
+                options.steps.append(.verifyScriptConsole)
+                requested = true
             case "--verify-lister":
                 options.steps.append(.verifyLister)
                 requested = true
@@ -343,6 +352,10 @@ enum SelfTest {
                 let report = OpusRunner(controller: controller).run(function)
                 let oneLine = function.replacingOccurrences(of: "\n", with: " | ")
                 print("function\t\(oneLine)\t\(report.summary)")
+            case .script(let path):
+                runScript(path, controller: controller)
+            case .verifyScriptConsole:
+                verifyScriptConsole(controller)
             case .findBar(let text):
                 controller.activePaneRef.typeIntoFindBar(text)
             case .click(let label):

@@ -524,14 +524,40 @@ Open with **Cmd-,**. Changes apply to every open window straight away.
 Rearrange and customise the window toolbar.
 
 ### Opus commands
-Run Directory Opus-style commands from **Run Function (Shift-Cmd-L)**. For
-example:
+Run Directory Opus-style commands from **Run Function (Shift-Cmd-L)** by
+switching it to **Opus** at the top right. For example:
 
 - `Go ~/Downloads` opens your Downloads folder.
 - `Go /Applications NEWTAB` opens Applications in a new tab.
 - `Select PATTERN=*.mov` selects every movie.
 - `Set DUAL=toggle` turns the second pane on or off.
 - `Set CHECKBOXMODE=on` shows checkboxes on every row.
+
+### JavaScript
+**Run Function (Shift-Cmd-L)** is also a JavaScript console, and that is what
+it starts in. Type a line and press Return to run it; Shift-Return adds a new
+line. The result appears under the text, after anything the code printed with
+`console.log`. Variables you define stay around until the sheet is closed, and
+you can use `await` directly. Lister remembers which language you used last.
+
+```js
+await lister.activePane.go("~/Downloads")
+lister.activePane.selectWhere(f => f.ext === "jpg" && f.size > 5_000_000)
+await lister.fs.copy(lister.activePane.selection, lister.otherPane)
+lister.opus("Set VIEW=Thumbnails")
+```
+
+- `lister.activePane` and `lister.otherPane` give you the panes: their `path`,
+  `items`, `selection`, `view` and `filter`, and `go`, `up`, `back`,
+  `forward`, `refresh`, `select`, `selectWhere`, `selectAll`, `selectNone`
+  and `invertSelection`.
+- `lister.fs.copy`, `move`, `link` and `trash` run as normal file jobs, with
+  progress and Undo, and give back what succeeded and what failed.
+- `lister.ui.alert`, `confirm`, `prompt` and `lister.ui.clipboard` talk to you.
+- `lister.opus("…")` runs any Opus command.
+
+A script that keeps the app busy for more than 10 seconds without pausing is
+stopped. See `docs/scripting.md` for the full reference.
 
 ### Default file manager
 **Settings → System → Make Lister the Default** makes folders open in Lister

@@ -54,7 +54,7 @@ swiftc \
     -O \
     -module-name Lister \
     -I "$MOD" -L "$MOD" -lListerCore \
-    -framework AppKit -framework Quartz -framework QuickLookUI \
+    -framework AppKit -framework Quartz -framework QuickLookUI -framework JavaScriptCore \
     -o "$BIN" \
     "${APP_SOURCES[@]}"
 
