@@ -362,8 +362,8 @@ column. A double-click, a drag or a key press cancels it.
 ### Batch rename
 Rename many files at once with find-and-replace, regular expressions,
 capitalisation and numbering, with a live preview and saved presets. Presets
-are listed in **Settings → Saved**, where you can delete them.
-
+are listed in **Settings → Saved**, where you can delete them. The renamed
+files stay selected under their new names.
 ### Undo
 **Cmd-Z** undoes the last rename, move, copy, new folder or delete-to-Trash
 during the session.

@@ -2389,6 +2389,8 @@ enum SelfTest {
         _ = pane.renameWithPreset(rename)
         settle()
         check(fm.fileExists(atPath: root.appendingPathComponent("after.bak").path), "batch rename completes")
+        check(Set(pane.selectedItems.map(\.name)) == ["after.bak", "after copy.bak"],
+              "batch rename keeps the renamed files selected")
         controller.undo(nil)
         settle()
         check(fm.fileExists(atPath: renamed.path) && fm.fileExists(atPath: duplicate.path), "one Undo restores an entire batch rename")

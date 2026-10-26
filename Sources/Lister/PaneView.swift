@@ -2724,10 +2724,21 @@ final class PaneView: NSViewController {
         let folder = currentURL
         let engine = operations
         let undo = (view.window?.windowController as? MainWindowController)?.fileUndo
+        let selected = selectedItems.map(\.url)
+        let newNames = Dictionary(changes.map { ($0.oldName, $0.newName) }, uniquingKeysWith: { first, _ in first })
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let report = engine.applyRenames(changes, in: folder)
+            // The selection follows the files to their new names. A failed
+            // run puts items back, so only names that now exist are used.
+            let reselect = selected.map { url -> URL in
+                guard url.deletingLastPathComponent().standardizedFileURL == folder.standardizedFileURL,
+                      let name = newNames[url.lastPathComponent] else { return url }
+                let renamed = folder.appendingPathComponent(name)
+                return FileManager.default.fileExists(atPath: renamed.path) ? renamed : url
+            }
             DispatchQueue.main.async {
                 undo?.record(report)
+                self?.pendingSelection = Set(reselect)
                 self?.reload()
                 guard !report.failures.isEmpty, Interaction.automaticAnswer == nil else { return }
                 let failure = NSAlert()
