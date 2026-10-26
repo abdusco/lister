@@ -1,5 +1,7 @@
 import AppKit
 import CoreServices
+import ImageIO
+import UniformTypeIdentifiers
 import ListerCore
 
 /// The slower per-file details behind the optional Details columns: Spotlight
@@ -10,6 +12,9 @@ struct FileMetadata {
     var owner = ""
     var group = ""
     var dimensions = ""
+    var pixelWidth: Int?
+    var pixelHeight: Int?
+    var aspectRatio = ""
     var duration = ""
     var codecs = ""
     var title = ""
@@ -31,7 +36,10 @@ struct FileMetadata {
                 meta.permissions = permissionString(mode, directory: type == .typeDirectory, link: type == .typeSymbolicLink)
             }
         }
-        guard let item = MDItemCreateWithURL(nil, url as CFURL) else { return meta }
+        guard let item = MDItemCreateWithURL(nil, url as CFURL) else {
+            meta.readImageSizeIfMissing(url)
+            return meta
+        }
         func value(_ key: CFString) -> Any? { MDItemCopyAttribute(item, key) }
         func text(_ key: CFString) -> String {
             switch value(key) {
@@ -44,7 +52,7 @@ struct FileMetadata {
         meta.lastOpened = value(kMDItemLastUsedDate) as? Date
         if let width = (value(kMDItemPixelWidth) as? NSNumber)?.intValue,
            let height = (value(kMDItemPixelHeight) as? NSNumber)?.intValue {
-            meta.dimensions = "\(width) × \(height)"
+            meta.setPixelSize(width: width, height: height)
         }
         if let seconds = (value(kMDItemDurationSeconds) as? NSNumber)?.doubleValue {
             meta.duration = durationString(seconds)
@@ -60,7 +68,32 @@ struct FileMetadata {
             meta.rating = String(repeating: "★", count: min(stars, 5))
         }
         meta.comments = text(kMDItemFinderComment)
+        meta.readImageSizeIfMissing(url)
         return meta
+    }
+
+    private mutating func setPixelSize(width: Int, height: Int) {
+        guard width > 0, height > 0 else { return }
+        pixelWidth = width
+        pixelHeight = height
+        dimensions = "\(width) × \(height)"
+        aspectRatio = Format.aspectRatio(width: width, height: height)
+    }
+
+    /// Spotlight skips unindexed volumes and some formats; an image's header
+    /// still gives its size without decoding the pixels.
+    private mutating func readImageSizeIfMissing(_ url: URL) {
+        guard pixelWidth == nil,
+              let type = UTType(filenameExtension: url.pathExtension), type.conforms(to: .image),
+              let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              var width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue,
+              var height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue else { return }
+        // EXIF orientations 5–8 are a quarter turn; report the size as shown.
+        if let orientation = (properties[kCGImagePropertyOrientation] as? NSNumber)?.intValue, (5...8).contains(orientation) {
+            swap(&width, &height)
+        }
+        setPixelSize(width: width, height: height)
     }
 
     static func permissionString(_ mode: Int, directory: Bool, link: Bool) -> String {

@@ -698,6 +698,12 @@ do {
     checkEqual(text(lastWeek, .normal), text(lastWeek, .off), "friendly dates: older dates stay ordinary")
     check(!text(earlierToday, .off).contains("Today"), "friendly dates: off never names a day")
     checkEqual(Format.date(nil, friendly: .normal), "—", "friendly dates: no date is a dash")
+    checkEqual(Format.aspectRatio(width: 1920, height: 1080), "16:9", "aspect ratio: reduces to whole terms")
+    checkEqual(Format.aspectRatio(width: 3000, height: 4000), "3:4", "aspect ratio: portrait")
+    checkEqual(Format.aspectRatio(width: 512, height: 512), "1:1", "aspect ratio: square")
+    checkEqual(Format.aspectRatio(width: 1998, height: 1080), "1.85:1", "aspect ratio: large terms become decimal")
+    checkEqual(Format.aspectRatio(width: 1001, height: 999), "1.00:1", "aspect ratio: awkward terms become decimal")
+    checkEqual(Format.aspectRatio(width: 0, height: 10), "", "aspect ratio: no size is blank")
 
     func decode(_ text: String) -> OpusSetRequest? { OpusSetRequest.decode(Opus.parse(text).commands[0]) }
     checkEqual(decode("Set DUAL=off")?.dual, .off, "Set DUAL=off decodes")

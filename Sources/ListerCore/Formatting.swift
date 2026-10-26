@@ -72,6 +72,18 @@ public enum Format {
         return relativeFormatter.localizedString(for: date, relativeTo: Date())
     }
 
+    /// An image's aspect ratio as whole terms ("16:9") when they reduce to
+    /// something readable, otherwise as a decimal against one ("1.85:1").
+    public static func aspectRatio(width: Int, height: Int) -> String {
+        guard width > 0, height > 0 else { return "" }
+        var a = width, b = height
+        while b != 0 { (a, b) = (b, a % b) }
+        let w = width / a, h = height / a
+        if max(w, h) <= 32 { return "\(w):\(h)" }
+        let ratio = Double(width) / Double(height)
+        return ratio >= 1 ? String(format: "%.2f:1", ratio) : String(format: "1:%.2f", 1 / ratio)
+    }
+
     /// Compact, human-oriented abstraction of a byte count for the status bar.
     public static func itemCount(_ count: Int, noun: String = "item") -> String {
         "\(count) \(noun)\(count == 1 ? "" : "s")"

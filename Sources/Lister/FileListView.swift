@@ -25,6 +25,9 @@ enum DetailsColumn: String, CaseIterable {
     case owner
     case group
     case dimensions
+    case width
+    case height
+    case aspectRatio
     case duration
     case codecs
     case title
@@ -57,6 +60,9 @@ enum DetailsColumn: String, CaseIterable {
         case .owner: return "Owner"
         case .group: return "Group"
         case .dimensions: return "Dimensions"
+        case .width: return "Width"
+        case .height: return "Height"
+        case .aspectRatio: return "Aspect Ratio"
         case .duration: return "Duration"
         case .codecs: return "Codecs"
         case .title: return "Title"
@@ -97,7 +103,7 @@ enum DetailsColumn: String, CaseIterable {
         case .tags, .title, .album, .authors, .comments: return 140
         case .permissions: return 90
         case .owner, .group, .dimensions, .codecs, .genre: return 100
-        case .duration, .year, .track, .rating: return 70
+        case .duration, .year, .track, .rating, .width, .height, .aspectRatio: return 70
         }
     }
 
@@ -106,7 +112,7 @@ enum DetailsColumn: String, CaseIterable {
         case .name: return 120
         case .ext: return 40
         case .size, .relativeSize: return 60
-        case .duration, .year, .track, .rating: return 50
+        case .duration, .year, .track, .rating, .width, .height, .aspectRatio: return 50
         default: return 90
         }
     }
@@ -705,9 +711,10 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
             return (Format.date(item.added, friendly: Preferences.shared.friendlyDates), .left)
         case .addedRelative:
             return (Format.relativeDate(item.added) ?? "—", .left)
-        case .lastOpened, .lastOpenedRelative, .permissions, .owner, .group, .dimensions, .duration,
-             .codecs, .title, .album, .authors, .year, .genre, .track, .rating, .comments:
-            return (metadataText(column, item), column == .duration || column == .track ? .right : .left)
+        case .lastOpened, .lastOpenedRelative, .permissions, .owner, .group, .dimensions, .width, .height,
+             .aspectRatio, .duration, .codecs, .title, .album, .authors, .year, .genre, .track, .rating, .comments:
+            let numeric: Set<DetailsColumn> = [.duration, .track, .width, .height, .aspectRatio]
+            return (metadataText(column, item), numeric.contains(column) ? .right : .left)
         case .kind:
             return (item.kind, .left)
         case .name:
@@ -733,6 +740,9 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         case .owner: return meta.owner
         case .group: return meta.group
         case .dimensions: return meta.dimensions
+        case .width: return meta.pixelWidth.map(String.init) ?? ""
+        case .height: return meta.pixelHeight.map(String.init) ?? ""
+        case .aspectRatio: return meta.aspectRatio
         case .duration: return meta.duration
         case .codecs: return meta.codecs
         case .title: return meta.title
