@@ -550,7 +550,7 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         }
     }
 
-    private func itemIndex(row: Int) -> Int? {
+    func itemIndex(row: Int) -> Int? {
         guard row >= 0, row < rows.count, case .item(let index) = rows[row] else { return nil }
         return index
     }

@@ -342,6 +342,10 @@ Rename in place. Press F2 to cycle between the name, extension and whole name,
 use the arrow keys to move to the next file while still renaming, and use
 keyboard shortcuts to change case or copy a neighbour's name.
 
+You can also click a file that is already the only selection, wait a moment,
+and its name opens for editing, as in Finder. In Details view, click the name
+column. A double-click, a drag or a key press cancels it.
+
 **Settings → General → Inline Rename:**
 - *Default selection* chooses what is highlighted when renaming starts: the
   name without its extension (`report` in `report.pdf`), the extension, the

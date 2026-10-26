@@ -147,9 +147,29 @@ class ActivatingTableView: NSTableView, PaneActivating {
     @objc func cut(_ sender: Any?) { PaneClipboardCommands.run(.cut, from: self) }
     @objc func paste(_ sender: Any?) { PaneClipboardCommands.run(.paste, from: self) }
 
+    /// Called with the row when the selected item is clicked again slowly.
+    var onSlowClick: ((Int) -> Void)?
+    /// When set, only a slow click in this column starts a rename.
+    var slowClickColumn: NSUserInterfaceItemIdentifier?
+    private let slowClick = SlowClickTracker()
+
     override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        let clicked = row(at: point)
+        let column = column(at: point)
+        let onButton = superview.map { hitTest(convert(point, to: $0)) is NSButton } ?? false
+        let armed = onSlowClick != nil && !onButton
+            && window?.isKeyWindow == true && window?.firstResponder === self
+            && clicked >= 0 && selectedRowIndexes == IndexSet(integer: clicked)
+            && (slowClickColumn == nil || (column >= 0 && tableColumns[column].identifier == slowClickColumn))
+        let start = NSEvent.mouseLocation
         onPaneActivate?()
         super.mouseDown(with: event)
+        slowClick.clicked(event, armed: armed, from: start) { [weak self] in
+            guard let self, self.selectedRowIndexes == IndexSet(integer: clicked),
+                  self.window?.firstResponder === self else { return }
+            self.onSlowClick?(clicked)
+        }
     }
 
     override func becomeFirstResponder() -> Bool {
@@ -158,9 +178,37 @@ class ActivatingTableView: NSTableView, PaneActivating {
     }
 
     override func keyDown(with event: NSEvent) {
+        slowClick.cancel()
         onPaneActivate?()
         if PaneKeys.handle(event) { return }
         super.keyDown(with: event)
+    }
+}
+
+/// Finder's slow double-click: clicking an item that is already the only
+/// selection, then waiting out the double-click interval, renames it. A
+/// second click, a drag or a key press in the meantime cancels it.
+final class SlowClickTracker {
+    private var pending: DispatchWorkItem?
+
+    func cancel() {
+        pending?.cancel()
+        pending = nil
+    }
+
+    /// Call after AppKit has handled the click, so drags have finished.
+    func clicked(_ event: NSEvent, armed: Bool, from start: NSPoint, fire: @escaping () -> Void) {
+        cancel()
+        let end = NSEvent.mouseLocation
+        guard armed, event.clickCount == 1,
+              event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
+              abs(end.x - start.x) <= 3, abs(end.y - start.y) <= 3 else { return }
+        let work = DispatchWorkItem { [weak self] in
+            self?.pending = nil
+            fire()
+        }
+        pending = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + NSEvent.doubleClickInterval, execute: work)
     }
 }
 
@@ -227,15 +275,33 @@ final class ActivatingCollectionView: NSCollectionView, PaneActivating {
     @objc func cut(_ sender: Any?) { PaneClipboardCommands.run(.cut, from: self) }
     @objc func paste(_ sender: Any?) { PaneClipboardCommands.run(.paste, from: self) }
 
+    /// Called with the item index when the selected item is clicked again slowly.
+    var onSlowClick: ((Int) -> Void)?
+    private let slowClick = SlowClickTracker()
+
     override func keyDown(with event: NSEvent) {
+        slowClick.cancel()
         onPaneActivate?()
         if PaneKeys.handle(event) { return }
         super.keyDown(with: event)
     }
 
     override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        let path = indexPathForItem(at: point)
+        let onButton = superview.map { hitTest(convert(point, to: $0)) is NSButton } ?? false
+        let armed = onSlowClick != nil && !onButton && path != nil
+            && window?.isKeyWindow == true && window?.firstResponder === self
+            && selectionIndexPaths == Set([path!])
+        let start = NSEvent.mouseLocation
         onPaneActivate?()
         super.mouseDown(with: event)
+        guard let path else { slowClick.cancel(); return }
+        slowClick.clicked(event, armed: armed, from: start) { [weak self] in
+            guard let self, self.selectionIndexPaths == [path],
+                  self.window?.firstResponder === self else { return }
+            self.onSlowClick?(path.item)
+        }
     }
 
     override func becomeFirstResponder() -> Bool {

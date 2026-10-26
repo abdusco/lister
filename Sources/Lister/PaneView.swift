@@ -470,6 +470,11 @@ final class PaneView: NSViewController {
         view.tableView.fileDropTarget = dropTarget(on: view.tableView) { [weak view] point in view?.dropLocation(at: point) }
         view.onPaneActivate = { [weak self] in self?.activate() }
         view.onOpen = { [weak self] item in self?.open(item) }
+        view.tableView.slowClickColumn = NSUserInterfaceItemIdentifier(DetailsColumn.name.rawValue)
+        view.tableView.onSlowClick = { [weak self, weak view] row in
+            guard let index = view?.itemIndex(row: row) else { return }
+            self?.renameBySlowClick(index)
+        }
         view.onFolderSizeRequested = { [weak self] url in self?.calculateFolderSize(url) }
         view.onToggleExpansion = { [weak self] item in
             self?.activate()
@@ -491,6 +496,7 @@ final class PaneView: NSViewController {
         view.tableView.fileDropTarget = dropTarget(on: view.tableView) { [weak view] point in view?.dropLocation(at: point) }
         view.onPaneActivate = { [weak self] in self?.activate() }
         view.onOpen = { [weak self] item in self?.open(item) }
+        view.tableView.onSlowClick = { [weak self] row in self?.renameBySlowClick(row) }
         view.onToggleCheck = { [weak self] item in
             self?.activate()
             self?.toggleChecked(item)
@@ -501,10 +507,17 @@ final class PaneView: NSViewController {
         }
     }
 
+    /// A slow second click on the selected item edits its name, as in Finder.
+    private func renameBySlowClick(_ index: Int) {
+        guard !inlineRenameActive, allItems.indices.contains(index) else { return }
+        beginInlineRename(allItems[index])
+    }
+
     private func wire(view: FileIconsView) {
         view.collectionView.fileDropTarget = dropTarget(on: view.collectionView) { [weak view] point in view?.dropLocation(at: point) }
         view.onPaneActivate = { [weak self] in self?.activate() }
         view.onOpen = { [weak self] item in self?.open(item) }
+        view.collectionView.onSlowClick = { [weak self] index in self?.renameBySlowClick(index) }
         view.onToggleCheck = { [weak self] item in
             self?.activate()
             self?.toggleChecked(item)
