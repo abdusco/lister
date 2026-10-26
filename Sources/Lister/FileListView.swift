@@ -584,6 +584,15 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
     /// Test hook: row count including headers.
     var rowCount: Int { rows.count }
 
+    /// Test hook: the names the Name cells actually show, top to bottom.
+    var displayedNames: [String] {
+        let column = tableView.column(withIdentifier: NSUserInterfaceItemIdentifier(DetailsColumn.name.rawValue))
+        guard column >= 0 else { return [] }
+        return (0..<tableView.numberOfRows).compactMap {
+            (tableView.view(atColumn: column, row: $0, makeIfNecessary: true) as? NSTableCellView)?.textField?.stringValue
+        }
+    }
+
     var selectedItems: [FileItem] {
         tableView.selectedRowIndexes.compactMap { itemIndex(row: $0).map { items[$0] } }
     }

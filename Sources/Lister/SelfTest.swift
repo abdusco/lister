@@ -73,6 +73,7 @@ enum SelfTest {
         case verifyFlatView
         case verifyQuickLook
         case verifyScrollAnchor
+        case verifySortRefresh
         case verifyFind
         case verifyNavigation
         case verifyFindFiles
@@ -268,6 +269,8 @@ enum SelfTest {
                 options.steps.append(.verifyQuickLook)
             case "--verify-scroll-anchor":
                 options.steps.append(.verifyScrollAnchor)
+            case "--verify-sort-refresh":
+                options.steps.append(.verifySortRefresh)
             case "--verify-flat-view":
                 options.steps.append(.verifyFlatView)
             case "--verify-friendly-dates":
@@ -418,6 +421,8 @@ enum SelfTest {
                 verifyQuickLook(controller)
             case .verifyScrollAnchor:
                 verifyScrollAnchor(controller)
+            case .verifySortRefresh:
+                verifySortRefresh(controller)
             case .verifyFlatView:
                 verifyFlatView(controller)
             case .verifyFriendlyDates:
@@ -1864,6 +1869,50 @@ enum SelfTest {
                   && abs((after?.offset ?? 0) - (before?.offset ?? 1)) < 1,
                   "\(name): new files keep the selected item in place on screen")
         }
+        if failed { exit(1) }
+    }
+
+    /// The Details rows show the listing in its sort order after re-sorting
+    /// and after folders appear from outside, not an older order.
+    private static func verifySortRefresh(_ controller: MainWindowController) {
+        let pane = controller.activePaneRef
+        let fm = FileManager.default
+        let folder = fm.temporaryDirectory.appendingPathComponent("lister-sort-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: folder) }
+        let names = ["fluxklein", "_local", "residency", "ebooks", "memes", "vids", "test", "ai", "temp"]
+        for (i, name) in names.enumerated() {
+            let url = folder.appendingPathComponent(name)
+            try? fm.createDirectory(at: url, withIntermediateDirectories: true)
+            try? fm.setAttributes([.modificationDate: Date(timeIntervalSinceNow: Double(i - 100) * 3600)], ofItemAtPath: url.path)
+        }
+        func settle(_ seconds: TimeInterval) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)) }
+        var failed = false
+        func check(_ condition: Bool, _ message: String) {
+            print("\(condition ? "ok" : "FAIL")\t\(message)")
+            if !condition { failed = true }
+        }
+        func byName() -> [String] { pane.allItems.map(\.name).sorted { $0.localizedStandardCompare($1) == .orderedAscending } }
+        pane.navigate(to: folder)
+        pane.setViewMode(.details)
+        var order = ListingSort.default
+        order.key = .name
+        order.ascending = true
+        pane.setSortOrder(order)
+        settle(0.8)
+        check(pane.detailsDisplayedNames == byName(), "sort refresh: rows follow the name sort")
+        order.key = .modified
+        pane.setSortOrder(order)
+        settle(0.3)
+        order.key = .name
+        pane.setSortOrder(order)
+        settle(0.3)
+        check(pane.detailsDisplayedNames == byName(), "sort refresh: back to name after sorting by date")
+        for name in ["gpt2", "gpt"] {
+            try? fm.createDirectory(at: folder.appendingPathComponent(name), withIntermediateDirectories: true)
+            settle(1.2)
+        }
+        print("rows\t\(pane.detailsDisplayedNames.joined(separator: " "))")
+        check(pane.detailsDisplayedNames == byName(), "sort refresh: new folders land in name order")
         if failed { exit(1) }
     }
 

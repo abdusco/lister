@@ -750,6 +750,8 @@ final class PaneView: NSViewController {
 
     /// Test hook: rows the Details view shows, group headers included.
     var detailsRowCount: Int { detailsView.rowCount }
+    /// Test hook: the names the Details rows display.
+    var detailsDisplayedNames: [String] { detailsView.displayedNames }
 
     /// Redraws the listing after a display preference changed.
     func redisplay() {
