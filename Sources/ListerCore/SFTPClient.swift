@@ -112,6 +112,8 @@ final class SFTPClient: RemoteFileSystem {
         Thread.sleep(forTimeInterval: 0.05)
         let lines = errors.text.split(whereSeparator: \.isNewline).map(String.init)
             .filter { !$0.isEmpty && !$0.hasPrefix("Warning: Permanently added") }
+        DebugLog.shared.debug("Remote", "ssh to \(hostName) exited with status \(process.terminationStatus)",
+                              detail: "$ ssh " + (process.arguments ?? []).joined(separator: " ") + "\n" + errors.text)
         return .connection(lines.last ?? "Could not connect to \(hostName).")
     }
 

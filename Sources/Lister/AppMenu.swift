@@ -279,6 +279,8 @@ enum AppMenu {
         menu.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         menu.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
         menu.addItem(.separator())
+        menu.addItem(entry("Debug Log", #selector(AppDelegate.showDebugLog(_:)), "l", [.command, .option]))
+        menu.addItem(.separator())
         menu.addItem(withTitle: "Bring All to Front", action: #selector(NSApplication.arrangeInFront(_:)), keyEquivalent: "")
         item.submenu = menu
         NSApp.windowsMenu = menu

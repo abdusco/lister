@@ -2175,6 +2175,36 @@ do {
     sessions.sshOptions = []
 }
 
+// MARK: - Debug log
+do {
+    let log = DebugLog(capacity: 3)
+    let start = Date(timeIntervalSince1970: 0)
+    for index in 1...4 {
+        log.log(index == 4 ? .error : .info, "Remote", "event \(index)", date: start)
+    }
+    checkEqual(log.entries.map(\.message), ["event 2", "event 3", "event 4"], "debug log: keeps only the newest entries")
+    checkEqual(log.entries.map(\.id), [2, 3, 4], "debug log: ids keep counting past dropped entries")
+    let entry = log.log(.warning, "Function", "Go nowhere", detail: "  line one\nline two\n")
+    checkEqual(entry.detail, "line one\nline two", "debug log: detail is trimmed")
+    check(entry.text.hasSuffix("[Warning] Function: Go nowhere\n    line one\n    line two"), "debug log: copied text indents detail")
+    check(entry.matches(minimum: .warning), "debug log: a warning passes a warning filter")
+    check(!entry.matches(minimum: .error), "debug log: a warning fails an error filter")
+    check(entry.matches(minimum: .debug, search: "LINE TWO"), "debug log: search looks in detail, ignoring case")
+    check(!entry.matches(minimum: .debug, category: "Remote"), "debug log: category filter")
+    check(log.log(.info, "X", "y", detail: "  ").detail == nil, "debug log: blank detail is dropped")
+    log.clear()
+    check(log.entries.isEmpty, "debug log: clear empties it")
+
+    let sessions = RemoteSessions()
+    sessions.connector = { _, _ in throw RemoteError.connection("Connection refused") }
+    let endpoint = RemoteEndpoint(scheme: .ftp, user: "me", host: "debuglog.invalid", port: nil)
+    _ = try? sessions.withConnection(endpoint) { _ in true }
+    let logged = DebugLog.shared.entries.last
+    checkEqual(logged?.level, .error, "debug log: a failed connection is logged as an error")
+    check(logged?.message.contains("me@debuglog.invalid") == true && logged?.message.contains("Connection refused") == true,
+          "debug log: the failed connection names the server and reason")
+}
+
 // MARK: - Summary
 print("\(checks - failures)/\(checks) checks passed")
 if failures > 0 {

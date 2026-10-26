@@ -81,7 +81,13 @@ final class FTPClient: RemoteFileSystem {
         group.wait()
         if stopped { throw RemoteError.cancelled }
         let message = errors.text
-        guard process.terminationStatus == 0 else { throw Self.error(status: process.terminationStatus, message: message) }
+        guard process.terminationStatus == 0 else {
+            let redacted = message.split(separator: "\n", omittingEmptySubsequences: false)
+                .map { $0.contains("PASS ") ? "> PASS ••••" : String($0) }.joined(separator: "\n")
+            DebugLog.shared.debug("Remote", "curl for \(endpoint.displayName) exited with status \(process.terminationStatus)",
+                                  detail: "$ curl " + (process.arguments ?? []).joined(separator: " ") + "\n" + redacted)
+            throw Self.error(status: process.terminationStatus, message: message)
+        }
         return (output.raw, message)
     }
 

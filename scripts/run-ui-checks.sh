@@ -319,6 +319,22 @@ check "up from a folder reached another way" $'ok\tgoing up from a folder reache
 check "recent folders" $'ok\tvisited folders are recorded for the Recent Folders menu'
 check "recent clear" $'ok\tthe Recent Folders menu can be cleared'
 
+output="$("$BIN" --verify-debug-log --settle 0.3 2>/dev/null)"
+echo "$output"
+refute "no debug log check fails" $'FAIL\t'
+check "debug log menu" $'ok\tdebug log: Window has Debug Log on Option-Command-L'
+check "debug log palette" $'ok\tdebug log: the command palette finds it'
+check "debug log function" $'ok\tdebug log: an unimplemented command is logged as a warning'
+check "debug log remote" $'ok\tdebug log: a failed server connection is logged as an error'
+check "debug log opens" $'ok\tdebug log: the palette command opens the window'
+check "debug log lists" $'ok\tdebug log: every entry is listed'
+check "debug log level" $'ok\tdebug log: the level filter hides lesser entries'
+check "debug log category" $'ok\tdebug log: the category filter'
+check "debug log search" $'ok\tdebug log: search looks inside the detail'
+check "debug log copy" $'ok\tdebug log: Copy includes the indented detail'
+check "debug log live" $'ok\tdebug log: new entries appear while it is open'
+check "debug log clear" $'ok\tdebug log: Clear empties the list'
+
 output="$("$BIN" --verify-navlock --settle 0.3 2>/dev/null)"
 echo "$output"
 refute "no navigation lock check fails" $'FAIL\t'

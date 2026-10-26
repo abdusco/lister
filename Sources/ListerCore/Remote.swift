@@ -335,7 +335,16 @@ public final class RemoteSessions: @unchecked Sendable {
     }
 
     public func makeConnection(_ endpoint: RemoteEndpoint) throws -> RemoteFileSystem {
-        try connector(endpoint, credentials(for: endpoint))
+        let credentials = credentials(for: endpoint)
+        DebugLog.shared.debug("Remote", "Connecting to \(endpoint.key) with \(credentials.auth.title)")
+        do {
+            let connection = try connector(endpoint, credentials)
+            DebugLog.shared.info("Remote", "Connected to \(endpoint.key)")
+            return connection
+        } catch {
+            DebugLog.shared.error("Remote", "Could not connect to \(endpoint.key): \(error.localizedDescription)")
+            throw error
+        }
     }
 
     /// Runs `body` on the shared browsing connection, reconnecting once when
@@ -360,8 +369,16 @@ public final class RemoteSessions: @unchecked Sendable {
                 markConnected(endpoint)
                 return result
             } catch RemoteError.disconnected where attempt == 0 && existing != nil {
+                DebugLog.shared.warning("Remote", "Lost the connection to \(endpoint.key); reconnecting")
                 lock.lock(); browsing[endpoint.key] = nil; lock.unlock()
                 connection.close()
+            } catch RemoteError.cancelled {
+                throw RemoteError.cancelled
+            } catch {
+                var level = LogLevel.error
+                if case RemoteError.noSuchFile = error { level = .info }
+                DebugLog.shared.log(level, "Remote", "\(endpoint.key): \(error.localizedDescription)")
+                throw error
             }
         }
         throw RemoteError.disconnected
@@ -415,6 +432,7 @@ public final class RemoteSessions: @unchecked Sendable {
     /// Closes the connection to `endpoint` and drops it from the connected
     /// servers. Panes showing it are told through `remoteServerDisconnected`.
     public func disconnect(_ endpoint: RemoteEndpoint) {
+        DebugLog.shared.info("Remote", "Disconnected from \(endpoint.key)")
         lock.lock()
         let old = browsing.removeValue(forKey: endpoint.key)
         connectedOrder.removeAll { $0 == endpoint }

@@ -61,6 +61,7 @@ enum SelfTest {
         case verifyThumbnails
         case verifyExternalRefresh
         case verifyNavigationLock
+        case verifyDebugLog
         case verifyExternalOpen
         case verifySelectVisibility
         case verifyBatchInlineRename
@@ -201,6 +202,9 @@ enum SelfTest {
                 requested = true
             case "--verify-navlock":
                 options.steps.append(.verifyNavigationLock)
+                requested = true
+            case "--verify-debug-log":
+                options.steps.append(.verifyDebugLog)
                 requested = true
             case "--verify-external-open":
                 options.steps.append(.verifyExternalOpen)
@@ -369,6 +373,8 @@ enum SelfTest {
                 verifyExternalRefresh(controller)
             case .verifyNavigationLock:
                 verifyNavigationLock(controller)
+            case .verifyDebugLog:
+                verifyDebugLog(controller)
             case .verifyExternalOpen:
                 verifyExternalOpen(controller, delegate: delegate)
             case .verifySelectVisibility:

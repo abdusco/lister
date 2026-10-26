@@ -462,6 +462,10 @@ right-click → Disconnect) to disconnect. Any pane showing that server goes to
 your home folder. SMB and WebDAV shares are mounted by macOS and appear under
 **Volumes**; ejecting one also sends panes showing it home.
 
+If a server won't connect or something fails on it, open the
+[Debug Log](#debug-log): it records each connection attempt and the full
+output of `ssh` or `curl` when they fail.
+
 ### Synchronize
 Compare two folders and copy across what is new or different.
 
@@ -472,6 +476,27 @@ comments, and the Locked and Hidden flags. Folder contents aren't counted, so
 it opens instantly even on huge folders. From the panel you can copy the
 paths, reveal the items, or change their attributes. The panel stays open
 while you keep working and remembers its position.
+
+### Debug log
+**Window → Debug Log** (**Option-Cmd-L**, or "debug log" in the command
+palette) lists what Lister has been doing behind the scenes, newest at the
+bottom: server connections, disconnects and failures, items a copy, move or
+delete couldn't process, and the result of every command you run with Run
+Function or a button. Each entry has a time, a level (Debug, Info, Warning or
+Error) and a category such as Remote, Connect, Files or Function.
+
+- Pick a level to hide less serious entries, a category to see only one kind,
+  or type in the search field to find text anywhere in an entry.
+- Click an entry to see its full details below the list. When an `ssh` or
+  `curl` connection fails, the details hold the command that was run and
+  everything it printed. Passwords are never shown.
+- **Copy** (or **Cmd-C** in the list) copies the selected entries, or all the
+  shown entries if none are selected, ready to paste into a bug report.
+  **Clear** empties the log.
+
+New entries appear while the window is open. The log keeps the most recent
+2,000 entries and starts empty each time Lister launches. Entries also go to
+the macOS log, so you can find them in Console.app under Lister.
 
 ## Customising
 
@@ -632,6 +657,7 @@ icons; Lister remembers both for that folder next time.
 | **Shift-Cmd-T** | Reopen closed tab |
 | **Shift-Cmd-P** | Command palette |
 | **Shift-Cmd-L** | Run Function |
+| **Option-Cmd-L** | Debug Log |
 | **Cmd-F** | Find Files |
 | **Cmd-,** | Settings |
 

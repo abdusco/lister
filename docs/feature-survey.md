@@ -130,6 +130,7 @@ libraries and system folders have no counterpart on a Mac.
 | CLI | todo | |
 | System-wide hotkeys, floating toolbars | todo | |
 | Task manager | todo | |
+| Debug log (Opus Output window / script log) | part | Window ▸ Debug Log: in-memory log of server connections and failures (with ssh/curl output), file operation failures and command results; level, category and text filters, Copy, Clear. Not saved between launches; no script `Log` command | [Debug log](../FEATURES.md#debug-log) |
 | Everything integration, USB export, crash logs, update checker, sounds | n/a | |
 
 ## Customization and scripting

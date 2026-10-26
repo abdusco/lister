@@ -38,6 +38,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         FullDiskAccess.present()
     }
 
+    @objc func showDebugLog(_ sender: Any?) {
+        DebugLogWindow.present()
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         !Preferences.shared.keepRunningWithoutWindows
     }

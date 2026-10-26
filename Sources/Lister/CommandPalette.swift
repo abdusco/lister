@@ -36,6 +36,7 @@ enum CommandCatalog {
         "toggleCheckboxMode:": "checkboxes",
         "toggleHidden:": "dotfiles invisible",
         "refresh:": "reload",
+        "showDebugLog:": "output errors diagnostics console problems",
     ]
 
     static func build(for controller: MainWindowController) -> [CommandPaletteEntry] {

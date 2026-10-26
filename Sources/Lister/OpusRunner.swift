@@ -53,7 +53,10 @@ final class OpusRunner {
 
     @discardableResult
     func run(_ text: String) -> Report {
-        run(OpusCommandLanguage.parse(text))
+        let report = run(OpusCommandLanguage.parse(text))
+        let oneLine = text.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\n", with: " | ")
+        DebugLog.shared.log(report.unsupported.isEmpty ? .info : .warning, "Function", "\(oneLine) → \(report.summary)")
+        return report
     }
 
     @discardableResult

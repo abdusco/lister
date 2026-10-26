@@ -609,6 +609,7 @@ final class PaneView: NSViewController {
             case .success(let url):
                 proceed(url)
             case .failure(let error):
+                DebugLog.shared.error("Connect", "\(title): \(error.localizedDescription)")
                 self.refreshStatusBar()
                 self.connectionFailure = error.localizedDescription
                 if Interaction.automaticAnswer == nil {
@@ -2962,6 +2963,10 @@ final class PaneView: NSViewController {
     }
 
     private func presentReport(_ report: FileOperationReport) {
+        for failure in report.failures {
+            DebugLog.shared.error("Files", "\(PathUtil.identity(failure.url)): \(failure.message)")
+        }
+        if report.cancelled { DebugLog.shared.info("Files", "Operation cancelled") }
         let alert = NSAlert()
         alert.messageText = report.cancelled ? "Operation cancelled" : "Some items could not be processed"
         alert.informativeText = report.failures.prefix(8)
