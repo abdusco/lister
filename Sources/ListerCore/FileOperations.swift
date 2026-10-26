@@ -9,6 +9,7 @@ public enum FileOperationKind: String, Sendable {
     case rename
     case newFolder
     case alias
+    case symlink
 }
 
 /// What to do when the destination already contains an entry.
@@ -332,15 +333,23 @@ public final class FileOperations {
                 }
             }
 
-        case .alias:
-            guard let destination = request.destination else { break }
+        case .alias, .symlink:
+            let isLink = request.kind == .symlink
             for (index, source) in request.sources.enumerated() {
                 if stopped() { break }
                 reportProgress(index, source.lastPathComponent)
-                let proposed = destination.appendingPathComponent(source.lastPathComponent + " alias")
+                // Without a destination the link goes next to its original.
+                let folder = request.destination ?? source.deletingLastPathComponent()
+                let sameFolder = folder.standardizedFileURL == source.deletingLastPathComponent().standardizedFileURL
+                // Finder always names aliases "… alias"; a symbolic link keeps the
+                // original's name unless it sits beside it.
+                let name = isLink
+                    ? (sameFolder ? linkName(for: source) : source.lastPathComponent)
+                    : source.lastPathComponent + " alias"
+                let proposed = folder.appendingPathComponent(name)
                 do {
                     var target = proposed
-                    if fileManager.fileExists(atPath: target.path) {
+                    if fileManager.fileExists(atPath: target.path) || isSymlink(target) {
                         switch request.policy {
                         case .keepBoth, .renameOld: target = uniqueURL(for: target)
                         case .skip, .keepNewer: report.skipped.append(source); continue
@@ -350,8 +359,12 @@ public final class FileOperations {
                         case .replace: try preserveReplacement(target, report: &report)
                         }
                     }
-                    let bookmark = try source.bookmarkData(options: .suitableForBookmarkFile, includingResourceValuesForKeys: nil, relativeTo: nil)
-                    try URL.writeBookmarkData(bookmark, to: target)
+                    if isLink {
+                        try fileManager.createSymbolicLink(at: target, withDestinationURL: source)
+                    } else {
+                        let bookmark = try source.bookmarkData(options: .suitableForBookmarkFile, includingResourceValuesForKeys: nil, relativeTo: nil)
+                        try URL.writeBookmarkData(bookmark, to: target)
+                    }
                     report.succeeded.append(target)
                     report.undoSteps.insert(.trash(target), at: 0)
                 } catch {
@@ -601,6 +614,18 @@ public final class FileOperations {
         let ext = source.pathExtension
         let name = ext.isEmpty ? "\(base) copy" : "\(base) copy.\(ext)"
         return uniqueURL(for: directory.appendingPathComponent(name))
+    }
+
+    /// "notes link.txt" for "notes.txt", matching the duplicate naming.
+    private func linkName(for source: URL) -> String {
+        let base = source.deletingPathExtension().lastPathComponent
+        let ext = source.pathExtension
+        return ext.isEmpty ? "\(base) link" : "\(base) link.\(ext)"
+    }
+
+    /// `fileExists` follows links, so a dangling one would look free.
+    private func isSymlink(_ url: URL) -> Bool {
+        (try? fileManager.destinationOfSymbolicLink(atPath: url.path)) != nil
     }
 }
 

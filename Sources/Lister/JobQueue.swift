@@ -90,6 +90,7 @@ final class JobQueue {
         switch request.kind {
         case .copy: return "Copying \(what)\(place)"
         case .alias: return "Creating aliases for \(what)\(place)"
+        case .symlink: return "Creating symbolic links for \(what)\(place)"
         case .move: return "Moving \(what)\(place)"
         case .trash: return "Trashing \(what)"
         case .delete: return "Deleting \(what)"

@@ -170,8 +170,8 @@ final class RemoteOperations {
                 } catch { fail(source, error) }
             }
 
-        case .alias:
-            for source in request.sources { fail(source, RemoteError.unsupported("Making aliases")) }
+        case .alias, .symlink:
+            for source in request.sources { fail(source, RemoteError.unsupported("Making links")) }
 
         case .copy, .move:
             guard let destination = request.destination else { break }

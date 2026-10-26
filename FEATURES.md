@@ -253,6 +253,7 @@ default), or add them to the current selection.
 Search a folder and its sub-folders by name, wildcard, regular expression,
 text inside files, kind, date and size. Results open in their own list and can
 be refined. Press Cmd-F to open the Find panel and Cmd-F again to close it.
+
 Turn on **Use Spotlight index** to search with macOS's Spotlight index instead
 of reading every folder. It's nearly instant, even for a whole drive (enter `/`
 in **Find in**), and its text search also looks inside documents like PDFs.
@@ -344,6 +345,19 @@ without asking. Every choice can be undone with **Cmd-Z**.
 Cut files with **Cmd-X** (they dim until pasted) and paste them elsewhere to
 move them. The pasted files are selected once they arrive. Right-click a
 folder and choose **Paste Into Folder** to paste into it without opening it.
+
+### Aliases and symbolic links
+Choose **File → Make Alias** (Control-Cmd-A) to make a Finder alias next to
+the selected files, or **Make Symbolic Link** to make a symbolic link instead.
+**Make Alias in Other Pane** and **Make Symbolic Link in Other Pane** put them
+in the other pane's folder. The same commands are under **Make Link** when you
+right-click a file. A link in the other pane keeps the original's name; one made
+next to the original is called "name alias" or "name link". You can undo making
+a link with Cmd-Z.
+
+Select an alias or symbolic link and choose **File → Show Original** to go to
+the file it points to and select it. The Opus command `Copy MAKELINK` makes
+symbolic links in the destination pane.
 
 ### Inline rename
 Rename in place. Press F2 to cycle between the name, extension and whole name,
@@ -542,6 +556,7 @@ typing.
 | **Option-Cmd-Delete** | Delete immediately (asks first) |
 | **F2** | Rename |
 | **Cmd-D** | Duplicate |
+| **Control-Cmd-A** | Make an alias |
 | **Cmd-X**, **Cmd-C**, **Cmd-V** | Cut, copy and paste files |
 | **Option-Cmd-C** | Copy the selected paths as text |
 | **Shift-Cmd-M** | Move to a folder you choose |

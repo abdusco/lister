@@ -82,6 +82,11 @@ enum AppMenu {
         menu.addItem(entry("Rename…", #selector(FileCommandActions.renameSelection(_:)), ""))
         menu.addItem(entry("Batch Inline Rename…", #selector(FileCommandActions.renameInlineSelection(_:)), ""))
         menu.addItem(entry("Duplicate", #selector(FileCommandActions.duplicateSelection(_:)), "d"))
+        menu.addItem(entry("Make Alias", #selector(FileCommandActions.makeAlias(_:)), "a", [.command, .control]))
+        menu.addItem(entry("Make Symbolic Link", #selector(FileCommandActions.makeSymbolicLink(_:)), ""))
+        menu.addItem(entry("Make Alias in Other Pane", #selector(FileCommandActions.makeAliasInOtherPane(_:)), ""))
+        menu.addItem(entry("Make Symbolic Link in Other Pane", #selector(FileCommandActions.makeSymbolicLinkInOtherPane(_:)), ""))
+        menu.addItem(entry("Show Original", #selector(FileCommandActions.showOriginal(_:)), ""))
         menu.addItem(.separator())
 
         menu.addItem(entry("Move to Trash", #selector(FileCommandActions.trashSelection(_:)), "\u{8}", [.command]))

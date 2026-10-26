@@ -15,6 +15,10 @@ enum PaneAction: Equatable {
     case rename
     case renameInline
     case duplicate
+    /// Makes Finder aliases or symbolic links, here or in the other pane.
+    case makeLink(symbolic: Bool, inOtherPane: Bool)
+    /// Selects the original of an alias or symbolic link.
+    case showOriginal
     case copy
     case cut
     case paste
@@ -145,6 +149,16 @@ enum ContextMenuBuilder {
             add(items.count > 1 ? "Batch Rename…" : "Rename…", .rename, key: "")
             if items.count > 1 { add("Batch Inline Rename…", .renameInline) }
             add("Duplicate", .duplicate)
+            submenu("Make Link") {
+                add("Make Alias", .makeLink(symbolic: false, inOtherPane: false))
+                add("Make Symbolic Link", .makeLink(symbolic: true, inOtherPane: false))
+                destination.addItem(.separator())
+                add("Make Alias in Other Pane", .makeLink(symbolic: false, inOtherPane: true))
+                add("Make Symbolic Link in Other Pane", .makeLink(symbolic: true, inOtherPane: true))
+            }
+            if items.count == 1, items[0].isSymlink || items[0].isAlias {
+                add("Show Original", .showOriginal)
+            }
             add("Copy Path", .copyPath)
             add("Reveal in Finder", .revealInFinder)
             add("Open in Terminal", .openInTerminal)

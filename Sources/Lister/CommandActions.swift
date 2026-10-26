@@ -22,6 +22,11 @@ import ListerCore
     func renameSelection(_ sender: Any?)
     func renameInlineSelection(_ sender: Any?)
     func duplicateSelection(_ sender: Any?)
+    func makeAlias(_ sender: Any?)
+    func makeSymbolicLink(_ sender: Any?)
+    func makeAliasInOtherPane(_ sender: Any?)
+    func makeSymbolicLinkInOtherPane(_ sender: Any?)
+    func showOriginal(_ sender: Any?)
     func trashSelection(_ sender: Any?)
     func deleteSelection(_ sender: Any?)
 
@@ -130,6 +135,14 @@ extension MainWindowController: NSMenuItemValidation {
         if item.action == #selector(FileCommandActions.disconnectFromServer(_:)) {
             return RemotePath.isRemote(activePaneRef.directoryURL)
         }
+        if item.action == #selector(FileCommandActions.makeAliasInOtherPane(_:))
+            || item.action == #selector(FileCommandActions.makeSymbolicLinkInOtherPane(_:)) {
+            return isDualPane
+        }
+        if item.action == #selector(FileCommandActions.showOriginal(_:)) {
+            let selected = activePaneRef.selectedItems
+            return selected.count == 1 && (selected[0].isSymlink || selected[0].isAlias)
+        }
         let zoom = Preferences.shared.displayZoom
         if item.action == #selector(FileCommandActions.zoomIn(_:)) { return zoom < DisplayZoom.steps.last! }
         if item.action == #selector(FileCommandActions.zoomOut(_:)) { return zoom > DisplayZoom.steps.first! }
@@ -208,6 +221,11 @@ extension MainWindowController: FileCommandActions {
     @objc func renameSelection(_ sender: Any?) { activePaneRef.perform(.rename, on: nil) }
     @objc func renameInlineSelection(_ sender: Any?) { activePaneRef.perform(.renameInline, on: nil) }
     @objc func duplicateSelection(_ sender: Any?) { activePaneRef.perform(.duplicate, on: nil) }
+    @objc func makeAlias(_ sender: Any?) { activePaneRef.perform(.makeLink(symbolic: false, inOtherPane: false), on: nil) }
+    @objc func makeSymbolicLink(_ sender: Any?) { activePaneRef.perform(.makeLink(symbolic: true, inOtherPane: false), on: nil) }
+    @objc func makeAliasInOtherPane(_ sender: Any?) { activePaneRef.perform(.makeLink(symbolic: false, inOtherPane: true), on: nil) }
+    @objc func makeSymbolicLinkInOtherPane(_ sender: Any?) { activePaneRef.perform(.makeLink(symbolic: true, inOtherPane: true), on: nil) }
+    @objc func showOriginal(_ sender: Any?) { activePaneRef.perform(.showOriginal, on: nil) }
     @objc func trashSelection(_ sender: Any?) {
         // The menu may claim Command-Delete before the field's key handler.
         // Editing text must never dispatch a file operation.
@@ -458,6 +476,11 @@ final class CommandFallback: NSResponder, FileCommandActions {
     @objc func renameSelection(_ sender: Any?) {}
     @objc func renameInlineSelection(_ sender: Any?) {}
     @objc func duplicateSelection(_ sender: Any?) {}
+    @objc func makeAlias(_ sender: Any?) {}
+    @objc func makeSymbolicLink(_ sender: Any?) {}
+    @objc func makeAliasInOtherPane(_ sender: Any?) {}
+    @objc func makeSymbolicLinkInOtherPane(_ sender: Any?) {}
+    @objc func showOriginal(_ sender: Any?) {}
     @objc func trashSelection(_ sender: Any?) {}
     @objc func deleteSelection(_ sender: Any?) {}
     @objc func getInfo(_ sender: Any?) {}

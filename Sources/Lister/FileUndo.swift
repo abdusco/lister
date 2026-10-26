@@ -21,6 +21,7 @@ final class FileUndo {
         case .rename: name = "Rename"
         case .copy: name = "Copy"
         case .alias: name = "Create Alias"
+        case .symlink: name = "Create Symbolic Link"
         case .move: name = "Move"
         case .duplicate: name = "Duplicate"
         case .newFolder: name = "New Folder"

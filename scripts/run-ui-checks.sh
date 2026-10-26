@@ -891,6 +891,16 @@ check "file shortcuts do not consume text edits" $'ok\tthe trash menu shortcut e
 check "escape clears the filter" $'ok\tEscape clears the filter'
 check "escape returns focus" $'ok\tEscape hands focus back to the file display'
 
+output="$("$BIN" --verify-links --settle 0.3 2>/dev/null)"
+echo "$output"
+refute "no link checks fail" $'FAIL\t'
+check "make alias beside" $'ok\tlinks: Make Alias puts a Finder alias beside the file'
+check "make symlink beside" $'ok\tlinks: Make Symbolic Link puts a link beside the file'
+check "make alias in other pane" $'ok\tlinks: Make Alias in Other Pane makes the alias in the destination'
+check "make symlink in other pane" $'ok\tlinks: Make Symbolic Link in Other Pane keeps the original\'s name'
+check "Copy MAKELINK" $'ok\tlinks: Copy MAKELINK links into the destination'
+check "show original" $'ok\tlinks: Show Original selects the original'
+
 output="$("$BIN" --function "Go $fixture" --verify-drag-drop --settle 0.6 2>/dev/null)"
 echo "$output"
 refute "no drag checks fail" $'FAIL\t'

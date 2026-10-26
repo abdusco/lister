@@ -1730,6 +1730,43 @@ do {
     let again = engine.applyUndo(undo.undoSteps)
     check(again.failures.isEmpty && fm.fileExists(atPath: alias.path), "alias: Redo restores the alias")
     try? fm.removeItem(at: alias)
+
+    let here = engine.perform(FileOperationRequest(kind: .alias, sources: [source], policy: .keepBoth))
+    let besideAlias = root.appendingPathComponent("original.txt alias")
+    check(here.succeeded == [besideAlias] && fm.fileExists(atPath: besideAlias.path),
+          "alias: with no destination the alias goes beside its original")
+}
+
+// MARK: - Symbolic links
+
+do {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent("lister-symlink-\(UUID().uuidString)")
+    let other = root.appendingPathComponent("other")
+    try! fm.createDirectory(at: other, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: root) }
+    let source = root.appendingPathComponent("notes.txt")
+    try! Data("link target".utf8).write(to: source)
+    let engine = FileOperations()
+
+    let beside = engine.perform(FileOperationRequest(kind: .symlink, sources: [source], policy: .keepBoth))
+    let link = root.appendingPathComponent("notes link.txt")
+    check(beside.failures.isEmpty && beside.succeeded == [link], "symlink: one made beside its original is named \"… link\"")
+    check((try? fm.destinationOfSymbolicLink(atPath: link.path)) == source.path, "symlink: it points at the original's full path")
+    let again = engine.perform(FileOperationRequest(kind: .symlink, sources: [source], policy: .keepBoth))
+    check(again.succeeded.count == 1 && again.succeeded[0] != link, "symlink: a second link gets a free name")
+
+    let elsewhere = engine.perform(FileOperationRequest(kind: .symlink, sources: [source], destination: other, policy: .keepBoth))
+    let linked = other.appendingPathComponent("notes.txt")
+    check(elsewhere.succeeded == [linked] && (try? String(contentsOf: linked, encoding: .utf8)) == "link target",
+          "symlink: in another folder it keeps the original's name and reads through")
+    let undo = engine.applyUndo(elsewhere.undoSteps)
+    check(undo.failures.isEmpty && (try? fm.destinationOfSymbolicLink(atPath: linked.path)) == nil
+          && fm.fileExists(atPath: source.path), "symlink: Undo removes the link and leaves the original")
+
+    try! fm.removeItem(at: source)
+    let dangling = engine.perform(FileOperationRequest(kind: .symlink, sources: [source], destination: root, policy: .skip))
+    check(dangling.skipped == [source], "symlink: an existing dangling link still counts as taken")
 }
 
 // MARK: - Command palette search

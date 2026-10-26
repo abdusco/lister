@@ -57,6 +57,7 @@ enum SelfTest {
         case verifyContextMenus
         case verifyFormTabbing
         case verifyDragDrop
+        case verifyLinks
         case verifyExternalRefresh
         case verifyNavigationLock
         case verifyExternalOpen
@@ -187,6 +188,8 @@ enum SelfTest {
                 requested = true
             case "--verify-drag-drop":
                 options.steps.append(.verifyDragDrop)
+            case "--verify-links":
+                options.steps.append(.verifyLinks)
                 requested = true
             case "--verify-external-refresh":
                 options.steps.append(.verifyExternalRefresh)
@@ -353,6 +356,8 @@ enum SelfTest {
                 verifyFormTabbing(controller)
             case .verifyDragDrop:
                 verifyDragDrop(controller)
+            case .verifyLinks:
+                verifyLinks(controller)
             case .verifyExternalRefresh:
                 verifyExternalRefresh(controller)
             case .verifyNavigationLock:

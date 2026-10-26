@@ -358,6 +358,10 @@ final class OpusRunner {
             destination = pane.directoryURL
         } else {
             if !controller.isDualPane {
+                if command.has("MAKELINK") {
+                    report.skipped.append("\(command.name) MAKELINK: no destination pane")
+                    return
+                }
                 pane.perform(command.isNamed("Move") ? .moveToOtherPane : .copyToOtherPane, on: nil)
                 report.performed.append("\(command.name): choose destination")
                 return
@@ -370,11 +374,20 @@ final class OpusRunner {
             return
         }
 
-        let kind: FileOperationKind = command.isNamed("Move") ? .move : .copy
+        var kind: FileOperationKind = command.isNamed("Move") ? .move : .copy
+        if command.isNamed("Copy"), command.has("MAKELINK") {
+            // Windows hard links and junctions have no Finder equivalent; every
+            // MAKELINK form becomes a symbolic link except an explicit hardlink.
+            if command.value(of: "MAKELINK")?.lowercased() == "hardlink" {
+                report.unsupported.append("Copy MAKELINK=hardlink")
+                return
+            }
+            kind = .symlink
+        }
         pane.runOperation(FileOperationRequest(kind: kind,
                                                sources: sources,
                                                destination: destination,
-                                               policy: .stop))
+                                               policy: kind == .symlink ? .keepBoth : .stop))
         report.performed.append("\(command.name) to \(destination.lastPathComponent)")
     }
 

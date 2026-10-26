@@ -27,6 +27,9 @@ enum MenuIcons {
         case "Change Attributes…", "Change Attributes & Times…": return "slider.horizontal.3"
         case "Rename…", "Batch Rename…", "Batch Inline Rename…": return "pencil"
         case "Duplicate", "Duplicate Tab": return "plus.square.on.square"
+        case "Make Link", "Make Alias", "Make Symbolic Link",
+             "Make Alias in Other Pane", "Make Symbolic Link in Other Pane": return "arrowshape.turn.up.right"
+        case "Show Original": return "arrow.uturn.backward.circle"
         case "Copy": return "doc.on.doc"
         case "Cut": return "scissors"
         case "Paste": return "doc.on.clipboard"

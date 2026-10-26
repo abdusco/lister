@@ -125,7 +125,7 @@ libraries and system folders have no counterpart on a Mac.
 | Image viewer, image conversion | todo | Quick Look covers preview |
 | Split / join files | todo | |
 | Print folder | todo | |
-| Links and junctions | part | Symlinks and aliases shown and opened, aliases made by Option-Cmd drag; no create-link command or link editing |
+| Links and junctions | part | Symlinks and aliases shown and opened; File ▸ Make Alias / Make Symbolic Link (here or in the other pane), Show Original, Option-Cmd drag, `Copy MAKELINK`. No hard links, relative links or link editing |
 | Filetype summary | todo | |
 | CLI | todo | |
 | System-wide hotkeys, floating toolbars | todo | |

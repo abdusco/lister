@@ -2376,6 +2376,19 @@ final class PaneView: NSViewController {
 
     // MARK: - Commands
 
+    /// Where an alias or symbolic link points, if it still exists.
+    static func original(of url: URL) -> URL? {
+        let resolved: URL?
+        if let link = try? FileManager.default.destinationOfSymbolicLink(atPath: url.path) {
+            resolved = URL(fileURLWithPath: link, relativeTo: url.deletingLastPathComponent()).standardizedFileURL
+        } else {
+            resolved = try? URL(resolvingAliasFileAt: url, options: [.withoutUI, .withoutMounting])
+        }
+        guard let resolved, resolved.standardizedFileURL != url.standardizedFileURL,
+              FileManager.default.fileExists(atPath: resolved.path) else { return nil }
+        return resolved.standardizedFileURL
+    }
+
     func perform(_ action: PaneAction, on item: FileItem?) {
         let selection = selectedItems
         let operationSelection = checkboxMode && !checkedItems.isEmpty ? checkedItems : selection
@@ -2451,6 +2464,19 @@ final class PaneView: NSViewController {
             beginBatchInlineRename(targets)
         case .duplicate:
             runOperation(FileOperationRequest(kind: .duplicate, sources: targets.map(\.url)))
+        case .makeLink(let symbolic, let inOtherPane):
+            guard !targets.isEmpty else { return }
+            var destination: URL?
+            if inOtherPane {
+                guard let other = otherPaneProvider?()?.currentURL else { NSSound.beep(); return }
+                destination = other
+            }
+            runOperation(FileOperationRequest(kind: symbolic ? .symlink : .alias, sources: targets.map(\.url),
+                                              destination: destination, policy: .keepBoth))
+        case .showOriginal:
+            guard let item = targets.first, let original = Self.original(of: item.url) else { NSSound.beep(); return }
+            navigate(to: original.deletingLastPathComponent())
+            pendingSelection = [original]
         case .trash:
             confirmAndRun(kind: .trash, targets: targets)
         case .delete:
