@@ -81,6 +81,31 @@ struct ListerActions {
 
     // MARK: - Grouping
 
+    /// The visible Details columns in order.
+    func columns(_ pane: PaneView) -> [String] { (pane.currentFormat.columns ?? []).map(\.id) }
+
+    /// Shows exactly `ids` in Details view, in that order; widths already set are kept.
+    /// Returns the ids that are not columns.
+    @discardableResult
+    func setColumns(_ pane: PaneView, _ ids: [String]) -> [String] {
+        let current = Dictionary((pane.currentFormat.columns ?? []).map { ($0.id, $0.width) }, uniquingKeysWith: { a, _ in a })
+        var unknown: [String] = []
+        var layout: [FormatColumn] = []
+        for id in ids {
+            let width = current[id] ?? DetailsColumn(rawValue: id).map { Double($0.width) }
+                ?? ScriptColumns.shared.column(id).map { Double($0.width) }
+            guard let width, id != DetailsColumn.location.rawValue else { unknown.append(id); continue }
+            layout.append(FormatColumn(id: id, width: width))
+        }
+        if !layout.contains(where: { $0.id == DetailsColumn.name.rawValue }) {
+            layout.insert(FormatColumn(id: DetailsColumn.name.rawValue, width: current[DetailsColumn.name.rawValue] ?? Double(DetailsColumn.name.width)), at: 0)
+        }
+        pane.setColumnLayout(layout)
+        return unknown
+    }
+
+    // MARK: - Grouping
+
     func setGrouping(_ pane: PaneView, _ grouping: Grouping?) { pane.setGrouping(grouping) }
 
     func collapseGroups(_ pane: PaneView, _ collapse: Bool) { pane.collapseGroups(collapse) }

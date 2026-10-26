@@ -50,6 +50,14 @@ pane.statusBar = false;
 check(pane.statusBar === false, "the status bar can be hidden");
 pane.statusBar = true;
 
+const columnsBefore = pane.columns;
+pane.columns = ["name", "size", "kind"];
+check(pane.columns.join() === "name,size,kind", "pane.columns sets the Details columns");
+let badColumn = false;
+try { pane.columns = ["name", "nonsense"]; } catch (_) { badColumn = true; }
+check(badColumn, "an unknown column throws");
+pane.columns = columnsBefore;
+
 const hidden = lister.showsHidden;
 lister.showsHidden = !hidden;
 check(lister.showsHidden === !hidden, "hidden files can be toggled");

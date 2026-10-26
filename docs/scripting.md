@@ -32,6 +32,8 @@ cursor moves (`Select NEXT/PREV/FIRST/LAST`), saved selections, and
 - `Sources/Lister/ScriptPrelude.swift` — the public object model, written in
   JavaScript on top of `__native`. Change the API's shape here.
 - `Sources/Lister/ScriptLibrary.swift` — the Scripts folder, permission, the Scripts menu.
+- `Sources/Lister/ScriptColumns.swift` — script columns and their value cache.
+- `Sources/Lister/Toast.swift` — `lister.toast`.
 - `Sources/Lister/RunFunctionSheet.swift` — the console (JavaScript or Opus).
 - `Sources/Lister/SelfTestScript.swift` — `--script` and `--verify-script-console`.
 - `scripts/ui-checks/scripting.js` — the API's own checks.
@@ -99,6 +101,10 @@ lister.ui.toast(text, timeout = 2000)  // also lister.toast; fades after timeout
 
 lister.opus(text): string           // runs Opus commands, returns the report summary
 lister.commands.register({ id, title, run })  // Scripts folder only; id: [A-Za-z0-9._-]+
+lister.columns.add({ id, title?, value: item => string | number | Date | null | Promise,
+                     width? = 100, align?: "left" | "right" | "center" })   // Scripts folder only
+Pane.columns: string[]              // assignable: visible Details columns in order,
+                                    // built-in ids (name size modified …) or "script.<id>"
 lister.wait(ms): Promise<void>
 lister.env: { [name]: string }      // the process environment; left out when `lister` is printed
 lister.log(...values) / console.log(...values)
@@ -117,6 +123,13 @@ follows. An event a listener causes itself (selecting files from a
 that throws is logged and the others still run. Listeners in Scripts folder
 scripts live until the scripts are reloaded; listeners added in the console
 live until the Run Function sheet closes.
+
+Script columns (`ScriptColumns.swift`) appear in the Details column header
+menu after the built-in ones. A value is computed the first time its cell is
+shown and cached per file, keyed on size and modification date; a promise
+fills the cell in when it settles. A failing value function is logged and
+shows an empty cell. Script columns cannot be sorted by yet. A folder format
+that names a script column keeps it and shows it once the script has loaded.
 
 `files` and `to` accept `FileItem`s, `Pane`s (for `to`) or path strings.
 File operations go through the job queue: progress, Undo and the conflict

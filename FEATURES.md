@@ -610,6 +610,25 @@ again whenever the file changes. Scripts run with your permissions, so only
 allow scripts you trust. If a script fails to load or a command fails, the
 reason is shown and recorded in the Debug Log (Option-Cmd-L).
 
+### Script columns
+A script in the Scripts folder can also add its own column to Details view:
+
+```js
+lister.columns.add({
+  id: "kb",
+  title: "KB",
+  align: "right",
+  value: f => f.isDir ? "" : Math.ceil(f.size / 1024),
+})
+```
+
+The value can be text, a number, a date, or a promise of one for slower work;
+the cell fills in when it is ready. Show the column by right-clicking the
+column header and picking it from the list, below the built-in columns. It is
+remembered with the folder's format like any other column. From a script,
+`pane.columns = ["name", "script.kb", "size"]` sets the columns directly.
+Script columns can't be sorted by yet.
+
 ### Default file manager
 **Settings → System → Make Lister the Default** makes folders open in Lister
 everywhere macOS allows it; **Restore Finder** switches back. Other ways in:

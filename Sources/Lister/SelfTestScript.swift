@@ -108,6 +108,9 @@ extension SelfTest {
         lister.commands.register({ id: "select-text", title: "Select Text Files",
           run: () => lister.activePane.selectWhere(f => f.ext === "txt") })
         lister.commands.register({ id: "fails", title: "Always Fails", run: async () => { await lister.wait(10); throw new Error("on purpose") } })
+        lister.columns.add({ id: "shout", title: "Shout", value: f => f.name.toUpperCase() })
+        lister.columns.add({ id: "later", title: "Later", align: "right", value: async f => { await lister.wait(20); return f.size + 1 } })
+        lister.columns.add({ id: "boom", title: "Boom", value: f => { throw new Error("column on purpose") } })
         """
         try? source.write(to: good, atomically: true, encoding: .utf8)
         try? "lister.commands.register({ id: 'nope', title: 'Broken', run: 1 })".write(
@@ -148,6 +151,23 @@ extension SelfTest {
         check(pane.selectedItems.map(\.name).sorted() == ["a.txt", "b.txt"],
               "running the command acts on the window")
 
+        check(ScriptColumns.shared.columns.map(\.identifier) == ["script.shout", "script.later", "script.boom"],
+              "scripts add columns")
+        let details = pane.detailsView!
+        pane.setViewMode(.details)
+        ListerActions(controller: controller).setColumns(pane, ["name", "script.shout", "script.later", "script.boom", "size"])
+        settle()
+        check(ListerActions(controller: controller).columns(pane) == ["name", "script.shout", "script.later", "script.boom", "size"],
+              "a script column can be shown and placed")
+        check(details.displayedText(column: "script.shout", named: "a.txt") == "A.TXT", "a script column shows its value")
+        _ = details.displayedText(column: "script.later", named: "c.png")
+        settle()
+        check(details.displayedText(column: "script.later", named: "c.png") == "1", "a promised value fills in later")
+        check(details.displayedText(column: "script.boom", named: "a.txt") == "", "a failing column shows nothing")
+        let menuForColumns = NSMenu()
+        details.menuNeedsUpdate(menuForColumns)
+        check(menuForColumns.items.contains { $0.title == "Shout" && $0.state == .on }, "the column header menu lists script columns")
+
         DebugLog.shared.clear()
         _ = CommandCatalog.build(for: controller).first { $0.title == "Always Fails" }?.run(controller)
         settle()
@@ -157,6 +177,8 @@ extension SelfTest {
         try? (source + "\n// edited").write(to: good, atomically: true, encoding: .utf8)
         library.load()
         check(!library.commands.contains { $0.id == "select-text" }, "a changed script must be allowed again")
+        check(ScriptColumns.shared.columns.isEmpty && !ListerActions(controller: controller).columns(pane).contains("script.shout"),
+              "columns go away with their script")
         if failed { exit(1) }
     }
 }

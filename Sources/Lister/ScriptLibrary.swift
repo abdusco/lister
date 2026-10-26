@@ -48,6 +48,7 @@ final class ScriptLibrary: NSObject {
         commands = []
         engines = []
         problems = []
+        var columns: [ScriptColumns.Column] = []
         let manager = FileManager.default
         try? manager.createDirectory(at: Self.folder, withIntermediateDirectories: true)
         let files = ((try? manager.contentsOfDirectory(at: Self.folder, includingPropertiesForKeys: nil)) ?? [])
@@ -65,7 +66,9 @@ final class ScriptLibrary: NSObject {
             }
             let engine = ScriptEngine { [weak self] in self?.currentController }
             var registered: [ScriptCommandDefinition] = []
+            var addedColumns: [ScriptColumnDefinition] = []
             engine.onRegister = { registered.append($0) }
+            engine.onAddColumn = { addedColumns.append($0) }
             engine.onLog = { DebugLog.shared.info("Script", "\(file.lastPathComponent): \($0)") }
             let outcome = engine.runToCompletion(source, name: file.lastPathComponent, timeout: 5)
             if let error = outcome.error {
@@ -73,6 +76,15 @@ final class ScriptLibrary: NSObject {
                 continue
             }
             engines.append(engine)
+            for definition in addedColumns {
+                let identifier = ScriptColumns.prefix + definition.id
+                if columns.contains(where: { $0.identifier == identifier }) {
+                    problem(file, "column id \(definition.id) is already used")
+                    continue
+                }
+                columns.append(ScriptColumns.Column(identifier: identifier, title: definition.title, width: definition.width,
+                                                    alignment: definition.alignment, value: definition.value, engine: engine))
+            }
             for definition in registered {
                 if commands.contains(where: { $0.id == definition.id }) {
                     problem(file, "command id \(definition.id) is already used")
@@ -82,6 +94,7 @@ final class ScriptLibrary: NSObject {
                                         run: definition.run, engine: engine))
             }
         }
+        ScriptColumns.shared.replaceAll(columns)
         DebugLog.shared.info("Script", "Loaded \(commands.count) command\(commands.count == 1 ? "" : "s") from \(files.count) script\(files.count == 1 ? "" : "s")")
         installMenu()
     }

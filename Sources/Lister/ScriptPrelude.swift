@@ -32,6 +32,9 @@ enum ScriptPrelude {
     }
     get statusBar() { return native.statusBar(this.index, null); }
     set statusBar(shown) { native.statusBar(this.index, !!shown); }
+    // Details view columns in order, by id: built-in ("size", "modified", …) or "script.<id>".
+    get columns() { return Object.freeze(native.columns(this.index, null)); }
+    set columns(ids) { native.columns(this.index, (Array.isArray(ids) ? ids : [ids]).map(String)); }
 
     select(files) { this.selection = files; return this.selection; }
     selectWhere(test) { return this.select(this.items.filter(test)); }
@@ -161,6 +164,22 @@ enum ScriptPrelude {
         if (!native.register(id, String(title ?? id), run)) throw new Error("only scripts in the Scripts folder can register commands");
       },
     }),
+    columns: Object.freeze({
+      // value(item) returns text, a number, a Date, null or a promise of one.
+      add(column) {
+        const { id, title, value, width, align } = column ?? {};
+        if (typeof id !== "string" || !/^[A-Za-z0-9._-]+$/.test(id)) throw new TypeError("a column needs an id of letters, digits, '.', '_' or '-'");
+        if (typeof value !== "function") throw new TypeError(`column ${id} needs a value function`);
+        const text = v => v == null ? "" : v instanceof Date ? v.toLocaleString() : typeof v === "object" ? format(v) : String(v);
+        const call = info => {
+          const result = value(item(info));
+          return result && typeof result.then === "function" ? result.then(text) : text(result);
+        };
+        if (!native.addColumn(id, String(title ?? id), Number(width) || 100, String(align ?? "left"), call)) {
+          throw new Error("only scripts in the Scripts folder can add columns");
+        }
+      },
+    }),
     wait: milliseconds => native.wait(Number(milliseconds) || 0),
     // Read on request only, so printing `lister` never shows the environment.
     get env() { return Object.freeze(Object.assign({}, native.env)); },
@@ -172,7 +191,7 @@ enum ScriptPrelude {
     toJSON() {
       return { version: 1, isDual: native.isDual(), activePane: panes[native.activeIndex()],
                otherPane: panes[1 - native.activeIndex()],
-               api: ["panes", "activePane", "otherPane", "fs", "ui", "commands", "opus", "wait", "env", "log", "toast", "on", "off"] };
+               api: ["panes", "activePane", "otherPane", "fs", "ui", "commands", "columns", "opus", "wait", "env", "log", "toast", "on", "off"] };
     },
   });
 

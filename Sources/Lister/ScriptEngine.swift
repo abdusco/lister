@@ -33,6 +33,8 @@ final class ScriptEngine {
     var onLog: ((String) -> Void)?
     /// Called for `lister.commands.register`; scripts outside the library cannot register.
     var onRegister: ((ScriptCommandDefinition) -> Void)?
+    /// Called for `lister.columns.add`; like commands, only library scripts can add columns.
+    var onAddColumn: ((ScriptColumnDefinition) -> Void)?
 
     /// The prelude's event dispatcher, `(name, payload) => void`.
     private var dispatcher: JSValue?
@@ -185,6 +187,31 @@ final class ScriptEngine {
         let rejected: @convention(block) (JSValue?) -> Void = { reason in finished(reason.map(Self.describe) ?? "rejected") }
         result.invokeMethod("then", withArguments: [JSValue(object: fulfilled, in: context)!,
                                                     JSValue(object: rejected, in: context)!])
+    }
+
+    /// Asks a script column's value function about `item`. Returns the text
+    /// when the function answers at once; a promise's answer goes to `later`.
+    /// Failures are logged and show as an empty cell.
+    func columnText(_ function: JSValue, for item: FileItem, later: @escaping (String) -> Void) -> String? {
+        lastException = nil
+        let result = function.call(withArguments: [Self.describe(item: item)])
+        if let error = lastException {
+            onLog?("column failed for \(item.name): \(error)")
+            return ""
+        }
+        guard let result, result.isObject, result.objectForKeyedSubscript("then")?.isObject == true else {
+            return result.flatMap { $0.isUndefined || $0.isNull ? nil : $0.toString() } ?? ""
+        }
+        let fulfilled: @convention(block) (JSValue?) -> Void = { value in
+            later(value.flatMap { $0.isUndefined || $0.isNull ? nil : $0.toString() } ?? "")
+        }
+        let rejected: @convention(block) (JSValue?) -> Void = { [weak self] reason in
+            self?.onLog?("column failed for \(item.name): \(reason.map(Self.describe) ?? "rejected")")
+            later("")
+        }
+        result.invokeMethod("then", withArguments: [JSValue(object: fulfilled, in: context)!,
+                                                    JSValue(object: rejected, in: context)!])
+        return nil
     }
 
     private func settle(_ promise: JSValue, timeout: TimeInterval) -> Outcome {
@@ -405,6 +432,15 @@ final class ScriptEngine {
             return actions.tag(pane, names, mode: tagMode, urls: urls, presentsFailures: false).map(\.path)
         } as @convention(block) ([String], [String], String) -> [String])
 
+        define("columns", { [weak self] (index: Int, ids: JSValue?) -> [String] in
+            guard let actions = self?.actions, let pane = actions.pane(index) else { return [] }
+            if let ids, ids.isArray, let list = ids.toArray() as? [String] {
+                let unknown = actions.setColumns(pane, list)
+                if !unknown.isEmpty { self?.throwError("unknown column \(unknown.joined(separator: ", "))") }
+            }
+            return actions.columns(pane)
+        } as @convention(block) (Int, JSValue?) -> [String])
+
         define("statusBar", { [weak self] (index: Int, value: JSValue?) -> Bool in
             guard let actions = self?.actions, let pane = actions.pane(index) else { return false }
             if let value, value.isBoolean { actions.setStatusBar(pane, visible: value.toBool()) }
@@ -535,6 +571,14 @@ final class ScriptEngine {
                 fflush(stdout)
             }
         } as @convention(block) (String) -> Void)
+
+        define("addColumn", { [weak self] (id: String, title: String, width: Double, align: String, value: JSValue) -> Bool in
+            guard let self, let onAddColumn = self.onAddColumn else { return false }
+            let alignment: NSTextAlignment = align == "right" ? .right : (align == "center" ? .center : .left)
+            onAddColumn(ScriptColumnDefinition(id: id, title: title, width: CGFloat(min(max(width, 30), 600)),
+                                               alignment: alignment, value: value))
+            return true
+        } as @convention(block) (String, String, Double, String, JSValue) -> Bool)
 
         define("register", { [weak self] (id: String, title: String, run: JSValue) -> Bool in
             guard let self, let onRegister = self.onRegister else { return false }

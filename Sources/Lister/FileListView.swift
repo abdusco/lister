@@ -233,6 +233,13 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
             tableColumn.isHidden = !DetailsColumn.defaultVisible.contains(column)
             tableView.addTableColumn(tableColumn)
         }
+        syncScriptColumns()
+        scriptColumnsObserver = NotificationCenter.default.addObserver(forName: .scriptColumnsChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.syncScriptColumns()
+                self?.tableView.reloadData()
+            }
+        }
 
         tableView.dataSource = self
         tableView.delegate = self
@@ -418,11 +425,56 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
             item.state = tableView.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier(column.rawValue))?.isHidden == false ? .on : .off
             menu.addItem(item)
         }
+        let scripted = ScriptColumns.shared.columns
+        if !scripted.isEmpty { menu.addItem(.separator()) }
+        for column in scripted {
+            let item = NSMenuItem(title: column.title, action: #selector(toggleColumn(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = column.identifier
+            item.state = tableView.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier(column.identifier))?.isHidden == false ? .on : .off
+            menu.addItem(item)
+        }
     }
+
+    private var scriptColumnsObserver: NSObjectProtocol?
+
+    /// Adds a (hidden) table column for each script column and removes the
+    /// ones whose script went away. Visible ones stay where they are.
+    private func syncScriptColumns() {
+        let wanted = ScriptColumns.shared.columns
+        let ids = Set(wanted.map(\.identifier))
+        for column in tableView.tableColumns where ScriptColumns.isScriptColumn(column.identifier.rawValue)
+            && !ids.contains(column.identifier.rawValue) {
+            tableView.removeTableColumn(column)
+        }
+        for script in wanted {
+            let identifier = NSUserInterfaceItemIdentifier(script.identifier)
+            if let existing = tableView.tableColumn(withIdentifier: identifier) {
+                existing.title = script.title
+                continue
+            }
+            let column = NSTableColumn(identifier: identifier)
+            column.title = script.title
+            column.width = script.width
+            column.minWidth = 30
+            column.isHidden = true
+            tableView.addTableColumn(column)
+        }
+        if !pendingScriptLayout.isEmpty, wanted.contains(where: { s in pendingScriptLayout.contains { $0.id == s.identifier } }) {
+            let layout = pendingScriptLayout
+            pendingScriptLayout = []
+            applyColumnLayout(layout)
+        }
+    }
+
+    /// The last layout asked for, kept when it names script columns that are
+    /// not loaded yet, so they appear once the scripts are.
+    private var pendingScriptLayout: [FormatColumn] = []
 
     @objc private func toggleColumn(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String,
               let column = tableView.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier(raw)) else { return }
+        pendingScriptLayout = []
         column.isHidden.toggle()
         onColumnsChanged?()
     }
@@ -446,14 +498,18 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
     func applyColumnLayout(_ layout: [FormatColumn]) {
         applyingLayout = true
         defer { applyingLayout = false }
-        let wanted = layout.filter { DetailsColumn(rawValue: $0.id) != nil && $0.id != DetailsColumn.location.rawValue }
-        let ids = Set(wanted.map(\.id))
+        let wanted = layout.filter {
+            (DetailsColumn(rawValue: $0.id) != nil || ScriptColumns.isScriptColumn($0.id)) && $0.id != DetailsColumn.location.rawValue
+        }
+        let present = wanted.filter { tableView.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier($0.id)) != nil }
+        pendingScriptLayout = present.count < wanted.count ? layout : []
+        let ids = Set(present.map(\.id))
         for column in tableView.tableColumns {
             let id = column.identifier.rawValue
             guard id != DetailsColumn.location.rawValue else { continue }
             column.isHidden = !(ids.contains(id) || id == DetailsColumn.name.rawValue)
         }
-        for (target, spec) in wanted.enumerated() {
+        for (target, spec) in present.enumerated() {
             let identifier = NSUserInterfaceItemIdentifier(spec.id)
             guard let current = tableView.tableColumns.firstIndex(where: { $0.identifier == identifier }) else { continue }
             if current != target { tableView.moveColumn(current, toColumn: target) }
@@ -981,6 +1037,20 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         }
         guard let tableColumn, let itemRow = itemIndex(row: row) else { return nil }
         let item = items[itemRow]
+        if let script = ScriptColumns.shared.column(tableColumn.identifier.rawValue) {
+            let cell = textCell(NSUserInterfaceItemIdentifier("cell.script"))
+            let url = item.url, identifier = script.identifier
+            cell.textField?.stringValue = ScriptColumns.shared.text(script, for: item) { [weak self] in
+                self?.scriptValueArrived(for: url, column: identifier)
+            }
+            cell.textField?.font = .systemFont(ofSize: Zoom.size(11))
+            cell.textField?.alignment = script.alignment
+            cell.normalTextColor = LabelRendering.textColor(for: LabelRendering.style(for: item),
+                                                            default: item.isHidden ? .tertiaryLabelColor : .secondaryLabelColor)
+            cell.toolTip = nil
+            cell.graph = nil
+            return cell
+        }
         let column = DetailsColumn(rawValue: tableColumn.identifier.rawValue) ?? .name
         let identifier = NSUserInterfaceItemIdentifier("cell.\(column.rawValue)")
 
@@ -1016,24 +1086,7 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
             return cell
         }
 
-        let cell: DetailTextCell
-        if let reused = tableView.makeView(withIdentifier: identifier, owner: self) as? DetailTextCell {
-            cell = reused
-        } else {
-            cell = DetailTextCell()
-            cell.identifier = identifier
-            let label = NSTextField(labelWithString: "")
-            label.translatesAutoresizingMaskIntoConstraints = false
-            label.lineBreakMode = .byTruncatingTail
-            label.font = .systemFont(ofSize: 11)
-            cell.addSubview(label)
-            cell.textField = label
-            NSLayoutConstraint.activate([
-                label.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 4),
-                label.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -4),
-                label.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
-            ])
-        }
+        let cell = textCell(identifier)
 
         let (text, alignment) = cellText(column, item)
         cell.textField?.stringValue = text
@@ -1046,6 +1099,54 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         cell.graph = column == .size && graphsBehindSize
             ? relativeSize(of: item).map { ($0, item.isDirectory) } : nil
         return cell
+    }
+
+    private func textCell(_ identifier: NSUserInterfaceItemIdentifier) -> DetailTextCell {
+        if let reused = tableView.makeView(withIdentifier: identifier, owner: self) as? DetailTextCell {
+            return reused
+        }
+        let cell = DetailTextCell()
+        cell.identifier = identifier
+        let label = NSTextField(labelWithString: "")
+        label.translatesAutoresizingMaskIntoConstraints = false
+        label.lineBreakMode = .byTruncatingTail
+        label.font = .systemFont(ofSize: 11)
+        cell.addSubview(label)
+        cell.textField = label
+        NSLayoutConstraint.activate([
+            label.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 4),
+            label.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -4),
+            label.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+        ])
+        return cell
+    }
+
+    private var scriptRefresh: [String: Set<URL>] = [:]
+
+    /// Redraws script cells whose promised values arrived, coalesced, and never
+    /// while the table is asking for the cell that triggered it.
+    private func scriptValueArrived(for url: URL, column: String) {
+        let first = scriptRefresh.isEmpty
+        scriptRefresh[column, default: []].insert(url)
+        guard first else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            let pending = self.scriptRefresh
+            self.scriptRefresh = [:]
+            for (identifier, urls) in pending {
+                let column = self.tableView.column(withIdentifier: NSUserInterfaceItemIdentifier(identifier))
+                guard column >= 0 else { continue }
+                let rows = IndexSet(self.items.indices.filter { urls.contains(self.items[$0].url) }.compactMap { self.itemRows[$0] })
+                self.tableView.reloadData(forRowIndexes: rows, columnIndexes: IndexSet(integer: column))
+            }
+        }
+    }
+
+    /// Test hook: the text shown in column `identifier` for the item called `name`.
+    func displayedText(column identifier: String, named name: String) -> String? {
+        guard let index = items.firstIndex(where: { $0.name == name }), let row = itemRows[index],
+              let column = tableView.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier(identifier)) else { return nil }
+        return (tableView(tableView, viewFor: column, row: row) as? NSTableCellView)?.textField?.stringValue
     }
 
 }
