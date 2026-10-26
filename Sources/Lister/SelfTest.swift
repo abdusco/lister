@@ -188,6 +188,7 @@ enum SelfTest {
                 requested = true
             case "--verify-drag-drop":
                 options.steps.append(.verifyDragDrop)
+                requested = true
             case "--verify-links":
                 options.steps.append(.verifyLinks)
                 requested = true
