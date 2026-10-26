@@ -376,6 +376,9 @@ check "console transcript" $'ok\tconsole: the transcript keeps each run and cuts
 check "console lister summary" $'ok\tconsole: printing lister shows a summary, not the environment'
 check "console cmd-return" $'ok\tconsole: Cmd-Return runs the input'
 check "console return" $'ok\tconsole: Return adds a line instead of running'
+check "toast shows" $'ok\tconsole: a toast shows its text'
+check "toast hides" $'ok\tconsole: a toast disappears after its timeout'
+check "toast cap" $'ok\tconsole: a toast\'s timeout is capped'
 
 output="$("$BIN" --verify-script-commands --settle 0.3 2>/dev/null)"
 echo "$output"

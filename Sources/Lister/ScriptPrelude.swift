@@ -118,6 +118,8 @@ enum ScriptPrelude {
       alert: (message, detail) => native.alert(String(message), detail == null ? null : String(detail)),
       confirm: (message, detail) => native.confirm(String(message), detail == null ? null : String(detail)),
       prompt: (message, initial) => native.prompt(String(message), initial == null ? null : String(initial)),
+      // A message that fades after `timeout` ms (default 2000, kept within 500–10000).
+      toast: (text, timeout) => { native.toast(format(text), Number(timeout) || 0); },
       get clipboard() { return native.clipboard(null); },
       set clipboard(text) { native.clipboard(String(text)); },
     }),
@@ -135,11 +137,12 @@ enum ScriptPrelude {
     // Read on request only, so printing `lister` never shows the environment.
     get env() { return Object.freeze(Object.assign({}, native.env)); },
     log,
+    toast: (text, timeout) => lister.ui.toast(text, timeout),
     // What the console shows for `lister`: a summary, not every file and setting.
     toJSON() {
       return { version: 1, isDual: native.isDual(), activePane: panes[native.activeIndex()],
                otherPane: panes[1 - native.activeIndex()],
-               api: ["panes", "activePane", "otherPane", "fs", "ui", "commands", "opus", "wait", "env", "log"] };
+               api: ["panes", "activePane", "otherPane", "fs", "ui", "commands", "opus", "wait", "env", "log", "toast"] };
     },
   });
 

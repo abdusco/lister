@@ -564,6 +564,10 @@ lister.opus("Set VIEW=Thumbnails")
   `lister.fs.setAttributes` hides, locks, comments or re-dates files, and
   `lister.fs.tag` sets Finder tags.
 - `lister.ui.alert`, `confirm`, `prompt` and `lister.ui.clipboard` talk to you.
+- `lister.toast("Done", 3000)` shows a short message at the bottom of the
+  window that fades away by itself, like a phone notification. The time is in
+  milliseconds; it defaults to 2 seconds and is kept between half a second and
+  10 seconds.
 - `lister.opus("…")` runs any Opus command.
 
 A script that keeps the app busy for more than 10 seconds without pausing is

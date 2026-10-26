@@ -94,6 +94,8 @@ lister.ui.alert(message, detail?)
 lister.ui.confirm(message, detail?): boolean
 lister.ui.prompt(message, initial?): string | null
 lister.ui.clipboard: string         // read/write
+lister.ui.toast(text, timeout = 2000)  // also lister.toast; fades after timeout ms,
+                                    // kept within 500–10000; a new toast replaces the old
 
 lister.opus(text): string           // runs Opus commands, returns the report summary
 lister.commands.register({ id, title, run })  // Scripts folder only; id: [A-Za-z0-9._-]+

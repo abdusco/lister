@@ -49,6 +49,17 @@ extension SelfTest {
         check(opus.run("Select ALL").summary.hasPrefix("Select"), "the Opus mode still runs Opus commands")
 
         Preferences.shared.runFunctionUsesOpus = false
+        _ = sheet.run("lister.toast('Copied 3 files', 600)")
+        check(Toast.current(in: controller.window)?.text == "Copied 3 files", "a toast shows its text")
+        let faded = Date(timeIntervalSinceNow: 1.2)
+        while Date() < faded { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
+        check(Toast.current(in: controller.window) == nil, "a toast disappears after its timeout")
+        _ = sheet.run("lister.toast('long', 60000)")
+        let capped = Date(timeIntervalSinceNow: 10.8)
+        while Date() < capped { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
+        check(Toast.current(in: controller.window) == nil, "a toast's timeout is capped")
+
+        Preferences.shared.runFunctionUsesOpus = false
         RunFunctionSheet.present(for: controller)
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
         if let window = controller.window?.attachedSheet, let shown = window.contentViewController as? RunFunctionSheet {

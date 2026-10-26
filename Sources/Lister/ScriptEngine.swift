@@ -432,6 +432,12 @@ final class ScriptEngine {
             return field.stringValue
         } as @convention(block) (String, JSValue?) -> String?)
 
+        define("toast", { [weak self] (text: String, milliseconds: Double) -> Bool in
+            guard let window = self?.controller?.window else { return false }
+            let seconds = milliseconds > 0 ? milliseconds / 1000 : Toast.defaultDuration
+            return Toast.show(text, in: window, duration: seconds) != nil
+        } as @convention(block) (String, Double) -> Bool)
+
         define("clipboard", { (text: JSValue?) -> String in
             if let text = text?.optionalString { ListerActions.setClipboardText(text) }
             return ListerActions.clipboardText
