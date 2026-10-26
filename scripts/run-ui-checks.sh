@@ -369,6 +369,7 @@ check "console resizable" $'ok\tconsole: the sheet can be resized'
 check "console long output" $'ok\tconsole: long results scroll instead of growing the sheet'
 check "console transcript" $'ok\tconsole: the transcript keeps each run and cuts huge results'
 check "console lister summary" $'ok\tconsole: printing lister shows a summary, not the environment'
+check "console cmd-return" $'ok\tconsole: Cmd-Return runs the input'
 
 output="$("$BIN" --verify-script-commands --settle 0.3 2>/dev/null)"
 echo "$output"

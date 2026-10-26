@@ -18,6 +18,17 @@ private final class FunctionTextView: FormTextView {
             onRun?()
         }
     }
+
+    /// Cmd-Return also runs, as in other consoles and editors.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        if window?.firstResponder === self, modifiers == .command,
+           event.charactersIgnoringModifiers == "\r" || event.keyCode == 76 {
+            onRun?()
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
 }
 
 /// A sheet for typing and running JavaScript or Opus functions.
@@ -257,6 +268,17 @@ final class RunFunctionSheet: NSViewController {
     func submit(_ text: String) {
         textView.string = text
         runFunction()
+    }
+
+    /// Test hook: types text into the input and presses Cmd-Return.
+    func submitWithCommandReturn(_ text: String) -> Bool {
+        textView.string = text
+        textView.window?.makeFirstResponder(textView)
+        guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command,
+                                           timestamp: 0, windowNumber: textView.window?.windowNumber ?? 0,
+                                           context: nil, characters: "\r", charactersIgnoringModifiers: "\r",
+                                           isARepeat: false, keyCode: 36) else { return false }
+        return textView.performKeyEquivalent(with: event)
     }
 
     @objc private func runFunction() {

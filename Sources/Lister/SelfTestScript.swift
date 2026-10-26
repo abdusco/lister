@@ -63,6 +63,8 @@ extension SelfTest {
                   "the transcript keeps each run and cuts huge results")
             check(shown.transcript.contains("\"activePane\"") && !shown.transcript.contains("\"PATH\""),
                   "printing lister shows a summary, not the environment")
+            check(shown.submitWithCommandReturn("'cmd' + 'return'") && shown.transcript.contains("cmdreturn"),
+                  "Cmd-Return runs the input")
             window.setContentSize(NSSize(width: 900, height: 600))
             check(window.frame.width > before.width, "a larger size sticks")
             controller.window?.endSheet(window)
