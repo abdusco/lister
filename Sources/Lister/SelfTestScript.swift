@@ -9,13 +9,17 @@ extension SelfTest {
             print("FAIL\tscript \(path) could not be read")
             exit(1)
         }
+        runScript(source: source, name: (path as NSString).lastPathComponent, controller: controller)
+    }
+
+    static func runScript(source: String, name: String, controller: MainWindowController) {
         let engine = ScriptEngine(controller: controller)
-        let outcome = engine.runToCompletion(source, name: (path as NSString).lastPathComponent)
+        let outcome = engine.runToCompletion(source, name: name)
         if let error = outcome.error {
-            print("FAIL\tscript \((path as NSString).lastPathComponent): \(error)")
+            print("FAIL\tscript \(name): \(error)")
             exit(1)
         }
-        print("script\t\((path as NSString).lastPathComponent)\t\(outcome.value ?? "done")")
+        print("script\t\(name)\t\(outcome.value ?? "done")")
     }
 
     /// `--verify-script-console`: the Run Function sheet runs JavaScript, keeps

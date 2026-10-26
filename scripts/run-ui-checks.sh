@@ -1,6 +1,8 @@
 #!/bin/bash
 #
-# Runs Opus functions against a real Lister window and checks what happened.
+# Runs Opus functions and JavaScript against a real Lister window and checks
+# what happened. Setup steps use `--js`; `--function` is kept for checks of the
+# Opus command language itself.
 #
 # The app drives itself (see SelfTest.swift): it launches with a prohibited
 # activation policy, puts its window far off-screen, and renders itself to a PNG
@@ -237,7 +239,7 @@ check "inactive last tab closes its pane" $'ok\tclosing an inactive pane\x27s la
 
 hiddenfix="$(mktemp -d)"
 touch "$hiddenfix/.secret" "$hiddenfix/visible"
-output="$("$BIN" --function "Go $hiddenfix" --verify-hidden-count --settle 0.6 2>/dev/null)"
+output="$("$BIN" --js "await lister.activePane.go('$hiddenfix')" --verify-hidden-count --settle 0.6 2>/dev/null)"
 rm -rf "$hiddenfix"
 echo "$output"
 check "hidden count clickable" $'ok\tthe hidden count can be clicked'
@@ -249,7 +251,7 @@ sized="$(mktemp -d)"
 mkdir -p "$sized/Alpha/inner" "$sized/Beta"
 printf 'xx'  > "$sized/Alpha/a.txt"
 printf 'xxx' > "$sized/Alpha/inner/b.txt"
-output="$("$BIN" --function "Go $sized" --verify-folder-sizes --settle 0.6 2>/dev/null)"
+output="$("$BIN" --js "await lister.activePane.go('$sized')" --verify-folder-sizes --settle 0.6 2>/dev/null)"
 rm -rf "$sized"
 echo "$output"
 check "folder totals sum nested files" $'ok\ta folder\'s total is the sum of the files inside it, nested ones included'
@@ -260,7 +262,7 @@ check "the status bar total includes folder totals" $'ok\tthe status bar\'s tota
 
 renamed="$(mktemp -d)"
 touch "$renamed/a.bak" "$renamed/b.txt" "$renamed/c.bak"
-output="$("$BIN" --function "Go $renamed" --verify-batch-rename --settle 0.6 2>/dev/null)"
+output="$("$BIN" --js "await lister.activePane.go('$renamed')" --verify-batch-rename --settle 0.6 2>/dev/null)"
 rm -rf "$renamed"
 echo "$output"
 check "the rename dialog builds" $'ok\tthe rename dialog builds its view'
@@ -296,21 +298,21 @@ check "swapping exchanges tabs" $'ok\tswapping exchanges the tabs'
 check "swapping is fast" $'ok\tswapping is a redraw'
 check "swapping twice restores the layout" $'ok\tswapping twice restores the layout'
 
-output="$("$BIN" --function "Go $fixture" --verify-friendly-dates --settle 0.6 2>/dev/null)"
+output="$("$BIN" --js "await lister.activePane.go('$fixture')" --verify-friendly-dates --settle 0.6 2>/dev/null)"
 echo "$output"
 check "FRIENDLYDATES=off keeps ordinary dates" $'ok\tFRIENDLYDATES=off prints the ordinary date'
 check "FRIENDLYDATES=today names today" $'ok\tFRIENDLYDATES=today names today'
 check "FRIENDLYDATES=toggle turns it off" $'ok\tFRIENDLYDATES=toggle turns friendly dates off when on'
 check "FRIENDLYDATES=toggle turns it on" $'ok\tFRIENDLYDATES=toggle turns them on when off'
 
-output="$("$BIN" --function "Go $fixture" --verify-flat-view --settle 0.6 2>/dev/null)"
+output="$("$BIN" --js "await lister.activePane.go('$fixture')" --verify-flat-view --settle 0.6 2>/dev/null)"
 echo "$output"
 check "flat view off shows one level" $'ok\tflat view off shows one level'
 check "flat view lists nested files" $'ok\tflat view shows nested files and no folders'
 check "flat view cycles" $'ok\tthe cycle command leaves Mixed (No Folders) for Off'
 check "flat view restores" $'ok\tturning flat view off restores the folder'
 
-output="$("$BIN" --function "Go $fixture" --verify-navigation --settle 0.6 2>/dev/null)"
+output="$("$BIN" --js "await lister.activePane.go('$fixture')" --verify-navigation --settle 0.6 2>/dev/null)"
 echo "$output"
 check "up selects the child" $'ok\tgoing up selects the folder just left'
 check "back restores selection" $'ok\tBack restores the selection the folder had'
@@ -411,7 +413,7 @@ check "open in lister service" $'ok\topen: the Open in Lister service reveals th
 check "service empty" $'ok\topen: the service reports an empty request'
 
 select_state() {
-    "$BIN" --function "Go $fixture" "$@" --settle 0.6 2>/dev/null | grep '^state' | grep -o 'selected=[0-9]*'
+    "$BIN" --js "await lister.activePane.go('$fixture')" "$@" --settle 0.6 2>/dev/null | grep '^state' | grep -o 'selected=[0-9]*'
 }
 output="$(select_state --function "Select ALLFILES")"; check "Select ALLFILES" "selected=2"
 output="$(select_state --function "Select ALLDIRS")"; check "Select ALLDIRS" "selected=2"
@@ -525,7 +527,7 @@ check "palette up scroll" $'ok\tholding Up keeps the highlight in view'
 
 renfix="$(mktemp -d)"
 echo x > "$renfix/one.txt"
-output="$("$BIN" --function "Go $renfix" --verify-rename-presets --settle 0.6 2>/dev/null)"
+output="$("$BIN" --js "await lister.activePane.go('$renfix')" --verify-rename-presets --settle 0.6 2>/dev/null)"
 echo "$output"
 check "preset loads" $'ok\tloading settings fills the dialog'
 check "preset saved" $'ok\ta preset is saved by name'
@@ -536,7 +538,7 @@ check "preset history" $'ok\tthe rename is remembered as the last one'
 
 evalfix="$(mktemp -d)"
 echo x > "$evalfix/one.txt"; echo y > "$evalfix/two.md"; mkdir "$evalfix/Alpha"
-output="$("$BIN" --function "Go $evalfix" --verify-evaluator-filter --settle 0.6 2>/dev/null)"
+output="$("$BIN" --js "await lister.activePane.go('$evalfix')" --verify-evaluator-filter --settle 0.6 2>/dev/null)"
 echo "$output"
 check "eval filter" $'ok\tan = filter runs as an evaluator expression'
 check "saved filter" $'ok\t?name applies a saved filter'
@@ -547,7 +549,7 @@ labelfix="$(mktemp -d)"
 echo x > "$labelfix/fresh.txt"; echo y > "$labelfix/old.txt"
 touch -t "$(date -v-10M +%Y%m%d%H%M.%S)" "$labelfix/fresh.txt"
 touch -t 201501010000 "$labelfix/old.txt"
-output="$("$BIN" --function "Go $labelfix" --verify-label-filters --settle 0.6 2>/dev/null)"
+output="$("$BIN" --js "await lister.activePane.go('$labelfix')" --verify-label-filters --settle 0.6 2>/dev/null)"
 echo "$output"
 check "label off" $'ok\tno file is labelled while the Recent filter is off'
 check "label save" $'ok\tswitching on a label filter saves it'
@@ -561,7 +563,7 @@ check "label reset" $'ok\tswitching the filter off removes the label'
 
 zoomfix="$(mktemp -d)"
 echo x > "$zoomfix/fresh.txt"
-output="$("$BIN" --function "Go $zoomfix" --verify-zoom --settle 0.6 2>/dev/null)"
+output="$("$BIN" --js "await lister.activePane.go('$zoomfix')" --verify-zoom --settle 0.6 2>/dev/null)"
 echo "$output"
 check "zoom keys" $'ok\tzoom is on ⌘= ⌘- ⌘0'
 check "pattern keys" $'ok\tselect and deselect by pattern are on ⌥= ⌥-'
@@ -577,7 +579,7 @@ check "paste selects pasted files" $'ok\tpaste selection: the pasted files are s
 
 formatfix="$(mktemp -d)"
 mkdir -p "$formatfix/Saved/Deep" "$formatfix/Other" "$formatfix/Plain"
-output="$("$BIN" --function "Go $formatfix" --verify-folder-format --settle 0.6 2>/dev/null)"
+output="$("$BIN" --js "await lister.activePane.go('$formatfix')" --verify-folder-format --settle 0.6 2>/dev/null)"
 echo "$output"
 refute "no folder format check fails" $'FAIL\tformat:'
 check "folder format key" $'ok\tformat: Folder Format is on ⌘J'
@@ -592,7 +594,7 @@ check "folder format closes" $'ok\tformat: ⌘J again closes the panel'
 openfix="$(mktemp -d)"
 echo hi > "$openfix/note.txt"
 mkdir -p "$openfix/Folder"
-output="$("$BIN" --function "Go $openfix" --verify-open-with --settle 0.6 2>/dev/null)"
+output="$("$BIN" --js "await lister.activePane.go('$openfix')" --verify-open-with --settle 0.6 2>/dev/null)"
 echo "$output"
 refute "no open with check fails" $'FAIL\topenWith:'
 check "open with submenu" $'ok\topenWith: Open With is a submenu'
@@ -650,7 +652,7 @@ check "sequential file undo" $'ok\tsequential Undo reaches the preceding rename'
 check "batch rename undo" $'ok\tone Undo restores an entire batch rename'
 check "batch rename redo" $'ok\tRedo reapplies an entire batch rename'
 echo x > "$hkfix/one.txt"
-output="$("$BIN" --function "Go $hkfix" --verify-focus-outline --settle 0.6 2>/dev/null)"
+output="$("$BIN" --js "await lister.activePane.go('$hkfix')" --verify-focus-outline --settle 0.6 2>/dev/null)"
 echo "$output"
 refute "no focus outline check fails" $'FAIL\t'
 check "outline follows focus" $'ok\tthe outline moves to the other pane (switch 3)'
@@ -664,7 +666,7 @@ check "dual pane restores divider" $'ok\tdual pane restores the middle divider'
 check "single pane has no hidden destination" $'ok\tsingle pane has no hidden transfer destination'
 check "dual pane remembers paths" $'ok\tremember restores both pane paths'
 check "dual pane default folder" $'ok\tdual display opens the current folder by default'
-output="$("$BIN" --function "Go $hkfix" --verify-hotkeys --settle 0.6 2>/dev/null)"
+output="$("$BIN" --js "await lister.activePane.go('$hkfix')" --verify-hotkeys --settle 0.6 2>/dev/null)"
 echo "$output"
 refute "no hotkey check fails" $'FAIL\t'
 check "hotkey registry" $'ok\tNew Folder has ⇧⌘N from its menu and F7 as an extra'
@@ -678,7 +680,7 @@ check "hotkey extra keys named" $'ok\ta command\'s extra keys still name it'
 check "hotkey keys grouped" $'ok\ta command\'s keys share one shade'
 check "hotkey esc label" $'ok\tEscape is shown as Esc'
 
-output="$("$BIN" --function "Go $hkfix" --verify-settings --settle 0.6 2>/dev/null)"
+output="$("$BIN" --js "await lister.activePane.go('$hkfix')" --verify-settings --settle 0.6 2>/dev/null)"
 echo "$output"
 refute "no settings check fails" $'FAIL\t'
 check "settings save at once" $'ok\ta checkbox is saved as soon as it is clicked'
@@ -695,14 +697,14 @@ check "settings favourites auto sort" $'ok\tfavourites: new ones are sorted when
 check "settings cmd-w" $'ok\t⌘W closes Settings'
 check "settings esc" $'ok\tEsc closes Settings'
 
-output="$("$BIN" --function "Go $hkfix" --shoot-settings "$(mktemp -d)/s" --settle 0.6 2>/dev/null)"
+output="$("$BIN" --js "await lister.activePane.go('$hkfix')" --shoot-settings "$(mktemp -d)/s" --settle 0.6 2>/dev/null)"
 echo "$output"
 check "settings pages do not clip" $'settings\tgeneral'
 refute "settings controls fit" $'  clip\t'
 
 tagfix="$(mktemp -d)"
 echo x > "$tagfix/one.txt"
-output="$("$BIN" --function "Go $tagfix" --verify-tags --settle 0.6 2>/dev/null)"
+output="$("$BIN" --js "await lister.activePane.go('$tagfix')" --verify-tags --settle 0.6 2>/dev/null)"
 echo "$output"
 check "tag set" $'ok\tthe Tags menu tags the selection'
 check "tag selected" $'ok\tthe file stays selected after tagging'
@@ -713,7 +715,7 @@ check "tag clear" $'ok\tClear Tags removes them all'
 
 attrfix="$(mktemp -d)"
 echo x > "$attrfix/one.txt"
-output="$("$BIN" --function "Go $attrfix" --verify-attributes --settle 0.6 2>/dev/null)"
+output="$("$BIN" --js "await lister.activePane.go('$attrfix')" --verify-attributes --settle 0.6 2>/dev/null)"
 echo "$output"
 check "attr hides" $'ok\tSetAttr on the selection hides the file'
 check "attr comment" $'ok\tSetAttr sets the description'
@@ -724,7 +726,7 @@ check "attr dialog untick" $'ok\tan unticked timestamp is left alone'
 check "attr applied" $'ok\tthe dialog\'s request is applied'
 
 syncfix="$(mktemp -d)"
-output="$("$BIN" --function "Go $syncfix" --verify-sync --settle 0.6 2>/dev/null)"
+output="$("$BIN" --js "await lister.activePane.go('$syncfix')" --verify-sync --settle 0.6 2>/dev/null)"
 echo "$output"
 check "sync opens" $'ok\tTools ▸ Synchronize opens the panel'
 check "sync compare" $'ok\tcomparing finds what has to change'
@@ -735,7 +737,7 @@ check "sync again" $'ok\ta second comparison finds nothing to do'
 
 jobfix="$(mktemp -d)"
 echo x > "$jobfix/one.txt"; echo y > "$jobfix/two.txt"
-output="$("$BIN" --function "Go $jobfix" --verify-jobs --settle 0.6 2>/dev/null)"
+output="$("$BIN" --js "await lister.activePane.go('$jobfix')" --verify-jobs --settle 0.6 2>/dev/null)"
 echo "$output"
 check "job waits" $'ok\ta second job waits behind the running one'
 check "jobs bar" $'ok\tthe jobs bar lists the jobs'
@@ -773,7 +775,7 @@ EOF
 sshd_pid=$!
 sleep 0.7
 output="$(LISTER_TEST_SFTP_PORT=$sshport LISTER_TEST_SFTP_KEY="$remfix/keys/client" LISTER_TEST_SFTP_DIR="$remfix/served" \
-    "$BIN" --function "Go $remfix/local" --verify-remote --settle 0.6 2>/dev/null)" || true
+    "$BIN" --js "await lister.activePane.go('$remfix/local')" --verify-remote --settle 0.6 2>/dev/null)" || true
 kill "$sshd_pid" 2>/dev/null || true
 rm -rf "$remfix"
 echo "$output"
@@ -806,7 +808,7 @@ check "sftp sidebar gone" $'ok\ta disconnected server leaves the sidebar'
 arcfix="$(mktemp -d)"
 mkdir -p "$arcfix/src/sub"; echo a > "$arcfix/src/inside.txt"; echo b > "$arcfix/src/sub/deep.txt"
 (cd "$arcfix/src" && bsdtar -a -cf ../test.zip inside.txt sub); rm -rf "$arcfix/src"
-output="$("$BIN" --function "Go $arcfix" --verify-archives --settle 0.6 2>/dev/null)"
+output="$("$BIN" --js "await lister.activePane.go('$arcfix')" --verify-archives --settle 0.6 2>/dev/null)"
 echo "$output"
 check "archive lists" $'ok\tan archive lists its contents like a folder'
 check "archive path" $'ok\tthe path shown is the archive\'s own'
@@ -820,7 +822,7 @@ check "archive broken" $'ok\ta broken archive reports why and stays put'
 
 grpfix="$(mktemp -d)"
 mkdir -p "$grpfix/Alpha" "$grpfix/Beta"; echo x > "$grpfix/Alpha/inner.txt"; echo x > "$grpfix/one.txt"; echo x > "$grpfix/two.txt"; echo x > "$grpfix/a.md"
-output="$("$BIN" --function "Go $grpfix" --verify-grouping --settle 0.6 2>/dev/null)"
+output="$("$BIN" --js "await lister.activePane.go('$grpfix')" --verify-grouping --settle 0.6 2>/dev/null)"
 echo "$output"
 check "group makes groups" $'ok\tgrouping by extension makes groups'
 check "group headers" $'ok\teach group adds a header row'
@@ -840,7 +842,7 @@ check "arrow collapse" $'ok\tLeft on an open folder closes it'
 
 clipfix="$(mktemp -d)"
 mkdir -p "$clipfix/Alpha"; echo x > "$clipfix/one.txt"; echo y > "$clipfix/two.txt"
-output="$("$BIN" --function "Go $clipfix" --verify-clipboard --settle 0.6 2>/dev/null)"
+output="$("$BIN" --js "await lister.activePane.go('$clipfix')" --verify-clipboard --settle 0.6 2>/dev/null)"
 echo "$output"
 check "copy not cut" $'ok\tcopy does not mark files as cut'
 check "paste copy renames" $'ok\tpasting a copy into its own folder gets a new name'
@@ -850,7 +852,7 @@ check "paste moves" $'ok\tpaste moves the cut file'
 check "cut clears" $'ok\tthe cut mark clears after the move'
 check "copy cancels cut" $'ok\tcopying something else cancels a pending cut'
 
-output="$("$BIN" --function "Go $fixture" --verify-columns --settle 0.6 2>/dev/null)"
+output="$("$BIN" --js "await lister.activePane.go('$fixture')" --verify-columns --settle 0.6 2>/dev/null)"
 echo "$output"
 check "divider found" $'ok\tthe divider after a column is found under the pointer'
 check "divider fits column" $'ok\tdouble-clicking the divider shrinks a roomy column to its contents'
@@ -883,7 +885,7 @@ check "toolbar view" $'ok\tthe toolbar view buttons change the view'
 check "format restored" $'ok\treturning to a folder restores its remembered view'
 check "format lock" $'ok\tthe format lock stops the format changing on navigation'
 
-output="$("$BIN" --function "Go $fixture" --verify-find-files --settle 0.6 2>/dev/null)"
+output="$("$BIN" --js "await lister.activePane.go('$fixture')" --verify-find-files --settle 0.6 2>/dev/null)"
 echo "$output"
 check "find files opens its panel" $'ok\tFind Files opens its panel'
 check "find files toggles closed" $'ok\tFind Files again closes its panel'
@@ -901,7 +903,7 @@ check "find path bar says so" $'ok\tthe path bar says the pane shows Find Result
 check "find path bar recovers" $'ok\tthe path bar goes back to the folder path'
 check "find with spotlight" $'ok\ta Spotlight search finds indexed items'
 
-output="$("$BIN" --function "Go $fixture" --verify-find --settle 0.6 2>/dev/null)"
+output="$("$BIN" --js "await lister.activePane.go('$fixture')" --verify-find --settle 0.6 2>/dev/null)"
 echo "$output"
 check "a colon opens the bar" $'ok\ta colon opens the bar'
 check "the listing clears the bar" $'ok\tthe listing stops above the open bar'
@@ -926,14 +928,14 @@ check "fayt expression invert" $'ok\tcolon-tilde-equals previews the rest'
 check "fayt expression applies" $'ok\tReturn selects an expression\'s matches'
 check "fayt appearance" $'ok\tthe find bar follows a dark to light appearance change'
 
-output="$("$BIN" --function "Go $fixture" --verify-scroll-anchor --settle 0.3 2>/dev/null)"
+output="$("$BIN" --js "await lister.activePane.go('$fixture')" --verify-scroll-anchor --settle 0.3 2>/dev/null)"
 echo "$output"
 for view in details list icons; do
   check "scroll anchor $view" $'ok\t'"$view: new files keep the selected item in place on screen"
   check "scroll anchor multi $view" $'ok\t'"$view: files arriving between selected items do not move the list"
 done
 
-output="$("$BIN" --function "Go $fixture" --verify-quicklook --settle 0.6 2>/dev/null)"
+output="$("$BIN" --js "await lister.activePane.go('$fixture')" --verify-quicklook --settle 0.6 2>/dev/null)"
 echo "$output"
 check "quick look accepts the panel" $'ok\tthe window controller accepts control of the Quick Look panel'
 check "quick look previews the selection" $'ok\tQuick Look previews every selected item'
@@ -941,7 +943,7 @@ check "quick look items are the files" $'ok\tQuick Look items are the selected f
 check "quick look has no item past the end" $'ok\tasking past the end gives no item'
 check "quick look needs a selection" $'ok\tnothing is previewed with nothing selected'
 
-output="$("$BIN" --function "Go $fixture" --verify-filter --settle 0.6 2>/dev/null)"
+output="$("$BIN" --js "await lister.activePane.go('$fixture')" --verify-filter --settle 0.6 2>/dev/null)"
 echo "$output"
 check "filter accepts native clipboard shortcuts" $'ok\tCommand-V pastes and updates the filter'
 check "Command-Delete clears the filter" $'ok\tCommand-Delete clears the entire filter from mid-text'
@@ -976,7 +978,7 @@ check "make symlink in other pane" $'ok\tlinks: Make Symbolic Link in Other Pane
 check "Copy MAKELINK" $'ok\tlinks: Copy MAKELINK links into the destination'
 check "show original" $'ok\tlinks: Show Original selects the original'
 
-output="$("$BIN" --function "Go $fixture" --verify-drag-drop --settle 0.6 2>/dev/null)"
+output="$("$BIN" --js "await lister.activePane.go('$fixture')" --verify-drag-drop --settle 0.6 2>/dev/null)"
 echo "$output"
 refute "no drag checks fail" $'FAIL\t'
 check "same-volume drags move" $'ok\tdrag: same-volume drags move by default'

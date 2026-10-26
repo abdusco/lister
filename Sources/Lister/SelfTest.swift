@@ -44,6 +44,8 @@ enum SelfTest {
         case function(String)
     /// Runs a JavaScript file to completion; its `console.log` lines go to stdout.
     case script(String)
+    /// Like `script`, with the source given on the command line.
+    case inlineScript(String)
     case verifyScriptConsole
     case verifyScriptCommands
         /// Clicks the first enabled control carrying an accessibility label, the
@@ -134,7 +136,7 @@ enum SelfTest {
         while index < arguments.count {
             let argument = arguments[index]
             switch argument {
-            case "--function", "--script", "--capture", "--settle", "--click", "--find-bar":
+            case "--function", "--script", "--js", "--capture", "--settle", "--click", "--find-bar":
                 guard index + 1 < arguments.count else { break }
                 let value = arguments[index + 1]
                 index += 1
@@ -147,6 +149,9 @@ enum SelfTest {
                     requested = true
                 case "--script":
                     options.steps.append(.script(value))
+                    requested = true
+                case "--js":
+                    options.steps.append(.inlineScript(value))
                     requested = true
                 case "--click":
                     options.steps.append(.click(value))
@@ -358,6 +363,8 @@ enum SelfTest {
                 print("function\t\(oneLine)\t\(report.summary)")
             case .script(let path):
                 runScript(path, controller: controller)
+            case .inlineScript(let source):
+                runScript(source: source, name: "--js", controller: controller)
             case .verifyScriptConsole:
                 verifyScriptConsole(controller)
             case .verifyScriptCommands:
