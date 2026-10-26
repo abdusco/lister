@@ -1884,6 +1884,26 @@ enum SelfTest {
             check(before?.path.hasSuffix("m200.txt") == true && after?.path == before?.path
                   && abs((after?.offset ?? 0) - (before?.offset ?? 1)) < 1,
                   "\(name): new files keep the selected item in place on screen")
+            // Several selected items, with new files arriving between them
+            // and the first selected item scrolled off the top.
+            let names = ["m100.txt", "m190.txt", "m195.txt", "m200.txt", "m205.txt"]
+            pane.selectRows(IndexSet(pane.allItems.indices.filter { names.contains(pane.allItems[$0].name) }))
+            if let index = pane.allItems.firstIndex(where: { $0.name == "m200.txt" }) {
+                pane.scrollToRowsForTesting(IndexSet(integer: index))
+            }
+            settle(0.3)
+            let multiBefore = pane.currentScrollAnchor()
+            for base in [150, 192, 197, 202] {
+                fm.createFile(atPath: folder.appendingPathComponent(String(format: "m%03d-new%d.txt", base, added)).path, contents: nil)
+            }
+            added += 1
+            pane.reload()
+            settle(0.8)
+            let multiAfter = pane.currentScrollAnchor()
+            check(multiBefore != nil && multiAfter?.path == multiBefore?.path
+                  && abs((multiAfter?.offset ?? 0) - (multiBefore?.offset ?? 1)) < 1
+                  && pane.selectedItems.count == names.count,
+                  "\(name): files arriving between selected items do not move the list")
         }
         if failed { exit(1) }
     }

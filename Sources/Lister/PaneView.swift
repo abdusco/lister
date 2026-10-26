@@ -875,15 +875,20 @@ final class PaneView: NSViewController {
         // A refresh of the same folder (new files arriving) keeps the selected
         // or top item where it was on screen, instead of jumping the list.
         var anchor: ScrollAnchor?
+        let selected = selectedItems
+        let selectedPaths = Set(selected.map { $0.url.standardizedFileURL.path })
+        // A refresh that carries the current selection over (an external
+        // change, a re-sort) keeps the list still too; only a caller asking
+        // for a different selection (a new folder, pasted files) scrolls to it.
+        let keepsSelection = pendingSelection.map { Set($0.map { $0.standardizedFileURL.path }) == selectedPaths } ?? true
+        if appliedListingURL == currentURL, keepsSelection {
+            anchor = currentScrollAnchor()
+        }
         if pendingSelection == nil {
-            let selected = selectedItems
             pendingSelection = Set(selected.map(\.url))
-            if appliedListingURL == currentURL {
-                anchor = currentScrollAnchor()
-                if let first = selected.first {
-                    let previous = allItems.map { $0.url.standardizedFileURL.path }
-                    fallbackRow = previous.firstIndex(of: first.url.standardizedFileURL.path)
-                }
+            if appliedListingURL == currentURL, let first = selected.first {
+                let previous = allItems.map { $0.url.standardizedFileURL.path }
+                fallbackRow = previous.firstIndex(of: first.url.standardizedFileURL.path)
             }
         }
         appliedListingURL = currentURL
@@ -1828,11 +1833,15 @@ final class PaneView: NSViewController {
 
     private func scrollToPreview() {
         guard !previewRows.isEmpty else { return }
+        scrollToRowsForTesting(previewRows)
+    }
+
+    func scrollToRowsForTesting(_ rows: IndexSet) {
         switch viewMode {
-        case .details: detailsView.scrollToRows(previewRows)
-        case .list: listView.scrollToRows(previewRows)
-        case .icons: iconsView.scrollToRows(previewRows)
-        case .columns: columnsView.scrollToRows(previewRows)
+        case .details: detailsView.scrollToRows(rows)
+        case .list: listView.scrollToRows(rows)
+        case .icons: iconsView.scrollToRows(rows)
+        case .columns: columnsView.scrollToRows(rows)
         }
     }
 

@@ -869,6 +869,7 @@ output="$("$BIN" --function "Go $fixture" --verify-scroll-anchor --settle 0.3 2>
 echo "$output"
 for view in details list icons; do
   check "scroll anchor $view" $'ok\t'"$view: new files keep the selected item in place on screen"
+  check "scroll anchor multi $view" $'ok\t'"$view: files arriving between selected items do not move the list"
 done
 
 output="$("$BIN" --function "Go $fixture" --verify-quicklook --settle 0.6 2>/dev/null)"
