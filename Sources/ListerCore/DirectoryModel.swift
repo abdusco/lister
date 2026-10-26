@@ -156,6 +156,8 @@ public final class DirectoryModel {
         let path = RemotePath.path(of: url)
         do {
             let entries = try RemoteSessions.shared.withConnection(endpoint) { try $0.list(path.isEmpty ? "/" : path) }
+            DebugLog.shared.debug("Remote", "Listed \(endpoint.url(path: path).absoluteString): \(entries.count) items in "
+                                  + String(format: "%.0f ms", Date().timeIntervalSince(started) * 1000))
             let items = entries.map { FileItem(remote: $0, url: endpoint.url(path: RemotePath.join(path.isEmpty ? "/" : path, $0.name))) }
             let all = FileSorter.sort(items, by: order)
             return DirectoryListing(url: url, allItems: all, visibleItems: filter.apply(to: all, flat: false), skipped: 0,

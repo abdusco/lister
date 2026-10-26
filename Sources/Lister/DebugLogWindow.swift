@@ -120,6 +120,8 @@ final class DebugLogWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         let clear = NSButton(title: "Clear", target: self, action: #selector(clearLog))
         let bar = NSStackView(views: [levelPopup, categoryPopup, searchField, countLabel, copy, clear])
         bar.spacing = 8
+        bar.alignment = .centerY
+        countLabel.setContentHuggingPriority(.required, for: .vertical)
         // The list, not the filter bar, takes any spare height.
         bar.setHuggingPriority(.required, for: .vertical)
         searchField.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -294,7 +296,8 @@ final class DebugLogWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         let bar = searchField.convert(searchField.bounds, to: content)
         let list = split.subviews[0].convert(split.subviews[0].bounds, to: content)
         let details = split.subviews[1].convert(split.subviews[1].bounds, to: content)
-        return content.bounds.maxY - bar.maxY < 20 && bar.minY - list.maxY < 20 && list.height >= 100
+        let label = countLabel.convert(countLabel.bounds, to: content)
+        return abs(label.midY - bar.midY) < 2 && content.bounds.maxY - bar.maxY < 20 && bar.minY - list.maxY < 20 && list.height >= 100
             && details.height >= 50 && details.maxY <= list.minY + 2
     }
 

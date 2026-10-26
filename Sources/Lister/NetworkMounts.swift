@@ -49,6 +49,7 @@ enum NetworkMounts {
         }
         DispatchQueue.global(qos: .userInitiated).async {
             func attempt(guest: Bool) -> (status: Int32, points: [String]) {
+                DebugLog.shared.debug("Mount", "Mounting \(request.url.absoluteString)" + (guest ? " as guest" : user.map { " as \($0)" } ?? ""))
                 let open = NSMutableDictionary()
                 open[kNAUIOptionKey] = allowUI ? kNAUIOptionAllowUI : kNAUIOptionNoUI
                 if guest { open[kNetFSUseGuestKey] = true }
@@ -60,12 +61,17 @@ enum NetworkMounts {
             }
             var (status, points) = attempt(guest: false)
             if points.isEmpty, status != EEXIST, status != ECANCELED, user == nil {
+                DebugLog.shared.debug("Mount", "Signing in failed (status \(status)); trying as guest")
                 (status, points) = attempt(guest: true)
             }
             if let first = points.first ?? (status == EEXIST ? existingMount(for: request.url)?.path : nil) {
+                DebugLog.shared.info("Mount", "\(request.url.absoluteString) is mounted at \(first)"
+                                     + (points.isEmpty ? " (already mounted)" : ""))
                 deliver(success(first))
             } else {
-                deliver(.failure(MountError(status: status, url: request.url)))
+                let error = MountError(status: status, url: request.url)
+                DebugLog.shared.error("Mount", "Could not mount \(request.url.absoluteString): \(error.localizedDescription) (status \(status))")
+                deliver(.failure(error))
             }
         }
     }
