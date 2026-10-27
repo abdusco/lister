@@ -2,6 +2,16 @@ import AppKit
 import ListerCore
 
 let app = NSApplication.shared
+
+// `--write-script-types DIR` writes the editor files scripts get and exits,
+// so scripts/check-script-types.sh can type-check them.
+if let flag = CommandLine.arguments.firstIndex(of: "--write-script-types"), flag + 1 < CommandLine.arguments.count {
+    ScriptLibrary.folder = URL(fileURLWithPath: CommandLine.arguments[flag + 1], isDirectory: true)
+    try? FileManager.default.createDirectory(at: ScriptLibrary.folder, withIntermediateDirectories: true)
+    ScriptLibrary.writeTypes()
+    exit(0)
+}
+
 let delegate = AppDelegate()
 app.delegate = delegate
 

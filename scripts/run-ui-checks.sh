@@ -385,6 +385,9 @@ check "console return" $'ok\tconsole: Return adds a line instead of running'
 check "toast shows" $'ok\tconsole: a toast shows its text'
 check "toast hides" $'ok\tconsole: a toast disappears after its timeout'
 check "toast cap" $'ok\tconsole: a toast\'s timeout is capped'
+check "script inspector" $'ok\tconsole: with debugging allowed, scripts are inspectable under their name'
+check "script inspector off" $'ok\tconsole: scripts are not inspectable by default'
+check "script error lines" $'ok\tconsole: errors give the line in the script'
 
 output="$("$BIN" --verify-script-commands --settle 0.3 2>/dev/null)"
 echo "$output"
@@ -392,6 +395,8 @@ refute "no script command check fails" $'FAIL\t'
 check "scripts need permission" $'ok\tscript commands: scripts that were not allowed do not run, and each is asked about'
 check "scripts declined once" $'ok\tscript commands: a declined script is not asked about again this session'
 check "scripts register" $'ok\tscript commands: allowed scripts register their commands'
+check "script types" $'ok\tscript commands: the Scripts folder gets type definitions for editors'
+check "script jsconfig kept" $'ok\tscript commands: an existing jsconfig.json is left alone'
 check "script columns" $'ok\tscript commands: a script column shows its value'
 check "script column promise" $'ok\tscript commands: a promised value fills in later'
 check "script column menu" $'ok\tscript commands: the column header menu lists script columns'

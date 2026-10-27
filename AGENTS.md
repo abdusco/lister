@@ -37,6 +37,7 @@ Use the scripts, not SwiftPM. `Package.swift` is only there for editors.
 ./build.sh clean
 ./scripts/run-tests.sh        # ListerCore checks
 ./scripts/run-ui-checks.sh    # real off-screen Lister window checks
+./scripts/check-script-types.sh  # tsc over lister.d.ts and the JS checks (needs Node)
 ```
 
 `run-tests.sh` compiles `Sources/ListerCore/*.swift` plus

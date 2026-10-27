@@ -48,6 +48,15 @@ extension SelfTest {
         _ = opus.view
         check(opus.run("Select ALL").summary.hasPrefix("Select"), "the Opus mode still runs Opus commands")
 
+        Preferences.shared.scriptDebugging = true
+        let debuggable = ScriptEngine(controller: controller, name: "Lister — check.js")
+        check(debuggable.isInspectable && debuggable.name == "Lister — check.js",
+              "with debugging allowed, scripts are inspectable under their name")
+        Preferences.shared.scriptDebugging = false
+        check(!ScriptEngine(controller: controller).isInspectable, "scripts are not inspectable by default")
+        let located = ScriptEngine(controller: controller).runToCompletion("\n\nnope()", name: "lines.js")
+        check(located.error?.contains("line 3") == true, "errors give the line in the script (\(located.error ?? ""))")
+
         Preferences.shared.runFunctionUsesOpus = false
         _ = sheet.run("lister.toast('Copied 3 files', 600)")
         check(Toast.current(in: controller.window)?.text == "Copied 3 files", "a toast shows its text")
@@ -130,6 +139,13 @@ extension SelfTest {
         }
         library.load()
         check(library.commands.map(\.id).sorted() == ["fails", "select-text"], "allowed scripts register their commands")
+        check(FileManager.default.fileExists(atPath: folder.appendingPathComponent(ScriptTypes.fileName).path)
+              && FileManager.default.fileExists(atPath: folder.appendingPathComponent(ScriptTypes.configName).path),
+              "the Scripts folder gets type definitions for editors")
+        let config = folder.appendingPathComponent(ScriptTypes.configName)
+        try? "{}".write(to: config, atomically: true, encoding: .utf8)
+        ScriptLibrary.writeTypes()
+        check((try? String(contentsOf: config, encoding: .utf8)) == "{}", "an existing jsconfig.json is left alone")
         check(library.problems.contains { $0.hasPrefix("broken.js") && $0.contains("run function") }, "a broken script is reported")
 
         let menu = NSApp.mainMenu?.items.first { $0.submenu?.title == ScriptLibrary.menuTitle }?.submenu

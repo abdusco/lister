@@ -1,0 +1,258 @@
+/// TypeScript declarations for the scripting API, written into the Scripts
+/// folder as `lister.d.ts` (with a `jsconfig.json`) so editors such as VS Code
+/// complete and check scripts. Keep in step with `ScriptPrelude.source`.
+enum ScriptTypes {
+    static let fileName = "lister.d.ts"
+    static let configName = "jsconfig.json"
+
+    /// Settings that let editors check scripts: plain JavaScript run with
+    /// top-level `await` (hence each file is a module), no browser globals.
+    static let config = """
+    {
+      "compilerOptions": {
+        "target": "ES2022",
+        "lib": ["ES2022"],
+        "module": "ES2022",
+        "moduleDetection": "force",
+        "checkJs": true,
+        "strict": false,
+        "noEmit": true
+      },
+      "include": ["*.js", "lister.d.ts"]
+    }
+
+    """
+
+    static let declarations = #"""
+// Lister scripting API, version 1. Written by Lister when scripts load; edits
+// are overwritten. VS Code picks it up through jsconfig.json in this folder.
+
+declare namespace Lister {
+  /** A file or folder as a pane shows it. Snapshots: they do not update. */
+  interface FileItem {
+    readonly name: string;
+    readonly path: string;
+    /** The extension without the dot, lower-case; "" for none. */
+    readonly ext: string;
+    readonly isDir: boolean;
+    readonly isPackage: boolean;
+    readonly isLink: boolean;
+    readonly isHidden: boolean;
+    /** Bytes; 0 for folders. */
+    readonly size: number;
+    readonly kind: string;
+    /** Finder tag names. */
+    readonly tags: readonly string[];
+    readonly modified?: Date;
+    readonly created?: Date;
+  }
+
+  /** Files given to an API: items, paths (absolute, ~ or relative to the active pane), or one of them. */
+  type Files = FileItem | string | ReadonlyArray<FileItem | string>;
+
+  type ViewMode = "details" | "list" | "icons" | "columns" | "thumbnails";
+  type SortKey = "name" | "ext" | "extensionName" | "size" | "modified" | "created" | "kind" | "added";
+  type GroupKey = "name" | "ext" | "extensionName" | "size" | "modified" | "created" | "kind";
+
+  interface Sort {
+    key: SortKey;
+    ascending: boolean;
+    foldersFirst: boolean;
+  }
+
+  // In a .js file an object literal assigned to a property is not checked
+  // against the property's type, so its `key` widens to string; allowing any
+  // string here keeps `pane.sort = { key: "size" }` valid while still offering
+  // the known keys for completion.
+  interface SortSpec {
+    key?: SortKey | (string & {});
+    ascending?: boolean;
+    foldersFirst?: boolean;
+  }
+
+  interface Grouping {
+    key: GroupKey;
+    ascending: boolean;
+    foldersOwnGroup: boolean;
+  }
+
+  interface SelectPatternOptions {
+    /** Treat the pattern as a regular expression instead of wildcards. */
+    regexp?: boolean;
+    caseSensitive?: boolean;
+    /** Remove matches from the selection instead of adding them. */
+    deselect?: boolean;
+    only?: "files" | "folders";
+  }
+
+  interface Pane {
+    readonly side: "left" | "right";
+    readonly path: string;
+    readonly isActive: boolean;
+    /** What the pane shows, in display order. */
+    readonly items: readonly FileItem[];
+    /** Assign items or paths to select exactly those. */
+    selection: readonly FileItem[];
+    view: ViewMode;
+    /** The filter bar text. */
+    filter: string;
+    /** Assign a key (starts ascending) or a partial sort. */
+    get sort(): Readonly<Sort>;
+    set sort(order: SortKey | SortSpec);
+    statusBar: boolean;
+    /** null when not grouped; assign a key, a grouping or null. */
+    get grouping(): Readonly<Grouping> | null;
+    set grouping(group: GroupKey | (Omit<Partial<Grouping>, "key"> & { key: GroupKey | (string & {}) }) | null);
+    /** Visible Details columns in order: built-in ids ("name", "size", …) or "script.<id>". */
+    get columns(): readonly string[];
+    set columns(ids: string | readonly string[]);
+
+    select(files: Files): FileItem[];
+    selectWhere(test: (item: FileItem) => boolean): FileItem[];
+    /** Wildcards such as "*.jpg"; adds to the selection. */
+    selectPattern(pattern: string, options?: SelectPatternOptions): FileItem[];
+    selectAll(): void;
+    selectNone(): void;
+    invertSelection(): void;
+    collapseGroups(collapse?: boolean): void;
+    /** Makes this the source pane. */
+    activate(): this;
+
+    /** Resolves once the folder is shown. ~ and relative paths are allowed. */
+    go(path: string, options?: { newTab?: boolean; newWindow?: boolean }): Promise<this>;
+    up(): Promise<this>;
+    back(): Promise<this>;
+    forward(): Promise<this>;
+    refresh(): Promise<this>;
+    /** Resolves when the pane has finished loading. */
+    loaded(): Promise<this>;
+  }
+
+  interface Report {
+    succeeded: string[];
+    skipped: string[];
+    failed: { path: string; message: string }[];
+    cancelled: boolean;
+  }
+
+  type Conflict = "ask" | "replace" | "skip" | "keepBoth" | "renameOld" | "keepNewer";
+
+  interface RenameOptions {
+    /** Old name pattern; with mode "wildcard", e.g. "IMG_*.jpg". */
+    from?: string;
+    /** New name pattern, e.g. "Holiday *.jpg". */
+    to?: string;
+    mode?: "wildcard" | "replace" | "regex";
+    caseSensitive?: boolean;
+    ignoreExtension?: boolean;
+    applyIfNoMatch?: boolean;
+    numberOnClash?: boolean;
+    case?: "none" | "upper" | "lower" | "firstWord" | "allWords" | "upperExtension" | "lowerExtension";
+    /** Start number for numbering, used in the new name as [#]. */
+    number?: number;
+    step?: number;
+    /** Zero-padded width of the number. */
+    width?: number;
+  }
+
+  interface AttributeOptions {
+    hidden?: boolean;
+    /** The Finder's Locked flag. */
+    locked?: boolean;
+    modified?: Date;
+    created?: Date;
+    /** The Finder comment. */
+    comment?: string;
+  }
+
+  interface Fs {
+    copy(files: Files, to: Pane | string, options?: { onConflict?: Conflict }): Promise<Report>;
+    move(files: Files, to: Pane | string, options?: { onConflict?: Conflict }): Promise<Report>;
+    link(files: Files, to: Pane | string): Promise<Report>;
+    /** Moves to the Trash; undoable. There is no permanent delete. */
+    trash(files: Files): Promise<Report>;
+    /** Works on files shown in the active pane. */
+    rename(files: Files, options: RenameOptions): Promise<Report>;
+    setAttributes(files: Files, options: AttributeOptions): Promise<{ failed: string[] }>;
+    /** Returns the paths that could not be tagged. */
+    tag(files: Files, names: string | readonly string[], mode?: "replace" | "add" | "toggle"): string[];
+  }
+
+  interface Ui {
+    alert(message: string, detail?: string): void;
+    confirm(message: string, detail?: string): boolean;
+    /** null when cancelled. */
+    prompt(message: string, initial?: string): string | null;
+    /** A message that fades after `timeout` ms (default 2000, kept within 500–10000). */
+    toast(text: unknown, timeout?: number): void;
+    clipboard: string;
+  }
+
+  interface Command {
+    /** Letters, digits, ".", "_" or "-". */
+    id: string;
+    title?: string;
+    run(): unknown;
+  }
+
+  interface Column {
+    /** Letters, digits, ".", "_" or "-"; the column's id is "script.<id>". */
+    id: string;
+    title?: string;
+    /** Points; default 100. */
+    width?: number;
+    align?: "left" | "right" | "center";
+    value(item: FileItem): string | number | Date | null | undefined | Promise<string | number | Date | null | undefined>;
+  }
+
+  interface PaneEvent { readonly type: string; readonly pane: Pane }
+  interface NavigateEvent extends PaneEvent { readonly type: "navigate"; readonly path: string }
+  interface SelectionChangeEvent extends PaneEvent { readonly type: "selectionChange" }
+  interface ActivateEvent extends PaneEvent { readonly type: "activate" }
+  interface FileOperationEvent extends Readonly<Report> {
+    readonly type: "fileOperation";
+    readonly kind: "copy" | "move" | "duplicate" | "trash" | "delete" | "rename" | "newFolder" | "alias" | "symlink" | (string & {});
+  }
+
+  interface Events {
+    navigate: NavigateEvent;
+    selectionChange: SelectionChangeEvent;
+    activate: ActivateEvent;
+    fileOperation: FileOperationEvent;
+  }
+
+  interface Api {
+    readonly version: 1;
+    readonly panes: readonly [Pane, Pane];
+    readonly activePane: Pane;
+    readonly otherPane: Pane;
+    isDual: boolean;
+    showsTree: boolean;
+    showsHidden: boolean;
+    readonly fs: Fs;
+    readonly ui: Ui;
+    readonly commands: { register(command: Command): void };
+    readonly columns: { add(column: Column): void };
+    /** Runs Opus commands; returns the report summary. */
+    opus(text: string): string;
+    wait(milliseconds: number): Promise<void>;
+    readonly env: Readonly<Record<string, string>>;
+    log(...values: unknown[]): void;
+    toast(text: unknown, timeout?: number): void;
+    /** Returns a function that removes the listener. */
+    on<E extends keyof Events>(event: E, listener: (event: Events[E]) => unknown): () => void;
+    off<E extends keyof Events>(event: E, listener: (event: Events[E]) => unknown): void;
+  }
+}
+
+declare const lister: Lister.Api;
+
+declare const console: {
+  log(...values: unknown[]): void;
+  info(...values: unknown[]): void;
+  warn(...values: unknown[]): void;
+  error(...values: unknown[]): void;
+};
+
+"""#
+}

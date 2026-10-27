@@ -214,7 +214,7 @@ final class RunFunctionSheet: NSViewController {
             let report = OpusRunner(controller: controller).run(text)
             return (report.summary, report.didSomething && !report.cancelled)
         }
-        let engine = self.engine ?? ScriptEngine(controller: controller)
+        let engine = self.engine ?? ScriptEngine(controller: controller, name: "Lister — Run Function")
         self.engine = engine
         logLines = []
         engine.onLog = { [weak self] line in self?.logLines.append(line) }

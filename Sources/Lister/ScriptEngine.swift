@@ -29,6 +29,12 @@ final class ScriptEngine {
     private let context: JSContext
     private var lastException: String?
 
+    var name: String { context.name ?? "" }
+    var isInspectable: Bool {
+        if #available(macOS 13.3, *) { return context.isInspectable }
+        return false
+    }
+
     /// Lines written with `console.log`, for the console view.
     var onLog: ((String) -> Void)?
     /// Called for `lister.commands.register`; scripts outside the library cannot register.
@@ -49,20 +55,26 @@ final class ScriptEngine {
         observers.forEach(NotificationCenter.default.removeObserver)
     }
 
-    convenience init(controller: MainWindowController) {
-        self.init { [weak controller] in controller }
+    convenience init(controller: MainWindowController, name: String = "Lister") {
+        self.init(name: name) { [weak controller] in controller }
     }
 
     /// `controller` is asked each time a script touches the window, so a
-    /// long-lived engine follows whichever window is current.
-    init(controller: @escaping () -> MainWindowController?) {
+    /// long-lived engine follows whichever window is current. `name` is how
+    /// the context is listed in Safari's Develop menu.
+    init(name: String = "Lister", controller: @escaping () -> MainWindowController?) {
         controllerProvider = controller
         context = JSContext()
-        context.name = "Lister"
+        context.name = name
         context.exceptionHandler = { [weak self] _, exception in
             self?.lastException = Self.describe(exception)
         }
-        Self.applyExecutionLimit(to: context)
+        if Preferences.shared.scriptDebugging {
+            // Paused at a breakpoint would count as running, so the watchdog stays off.
+            if #available(macOS 13.3, *) { context.isInspectable = true }
+        } else {
+            Self.applyExecutionLimit(to: context)
+        }
         installNative()
         context.evaluateScript(ScriptPrelude.source, withSourceURL: URL(string: "lister://prelude.js"))
         if let error = lastException {
@@ -129,10 +141,12 @@ final class ScriptEngine {
 
     /// Runs source as the body of an async function, so top-level `await`
     /// works, and spins the run loop until it settles or `timeout` passes.
-    func runToCompletion(_ source: String, name: String, timeout: TimeInterval = 120) -> Outcome {
+    /// A `sourceURL` (the script's file) is what Safari's inspector shows.
+    func runToCompletion(_ source: String, name: String, sourceURL: URL? = nil, timeout: TimeInterval = 120) -> Outcome {
         lastException = nil
-        let wrapped = "(async () => {\n\(source)\n})()"
-        guard let promise = context.evaluateScript(wrapped, withSourceURL: URL(string: "lister://\(name)")),
+        // The wrapper shares the first line, so line numbers match the file.
+        let wrapped = "(async () => {\(source)\n})()"
+        guard let promise = context.evaluateScript(wrapped, withSourceURL: sourceURL ?? URL(string: "lister://\(name)")),
               lastException == nil else {
             return Outcome(error: lastException ?? "the script could not be started")
         }

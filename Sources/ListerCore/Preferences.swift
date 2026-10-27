@@ -64,6 +64,7 @@ public final class Preferences {
         static let friendlyDates = "lister.friendlyDates"
         static let confirmDelete = "lister.confirmDelete"
         static let runFunctionUsesOpus = "lister.runFunctionUsesOpus"
+        static let scriptDebugging = "lister.scriptDebugging"
         static let serverCommands = "lister.serverCommands"
         static let useTrash = "lister.useTrash"
         static let favourites = "lister.favourites"
@@ -408,6 +409,12 @@ public final class Preferences {
     public var runFunctionUsesOpus: Bool {
         get { defaults.bool(forKey: Key.runFunctionUsesOpus) }
         set { defaults.set(newValue, forKey: Key.runFunctionUsesOpus) }
+    }
+
+    /// Script contexts can be inspected from Safari's Develop menu.
+    public var scriptDebugging: Bool {
+        get { defaults.bool(forKey: Key.scriptDebugging) }
+        set { defaults.set(newValue, forKey: Key.scriptDebugging) }
     }
 
     /// Lets SFTP delete and copy folders with `rm -rf` and `cp -Rp` run on

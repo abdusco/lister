@@ -40,7 +40,10 @@ check(pane.sort.key === "size" && pane.sort.ascending === false, "the sort order
 pane.sort = "name";
 check(pane.sort.key === "name" && pane.sort.ascending === true, "a new sort key starts ascending");
 let badSort = false;
-try { pane.sort = "colour"; } catch (_) { badSort = true; }
+try {
+  // @ts-expect-error: an invalid key on purpose
+  pane.sort = "colour";
+} catch (_) { badSort = true; }
 check(badSort, "an unknown sort key throws");
 lister.opus("Set SORTBY=size SORTREVERSE=on");
 check(pane.sort.key === "size" && pane.sort.ascending === false, "Opus Set SORTBY reaches the same sort");
@@ -108,7 +111,7 @@ check(pane.items.some(f => f.name === "THREE.TXT") && cased.failed.length === 0,
 const when = new Date(2001, 1, 3, 4, 5, 6);
 const attrs = await lister.fs.setAttributes(`${fixture}/one.txt`, { modified: when });
 const one = pane.items.find(f => f.name === "one.txt");
-check(attrs.failed.length === 0 && one && Math.abs(one.modified - when) < 2000, "fs.setAttributes sets the modified time");
+check(attrs.failed.length === 0 && one && Math.abs(one.modified.getTime() - when.getTime()) < 2000, "fs.setAttributes sets the modified time");
 
 const tagFailures = lister.fs.tag(`${fixture}/one.txt`, ["Red"]);
 await pane.refresh();
@@ -136,9 +139,13 @@ seen.length = 0;
 await pane.go(`${fixture}/Beta`);
 check(!seen.some(s => s.startsWith("navigate")), "the function returned by on() removes the listener");
 let badEvent = false;
-try { lister.on("explode", () => {}); } catch (_) { badEvent = true; }
+try {
+  // @ts-expect-error: an invalid event on purpose
+  lister.on("explode", () => {});
+} catch (_) { badEvent = true; }
 check(badEvent, "an unknown event throws");
 await pane.go(fixture);
 
 if (failed) throw new Error("scripting checks failed");
+// @ts-ignore: a script is an async function body, so it may return a value
 return "all scripting checks ran";

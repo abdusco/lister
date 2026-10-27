@@ -610,6 +610,23 @@ again whenever the file changes. Scripts run with your permissions, so only
 allow scripts you trust. If a script fails to load or a command fails, the
 reason is shown and recorded in the Debug Log (Option-Cmd-L).
 
+### Writing and debugging scripts
+The Scripts folder includes `lister.d.ts` and `jsconfig.json`, so opening the
+folder in VS Code (or another editor that understands TypeScript) gives you
+completion and documentation for the whole `lister` API and underlines
+mistakes as you type. Lister keeps `lister.d.ts` up to date; your own
+`jsconfig.json` is never replaced.
+
+To step through a script, turn on **Settings → System → Allow debugging in
+Safari**, then in Safari turn on **Settings → Advanced → Show features for
+web developers**. Each script then appears under **Develop → (this Mac) →
+Lister** as "Lister — *file name*", and Run Function as "Lister — Run
+Function". Open one to set breakpoints, step through code, inspect values
+and type into a console that runs inside the script. A `debugger;` line in
+a script pauses there while the inspector is open. While debugging is
+allowed, busy scripts are not stopped after 10 seconds. Turn it off when you
+are done.
+
 ### Script columns
 A script in the Scripts folder can also add its own column to Details view:
 

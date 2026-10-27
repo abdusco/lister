@@ -51,6 +51,7 @@ final class ScriptLibrary: NSObject {
         var columns: [ScriptColumns.Column] = []
         let manager = FileManager.default
         try? manager.createDirectory(at: Self.folder, withIntermediateDirectories: true)
+        Self.writeTypes()
         let files = ((try? manager.contentsOfDirectory(at: Self.folder, includingPropertiesForKeys: nil)) ?? [])
             .filter { $0.pathExtension.lowercased() == "js" }
             .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
@@ -64,13 +65,14 @@ final class ScriptLibrary: NSObject {
                 problem(file, "not allowed to run")
                 continue
             }
-            let engine = ScriptEngine { [weak self] in self?.currentController }
+            let engine = ScriptEngine(name: "Lister — \(file.lastPathComponent)") { [weak self] in self?.currentController }
             var registered: [ScriptCommandDefinition] = []
             var addedColumns: [ScriptColumnDefinition] = []
             engine.onRegister = { registered.append($0) }
             engine.onAddColumn = { addedColumns.append($0) }
             engine.onLog = { DebugLog.shared.info("Script", "\(file.lastPathComponent): \($0)") }
-            let outcome = engine.runToCompletion(source, name: file.lastPathComponent, timeout: 5)
+            let outcome = engine.runToCompletion(source, name: file.lastPathComponent, sourceURL: file,
+                                                 timeout: Preferences.shared.scriptDebugging ? 600 : 5)
             if let error = outcome.error {
                 problem(file, error)
                 continue
@@ -97,6 +99,19 @@ final class ScriptLibrary: NSObject {
         ScriptColumns.shared.replaceAll(columns)
         DebugLog.shared.info("Script", "Loaded \(commands.count) command\(commands.count == 1 ? "" : "s") from \(files.count) script\(files.count == 1 ? "" : "s")")
         installMenu()
+    }
+
+    /// Keeps `lister.d.ts` current for editors, and adds a `jsconfig.json`
+    /// unless the person already has one.
+    static func writeTypes() {
+        let types = folder.appendingPathComponent(ScriptTypes.fileName)
+        if (try? String(contentsOf: types, encoding: .utf8)) != ScriptTypes.declarations {
+            try? ScriptTypes.declarations.write(to: types, atomically: true, encoding: .utf8)
+        }
+        let config = folder.appendingPathComponent(ScriptTypes.configName)
+        if !FileManager.default.fileExists(atPath: config.path) {
+            try? ScriptTypes.config.write(to: config, atomically: true, encoding: .utf8)
+        }
     }
 
     private func problem(_ file: URL, _ message: String) {

@@ -136,6 +136,32 @@ File operations go through the job queue: progress, Undo and the conflict
 dialog work as they do for menu commands. Failures are returned in the report
 rather than shown in an alert.
 
+## Editing and debugging
+
+- **Types.** `ScriptTypes.declarations` is written to the Scripts folder as
+  `lister.d.ts` on every load (overwritten when it changes), plus a
+  `jsconfig.json` unless one exists. The config type-checks plain JavaScript
+  with top-level `await` and no browser globals, so VS Code completes and
+  checks scripts with no setup. `scripts/check-script-types.sh` runs `tsc`
+  over the declarations, `scripts/ui-checks/*.js` and
+  `docs/script-examples/*.js`; keep the declarations in step with the
+  prelude and run it after API changes. In `.js` files TypeScript does not
+  check object literals assigned to properties against the property type,
+  which is why `SortSpec.key` also allows any string.
+- **Safari Web Inspector.** With Settings → System → Allow debugging in
+  Safari (`Preferences.scriptDebugging`), every engine's `JSContext` is
+  `isInspectable` and named `Lister — <file>` (`Lister — Run Function` for the
+  console). They are listed in Safari under Develop → this Mac → Lister, with
+  breakpoints, `debugger;`, stepping and a console in that context. The
+  execution watchdog is off for those engines, since a paused script would
+  otherwise be stopped, and loading a library script may take up to 10
+  minutes. Library scripts use their file URL as the source URL. Changing the
+  setting reloads the Scripts folder; an open console keeps its engine until
+  the sheet closes. The CDP (Chrome/VS Code) is not supported: JavaScriptCore
+  exposes no public debugger hooks.
+- **Line numbers.** The async wrapper shares the script's first line, so
+  error and inspector line numbers match the file.
+
 ## Running scripts
 
 - **The Scripts folder** (`~/Library/Application Support/Lister/Scripts`,
