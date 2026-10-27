@@ -348,6 +348,9 @@ rm -rf "$script_fixture"
 echo "$output"
 refute "no scripting check fails" $'FAIL\t'
 check "script finishes" $'script\tscripting.js\tall scripting checks ran'
+check "exec output" $'ok\tscripting: execSync captures output'
+check "exec timeout" $'ok\tscripting: exec stops a program at its timeout'
+check "exec check" $'ok\tscripting: exec with check rejects on failure'
 check "script selectPattern" $'ok\tscripting: Opus pattern Select reaches the same selection'
 check "script grouping" $'ok\tscripting: Opus Set GROUPBY reaches the same grouping'
 check "script rename" $'ok\tscripting: fs.rename renames and the pane shows it'

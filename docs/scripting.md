@@ -106,6 +106,15 @@ lister.columns.add({ id, title?, value: item => string | number | Date | null | 
 Pane.columns: string[]              // assignable: visible Details columns in order,
                                     // built-in ids (name size modified …) or "script.<id>"
 lister.wait(ms): Promise<void>
+lister.exec([program, ...args], { cwd, env, input, timeout, check }): Promise<result>
+lister.execSync([program, ...args], options): result   // blocks; timeout 10 s default, 60 s max
+// result: { args, code, signal, stdout, stderr, timedOut, ok }
+// No shell. cwd defaults to the active pane's folder; env is merged over
+// Lister's environment. Bare names are looked up on PATH plus the Homebrew
+// and system bin folders (ScriptProcess.extraPaths). A timeout sends SIGTERM,
+// then SIGKILL after 2 s. execSync waits on a semaphore without spinning the
+// run loop, so no other script code runs during it. A program that cannot
+// start throws/rejects; with `check`, so does a non-zero exit.
 lister.env: { [name]: string }      // the process environment; left out when `lister` is printed
 lister.log(...values) / console.log(...values)
 

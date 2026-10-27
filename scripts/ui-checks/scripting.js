@@ -146,6 +146,23 @@ try {
 check(badEvent, "an unknown event throws");
 await pane.go(fixture);
 
+const echoed = lister.execSync(["echo", "hi", "there"]);
+check(echoed.ok && echoed.code === 0 && echoed.stdout === "hi there\n", "execSync captures output");
+const here = await lister.exec(["pwd"]);
+check(here.stdout.trim().endsWith(fixture.split("/").pop()), "exec runs in the active pane's folder");
+const piped = await lister.exec(["/bin/cat"], { input: "fed in", env: { LISTER_X: "1" } });
+check(piped.stdout === "fed in", "exec passes standard input");
+const envd = lister.execSync(["/bin/sh", "-c", "echo $LISTER_X; echo oops >&2; exit 3"], { env: { LISTER_X: "42" } });
+check(envd.stdout === "42\n" && envd.stderr === "oops\n" && envd.code === 3 && !envd.ok, "exec reports env, stderr and exit codes");
+const slow = await lister.exec(["sleep", "5"], { timeout: 200 });
+check(slow.timedOut && !slow.ok, "exec stops a program at its timeout");
+let checkedFail = false;
+try { await lister.exec(["false"], { check: true }); } catch (e) { checkedFail = /exited with code 1/.test(e.message); }
+check(checkedFail, "exec with check rejects on failure");
+let missing = false;
+try { lister.execSync(["no-such-program-xyz"]); } catch (e) { missing = /not found/.test(e.message); }
+check(missing, "a missing program throws");
+
 if (failed) throw new Error("scripting checks failed");
 // @ts-ignore: a script is an async function body, so it may return a value
 return "all scripting checks ran";

@@ -116,6 +116,23 @@ enum ScriptPrelude {
     return () => off(name, listener);
   };
 
+  const execArguments = (args, options) => {
+    if (!Array.isArray(args) || args.length === 0) throw new TypeError("exec takes an array: [program, ...arguments]");
+    const opts = Object.assign({}, options);
+    if (opts.input !== undefined && opts.input !== null) opts.input = String(opts.input);
+    return [args.map(String), opts];
+  };
+  const checked = (argv, opts, result) => {
+    const out = Object.freeze(Object.assign({ args: argv }, result));
+    if (opts.check && !out.ok) {
+      const why = out.timedOut ? "timed out" : out.signal !== null ? `was killed by signal ${out.signal}` : `exited with code ${out.code}`;
+      const error = new Error(`${argv[0]} ${why}${out.stderr ? ": " + out.stderr.trim() : ""}`);
+      error.result = out;
+      throw error;
+    }
+    return out;
+  };
+
   const lister = Object.freeze({
     version: 1,
     get panes() { return panes; },
@@ -181,6 +198,15 @@ enum ScriptPrelude {
       },
     }),
     wait: milliseconds => native.wait(Number(milliseconds) || 0),
+    exec: (args, options) => {
+      const [argv, opts] = execArguments(args, options);
+      return native.exec(argv, opts, false)
+        .then(result => checked(argv, opts, result), message => { throw new Error(message); });
+    },
+    execSync: (args, options) => {
+      const [argv, opts] = execArguments(args, options);
+      return checked(argv, opts, native.exec(argv, opts, true));
+    },
     // Read on request only, so printing `lister` never shows the environment.
     get env() { return Object.freeze(Object.assign({}, native.env)); },
     log,
@@ -191,7 +217,7 @@ enum ScriptPrelude {
     toJSON() {
       return { version: 1, isDual: native.isDual(), activePane: panes[native.activeIndex()],
                otherPane: panes[1 - native.activeIndex()],
-               api: ["panes", "activePane", "otherPane", "fs", "ui", "commands", "columns", "opus", "wait", "env", "log", "toast", "on", "off"] };
+               api: ["panes", "activePane", "otherPane", "fs", "ui", "commands", "columns", "opus", "wait", "exec", "execSync", "env", "log", "toast", "on", "off"] };
     },
   });
 

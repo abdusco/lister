@@ -577,6 +577,34 @@ final class ScriptEngine {
             }
         } as @convention(block) (Double) -> JSValue?)
 
+        define("exec", { [weak self] (arguments: [String], options: [String: Any], sync: Bool) -> JSValue? in
+            guard let self, let context = JSContext.current() else { return nil }
+            var settings = ScriptProcess.Options(timeout: sync ? 10 : 24 * 3600)
+            if let ms = options["timeout"] as? Double, ms > 0 {
+                settings.timeout = min(ms / 1000, sync ? 60 : 24 * 3600)
+            }
+            let pane = self.controller?.activePaneRef.directoryURL
+            let base = pane?.isFileURL == true ? pane! : FileManager.default.homeDirectoryForCurrentUser
+            settings.cwd = (options["cwd"] as? String).map { Self.resolve($0, relativeTo: base) } ?? base
+            settings.env = (options["env"] as? [String: Any])?.mapValues { "\($0)" } ?? [:]
+            settings.input = options["input"] as? String
+            if sync {
+                do {
+                    return JSValue(object: try ScriptProcess.run(arguments, options: settings).dictionary, in: context)
+                } catch {
+                    self.throwError("\(error)")
+                    return nil
+                }
+            }
+            return self.promise { resolve, reject in
+                do {
+                    try ScriptProcess.start(arguments, options: settings) { resolve($0.dictionary) }
+                } catch {
+                    reject("\(error)")
+                }
+            }
+        } as @convention(block) ([String], [String: Any], Bool) -> JSValue?)
+
         define("log", { [weak self] (line: String) in
             if let onLog = self?.onLog {
                 onLog(line)

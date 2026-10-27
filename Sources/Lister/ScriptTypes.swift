@@ -29,7 +29,10 @@ enum ScriptTypes {
 
     - No `require`, `import`, `process`, `fs`, `fetch`, `setTimeout`, DOM or
       npm packages. Use `lister.wait(ms)` instead of timers and `lister.fs` for
-      file operations; `lister.env` holds environment variables.
+      file operations; `lister.env` holds environment variables. Run programs
+      with `lister.exec([program, ...args])` (async) or `lister.execSync`
+      (blocks Lister; short commands only). There is no shell: pass arguments
+      as an array, or run `["/bin/sh", "-c", "…"]` explicitly.
     - Each file runs as the body of an async function: top-level `await` works,
       and each file has its own global scope.
     - Everything runs on Lister's main thread. A script that keeps it busy for
@@ -291,6 +294,31 @@ declare namespace Lister {
     fileOperation: FileOperationEvent;
   }
 
+  interface ExecOptions {
+    /** Working folder; ~ and relative paths allowed. Defaults to the active pane's folder. */
+    cwd?: string;
+    /** Added to (and overriding) Lister's environment. */
+    env?: Record<string, string>;
+    /** Text written to the program's standard input. */
+    input?: string;
+    /** Milliseconds before the program is terminated. */
+    timeout?: number;
+    /** Throw (or reject) when the program does not exit with code 0. */
+    check?: boolean;
+  }
+
+  interface ExecResult {
+    readonly args: readonly string[];
+    /** The exit code; -1 when killed by a signal. */
+    readonly code: number;
+    readonly signal: number | null;
+    readonly stdout: string;
+    readonly stderr: string;
+    readonly timedOut: boolean;
+    /** Exited with code 0 in time. */
+    readonly ok: boolean;
+  }
+
   interface Api {
     readonly version: 1;
     readonly panes: readonly [Pane, Pane];
@@ -306,6 +334,17 @@ declare namespace Lister {
     /** Runs Opus commands; returns the report summary. */
     opus(text: string): string;
     wait(milliseconds: number): Promise<void>;
+    /**
+     * Runs a program without a shell, like Python's subprocess.run:
+     * `await lister.exec(["git", "status", "--short"], { cwd: pane.path })`.
+     * Rejects if the program cannot be started, or (with `check`) fails.
+     */
+    exec(args: readonly string[], options?: ExecOptions): Promise<ExecResult>;
+    /**
+     * Like exec, but blocks Lister until the program ends: keep it short.
+     * The timeout defaults to 10 s and is kept within 60 s.
+     */
+    execSync(args: readonly string[], options?: ExecOptions): ExecResult;
     readonly env: Readonly<Record<string, string>>;
     log(...values: unknown[]): void;
     toast(text: unknown, timeout?: number): void;

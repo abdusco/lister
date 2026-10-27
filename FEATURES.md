@@ -630,6 +630,26 @@ a script pauses there while the inspector is open. While debugging is
 allowed, busy scripts are not stopped after 10 seconds. Turn it off when you
 are done.
 
+### Running programs from scripts
+Scripts can run other programs and read their output:
+
+```js
+const result = await lister.exec(["git", "status", "--short"], { timeout: 5000 })
+lister.toast(result.ok ? result.stdout : result.stderr)
+```
+
+Arguments are given as a list, so names with spaces need no quoting; there
+is no shell unless you run one yourself (`["/bin/sh", "-c", "…"]`). The
+program runs in the active pane's folder unless you give `cwd`, and gets
+Lister's environment plus anything in `env`. Use `input` to send it text and
+`timeout` (milliseconds) to stop it if it takes too long. With `check: true`,
+a program that fails raises an error. The result has `stdout`, `stderr`,
+`code`, `ok` and `timedOut`.
+
+`lister.exec` lets Lister keep working while the program runs.
+`lister.execSync` waits for it and freezes Lister meanwhile, so use it only
+for quick commands; it gives up after 10 seconds by default and at most 60.
+
 ### Script columns
 A script in the Scripts folder can also add its own column to Details view:
 
