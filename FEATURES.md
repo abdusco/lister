@@ -563,7 +563,12 @@ lister.opus("Set VIEW=Thumbnails")
   replace, or regular expression, and can change case or add numbers.
   `lister.fs.setAttributes` hides, locks, comments or re-dates files, and
   `lister.fs.tag` sets Finder tags.
+- `lister.fs.readText`, `writeText`, `list`, `stat`, `exists` and `mkdir` read
+  and write text files, list folders and create folders right away. Relative
+  paths start at the active pane's folder. `writeText` won't replace an existing
+  file unless you pass `{ overwrite: true }` (or `{ append: true }` to add to it).
 - `lister.ui.alert`, `confirm`, `prompt` and `lister.ui.clipboard` talk to you.
+  The text in these dialogs can be selected and copied.
 - `lister.toast("Done", 3000)` shows a short message at the bottom of the
   window that fades away by itself, like a phone notification. The time is in
   milliseconds; it defaults to 2 seconds and is kept between half a second and

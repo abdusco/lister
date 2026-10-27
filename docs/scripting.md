@@ -88,6 +88,13 @@ lister.fs.rename(files, { from?, to?, mode?: "wildcard" | "replace" | "regex",
 lister.fs.setAttributes(files, { hidden?, locked?, modified?: Date, created?: Date, comment? })
   : Promise<{ failed: string[] }>
 lister.fs.tag(files, names, mode = "replace" | "add" | "toggle"): string[]   // paths that failed
+// Synchronous, local files only, relative to the active pane; failures throw.
+lister.fs.exists(path): boolean
+lister.fs.stat(path): FileItem
+lister.fs.list(path = ".", { hidden? }): FileItem[]   // sorted by name
+lister.fs.readText(path): string                     // UTF-8
+lister.fs.writeText(path, text, { overwrite?, append? }): string   // throws if it exists
+lister.fs.mkdir(path, { recursive = true }): string
   // onConflict: "ask" (default) | "replace" | "skip" | "keepBoth" | "renameOld" | "keepNewer"
   // Report: { succeeded: string[], skipped: string[],
   //           failed: {path, message}[], cancelled: boolean }

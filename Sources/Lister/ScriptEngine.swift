@@ -612,6 +612,24 @@ final class ScriptEngine {
             }
         } as @convention(block) ([String], [String: Any], Bool) -> JSValue?)
 
+        define("file", { [weak self] (op: String, path: String, options: [String: Any]) -> JSValue? in
+            guard let self, let context = JSContext.current() else { return nil }
+            let pane = self.controller?.activePaneRef.directoryURL
+            let base = pane?.isFileURL == true ? pane! : FileManager.default.homeDirectoryForCurrentUser
+            let url = Self.resolve(path, relativeTo: base)
+            guard url.isFileURL else {
+                self.throwError("\(op) works only with files on this Mac: \(path)")
+                return nil
+            }
+            do {
+                return JSValue(object: try Self.fileOperation(op, url, options), in: context)
+            } catch {
+                let reason = (error as NSError).localizedFailureReason ?? error.localizedDescription
+                self.throwError("\(op) \(url.path): \(reason)")
+                return nil
+            }
+        } as @convention(block) (String, String, [String: Any]) -> JSValue?)
+
         define("log", { [weak self] (line: String) in
             if let onLog = self?.onLog {
                 onLog(line)
@@ -673,6 +691,54 @@ final class ScriptEngine {
     }
 
     // MARK: - Conversions
+
+    /// Synchronous file access for `lister.fs`. Nothing here removes a file;
+    /// writing replaces a file's contents only when asked to.
+    private static func fileOperation(_ op: String, _ url: URL, _ options: [String: Any]) throws -> Any {
+        let manager = FileManager.default
+        switch op {
+        case "exists":
+            return manager.fileExists(atPath: url.path)
+        case "stat":
+            let values = try url.resourceValues(forKeys: Set(FileItem.resourceKeys))
+            return describe(item: FileItem(url: url, values: values))
+        case "readText":
+            return try String(contentsOf: url, encoding: .utf8)
+        case "list":
+            let keys = FileItem.resourceKeys
+            let skipHidden = options["hidden"] as? Bool != true
+            let urls = try manager.contentsOfDirectory(at: url, includingPropertiesForKeys: keys,
+                                                       options: skipHidden ? [.skipsHiddenFiles] : [])
+            return try urls.map { child in
+                describe(item: FileItem(url: child, values: try child.resourceValues(forKeys: Set(keys))))
+            }.sorted { ($0["name"] as? String ?? "").localizedStandardCompare($1["name"] as? String ?? "") == .orderedAscending }
+        case "mkdir":
+            var isDir: ObjCBool = false
+            if manager.fileExists(atPath: url.path, isDirectory: &isDir) {
+                if isDir.boolValue { return url.path }
+                throw CocoaError(.fileWriteFileExists)
+            }
+            try manager.createDirectory(at: url, withIntermediateDirectories: options["recursive"] as? Bool != false)
+            return url.path
+        case "writeText":
+            let data = Data((options["text"] as? String ?? "").utf8)
+            let exists = manager.fileExists(atPath: url.path)
+            if options["append"] as? Bool == true, exists {
+                let handle = try FileHandle(forWritingTo: url)
+                defer { try? handle.close() }
+                try handle.seekToEnd()
+                try handle.write(contentsOf: data)
+            } else {
+                if exists, options["overwrite"] as? Bool != true, options["append"] as? Bool != true {
+                    throw CocoaError(.fileWriteFileExists)
+                }
+                try data.write(to: url, options: .atomic)
+            }
+            return url.path
+        default:
+            throw CocoaError(.featureUnsupported)
+        }
+    }
 
     static func resolve(_ path: String, relativeTo base: URL) -> URL {
         let expanded = (path as NSString).expandingTildeInPath

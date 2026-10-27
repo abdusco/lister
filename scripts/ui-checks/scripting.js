@@ -19,6 +19,24 @@ check(JSON.stringify(names) === JSON.stringify(["Alpha", "Beta", "one.txt", "two
 check(pane.items.find(f => f.name === "Alpha").isDir === true, "items know folders");
 check(pane.items.find(f => f.name === "one.txt").size === 1 && pane.items[0].modified instanceof Date, "items carry size and dates");
 
+check(lister.fs.exists("one.txt") && !lister.fs.exists("missing.txt"), "fs.exists resolves against the pane");
+check(lister.fs.stat("Alpha").isDir === true, "fs.stat describes a file");
+const made = lister.fs.mkdir("Alpha/fs/deep");
+check(made === `${fixture}/Alpha/fs/deep` && lister.fs.stat(made).isDir, "fs.mkdir creates missing parents");
+check(lister.fs.mkdir("Alpha/fs/deep") === made, "fs.mkdir accepts an existing folder");
+lister.fs.writeText("Alpha/fs/note.txt", "héllo\n");
+let refused = false;
+try { lister.fs.writeText("Alpha/fs/note.txt", "x"); } catch { refused = true; }
+check(refused && lister.fs.readText("Alpha/fs/note.txt") === "héllo\n", "fs.writeText won't replace a file by default");
+lister.fs.writeText("Alpha/fs/note.txt", "more", { append: true });
+check(lister.fs.readText("Alpha/fs/note.txt") === "héllo\nmore", "fs.writeText appends");
+lister.fs.writeText("Alpha/fs/note.txt", "new", { overwrite: true });
+check(lister.fs.readText("Alpha/fs/note.txt") === "new", "fs.writeText overwrites when asked");
+check(lister.fs.list("Alpha/fs").map(f => f.name).join() === "deep,note.txt", "fs.list lists a folder");
+let unreadable = false;
+try { lister.fs.readText("missing.txt"); } catch (e) { unreadable = /missing\.txt/.test(e.message); }
+check(unreadable, "fs.readText throws with the path");
+
 pane.selectWhere(f => f.ext === "txt");
 check(pane.selection.map(f => f.name).sort().join() === "one.txt,two.txt", "selectWhere selects by a predicate");
 pane.invertSelection();

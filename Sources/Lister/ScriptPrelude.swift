@@ -160,6 +160,15 @@ enum ScriptPrelude {
       // mode: "replace" (default) | "add" | "toggle"; returns paths that failed.
       tag: (files, names, mode = "replace") =>
         native.tag(paths(files), (Array.isArray(names) ? names : [names]).map(String), String(mode)),
+      // Synchronous; relative paths start at the active pane's folder.
+      exists: path => native.file("exists", String(path), {}),
+      stat: path => native.file("stat", String(path), {}),
+      list: (path = ".", options = {}) => native.file("list", String(path), { hidden: !!options.hidden }),
+      readText: path => native.file("readText", String(path), {}),
+      // Refuses to replace an existing file unless `overwrite` or `append` is set.
+      writeText: (path, text, options = {}) =>
+        native.file("writeText", String(path), { text: String(text), overwrite: !!options.overwrite, append: !!options.append }),
+      mkdir: (path, options = {}) => native.file("mkdir", String(path), { recursive: options.recursive !== false }),
     }),
 
     ui: Object.freeze({

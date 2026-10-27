@@ -62,6 +62,8 @@ enum ScriptTypes {
 
     - Scripts run with the user's permissions. Prefer `lister.fs.trash` (undoable)
       and never delete permanently; there is no permanent delete API on purpose.
+    - `lister.fs.readText`, `writeText`, `list`, `stat`, `exists` and `mkdir` are
+      synchronous; `writeText` won't replace a file without `{ overwrite: true }`.
     - Ask before destructive or bulk changes with `lister.ui.confirm(...)`.
       Report results with `lister.toast(...)` rather than alerts.
     - Lister asks the user to allow each new or changed script before it runs.
@@ -250,6 +252,21 @@ declare namespace Lister {
     setAttributes(files: Files, options: AttributeOptions): Promise<{ failed: string[] }>;
     /** Returns the paths that could not be tagged. */
     tag(files: Files, names: string | readonly string[], mode?: "replace" | "add" | "toggle"): string[];
+
+    // Synchronous, local files only. Relative paths start at the active pane's
+    // folder (home if it isn't on this Mac). Failures throw an Error.
+    exists(path: string): boolean;
+    stat(path: string): FileItem;
+    /** A folder's contents sorted by name; hidden files only with `hidden: true`. */
+    list(path?: string, options?: { hidden?: boolean }): FileItem[];
+    /** Reads a UTF-8 text file. */
+    readText(path: string): string;
+    /** Writes UTF-8 text and returns the full path. Throws if the file exists
+     *  unless `overwrite` (replace) or `append` is set. */
+    writeText(path: string, text: string, options?: { overwrite?: boolean; append?: boolean }): string;
+    /** Creates a folder, with missing parents unless `recursive: false`.
+     *  Returns the full path; an existing folder is fine. */
+    mkdir(path: string, options?: { recursive?: boolean }): string;
   }
 
   interface Ui {
