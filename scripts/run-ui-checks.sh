@@ -564,6 +564,10 @@ check "palette sheet" $'ok\tthe palette opens as a sheet'
 check "palette focus" $'ok\tthe search field takes keyboard focus'
 check "palette down scroll" $'ok\tholding Down keeps the highlight in view'
 check "palette up scroll" $'ok\tholding Up keeps the highlight in view'
+check "palette tag entry" $'ok\tthe palette finds the Red tag'
+check "palette tag target" $'ok\tthe palette tags the file that was selected when it was chosen'
+check "palette tag stays put" $'ok\ta key press while the palette closes does not retarget the tag'
+check "palette tag keeps selection" $'ok\ttagging leaves the selection where it has moved to'
 
 renfix="$(mktemp -d)"
 echo x > "$renfix/one.txt"

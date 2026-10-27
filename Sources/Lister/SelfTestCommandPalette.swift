@@ -88,6 +88,48 @@ extension SelfTest {
             check(false, "the palette opens as a sheet")
         }
 
+        // The sheet gives key focus back to the file display while it closes,
+        // so a held arrow key can move the selection before the command runs.
+        // The command must still act on the file that was selected when it was
+        // chosen.
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("palette-tag-\(UUID().uuidString)")
+        try? fm.createDirectory(at: root, withIntermediateDirectories: true)
+        fm.createFile(atPath: root.appendingPathComponent("one.txt").path, contents: Data("one".utf8))
+        fm.createFile(atPath: root.appendingPathComponent("two.txt").path, contents: Data("two".utf8))
+        defer { try? fm.removeItem(at: root) }
+
+        let pane = controller.activePaneRef
+        pane.navigate(to: root)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.6))
+        func select(_ name: String) {
+            pane.selectRows(IndexSet(integer: pane.allItems.firstIndex { $0.name == name } ?? 0))
+        }
+        func tags(_ name: String) -> [String] {
+            pane.allItems.first { $0.name == name }?.tags ?? []
+        }
+
+        select("one.txt")
+        CommandPalette.present(for: controller)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
+        if let sheet = controller.window?.attachedSheet,
+           let palette = sheet.contentViewController as? CommandPalette {
+            palette.setQueryForTesting("red")
+            check(palette.selectedTitleForTesting == "Red", "the palette finds the Red tag")
+            palette.runSelectedForTesting()
+            // The arrow key that lands before the queued command runs.
+            select("two.txt")
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.8))
+            check(tags("one.txt") == ["Red"],
+                  "the palette tags the file that was selected when it was chosen")
+            check(tags("two.txt").isEmpty,
+                  "a key press while the palette closes does not retarget the tag")
+            check(pane.selectedItems.map(\.name) == ["two.txt"],
+                  "tagging leaves the selection where it has moved to")
+        } else {
+            check(false, "the palette opens as a sheet")
+        }
+
         if failed { exit(1) }
     }
 }

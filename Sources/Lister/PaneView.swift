@@ -89,6 +89,12 @@ final class PaneView: NSViewController {
     /// commands change their check state.
     private(set) var checkboxMode = false
     private var checkedURLs: Set<URL> = []
+    /// Files a command chosen from the command palette was aimed at. That
+    /// command runs a run-loop turn after the sheet closes, and the sheet hands
+    /// key focus back to the file display as it goes, so a held arrow key can
+    /// move the selection first. The captured files stand in for the selection
+    /// until the command has run, then `perform` clears them.
+    var pendingCommandTargets: [FileItem]?
     var isShowingCollection: Bool { collection != nil && collectionBase == currentURL }
 
     /// What the path bar says: the folder, or the results collection.
@@ -1997,7 +2003,10 @@ final class PaneView: NSViewController {
     func applyTags(_ names: [String], mode: FinderTags.Mode, to urls: [URL]) {
         guard !urls.isEmpty else { return }
         let failed = FinderTags.apply(names, mode: mode, to: urls)
-        pendingSelection = Set(urls)
+        // Redraw with what is selected now rather than the tagged files: a
+        // command chosen in the palette tags the files it was chosen with, and
+        // an arrow key pressed as the palette closed may have moved on.
+        pendingSelection = Set(selectedItems.map(\.url))
         reload()
         if !failed.isEmpty, Interaction.automaticAnswer == nil {
             let alert = NSAlert()
@@ -2416,8 +2425,11 @@ final class PaneView: NSViewController {
     }
 
     func perform(_ action: PaneAction, on item: FileItem?) {
+        let pinned = pendingCommandTargets
+        pendingCommandTargets = nil
         let selection = selectedItems
-        let operationSelection = checkboxMode && !checkedItems.isEmpty ? checkedItems : selection
+        let operationSelection = pinned
+            ?? (checkboxMode && !checkedItems.isEmpty ? checkedItems : selection)
         let targets = operationSelection.isEmpty ? (item.map { [$0] } ?? []) : operationSelection
 
         switch action {

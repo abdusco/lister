@@ -408,9 +408,21 @@ final class CommandPalette: NSViewController, NSTableViewDataSource, NSTableView
         let entry = shownEntries[row]
         Preferences.shared.recordCommandUsage(entry.id)
         let controller = controller
+        // The sheet hands key focus back to the file display as it closes, so a
+        // held arrow key can move the selection before the command runs. Keep
+        // the files it was chosen with, or the command would act on whichever
+        // row the arrow key landed on.
+        let pane = controller?.activePaneRef
+        let targets = pane.map { $0.checkboxMode && !$0.checkedItems.isEmpty ? $0.checkedItems : $0.selectedItems }
         dismiss()
         DispatchQueue.main.async {
             guard let controller else { return }
+            guard let pane, let targets else {
+                _ = entry.run(controller)
+                return
+            }
+            pane.pendingCommandTargets = targets
+            defer { pane.pendingCommandTargets = nil }
             _ = entry.run(controller)
         }
     }
@@ -442,6 +454,11 @@ final class CommandPalette: NSViewController, NSTableViewDataSource, NSTableView
 
     func moveSelectionForTesting(by offset: Int) {
         moveSelection(by: offset)
+    }
+
+    /// Test access: runs the highlighted command as Return does.
+    func runSelectedForTesting() {
+        runSelected()
     }
 
     var selectedRowIsVisibleForTesting: Bool {
