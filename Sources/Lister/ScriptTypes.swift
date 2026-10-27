@@ -13,7 +13,8 @@ enum ScriptTypes {
 
     This folder holds JavaScript scripts for Lister, a macOS file manager. Every
     `.js` file here is run by Lister's JavaScriptCore engine when Lister starts
-    and on **Tools → Scripts → Reload Scripts**.
+    and on **Tools → Scripts → Reload Scripts**. By default Lister also reloads
+    them by itself shortly after a `.js` file here is saved.
 
     ## The API
 
@@ -72,7 +73,7 @@ enum ScriptTypes {
       (Option-Cmd-L). Error messages include the line number in the file.
     - Try code interactively in **Run Function** (Shift-Cmd-L), a JavaScript
       console with the same API; Cmd-Return runs it.
-    - With **Settings → System → Allow debugging in Safari**, each script appears
+    - With **Settings → Scripts → Allow debugging in Safari**, each script appears
       in Safari under Develop → this Mac → Lister, with breakpoints and
       `debugger;` statements.
 

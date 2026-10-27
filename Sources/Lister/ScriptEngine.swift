@@ -579,6 +579,11 @@ final class ScriptEngine {
 
         define("exec", { [weak self] (arguments: [String], options: [String: Any], sync: Bool) -> JSValue? in
             guard let self, let context = JSContext.current() else { return nil }
+            guard Preferences.shared.scriptsRunPrograms else {
+                let message = "running programs is turned off in Settings → Scripts"
+                if sync { self.throwError(message); return nil }
+                return self.promise { _, reject in reject(message) }
+            }
             var settings = ScriptProcess.Options(timeout: sync ? 10 : 24 * 3600)
             if let ms = options["timeout"] as? Double, ms > 0 {
                 settings.timeout = min(ms / 1000, sync ? 60 : 24 * 3600)

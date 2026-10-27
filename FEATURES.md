@@ -603,7 +603,18 @@ lister.commands.register({
 
 Each command appears in the **Tools → Scripts** menu and in the command palette
 (Shift-Cmd-P), and you can give it a key in **Settings → Hotkeys**. Scripts
-load when Lister starts; after editing one, choose **Tools → Scripts → Reload Scripts**.
+load when Lister starts and reload by themselves when you save a script; you
+can also choose **Tools → Scripts → Reload Scripts**.
+
+**Settings → Scripts** has the related options:
+- **Scripts Folder:** use a different folder (for example one you keep in a
+  synced or version-controlled place), or go back to the default.
+- **Load scripts when Lister starts:** turn off to start without scripts;
+  they then load only when you choose Reload Scripts.
+- **Reload when scripts change:** turn off to reload only by hand.
+- **Allow scripts to run programs:** turn off to stop `lister.exec` and
+  `lister.execSync` from starting other programs.
+- **Allow debugging in Safari:** see below.
 
 The first time a script would run, Lister asks whether to allow it, and asks
 again whenever the file changes. Scripts run with your permissions, so only
@@ -620,7 +631,7 @@ assistants such as Claude Code or Codex how Lister scripts work, so you can
 ask one to write a script for you; edit it as you like, Lister won't replace
 it.
 
-To step through a script, turn on **Settings → System → Allow debugging in
+To step through a script, turn on **Settings → Scripts → Allow debugging in
 Safari**, then in Safari turn on **Settings → Advanced → Show features for
 web developers**. Each script then appears under **Develop → (this Mac) →
 Lister** as "Lister — *file name*", and Run Function as "Lister — Run

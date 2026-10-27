@@ -21,8 +21,24 @@ struct ScriptCommandDefinition {
 final class ScriptLibrary: NSObject {
     static let shared = ScriptLibrary()
 
-    static var folder: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    static let defaultFolder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("Lister/Scripts", isDirectory: true)
+    /// Set by self-tests and `--write-script-types`; wins over the setting.
+    static var folderOverride: URL?
+
+    static var folder: URL {
+        get {
+            folderOverride ?? Preferences.shared.scriptsFolder.map { URL(fileURLWithPath: $0, isDirectory: true) }
+                ?? defaultFolder
+        }
+        set { folderOverride = newValue }
+    }
+
+    private let watcher = DirectoryWatcher()
+    private(set) var hasLoaded = false
+    /// The .js files as last loaded, so writing lister.d.ts or a stray
+    /// change elsewhere in the folder does not cause a reload.
+    private var loadedSignature: [String] = []
 
     struct Command {
         let id: String
@@ -52,9 +68,10 @@ final class ScriptLibrary: NSObject {
         let manager = FileManager.default
         try? manager.createDirectory(at: Self.folder, withIntermediateDirectories: true)
         Self.writeTypes()
-        let files = ((try? manager.contentsOfDirectory(at: Self.folder, includingPropertiesForKeys: nil)) ?? [])
-            .filter { $0.pathExtension.lowercased() == "js" }
-            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+        let files = Self.scriptFiles()
+        loadedSignature = Self.signature(of: files)
+        hasLoaded = true
+        updateWatcher()
 
         for file in files {
             guard let data = try? Data(contentsOf: file), let source = String(data: data, encoding: .utf8) else {
@@ -99,6 +116,41 @@ final class ScriptLibrary: NSObject {
         ScriptColumns.shared.replaceAll(columns)
         DebugLog.shared.info("Script", "Loaded \(commands.count) command\(commands.count == 1 ? "" : "s") from \(files.count) script\(files.count == 1 ? "" : "s")")
         installMenu()
+    }
+
+    static func scriptFiles() -> [URL] {
+        ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
+            .filter { $0.pathExtension.lowercased() == "js" }
+            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+    }
+
+    private static func signature(of files: [URL]) -> [String] {
+        files.map { file in
+            let values = try? file.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+            return "\(file.lastPathComponent)|\(values?.fileSize ?? -1)|\(values?.contentModificationDate?.timeIntervalSince1970 ?? 0)"
+        }
+    }
+
+    /// Watches the folder while automatic reloading is on, once scripts have loaded.
+    func updateWatcher() {
+        guard hasLoaded, Preferences.shared.scriptsReloadAutomatically else { watcher.stop(); return }
+        watcher.onChange = { [weak self] in self?.folderChanged() }
+        watcher.watch(Self.folder)
+    }
+
+    private var reloadPending = false
+
+    private func folderChanged() {
+        guard !reloadPending else { return }
+        reloadPending = true
+        // Editors save in several steps; wait for them to settle.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            guard let self else { return }
+            self.reloadPending = false
+            guard Self.signature(of: Self.scriptFiles()) != self.loadedSignature else { return }
+            DebugLog.shared.info("Script", "Scripts changed; reloading")
+            self.load()
+        }
     }
 
     /// Keeps `lister.d.ts` current for editors, and adds a `jsconfig.json`

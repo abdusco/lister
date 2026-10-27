@@ -417,6 +417,28 @@ public final class Preferences {
         set { defaults.set(newValue, forKey: Key.scriptDebugging) }
     }
 
+    /// A custom Scripts folder; nil for the one in Application Support.
+    public var scriptsFolder: String? {
+        get { defaults.string(forKey: "lister.scriptsFolder") }
+        set { defaults.set(newValue, forKey: "lister.scriptsFolder") }
+    }
+
+    public var scriptsReloadAutomatically: Bool {
+        get { defaults.object(forKey: "lister.scriptsReloadAutomatically") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "lister.scriptsReloadAutomatically") }
+    }
+
+    public var scriptsLoadAtStartup: Bool {
+        get { defaults.object(forKey: "lister.scriptsLoadAtStartup") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "lister.scriptsLoadAtStartup") }
+    }
+
+    /// Whether `lister.exec`/`execSync` may start programs.
+    public var scriptsRunPrograms: Bool {
+        get { defaults.object(forKey: "lister.scriptsRunPrograms") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "lister.scriptsRunPrograms") }
+    }
+
     /// Lets SFTP delete and copy folders with `rm -rf` and `cp -Rp` run on
     /// the server, rather than item by item. Off unless turned on.
     public var serverCommands: Bool {

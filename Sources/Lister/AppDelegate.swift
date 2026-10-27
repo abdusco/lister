@@ -32,7 +32,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         NSApp.activate(ignoringOtherApps: true)
         FullDiskAccess.offerIfNeeded()
-        ScriptLibrary.shared.load()
+        if Preferences.shared.scriptsLoadAtStartup {
+            ScriptLibrary.shared.load()
+        } else {
+            // Only the menu, so Reload Scripts can load them later.
+            ScriptLibrary.shared.installMenu()
+        }
     }
 
     @objc func showFullDiskAccess(_ sender: Any?) {

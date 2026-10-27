@@ -34,6 +34,7 @@ final class PreferencesWindow: NSWindowController {
         ("favourites", "Favourites", "star"),
         ("saved", "Saved", "tray.full"),
         ("labels", "Labels", "paintpalette"),
+        ("scripts", "Scripts", "curlybraces"),
         ("hotkeys", "Hotkeys", "keyboard"),
     ]
 
@@ -69,6 +70,7 @@ final class PreferencesWindow: NSWindowController {
             case "favourites": controller = FavouritesSettingsViewController()
             case "saved": controller = SavedSettingsViewController()
             case "labels": controller = LabelsSettingsViewController()
+            case "scripts": controller = ScriptSettingsViewController()
             default: controller = HotkeysViewController()
             }
             controller.title = tab.title
@@ -364,7 +366,6 @@ final class SystemSettingsViewController: NSViewController {
     private let openTarget = NSPopUpButton()
     private let openTargetLabel = NSTextField(labelWithString: "Open folders from other apps in:")
     private let keepRunning = NSButton(checkboxWithTitle: "Keep running after the last window closes", target: nil, action: nil)
-    private let scriptDebugging = NSButton(checkboxWithTitle: "Allow debugging in Safari", target: nil, action: nil)
     private let launchAtLogin = NSButton(checkboxWithTitle: "Open Lister at login", target: nil, action: nil)
     private let defaultStatus = NSTextField(labelWithString: "")
     private let defaultButton = NSButton(title: "Make Lister the Default", target: nil, action: nil)
@@ -387,21 +388,17 @@ final class SystemSettingsViewController: NSViewController {
         openTarget.action = #selector(apply)
         keepRunning.target = self
         keepRunning.action = #selector(apply)
-        scriptDebugging.target = self
-        scriptDebugging.action = #selector(toggleScriptDebugging)
         let openRow = NSStackView(views: [openTargetLabel, openTarget])
         openRow.orientation = .horizontal
         openRow.alignment = .firstBaseline
         openRow.spacing = 8
-        let size = NSSize(width: 520, height: 520)
+        let size = NSSize(width: 520, height: 420)
         view = SettingsLayout.page([SettingsLayout.header("Default File Manager"), defaultRow, fileViewer,
                                     SettingsLayout.note("Folders opened anywhere in macOS go to the default folder viewer. The Desktop, the Trash, Open and Save panels, and apps that call Finder directly stay with Finder."),
                                     SettingsLayout.header("Opening"), openRow,
                                     SettingsLayout.note("Applies to folders opened from Finder, the Dock, the open command and lister:// links. A file opens its folder with the file selected."),
                                     SettingsLayout.header("Application"), keepRunning, launchAtLogin,
-                                    SettingsLayout.note("Clicking the Dock icon opens a new Lister when none is open."),
-                                    SettingsLayout.header("Scripting"), scriptDebugging,
-                                    SettingsLayout.note("Scripts appear in Safari's Develop menu under this Mac, with breakpoints and a console. The 10-second limit on busy scripts is off while this is on. Reloads scripts.")],
+                                    SettingsLayout.note("Clicking the Dock icon opens a new Lister when none is open.")],
                                    size: size)
         preferredContentSize = size
         reload()
@@ -413,7 +410,6 @@ final class SystemSettingsViewController: NSViewController {
         let preferences = Preferences.shared
         openTarget.selectItem(at: ExternalOpenTarget.allCases.firstIndex(of: preferences.externalOpenTarget) ?? 0)
         keepRunning.state = preferences.keepRunningWithoutWindows ? .on : .off
-        scriptDebugging.state = preferences.scriptDebugging ? .on : .off
         let isDefault = SystemIntegration.isDefaultFolderViewer
         defaultStatus.stringValue = isDefault ? "Lister opens folders." : "Finder opens folders."
         defaultButton.title = isDefault ? "Restore Finder" : "Make Lister the Default"
@@ -460,11 +456,6 @@ final class SystemSettingsViewController: NSViewController {
     @objc private func toggleFileViewer() {
         SystemIntegration.isFileViewer = fileViewer.state == .on
         reload()
-    }
-
-    @objc private func toggleScriptDebugging() {
-        Preferences.shared.scriptDebugging = scriptDebugging.state == .on
-        ScriptLibrary.shared.load()
     }
 
     @objc private func apply() {

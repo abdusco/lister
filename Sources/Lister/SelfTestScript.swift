@@ -111,6 +111,7 @@ extension SelfTest {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         ScriptLibrary.folder = folder
+        Preferences.shared.scriptsReloadAutomatically = false
 
         let good = folder.appendingPathComponent("text.js")
         let source = """
@@ -198,6 +199,36 @@ extension SelfTest {
         check(!library.commands.contains { $0.id == "select-text" }, "a changed script must be allowed again")
         check(ScriptColumns.shared.columns.isEmpty && !ListerActions(controller: controller).columns(pane).contains("script.shout"),
               "columns go away with their script")
+
+        // Automatic reloading picks up a new script; startup and program settings.
+        Preferences.shared.trustedScripts[folder.appendingPathComponent("added.js").standardizedFileURL.path] =
+            ScriptLibrary.hash(Data("lister.commands.register({ id: 'added', run: () => {} })".utf8))
+        Preferences.shared.scriptsReloadAutomatically = true
+        library.updateWatcher()
+        try? "lister.commands.register({ id: 'added', run: () => {} })".write(
+            to: folder.appendingPathComponent("added.js"), atomically: true, encoding: .utf8)
+        let deadline = Date(timeIntervalSinceNow: 4)
+        while !library.commands.contains(where: { $0.id == "added" }) && Date() < deadline {
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        }
+        check(library.commands.contains { $0.id == "added" }, "a saved script reloads automatically")
+        Preferences.shared.scriptsReloadAutomatically = false
+        library.updateWatcher()
+
+        Preferences.shared.scriptsRunPrograms = false
+        let blocked = ScriptEngine(controller: controller)
+            .runToCompletion("try { lister.execSync(['true']); return 'ran' } catch (e) { return e.message }", name: "exec")
+        check(blocked.value?.contains("turned off") == true, "running programs can be turned off (\(blocked.value ?? blocked.error ?? ""))")
+        Preferences.shared.scriptsRunPrograms = true
+
+        let settings = ScriptSettingsViewController()
+        _ = settings.view
+        settings.setFolder(folder.path)
+        check(Preferences.shared.scriptsFolder == folder.path && settings.folderPath.url?.standardizedFileURL == folder.standardizedFileURL,
+              "Settings shows the Scripts folder")
+        settings.loadAtStartup.state = .off
+        settings.apply()
+        check(!Preferences.shared.scriptsLoadAtStartup, "loading scripts at startup can be turned off")
         if failed { exit(1) }
     }
 }

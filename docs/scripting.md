@@ -158,7 +158,7 @@ rather than shown in an alert.
   prelude and run it after API changes. In `.js` files TypeScript does not
   check object literals assigned to properties against the property type,
   which is why `SortSpec.key` also allows any string.
-- **Safari Web Inspector.** With Settings → System → Allow debugging in
+- **Safari Web Inspector.** With Settings → Scripts → Allow debugging in
   Safari (`Preferences.scriptDebugging`), every engine's `JSContext` is
   `isInspectable` and named `Lister — <file>` (`Lister — Run Function` for the
   console). They are listed in Safari under Develop → this Mac → Lister, with
@@ -174,9 +174,15 @@ rather than shown in an alert.
 
 ## Running scripts
 
-- **The Scripts folder** (`~/Library/Application Support/Lister/Scripts`,
-  `ScriptLibrary`). Every `.js` file runs once at launch and on Reload Scripts,
+- **The Scripts folder** (`~/Library/Application Support/Lister/Scripts`, or
+  `Preferences.scriptsFolder` from Settings → Scripts; `ScriptLibrary`).
+  Every `.js` file runs once at launch (unless `scriptsLoadAtStartup` is off,
+  when only the menu is installed) and on Reload Scripts,
   each in its own engine, so its top-level state lives as long as its commands.
+  With `scriptsReloadAutomatically`, a `DirectoryWatcher` on the folder
+  reloads 0.3 s after a change, but only when the name/size/date signature of
+  the `.js` files differs from the last load, so writing `lister.d.ts` does
+  not loop. `scriptsRunPrograms` off makes `exec`/`execSync` fail.
   Registered commands become items in the Tools → Scripts submenu
   (`runScriptCommand:` with the id as `representedObject`); the palette picks
   them up from the menu and `HotkeyRegistry` lists them as `script.<id>`. A
