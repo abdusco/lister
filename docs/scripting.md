@@ -116,6 +116,12 @@ lister.ui.choose(entries, { title?, placeholder? }): entry | null   // searchabl
 lister.ui.form(fields, { title?, message? }): { [id]: value } | null
   // field: { id, label?, type?: "text" | "password" | "number" | "checkbox" | "select",
   //          value?, options?: string[], placeholder? }
+lister.ui.progress(title | { title?, status?, value?, total?, cancellable? = true }): Progress
+  // Progress: title, status, value, total (assignable), update({...}), advance(status?, step = 1),
+  //           cancelled, isOpen, close(). A floating, non-modal panel over the window; total 0
+  //           is indeterminate. Updates redraw at once (at most every 50 ms) even without
+  //           awaiting; the Stop button is only noticed while the script awaits.
+lister.ui.withProgress(options, async progress => …): Promise   // closes the panel afterwards
 lister.ui.clipboard: string         // read/write
 lister.ui.toast(text, timeout = 2000)  // also lister.toast; fades after timeout ms,
                                     // kept within 500–10000; a new toast replaces the old

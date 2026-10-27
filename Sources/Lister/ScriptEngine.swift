@@ -50,10 +50,17 @@ final class ScriptEngine {
     private var emitting: Set<String> = []
     private var selectionChanges: Set<Int> = []
     private var observers: [NSObjectProtocol] = []
+    /// Open `lister.ui.progress` panels, closed with the engine.
+    private var progresses: [Int: ScriptProgress] = [:]
+    private var nextProgressID = 0
 
     deinit {
         observers.forEach(NotificationCenter.default.removeObserver)
+        progresses.values.forEach { $0.close() }
     }
+
+    /// Open progress panels, for self-tests.
+    var openProgress: [ScriptProgress] { Array(progresses.values) }
 
     convenience init(controller: MainWindowController, name: String = "Lister") {
         self.init(name: name) { [weak controller] in controller }
@@ -699,6 +706,25 @@ final class ScriptEngine {
             let values = ScriptDialogs.form(list, title: title, message: message)
             return JSValue(object: values ?? NSNull(), in: JSContext.current())
         } as @convention(block) ([[String: Any]], String, String) -> JSValue?)
+
+        define("progressOpen", { [weak self] (title: String, cancellable: Bool) -> Int in
+            guard let self else { return 0 }
+            self.nextProgressID += 1
+            self.progresses[self.nextProgressID] = ScriptProgress(title: title, cancellable: cancellable,
+                                                                  over: self.controller?.window)
+            return self.nextProgressID
+        } as @convention(block) (String, Bool) -> Int)
+
+        define("progressUpdate", { [weak self] (id: Int, state: [String: Any]) -> Bool in
+            guard let progress = self?.progresses[id] else { return false }
+            progress.update(title: state["title"] as? String, status: state["status"] as? String,
+                            value: state["value"] as? Double, total: state["total"] as? Double)
+            return progress.isCancelled
+        } as @convention(block) (Int, [String: Any]) -> Bool)
+
+        define("progressClose", { [weak self] (id: Int) in
+            self?.progresses.removeValue(forKey: id)?.close()
+        } as @convention(block) (Int) -> Void)
 
         define("file", { [weak self] (op: String, path: String, options: [String: Any]) -> JSValue? in
             guard let self, let context = JSContext.current() else { return nil }

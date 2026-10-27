@@ -584,6 +584,20 @@ lister.opus("Set VIEW=Thumbnails")
   type to filter, use Up Arrow and Down Arrow, and press Return to pick.
   `lister.ui.form(fields)` asks several things in one dialog, with text,
   password, number, checkbox and pop-up menu fields.
+- `lister.ui.withProgress("Copying", async p => { … })` shows a small panel
+  over the window with a title, a progress bar and a status line, and closes
+  it when the work is done. Set `p.total`, then call `p.advance(fileName)` for
+  each item. The Stop button sets `p.cancelled`, so a script can stop part way:
+
+  ```js
+  await lister.ui.withProgress({ title: "Hashing", total: files.length }, async p => {
+    for (const f of files) {
+      if (p.cancelled) break
+      p.advance(f.name)
+      await lister.fs.hash(f.path)
+    }
+  })
+  ```
 - `lister.toast("Done", 3000)` shows a short message at the bottom of the
   window that fades away by itself, like a phone notification. The time is in
   milliseconds; it defaults to 2 seconds and is kept between half a second and

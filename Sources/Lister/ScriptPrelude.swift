@@ -222,6 +222,48 @@ enum ScriptPrelude {
       alert: (message, detail) => native.alert(String(message), detail == null ? null : String(detail)),
       confirm: (message, detail) => native.confirm(String(message), detail == null ? null : String(detail)),
       prompt: (message, initial) => native.prompt(String(message), initial == null ? null : String(initial)),
+      // A floating panel with a title, a bar and a status line; see ui.withProgress.
+      progress: (options = {}) => {
+        const opts = typeof options === "string" ? { title: options } : (options ?? {});
+        const state = { title: String(opts.title ?? "Working…"), status: String(opts.status ?? ""),
+                        value: Number(opts.value) || 0, total: Number(opts.total) || 0 };
+        const id = native.progressOpen(state.title, opts.cancellable !== false);
+        let open = true, stopped = false;
+        const push = changes => {
+          if (!open) return;
+          Object.assign(state, changes);
+          stopped = native.progressUpdate(id, state) || stopped;
+        };
+        push({});
+        return Object.freeze({
+          get title() { return state.title; }, set title(text) { push({ title: String(text) }); },
+          get status() { return state.status; }, set status(text) { push({ status: String(text ?? "") }); },
+          get value() { return state.value; }, set value(n) { push({ value: Number(n) || 0 }); },
+          // 0 shows a bar that moves without a known end.
+          get total() { return state.total; }, set total(n) { push({ total: Number(n) || 0 }); },
+          update(changes = {}) {
+            const next = {};
+            if (changes.title !== undefined) next.title = String(changes.title);
+            if (changes.status !== undefined) next.status = String(changes.status ?? "");
+            if (changes.value !== undefined) next.value = Number(changes.value) || 0;
+            if (changes.total !== undefined) next.total = Number(changes.total) || 0;
+            push(next);
+          },
+          // Moves the bar on by `step` (default 1), optionally with new status text.
+          advance(status, step = 1) {
+            push(status === undefined ? { value: state.value + step } : { value: state.value + step, status: String(status) });
+          },
+          // True once the Stop button was clicked; the script decides when to stop.
+          get cancelled() { push({}); return stopped; },
+          get isOpen() { return open; },
+          close() { if (open) { open = false; native.progressClose(id); } },
+        });
+      },
+      // Runs `work(progress)` and closes the panel afterwards, even when it throws.
+      withProgress: async (options, work) => {
+        const progress = lister.ui.progress(options);
+        try { return await work(progress); } finally { progress.close(); }
+      },
       // A searchable list; returns the chosen entry, or null when cancelled.
       choose: (entries, options = {}) => {
         if (!Array.isArray(entries)) throw new TypeError("choose takes an array of strings or { title, detail } objects");

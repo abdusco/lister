@@ -226,6 +226,20 @@ extension SelfTest {
             .runToCompletion("try { await lister.http('https://example.com'); return 'sent' } catch (e) { return e.message }", name: "http")
         check(offline.value?.contains("turned off") == true, "network access can be turned off (\(offline.value ?? offline.error ?? ""))")
         Preferences.shared.scriptsAllowNetwork = true
+
+        let progressEngine = ScriptEngine(controller: controller)
+        _ = progressEngine.runToCompletion("""
+            globalThis.p = lister.ui.progress({ title: "Copying", total: 4 });
+            p.advance("one.txt"); p.advance("two.txt");
+            """, name: "progress")
+        let shown = progressEngine.openProgress.first
+        check(shown?.isVisible == true && shown?.title == "Copying" && shown?.status == "two.txt" && shown?.fraction == 0.5,
+              "a progress panel shows title, status and fraction")
+        _ = progressEngine.runToCompletion("p.close()", name: "progress")
+        check(progressEngine.openProgress.isEmpty && shown?.isVisible == false, "a progress panel closes")
+        _ = progressEngine.runToCompletion(
+            "try { await lister.ui.withProgress('Busy', async () => { throw new Error('x') }) } catch (_) {}", name: "progress")
+        check(progressEngine.openProgress.isEmpty, "withProgress closes its panel when the work throws")
         let settings = ScriptSettingsViewController()
         _ = settings.view
         settings.setFolder(folder.path)

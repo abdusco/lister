@@ -318,6 +318,32 @@ declare namespace Lister {
     placeholder?: string;
   }
 
+  interface ProgressOptions {
+    title?: string;
+    status?: string;
+    value?: number;
+    /** 0 or missing shows a bar without a known end. */
+    total?: number;
+    /** Shows a Stop button (default true); check `cancelled`. */
+    cancellable?: boolean;
+  }
+
+  interface Progress {
+    title: string;
+    /** The line under the bar, such as the current file. */
+    status: string;
+    value: number;
+    total: number;
+    update(changes: { title?: string; status?: string; value?: number; total?: number }): void;
+    /** Adds `step` (default 1) to the value, optionally with new status text. */
+    advance(status?: string, step?: number): void;
+    /** True once Stop was clicked. The click is only seen while the script
+     *  awaits, so await something (lister.wait(0) will do) inside loops. */
+    readonly cancelled: boolean;
+    readonly isOpen: boolean;
+    close(): void;
+  }
+
   interface HttpOptions {
     /** Defaults to GET, or POST when there is a body. */
     method?: string;
@@ -354,6 +380,12 @@ declare namespace Lister {
     /** Several inputs in one dialog; returns values by field id, or null when
      *  cancelled. Numbers that don't parse come back as null. */
     form(fields: readonly FormField[], options?: { title?: string; message?: string }): Record<string, string | number | boolean | null> | null;
+    /** A floating panel with a title, a progress bar and a status line. It
+     *  isn't modal: close it when done, or use withProgress. */
+    progress(options?: string | ProgressOptions): Progress;
+    /** Runs `work` with a progress panel and closes the panel afterwards,
+     *  even when `work` throws. */
+    withProgress<T>(options: string | ProgressOptions, work: (progress: Progress) => T | Promise<T>): Promise<T>;
     /** A message that fades after `timeout` ms (default 2000, kept within 500–10000). */
     toast(text: unknown, timeout?: number): void;
     clipboard: string;
