@@ -29,8 +29,9 @@ enum ScriptTypes {
     ## The runtime is not Node and not a browser
 
     - No `require`, `import`, `process`, `fs`, `fetch`, `setTimeout`, DOM or
-      npm packages. Use `lister.wait(ms)` instead of timers and `lister.fs` for
-      file operations; `lister.env` holds environment variables. Run programs
+      npm packages. Use `lister.wait(ms)` instead of timers, `lister.fs` for
+      files and `lister.http(url, options)` instead of `fetch`; `lister.env`
+      holds environment variables. Run programs
       with `lister.exec([program, ...args])` (async) or `lister.execSync`
       (blocks Lister; short commands only). There is no shell: pass arguments
       as an array, or run `["/bin/sh", "-c", "…"]` explicitly.
@@ -57,13 +58,18 @@ enum ScriptTypes {
     - Column `value` functions are called for every file shown, so keep them
       fast; return a promise for slow work.
     - Event listeners must not trigger the same event in a loop.
+    - `beforeFileOperation` listeners must answer synchronously: return `false`
+      to cancel, or `{ destination, sources, onConflict }` to change the operation.
+    - Prefer `lister.fs.walk` (background) over repeated `list` calls for trees,
+      and `lister.ui.choose` / `lister.ui.form` over several prompts.
 
     ## Safety
 
     - Scripts run with the user's permissions. Prefer `lister.fs.trash` (undoable)
       and never delete permanently; there is no permanent delete API on purpose.
-    - `lister.fs.readText`, `writeText`, `list`, `stat`, `exists` and `mkdir` are
-      synchronous; `writeText` won't replace a file without `{ overwrite: true }`.
+    - `lister.fs.readText`, `writeText`, `readJSON`, `writeJSON`, `readBytes`,
+      `writeBytes`, `list`, `stat`, `exists` and `mkdir` are synchronous; the
+      writers won't replace a file without `{ overwrite: true }`.
     - Ask before destructive or bulk changes with `lister.ui.confirm(...)`.
       Report results with `lister.toast(...)` rather than alerts.
     - Lister asks the user to allow each new or changed script before it runs.
@@ -267,6 +273,75 @@ declare namespace Lister {
     /** Creates a folder, with missing parents unless `recursive: false`.
      *  Returns the full path; an existing folder is fine. */
     mkdir(path: string, options?: { recursive?: boolean }): string;
+    /** Parses a JSON file. */
+    readJSON(path: string): any;
+    /** Writes `value` as indented JSON; same overwrite rule as writeText. */
+    writeJSON(path: string, value: unknown, options?: { overwrite?: boolean; indent?: number }): string;
+    /** The file's bytes, or `length` bytes from `offset` (a header, say). */
+    readBytes(path: string, options?: { offset?: number; length?: number }): Uint8Array;
+    /** Same overwrite rule as writeText. */
+    writeBytes(path: string, bytes: ArrayBufferView | ArrayBuffer, options?: { overwrite?: boolean; append?: boolean }): string;
+    /** Lower-case hex digest, computed in the background. */
+    hash(path: string, algorithm?: "sha256" | "sha1" | "md5" | "sha384" | "sha512"): Promise<string>;
+    /** Everything below a folder, depth first, read in the background.
+     *  Links are listed but not followed, and packages are not entered.
+     *  Rejects when there are more than `limit` items (default 100000). */
+    walk(path?: string, options?: WalkOptions): Promise<WalkItem[]>;
+  }
+
+  interface WalkItem extends FileItem {
+    /** The path below the starting folder, such as "src/main.js". */
+    readonly relativePath: string;
+    /** 1 for the folder's own contents. */
+    readonly depth: number;
+  }
+
+  interface WalkOptions {
+    /** Applied to the results once the walk is done. */
+    filter?: (item: WalkItem) => unknown;
+    maxDepth?: number;
+    hidden?: boolean;
+    limit?: number;
+  }
+
+  /** An entry for ui.choose: a string, or an object with a title. */
+  type Choice = string | { title: string; detail?: string; [key: string]: unknown };
+
+  interface FormField {
+    id: string;
+    /** Defaults to the id. */
+    label?: string;
+    type?: "text" | "password" | "number" | "checkbox" | "select";
+    value?: string | number | boolean;
+    /** The entries of a select field. */
+    options?: readonly string[];
+    placeholder?: string;
+  }
+
+  interface HttpOptions {
+    /** Defaults to GET, or POST when there is a body. */
+    method?: string;
+    headers?: Record<string, string>;
+    body?: string | ArrayBufferView | ArrayBuffer;
+    /** Sent as JSON with a Content-Type of application/json. */
+    json?: unknown;
+    /** Milliseconds; default 30000, at most 300000. */
+    timeout?: number;
+    /** Reject when the status is not 2xx. */
+    check?: boolean;
+  }
+
+  interface HttpResponse {
+    readonly status: number;
+    /** The status is 2xx. */
+    readonly ok: boolean;
+    /** The final URL, after redirects. */
+    readonly url: string;
+    /** Header names in lower case. */
+    readonly headers: Readonly<Record<string, string>>;
+    text(): string;
+    json(): any;
+    bytes(): Uint8Array;
   }
 
   interface Ui {
@@ -274,6 +349,11 @@ declare namespace Lister {
     confirm(message: string, detail?: string): boolean;
     /** null when cancelled. */
     prompt(message: string, initial?: string): string | null;
+    /** A searchable list; returns the chosen entry itself, or null when cancelled. */
+    choose<T extends Choice>(entries: readonly T[], options?: { title?: string; placeholder?: string }): T | null;
+    /** Several inputs in one dialog; returns values by field id, or null when
+     *  cancelled. Numbers that don't parse come back as null. */
+    form(fields: readonly FormField[], options?: { title?: string; message?: string }): Record<string, string | number | boolean | null> | null;
     /** A message that fades after `timeout` ms (default 2000, kept within 500–10000). */
     toast(text: unknown, timeout?: number): void;
     clipboard: string;
@@ -310,7 +390,41 @@ declare namespace Lister {
     selectionChange: SelectionChangeEvent;
     activate: ActivateEvent;
     fileOperation: FileOperationEvent;
+    beforeFileOperation: BeforeFileOperationEvent;
+    tabOpen: TabEvent;
+    tabClose: TabEvent;
+    focusChange: FocusChangeEvent;
+    /** Once, after scripts load when Lister starts (not on reloads). */
+    appStart: { readonly type: "appStart" };
   }
+
+  /** Listeners answer synchronously: return false (or { cancel: true }) to
+   *  cancel, an object to change the operation, or nothing to leave it. */
+  interface BeforeFileOperationEvent {
+    readonly type: "beforeFileOperation";
+    readonly kind: FileOperationEvent["kind"];
+    readonly sources: readonly string[];
+    readonly destination: string | null;
+    readonly onConflict: Conflict;
+  }
+
+  type BeforeFileOperationAnswer = false | void | undefined | {
+    cancel?: boolean;
+    sources?: Files;
+    destination?: Pane | string;
+    onConflict?: Conflict;
+  };
+
+  interface TabEvent extends PaneEvent {
+    readonly type: "tabOpen" | "tabClose";
+    /** The tab's position in the pane's tab bar. */
+    readonly index: number;
+    /** The tab's folder. */
+    readonly path: string;
+  }
+
+  /** Lister became or stopped being the focused app with a Lister window key. */
+  interface FocusChangeEvent { readonly type: "focusChange"; readonly focused: boolean }
 
   interface ExecOptions {
     /** Working folder; ~ and relative paths allowed. Defaults to the active pane's folder. */
@@ -352,6 +466,9 @@ declare namespace Lister {
     /** Runs Opus commands; returns the report summary. */
     opus(text: string): string;
     wait(milliseconds: number): Promise<void>;
+    /** A small fetch for http and https URLs. Rejects on network errors (and,
+     *  with `check`, on non-2xx answers). Needs Settings → Scripts → network access. */
+    http(url: string, options?: HttpOptions): Promise<HttpResponse>;
     /**
      * Runs a program without a shell, like Python's subprocess.run:
      * `await lister.exec(["git", "status", "--short"], { cwd: pane.path })`.

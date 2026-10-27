@@ -439,6 +439,12 @@ public final class Preferences {
         set { defaults.set(newValue, forKey: "lister.scriptsRunPrograms") }
     }
 
+    /// Whether scripts may use `lister.http`.
+    public var scriptsAllowNetwork: Bool {
+        get { defaults.object(forKey: "lister.scriptsAllowNetwork") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "lister.scriptsAllowNetwork") }
+    }
+
     /// Lets SFTP delete and copy folders with `rm -rf` and `cp -Rp` run on
     /// the server, rather than item by item. Off unless turned on.
     public var serverCommands: Bool {

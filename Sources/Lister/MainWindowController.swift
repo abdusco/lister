@@ -401,6 +401,7 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         refreshTabs()
         resetNavigationLockSync()
         updateTitle()
+        postTabChange(.paneTabOpened, pane: pane, index: pane === leftPane ? leftTabIndex : rightTabIndex, url: state.url)
     }
 
     /// Opens `url` as a new tab on the active pane.
@@ -456,6 +457,7 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
             refreshTabs()
         }
         resetNavigationLockSync()
+        postTabChange(.paneTabOpened, pane: pane, index: index, url: entry.state.url)
     }
 
     func cycleTab(by step: Int = 1) {
@@ -513,6 +515,7 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         var tabs = left ? leftTabs : rightTabs
         guard tabs.indices.contains(index) else { return }
         guard tabs[index].lock == .unlocked else { return }
+        let closing = tabs[index].url
         if tabs.count > 1 || isDualPane {
             closedTabs.append((left, index, tabs[index]))
             if closedTabs.count > 20 { closedTabs.removeFirst() }
@@ -528,6 +531,7 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
                 rightTabIndex = 0
             }
             refreshTabs()
+            postTabChange(.paneTabClosed, pane: pane, index: index, url: closing)
             return
         }
         let oldIndex = left ? leftTabIndex : rightTabIndex
@@ -544,6 +548,11 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         makeSource(pane)
         refreshTabs()
         resetNavigationLockSync()
+        postTabChange(.paneTabClosed, pane: pane, index: index, url: closing)
+    }
+
+    private func postTabChange(_ name: Notification.Name, pane: PaneView, index: Int, url: URL) {
+        NotificationCenter.default.post(name: name, object: pane, userInfo: ["index": index, "url": url])
     }
 
     private func refreshTabs() {

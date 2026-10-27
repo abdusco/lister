@@ -402,6 +402,7 @@ check "script types" $'ok\tscript commands: the Scripts folder gets type definit
 check "script jsconfig kept" $'ok\tscript commands: an existing jsconfig.json is left alone'
 check "scripts auto reload" $'ok\tscript commands: a saved script reloads automatically'
 check "script programs off" $'ok\tscript commands: running programs can be turned off'
+check "script network off" $'ok\tscript commands: network access can be turned off'
 check "script folder setting" $'ok\tscript commands: Settings shows the Scripts folder'
 check "script startup setting" $'ok\tscript commands: loading scripts at startup can be turned off'
 check "script columns" $'ok\tscript commands: a script column shows its value'

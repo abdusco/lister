@@ -221,6 +221,11 @@ extension SelfTest {
         check(blocked.value?.contains("turned off") == true, "running programs can be turned off (\(blocked.value ?? blocked.error ?? ""))")
         Preferences.shared.scriptsRunPrograms = true
 
+        Preferences.shared.scriptsAllowNetwork = false
+        let offline = ScriptEngine(controller: controller)
+            .runToCompletion("try { await lister.http('https://example.com'); return 'sent' } catch (e) { return e.message }", name: "http")
+        check(offline.value?.contains("turned off") == true, "network access can be turned off (\(offline.value ?? offline.error ?? ""))")
+        Preferences.shared.scriptsAllowNetwork = true
         let settings = ScriptSettingsViewController()
         _ = settings.view
         settings.setFolder(folder.path)

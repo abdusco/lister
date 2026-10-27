@@ -164,6 +164,59 @@ try {
 check(badEvent, "an unknown event throws");
 await pane.go(fixture);
 
+const tabs = [];
+const stopOpen = lister.on("tabOpen", e => tabs.push(`open ${e.pane.side} ${e.path}`));
+const stopClose = lister.on("tabClose", e => tabs.push(`close ${e.pane.side} ${e.path}`));
+await pane.go(`${fixture}/Alpha`, { newTab: true });
+check(tabs.includes(`open ${pane.side} ${fixture}/Alpha`), "tabOpen fires for a new tab");
+lister.opus("Close TAB");
+check(tabs.includes(`close ${pane.side} ${fixture}/Alpha`), "tabClose fires when a tab closes");
+stopOpen(); stopClose();
+await pane.go(fixture);
+
+const asked = [];
+const stopBefore = lister.on("beforeFileOperation", e => {
+  asked.push(`${e.kind} ${e.sources.length} ${e.onConflict}`);
+  if (e.sources.some(p => p.endsWith("two.txt"))) return false;
+  if (e.destination && e.destination.endsWith("/Alpha")) return { destination: `${fixture}/Beta`, onConflict: "replace" };
+});
+const blocked = await lister.fs.copy(`${fixture}/two.txt`, `${fixture}/Alpha`);
+check(blocked.cancelled === true && !lister.fs.exists("Alpha/two.txt"), "beforeFileOperation can cancel an operation");
+const redirected = await lister.fs.copy(`${fixture}/one.txt`, `${fixture}/Alpha`, { onConflict: "skip" });
+check(redirected.succeeded.length === 1 && lister.fs.exists("Beta/one.txt") && asked.includes("copy 1 skip"),
+      "beforeFileOperation can change the destination");
+stopBefore();
+
+const bin = new Uint8Array([9, 8, 7, 6, 5]);
+check(lister.fs.writeBytes("Alpha/fs/data.bin", bin.subarray(1)).endsWith("data.bin"), "fs.writeBytes writes a typed array");
+check(Array.from(lister.fs.readBytes("Alpha/fs/data.bin")).join() === "8,7,6,5", "fs.readBytes honours a subarray's offset");
+check(Array.from(lister.fs.readBytes("Alpha/fs/data.bin", { offset: 1, length: 2 })).join() === "7,6", "fs.readBytes reads part of a file");
+lister.fs.writeJSON("Alpha/fs/data.json", { list: [1, "two"] });
+check(lister.fs.readJSON("Alpha/fs/data.json").list[1] === "two", "fs.writeJSON and readJSON round-trip");
+lister.fs.writeText("Alpha/fs/hello.txt", "hello");
+check(await lister.fs.hash("Alpha/fs/hello.txt") === "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824", "fs.hash gives SHA-256");
+check(await lister.fs.hash("Alpha/fs/hello.txt", "md5") === "5d41402abc4b2a76b9719d911017c592", "fs.hash gives MD5");
+const walked = await lister.fs.walk("Alpha");
+check(walked.some(f => f.relativePath === "fs/deep" && f.depth === 2) && walked.some(f => f.relativePath === "fs/hello.txt"),
+      "fs.walk lists a tree with relative paths");
+const shallow = await lister.fs.walk("Alpha", { maxDepth: 1, filter: f => f.isDir });
+check(shallow.map(f => f.name).join() === "fs", "fs.walk honours maxDepth and filter");
+let tooMany = false;
+try { await lister.fs.walk("Alpha", { limit: 2 }); } catch (e) { tooMany = /more than 2/.test(e.message); }
+check(tooMany, "fs.walk stops at its limit");
+
+let badScheme = false;
+try { await lister.http("ftp://example.com/"); } catch (e) { badScheme = /http or https/.test(e.message); }
+check(badScheme, "http rejects other URL schemes");
+check(lister.ui.choose(["a", { title: "b", detail: "c" }]) === null, "ui.choose answers null when cancelled");
+check(lister.ui.form([{ id: "name" }, { id: "on", type: "checkbox" }]) === null, "ui.form answers null when cancelled");
+let badField = false;
+try {
+  // @ts-expect-error: a field without an id on purpose
+  lister.ui.form([{ label: "no id" }]);
+} catch (_) { badField = true; }
+check(badField, "ui.form needs field ids");
+
 const echoed = lister.execSync(["echo", "hi", "there"]);
 check(echoed.ok && echoed.code === 0 && echoed.stdout === "hi there\n", "execSync captures output");
 const here = await lister.exec(["pwd"]);

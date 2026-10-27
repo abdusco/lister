@@ -81,9 +81,49 @@ final class ScriptEngine {
             DebugLog.shared.error("Script", "prelude failed: \(error)")
         }
         observeEvents()
+        Self.live.removeAll { $0.engine == nil }
+        Self.live.append(WeakEngine(engine: self))
     }
 
     // MARK: - Events
+
+    private struct WeakEngine { weak var engine: ScriptEngine? }
+    private static var live: [WeakEngine] = []
+
+    /// Sends an event to every script that listens for it.
+    static func emitToAll(_ name: String, _ payload: [String: Any] = [:]) {
+        for engine in live.compactMap(\.engine) { engine.emit(name, payload) }
+    }
+
+    /// Lets `beforeFileOperation` listeners cancel or change a file operation
+    /// before it is queued. Returns nil when a listener cancelled it.
+    static func beforeFileOperation(_ request: FileOperationRequest) -> FileOperationRequest? {
+        var request = request
+        for engine in live.compactMap(\.engine) where engine.listening.contains("beforeFileOperation") {
+            let payload: [String: Any] = [
+                "kind": request.kind.rawValue,
+                "sources": request.sources.map(Self.text(of:)),
+                "destination": request.destination.map(Self.text(of:)) ?? NSNull(),
+                "onConflict": request.policy == .stop ? "ask" : request.policy.rawValue,
+            ]
+            guard let answer = engine.emit("beforeFileOperation", payload), answer.isObject else { continue }
+            if answer.objectForKeyedSubscript("cancel")?.toBool() == true { return nil }
+            let base = request.sources.first?.deletingLastPathComponent() ?? FileManager.default.homeDirectoryForCurrentUser
+            if let sources = answer.objectForKeyedSubscript("sources")?.toArray() as? [String] {
+                request.sources = sources.map { resolve($0, relativeTo: base) }
+            }
+            if let destination = answer.objectForKeyedSubscript("destination"), destination.isString {
+                request.destination = resolve(destination.toString(), relativeTo: base)
+            }
+            if let conflict = answer.objectForKeyedSubscript("onConflict")?.optionalString {
+                request.policy = conflict == "ask" ? .stop : (ConflictPolicy(rawValue: conflict) ?? request.policy)
+            }
+            if request.sources.isEmpty { return nil }
+        }
+        return request
+    }
+
+    private static func text(of url: URL) -> String { url.isFileURL ? url.path : url.absoluteString }
 
     private func observeEvents() {
         let center = NotificationCenter.default
@@ -124,17 +164,42 @@ final class ScriptEngine {
             payload["kind"] = report.kind.rawValue
             engine.emit("fileOperation", payload)
         }
+        for (name, event) in [(Notification.Name.paneTabOpened, "tabOpen"), (.paneTabClosed, "tabClose")] {
+            observe(name) { engine, note in
+                guard let pane = note.object as? PaneView, let index = engine.index(of: pane) else { return }
+                let url = note.userInfo?["url"] as? URL
+                engine.emit(event, ["pane": index, "index": note.userInfo?["index"] as? Int ?? 0,
+                                    "path": url.map(Self.text(of:)) ?? ""])
+            }
+        }
+        for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification,
+                     NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+            observe(name) { engine, _ in
+                guard engine.listening.contains("focusChange") else { return }
+                // Key changes arrive in pairs; report the settled state once.
+                DispatchQueue.main.async { [weak engine] in
+                    guard let engine else { return }
+                    let focused = NSApp.isActive && NSApp.keyWindow?.windowController is MainWindowController
+                    guard focused != engine.lastFocused else { return }
+                    engine.lastFocused = focused
+                    engine.emit("focusChange", ["focused": focused])
+                }
+            }
+        }
     }
+
+    private var lastFocused: Bool?
 
     private func index(of pane: PaneView) -> Int? {
         actions?.panes.firstIndex { $0 === pane }
     }
 
-    private func emit(_ name: String, _ payload: [String: Any]) {
-        guard listening.contains(name), !emitting.contains(name), let dispatcher else { return }
+    @discardableResult
+    private func emit(_ name: String, _ payload: [String: Any]) -> JSValue? {
+        guard listening.contains(name), !emitting.contains(name), let dispatcher else { return nil }
         emitting.insert(name)
         defer { emitting.remove(name) }
-        dispatcher.call(withArguments: [name, payload])
+        return dispatcher.call(withArguments: [name, payload])
     }
 
     // MARK: - Running
@@ -526,7 +591,7 @@ final class ScriptEngine {
             let alert = NSAlert()
             alert.messageText = message
             alert.informativeText = detail?.optionalString ?? ""
-            Self.makeTextSelectable(alert)
+            ScriptDialogs.makeTextSelectable(alert)
             if Interaction.automaticAnswer == nil { alert.runModal() }
         } as @convention(block) (String, JSValue?) -> Void)
 
@@ -536,7 +601,7 @@ final class ScriptEngine {
             alert.informativeText = detail?.optionalString ?? ""
             alert.addButton(withTitle: "OK")
             alert.addButton(withTitle: "Cancel")
-            Self.makeTextSelectable(alert)
+            ScriptDialogs.makeTextSelectable(alert)
             return Interaction.confirm(alert)
         } as @convention(block) (String, JSValue?) -> Bool)
 
@@ -612,11 +677,32 @@ final class ScriptEngine {
             }
         } as @convention(block) ([String], [String: Any], Bool) -> JSValue?)
 
+        define("choose", { (choices: [[String]], title: String, placeholder: String) -> JSValue? in
+            let list = choices.map { ScriptDialogs.Choice(title: $0.first ?? "", detail: $0.count > 1 ? $0[1] : "") }
+            let index = ScriptDialogs.choose(list, title: title, placeholder: placeholder)
+            return JSValue(object: index.map { $0 as Any } ?? NSNull(), in: JSContext.current())
+        } as @convention(block) ([[String]], String, String) -> JSValue?)
+
+        define("form", { [weak self] (fields: [[String: Any]], title: String, message: String) -> JSValue? in
+            var list: [ScriptDialogs.Field] = []
+            for field in fields {
+                let kindName = field["type"] as? String ?? "text"
+                guard let kind = ScriptDialogs.Field.Kind(rawValue: kindName) else {
+                    self?.throwError("unknown field type \(kindName); use text, password, number, checkbox or select")
+                    return nil
+                }
+                list.append(ScriptDialogs.Field(id: field["id"] as? String ?? "", label: field["label"] as? String ?? "",
+                                                kind: kind, value: field["value"].flatMap { $0 is NSNull ? nil : $0 },
+                                                options: (field["options"] as? [Any])?.map { "\($0)" } ?? [],
+                                                placeholder: field["placeholder"] as? String ?? ""))
+            }
+            let values = ScriptDialogs.form(list, title: title, message: message)
+            return JSValue(object: values ?? NSNull(), in: JSContext.current())
+        } as @convention(block) ([[String: Any]], String, String) -> JSValue?)
+
         define("file", { [weak self] (op: String, path: String, options: [String: Any]) -> JSValue? in
             guard let self, let context = JSContext.current() else { return nil }
-            let pane = self.controller?.activePaneRef.directoryURL
-            let base = pane?.isFileURL == true ? pane! : FileManager.default.homeDirectoryForCurrentUser
-            let url = Self.resolve(path, relativeTo: base)
+            let url = Self.resolve(path, relativeTo: self.localBase)
             guard url.isFileURL else {
                 self.throwError("\(op) works only with files on this Mac: \(path)")
                 return nil
@@ -624,11 +710,125 @@ final class ScriptEngine {
             do {
                 return JSValue(object: try Self.fileOperation(op, url, options), in: context)
             } catch {
-                let reason = (error as NSError).localizedFailureReason ?? error.localizedDescription
-                self.throwError("\(op) \(url.path): \(reason)")
+                self.throwError("\(op) \(url.path): \(Self.reason(error))")
                 return nil
             }
         } as @convention(block) (String, String, [String: Any]) -> JSValue?)
+
+        define("readBytes", { [weak self] (path: String, offset: Double, length: Double) -> JSValue? in
+            guard let self else { return nil }
+            let url = Self.resolve(path, relativeTo: self.localBase)
+            do {
+                let handle = try FileHandle(forReadingFrom: url)
+                defer { try? handle.close() }
+                try handle.seek(toOffset: UInt64(max(0, offset)))
+                let data = (length >= 0 ? try handle.read(upToCount: Int(length)) : try handle.readToEnd()) ?? Data()
+                return self.makeBytes(data)
+            } catch {
+                self.throwError("readBytes \(url.path): \(Self.reason(error))")
+                return nil
+            }
+        } as @convention(block) (String, Double, Double) -> JSValue?)
+
+        define("writeBytes", { [weak self] (path: String, bytes: JSValue, overwrite: Bool, append: Bool) -> JSValue? in
+            guard let self else { return nil }
+            let url = Self.resolve(path, relativeTo: self.localBase)
+            guard let data = self.data(of: bytes) else {
+                self.throwError("writeBytes needs a Uint8Array, another typed array or an ArrayBuffer")
+                return nil
+            }
+            do {
+                return JSValue(object: try Self.write(data, to: url, overwrite: overwrite, append: append),
+                               in: JSContext.current())
+            } catch {
+                self.throwError("writeBytes \(url.path): \(Self.reason(error))")
+                return nil
+            }
+        } as @convention(block) (String, JSValue, Bool, Bool) -> JSValue?)
+
+        define("utf8", { [weak self] (bytes: JSValue) -> String in
+            self?.data(of: bytes).map { String(decoding: $0, as: UTF8.self) } ?? ""
+        } as @convention(block) (JSValue) -> String)
+
+        define("hash", { [weak self] (path: String, algorithm: String) -> JSValue? in
+            guard let self else { return nil }
+            let url = Self.resolve(path, relativeTo: self.localBase)
+            return self.promise { resolve, reject in
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let result = Result { try ScriptFiles.hash(url, algorithm: algorithm) }
+                    DispatchQueue.main.async {
+                        switch result {
+                        case .success(let digest): resolve(digest)
+                        case .failure(let error): reject("hash \(url.path): \(Self.reason(error))")
+                        }
+                    }
+                }
+            }
+        } as @convention(block) (String, String) -> JSValue?)
+
+        define("walk", { [weak self] (path: String, options: [String: Any]) -> JSValue? in
+            guard let self else { return nil }
+            let url = Self.resolve(path, relativeTo: self.localBase)
+            let walk = ScriptFiles.Walk(maxDepth: (options["maxDepth"] as? Double).map { Int($0) } ?? Int.max,
+                                        hidden: options["hidden"] as? Bool ?? false,
+                                        limit: (options["limit"] as? Double).map { Int($0) } ?? 100_000)
+            return self.promise { resolve, reject in
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let result = Result { try walk.run(url).map { entry -> [String: Any] in
+                        var info = Self.describe(item: entry.item)
+                        info["relativePath"] = entry.relativePath
+                        info["depth"] = entry.depth
+                        return info
+                    } }
+                    DispatchQueue.main.async {
+                        switch result {
+                        case .success(let items): resolve(items)
+                        case .failure(let error): reject("walk \(url.path): \(Self.reason(error))")
+                        }
+                    }
+                }
+            }
+        } as @convention(block) (String, [String: Any]) -> JSValue?)
+
+        define("http", { [weak self] (address: String, options: [String: Any], body: JSValue?) -> JSValue? in
+            guard let self else { return nil }
+            guard Preferences.shared.scriptsAllowNetwork else {
+                return self.promise { _, reject in reject("network access is turned off in Settings → Scripts") }
+            }
+            guard let url = URL(string: address), ["http", "https"].contains(url.scheme?.lowercased() ?? "") else {
+                return self.promise { _, reject in reject("http needs an http or https URL: \(address)") }
+            }
+            var request = URLRequest(url: url)
+            request.httpMethod = (options["method"] as? String)?.uppercased() ?? "GET"
+            request.timeoutInterval = min(max((options["timeout"] as? Double ?? 30_000) / 1000, 1), 300)
+            for (name, value) in options["headers"] as? [String: Any] ?? [:] {
+                request.setValue("\(value)", forHTTPHeaderField: name)
+            }
+            if let body, !body.isUndefined, !body.isNull {
+                request.httpBody = body.isString ? Data(body.toString().utf8) : self.data(of: body)
+            }
+            return self.promise { [weak self] resolve, reject in
+                URLSession.shared.dataTask(with: request) { data, response, error in
+                    DispatchQueue.main.async {
+                        guard let self else { return }
+                        guard let response = response as? HTTPURLResponse else {
+                            reject("http \(address): \(error.map(Self.reason) ?? "no response")")
+                            return
+                        }
+                        var headers: [String: String] = [:]
+                        for (name, value) in response.allHeaderFields {
+                            headers["\(name)".lowercased()] = "\(value)"
+                        }
+                        let result = JSValue(newObjectIn: self.context)!
+                        result.setObject(response.statusCode, forKeyedSubscript: "status" as NSString)
+                        result.setObject(response.url?.absoluteString ?? address, forKeyedSubscript: "url" as NSString)
+                        result.setObject(headers, forKeyedSubscript: "headers" as NSString)
+                        result.setObject(self.makeBytes(data ?? Data()), forKeyedSubscript: "body" as NSString)
+                        resolve(result)
+                    }
+                }.resume()
+            }
+        } as @convention(block) (String, [String: Any], JSValue?) -> JSValue?)
 
         define("log", { [weak self] (line: String) in
             if let onLog = self?.onLog {
@@ -677,19 +877,6 @@ final class ScriptEngine {
         }
     }
 
-    /// NSAlert's message and detail labels aren't selectable; make them so the
-    /// text a script shows can be copied.
-    private static func makeTextSelectable(_ alert: NSAlert) {
-        alert.layout()
-        func visit(_ view: NSView) {
-            if let field = view as? NSTextField, !field.isEditable, !field.stringValue.isEmpty {
-                field.isSelectable = true
-            }
-            view.subviews.forEach(visit)
-        }
-        if let content = alert.window.contentView { visit(content) }
-    }
-
     // MARK: - Conversions
 
     /// Synchronous file access for `lister.fs`. Nothing here removes a file;
@@ -721,22 +908,68 @@ final class ScriptEngine {
             try manager.createDirectory(at: url, withIntermediateDirectories: options["recursive"] as? Bool != false)
             return url.path
         case "writeText":
-            let data = Data((options["text"] as? String ?? "").utf8)
-            let exists = manager.fileExists(atPath: url.path)
-            if options["append"] as? Bool == true, exists {
-                let handle = try FileHandle(forWritingTo: url)
-                defer { try? handle.close() }
-                try handle.seekToEnd()
-                try handle.write(contentsOf: data)
-            } else {
-                if exists, options["overwrite"] as? Bool != true, options["append"] as? Bool != true {
-                    throw CocoaError(.fileWriteFileExists)
-                }
-                try data.write(to: url, options: .atomic)
-            }
-            return url.path
+            return try write(Data((options["text"] as? String ?? "").utf8), to: url,
+                             overwrite: options["overwrite"] as? Bool == true, append: options["append"] as? Bool == true)
         default:
             throw CocoaError(.featureUnsupported)
+        }
+    }
+
+    /// Writes a file for `lister.fs`, refusing to replace one unless asked.
+    private static func write(_ data: Data, to url: URL, overwrite: Bool, append: Bool) throws -> String {
+        guard url.isFileURL else { throw CocoaError(.fileWriteUnsupportedScheme) }
+        let exists = FileManager.default.fileExists(atPath: url.path)
+        if append, exists {
+            let handle = try FileHandle(forWritingTo: url)
+            defer { try? handle.close() }
+            try handle.seekToEnd()
+            try handle.write(contentsOf: data)
+        } else {
+            if exists, !overwrite, !append { throw CocoaError(.fileWriteFileExists) }
+            try data.write(to: url, options: .atomic)
+        }
+        return url.path
+    }
+
+    private static func reason(_ error: Error) -> String {
+        (error as NSError).localizedFailureReason ?? error.localizedDescription
+    }
+
+    /// Where relative paths in `lister.fs` start: the active pane's folder,
+    /// or home when the pane isn't on this Mac.
+    private var localBase: URL {
+        let pane = controller?.activePaneRef.directoryURL
+        return pane?.isFileURL == true ? pane! : FileManager.default.homeDirectoryForCurrentUser
+    }
+
+    /// A Uint8Array holding a copy of `data`.
+    private func makeBytes(_ data: Data) -> JSValue? {
+        let ctx = context.jsGlobalContextRef
+        let buffer = UnsafeMutableRawPointer.allocate(byteCount: max(data.count, 1), alignment: 1)
+        data.copyBytes(to: buffer.assumingMemoryBound(to: UInt8.self), count: data.count)
+        let array = JSObjectMakeTypedArrayWithBytesNoCopy(ctx, kJSTypedArrayTypeUint8Array, buffer, data.count,
+                                                          { bytes, _ in bytes?.deallocate() }, nil, nil)
+        return array.map { JSValue(jsValueRef: $0, in: context) }
+    }
+
+    /// The bytes of a typed array or ArrayBuffer, or nil for anything else.
+    private func data(of value: JSValue) -> Data? {
+        let ctx = context.jsGlobalContextRef
+        let ref = value.jsValueRef
+        guard value.isObject, let object = JSValueToObject(ctx, ref, nil) else { return nil }
+        switch JSValueGetTypedArrayType(ctx, ref, nil) {
+        case kJSTypedArrayTypeNone:
+            return nil
+        case kJSTypedArrayTypeArrayBuffer:
+            let count = JSObjectGetArrayBufferByteLength(ctx, object, nil)
+            guard let bytes = JSObjectGetArrayBufferBytesPtr(ctx, object, nil) else { return Data() }
+            return Data(bytes: bytes, count: count)
+        default:
+            let count = JSObjectGetTypedArrayByteLength(ctx, object, nil)
+            // The pointer is to the start of the underlying buffer, not the view.
+            let offset = JSObjectGetTypedArrayByteOffset(ctx, object, nil)
+            guard let bytes = JSObjectGetTypedArrayBytesPtr(ctx, object, nil) else { return Data() }
+            return Data(bytes: bytes + offset, count: count)
         }
     }
 

@@ -34,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         FullDiskAccess.offerIfNeeded()
         if Preferences.shared.scriptsLoadAtStartup {
             ScriptLibrary.shared.load()
+            ScriptEngine.emitToAll("appStart")
         } else {
             // Only the menu, so Reload Scripts can load them later.
             ScriptLibrary.shared.installMenu()

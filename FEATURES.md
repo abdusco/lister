@@ -567,8 +567,23 @@ lister.opus("Set VIEW=Thumbnails")
   and write text files, list folders and create folders right away. Relative
   paths start at the active pane's folder. `writeText` won't replace an existing
   file unless you pass `{ overwrite: true }` (or `{ append: true }` to add to it).
+  `readJSON` and `writeJSON` do the same for JSON, and `readBytes` and
+  `writeBytes` work with raw bytes (a `Uint8Array`), for example to read just a
+  file's first few bytes with `{ length: 16 }`.
+- `await lister.fs.hash(path)` gives a file's SHA-256 (or `"md5"`, `"sha1"`,
+  `"sha384"`, `"sha512"`), and `await lister.fs.walk(folder, { maxDepth,
+  filter })` lists everything inside a folder and its subfolders. Both work in
+  the background, so Lister stays responsive on big files and folders.
+- `await lister.http(url, options)` fetches a web page or calls a web API, like
+  `fetch` in a browser: `response.text()`, `response.json()`, `response.status`.
+  Pass `{ json: data }` to send JSON. You can turn this off with **Allow scripts
+  to use the network** in Settings → Scripts.
 - `lister.ui.alert`, `confirm`, `prompt` and `lister.ui.clipboard` talk to you.
   The text in these dialogs can be selected and copied.
+- `lister.ui.choose(list)` shows a searchable list like the command palette:
+  type to filter, use Up Arrow and Down Arrow, and press Return to pick.
+  `lister.ui.form(fields)` asks several things in one dialog, with text,
+  password, number, checkbox and pop-up menu fields.
 - `lister.toast("Done", 3000)` shows a short message at the bottom of the
   window that fades away by itself, like a phone notification. The time is in
   milliseconds; it defaults to 2 seconds and is kept between half a second and
@@ -578,12 +593,24 @@ lister.opus("Set VIEW=Thumbnails")
 Scripts can also react to what happens in Lister with `lister.on(event,
 listener)`. The events are `navigate` (a pane opened a different folder),
 `selectionChange`, `activate` (the other pane became the source) and
-`fileOperation` (a copy, move, trash or other file job finished). For
+`fileOperation` (a copy, move, trash or other file job finished), `tabOpen`,
+`tabClose`, `focusChange` (Lister gained or lost focus) and `appStart` (once,
+after scripts load when Lister starts). For
 example, a script in the Scripts folder could always sort Downloads by date:
 
 ```js
 lister.on("navigate", e => {
   if (e.path.endsWith("/Downloads")) e.pane.sort = { key: "modified", ascending: false }
+})
+```
+
+`beforeFileOperation` runs before any copy, move, trash or other file job
+starts, whether it comes from a menu, drag and drop or a script. Return `false`
+to stop it, or `{ destination, onConflict }` to change it:
+
+```js
+lister.on("beforeFileOperation", e => {
+  if (e.kind === "trash" && e.sources.some(p => p.includes("/Important/"))) return false
 })
 ```
 
@@ -619,6 +646,7 @@ can also choose **Tools → Scripts → Reload Scripts**.
 - **Reload when scripts change:** turn off to reload only by hand.
 - **Allow scripts to run programs:** turn off to stop `lister.exec` and
   `lister.execSync` from starting other programs.
+- **Allow scripts to use the network:** turn off to stop `lister.http`.
 - **Allow debugging in Safari:** see below.
 
 The first time a script would run, Lister asks whether to allow it, and asks

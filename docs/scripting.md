@@ -95,6 +95,15 @@ lister.fs.list(path = ".", { hidden? }): FileItem[]   // sorted by name
 lister.fs.readText(path): string                     // UTF-8
 lister.fs.writeText(path, text, { overwrite?, append? }): string   // throws if it exists
 lister.fs.mkdir(path, { recursive = true }): string
+lister.fs.readJSON(path): any
+lister.fs.writeJSON(path, value, { overwrite?, indent = 2 }): string
+lister.fs.readBytes(path, { offset?, length? }): Uint8Array
+lister.fs.writeBytes(path, bytes, { overwrite?, append? }): string   // typed array or ArrayBuffer
+// Background, promise-returning:
+lister.fs.hash(path, "sha256" | "sha1" | "md5" | "sha384" | "sha512"): Promise<string>   // hex
+lister.fs.walk(path = ".", { filter?, maxDepth?, hidden?, limit = 100000 })
+  : Promise<(FileItem & { relativePath, depth })[]>   // depth first, name order; links and
+                                                      // packages not entered; rejects past limit
   // onConflict: "ask" (default) | "replace" | "skip" | "keepBoth" | "renameOld" | "keepNewer"
   // Report: { succeeded: string[], skipped: string[],
   //           failed: {path, message}[], cancelled: boolean }
@@ -102,6 +111,11 @@ lister.fs.mkdir(path, { recursive = true }): string
 lister.ui.alert(message, detail?)
 lister.ui.confirm(message, detail?): boolean
 lister.ui.prompt(message, initial?): string | null
+lister.ui.choose(entries, { title?, placeholder? }): entry | null   // searchable list; entries are
+                                    // strings or { title, detail? }; returns the entry itself
+lister.ui.form(fields, { title?, message? }): { [id]: value } | null
+  // field: { id, label?, type?: "text" | "password" | "number" | "checkbox" | "select",
+  //          value?, options?: string[], placeholder? }
 lister.ui.clipboard: string         // read/write
 lister.ui.toast(text, timeout = 2000)  // also lister.toast; fades after timeout ms,
                                     // kept within 500–10000; a new toast replaces the old
@@ -113,6 +127,10 @@ lister.columns.add({ id, title?, value: item => string | number | Date | null | 
 Pane.columns: string[]              // assignable: visible Details columns in order,
                                     // built-in ids (name size modified …) or "script.<id>"
 lister.wait(ms): Promise<void>
+lister.http(url, { method?, headers?, body?, json?, timeout = 30000, check? }): Promise<response>
+// response: { status, ok, url, headers (lower-case names), text(), json(), bytes() }
+// http and https only, through URLSession; Settings → Scripts can turn it off
+// (scriptsAllowNetwork). Network errors reject; with `check`, so do non-2xx answers.
 lister.exec([program, ...args], { cwd, env, input, timeout, check }): Promise<result>
 lister.execSync([program, ...args], options): result   // blocks; timeout 10 s default, 60 s max
 // result: { args, code, signal, stdout, stderr, timedOut, ok }
@@ -131,6 +149,11 @@ lister.off(event, listener)
 // "selectionChange" { pane }          coalesced: once per change, not per row
 // "activate"        { pane }          a pane became the source
 // "fileOperation"   { kind, succeeded, skipped, failed, cancelled }   a queued job finished
+// "beforeFileOperation" { kind, sources, destination, onConflict }   before a job is queued;
+//                   answer false to cancel or { sources?, destination?, onConflict? } to change it
+// "tabOpen", "tabClose" { pane, index, path }
+// "focusChange"     { focused }       Lister gained or lost focus (app active with a Lister window key)
+// "appStart"        {}                once, after scripts load at startup
 ```
 
 Events are delivered on the main thread for panes in the window the engine
@@ -139,6 +162,11 @@ follows. An event a listener causes itself (selecting files from a
 that throws is logged and the others still run. Listeners in Scripts folder
 scripts live until the scripts are reloaded; listeners added in the console
 live until the Run Function sheet closes.
+
+`beforeFileOperation` goes to every loaded engine, in load order, from
+`PaneView.runOperation`, so it covers menus, drag and drop and scripts alike.
+Listeners must answer synchronously; a returned promise is logged and
+ignored, and a listener that throws leaves the operation unchanged.
 
 Script columns (`ScriptColumns.swift`) appear in the Details column header
 menu after the built-in ones. A value is computed the first time its cell is

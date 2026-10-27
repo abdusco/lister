@@ -1495,6 +1495,9 @@ extension Notification.Name {
     static let paneDidShowFolder = Notification.Name("lister.paneDidShowFolder")
     /// The pane's folder format changed or was saved.
     static let paneFormatChanged = Notification.Name("lister.paneFormatChanged")
+    /// A folder tab opened or closed; `object` is the pane, `userInfo` has `index` and `url`.
+    static let paneTabOpened = Notification.Name("lister.paneTabOpened")
+    static let paneTabClosed = Notification.Name("lister.paneTabClosed")
 }
 
 /// An item and how far below the top of the visible area it sits, so a

@@ -2205,6 +2205,27 @@ do {
           "debug log: the failed connection names the server and reason")
 }
 
+// MARK: - Script files
+do {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("lister-scriptfiles-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: root.appendingPathComponent("b/c"), withIntermediateDirectories: true)
+    try? Data("hello".utf8).write(to: root.appendingPathComponent("a.txt"))
+    try? Data().write(to: root.appendingPathComponent("b/c/d.txt"))
+    try? Data().write(to: root.appendingPathComponent(".hidden"))
+    defer { try? FileManager.default.removeItem(at: root) }
+
+    checkEqual(try? ScriptFiles.hash(root.appendingPathComponent("a.txt"), algorithm: "SHA-256"),
+               "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824", "script files: sha256 of a file")
+    check((try? ScriptFiles.hash(root.appendingPathComponent("a.txt"), algorithm: "crc")) == nil, "script files: unknown hash throws")
+    let all = (try? ScriptFiles.Walk().run(root)) ?? []
+    checkEqual(all.map(\.relativePath), ["a.txt", "b", "b/c", "b/c/d.txt"], "script files: walk is depth first in name order")
+    checkEqual(all.map(\.depth), [1, 1, 2, 3], "script files: walk records depth")
+    checkEqual(((try? ScriptFiles.Walk(maxDepth: 2).run(root)) ?? []).count, 3, "script files: walk stops at maxDepth")
+    check(((try? ScriptFiles.Walk(hidden: true).run(root)) ?? []).contains { $0.relativePath == ".hidden" },
+          "script files: walk includes hidden files when asked")
+    check((try? ScriptFiles.Walk(limit: 3).run(root)) == nil, "script files: walk throws past its limit")
+}
+
 // MARK: - Summary
 print("\(checks - failures)/\(checks) checks passed")
 if failures > 0 {

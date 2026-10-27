@@ -2897,9 +2897,17 @@ final class PaneView: NSViewController {
     /// policy, which keeps the engine free of UI concerns.
     func runOperation(_ request: FileOperationRequest, retryOnConflict: Bool = true,
                       selectResults: Bool = false, presentsFailures: Bool = true,
+                      scriptsConsulted: Bool = false,
                       completion: ((FileOperationReport?) -> Void)? = nil) {
-        let isTransfer = request.kind == .copy || request.kind == .move
         var request = request
+        if !scriptsConsulted {
+            guard let changed = ScriptEngine.beforeFileOperation(request) else {
+                completion?(nil)
+                return
+            }
+            request = changed
+        }
+        let isTransfer = request.kind == .copy || request.kind == .move
         if isTransfer, request.policy == .stop {
             guard let resolved = resolveConflicts(request) else {
                 completion?(nil)
@@ -2923,7 +2931,7 @@ final class PaneView: NSViewController {
                         var retry = request
                         retry.policy = policy
                         self.runOperation(retry, retryOnConflict: policy != .stop, selectResults: selectResults,
-                                          presentsFailures: presentsFailures, completion: completion)
+                                          presentsFailures: presentsFailures, scriptsConsulted: true, completion: completion)
                         return
                     }
                 }

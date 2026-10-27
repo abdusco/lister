@@ -88,11 +88,35 @@ enum ScriptPrelude {
   };
   const log = (...values) => native.log(values.map(format).join(" "));
 
-  const eventNames = ["navigate", "selectionChange", "activate", "fileOperation"];
+  const eventNames = ["navigate", "selectionChange", "activate", "fileOperation", "beforeFileOperation",
+                      "tabOpen", "tabClose", "focusChange", "appStart"];
   const listeners = new Map(eventNames.map(name => [name, []]));
   const syncListening = () => native.events(dispatch, eventNames.filter(name => listeners.get(name).length > 0));
   const report = (name, error) => log(`${name} listener failed: ${format(error)}`);
+  // Listeners answer in turn: false cancels, an object changes sources,
+  // destination or onConflict for the listeners after it and for the operation.
+  function beforeFileOperation(payload) {
+    const current = Object.assign({}, payload);
+    let changed = false;
+    for (const listener of listeners.get("beforeFileOperation").slice()) {
+      try {
+        const answer = listener(Object.freeze(Object.assign({ type: "beforeFileOperation" }, current,
+          { sources: Object.freeze(current.sources.slice()) })));
+        if (answer === false) return { cancel: true };
+        if (answer && typeof answer.then === "function") {
+          report("beforeFileOperation", new Error("listeners must answer synchronously; the promise was ignored"));
+        } else if (answer && typeof answer === "object") {
+          if (answer.cancel === true) return { cancel: true };
+          if (answer.sources !== undefined) { current.sources = paths(answer.sources); changed = true; }
+          if (answer.destination !== undefined) { current.destination = pathOf(answer.destination); changed = true; }
+          if (answer.onConflict !== undefined) { current.onConflict = String(answer.onConflict); changed = true; }
+        }
+      } catch (error) { report("beforeFileOperation", error); }
+    }
+    return changed ? current : undefined;
+  }
   function dispatch(name, payload) {
+    if (name === "beforeFileOperation") return beforeFileOperation(payload);
     const event = Object.freeze(Object.assign({ type: name }, payload,
       typeof payload.pane === "number" ? { pane: panes[payload.pane] } : {}));
     for (const listener of listeners.get(name).slice()) {
@@ -169,12 +193,57 @@ enum ScriptPrelude {
       writeText: (path, text, options = {}) =>
         native.file("writeText", String(path), { text: String(text), overwrite: !!options.overwrite, append: !!options.append }),
       mkdir: (path, options = {}) => native.file("mkdir", String(path), { recursive: options.recursive !== false }),
+      readJSON: path => JSON.parse(native.file("readText", String(path), {})),
+      writeJSON: (path, value, options = {}) =>
+        native.file("writeText", String(path), { text: JSON.stringify(value, null, options.indent ?? 2) + "\n",
+                                                 overwrite: !!options.overwrite, append: false }),
+      // { offset, length } read part of a file, such as a header.
+      readBytes: (path, options = {}) =>
+        native.readBytes(String(path), Number(options.offset) || 0, options.length == null ? -1 : Math.max(0, Number(options.length) || 0)),
+      writeBytes: (path, bytes, options = {}) =>
+        native.writeBytes(String(path), bytes, !!options.overwrite, !!options.append),
+      // Runs in the background: "sha256" (default), "sha1", "md5", "sha384", "sha512".
+      hash: (path, algorithm = "sha256") =>
+        native.hash(String(path), String(algorithm)).then(null, message => { throw new Error(message); }),
+      // Runs in the background; `filter` is applied to the results.
+      walk: (path = ".", options = {}) => {
+        const { filter, maxDepth, hidden, limit } = options;
+        if (filter != null && typeof filter !== "function") throw new TypeError("walk's filter must be a function");
+        const native_ = { hidden: !!hidden };
+        if (maxDepth != null) native_.maxDepth = Number(maxDepth);
+        if (limit != null) native_.limit = Number(limit);
+        return native.walk(String(path), native_).then(
+          list => (filter ? list.filter(info => filter(item(info))) : list).map(item),
+          message => { throw new Error(message); });
+      },
     }),
 
     ui: Object.freeze({
       alert: (message, detail) => native.alert(String(message), detail == null ? null : String(detail)),
       confirm: (message, detail) => native.confirm(String(message), detail == null ? null : String(detail)),
       prompt: (message, initial) => native.prompt(String(message), initial == null ? null : String(initial)),
+      // A searchable list; returns the chosen entry, or null when cancelled.
+      choose: (entries, options = {}) => {
+        if (!Array.isArray(entries)) throw new TypeError("choose takes an array of strings or { title, detail } objects");
+        const rows = entries.map(entry => entry !== null && typeof entry === "object"
+          ? [String(entry.title ?? entry.name ?? ""), String(entry.detail ?? entry.path ?? "")]
+          : [String(entry), ""]);
+        const index = native.choose(rows, String(options.title ?? "Choose"), String(options.placeholder ?? "Search…"));
+        return index == null ? null : entries[index];
+      },
+      // Several inputs in one dialog; returns { id: value } or null when cancelled.
+      form: (fields, options = {}) => {
+        if (!Array.isArray(fields) || fields.length === 0) throw new TypeError("form takes an array of fields");
+        const list = fields.map(field => {
+          const { id, label, type, value, options: choices, placeholder } = field ?? {};
+          if (typeof id !== "string" || id === "") throw new TypeError("every form field needs an id");
+          const out = { id, label: String(label ?? id), type: String(type ?? "text"), placeholder: String(placeholder ?? "") };
+          if (value !== undefined && value !== null) out.value = typeof value === "boolean" || typeof value === "number" ? value : String(value);
+          if (Array.isArray(choices)) out.options = choices.map(String);
+          return out;
+        });
+        return native.form(list, String(options.title ?? ""), String(options.message ?? ""));
+      },
       // A message that fades after `timeout` ms (default 2000, kept within 500–10000).
       toast: (text, timeout) => { native.toast(format(text), Number(timeout) || 0); },
       get clipboard() { return native.clipboard(null); },
@@ -207,6 +276,34 @@ enum ScriptPrelude {
       },
     }),
     wait: milliseconds => native.wait(Number(milliseconds) || 0),
+    // A small fetch: { method, headers, body, json, timeout, check }.
+    http: (url, options = {}) => {
+      const headers = Object.assign({}, options.headers);
+      let body = options.body;
+      if (options.json !== undefined) {
+        body = JSON.stringify(options.json);
+        if (!Object.keys(headers).some(name => name.toLowerCase() === "content-type")) headers["Content-Type"] = "application/json";
+      } else if (body != null && typeof body !== "string" && !ArrayBuffer.isView(body) && !(body instanceof ArrayBuffer)) {
+        body = String(body);
+      }
+      const opts = { method: String(options.method ?? (body != null ? "POST" : "GET")), headers,
+                     timeout: Number(options.timeout) || 30000 };
+      return native.http(String(url), opts, body ?? null).then(raw => {
+        const ok = raw.status >= 200 && raw.status < 300;
+        const response = Object.freeze({
+          status: raw.status, ok, url: raw.url, headers: Object.freeze(raw.headers),
+          bytes: () => raw.body,
+          text: () => native.utf8(raw.body),
+          json: () => JSON.parse(native.utf8(raw.body)),
+        });
+        if (options.check && !ok) {
+          const error = new Error(`${opts.method} ${url} answered ${raw.status}`);
+          error.response = response;
+          throw error;
+        }
+        return response;
+      }, message => { throw new Error(message); });
+    },
     exec: (args, options) => {
       const [argv, opts] = execArguments(args, options);
       return native.exec(argv, opts, false)
@@ -226,7 +323,7 @@ enum ScriptPrelude {
     toJSON() {
       return { version: 1, isDual: native.isDual(), activePane: panes[native.activeIndex()],
                otherPane: panes[1 - native.activeIndex()],
-               api: ["panes", "activePane", "otherPane", "fs", "ui", "commands", "columns", "opus", "wait", "exec", "execSync", "env", "log", "toast", "on", "off"] };
+               api: ["panes", "activePane", "otherPane", "fs", "ui", "commands", "columns", "opus", "wait", "http", "exec", "execSync", "env", "log", "toast", "on", "off"] };
     },
   });
 

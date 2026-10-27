@@ -9,6 +9,7 @@ final class ScriptSettingsViewController: NSViewController {
     let loadAtStartup = NSButton(checkboxWithTitle: "Load scripts when Lister starts", target: nil, action: nil)
     let reloadAutomatically = NSButton(checkboxWithTitle: "Reload when scripts change", target: nil, action: nil)
     let runPrograms = NSButton(checkboxWithTitle: "Allow scripts to run programs", target: nil, action: nil)
+    let network = NSButton(checkboxWithTitle: "Allow scripts to use the network", target: nil, action: nil)
     let debugging = NSButton(checkboxWithTitle: "Allow debugging in Safari", target: nil, action: nil)
 
     override func loadView() {
@@ -19,7 +20,7 @@ final class ScriptSettingsViewController: NSViewController {
         folderPath.widthAnchor.constraint(equalToConstant: 300).isActive = true
         for (button, action) in [(chooseButton, #selector(chooseFolder)), (resetButton, #selector(resetFolder)),
                                  (loadAtStartup, #selector(apply)), (reloadAutomatically, #selector(apply)),
-                                 (runPrograms, #selector(apply)), (debugging, #selector(toggleDebugging))] {
+                                 (runPrograms, #selector(apply)), (network, #selector(apply)), (debugging, #selector(toggleDebugging))] {
             button.target = self
             button.action = action
         }
@@ -28,7 +29,7 @@ final class ScriptSettingsViewController: NSViewController {
         folderRow.alignment = .centerY
         folderRow.spacing = 8
 
-        let size = NSSize(width: 560, height: 470)
+        let size = NSSize(width: 560, height: 530)
         view = SettingsLayout.page([
             SettingsLayout.header("Scripts Folder"), folderRow,
             SettingsLayout.note("Every .js file here is loaded. Lister adds lister.d.ts, jsconfig.json and AGENTS.md for editors. Changing the folder reloads scripts."),
@@ -36,6 +37,8 @@ final class ScriptSettingsViewController: NSViewController {
             SettingsLayout.note("Without loading at startup, scripts load when you choose Tools → Scripts → Reload Scripts. Automatic reloading watches the folder and reloads after a script is saved; changed scripts still have to be allowed."),
             SettingsLayout.header("Permissions"), runPrograms,
             SettingsLayout.note("Lets lister.exec and lister.execSync start other programs, with your access to files and the network."),
+            network,
+            SettingsLayout.note("Lets lister.http send web requests."),
             SettingsLayout.header("Debugging"), debugging,
             SettingsLayout.note("Scripts appear in Safari's Develop menu under this Mac, with breakpoints and a console. The 10-second limit on busy scripts is off while this is on. Reloads scripts."),
         ], size: size)
@@ -52,6 +55,7 @@ final class ScriptSettingsViewController: NSViewController {
         loadAtStartup.state = preferences.scriptsLoadAtStartup ? .on : .off
         reloadAutomatically.state = preferences.scriptsReloadAutomatically ? .on : .off
         runPrograms.state = preferences.scriptsRunPrograms ? .on : .off
+        network.state = preferences.scriptsAllowNetwork ? .on : .off
         debugging.state = preferences.scriptDebugging ? .on : .off
     }
 
@@ -60,6 +64,7 @@ final class ScriptSettingsViewController: NSViewController {
         preferences.scriptsLoadAtStartup = loadAtStartup.state == .on
         preferences.scriptsReloadAutomatically = reloadAutomatically.state == .on
         preferences.scriptsRunPrograms = runPrograms.state == .on
+        preferences.scriptsAllowNetwork = network.state == .on
         ScriptLibrary.shared.updateWatcher()
     }
 
