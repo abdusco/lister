@@ -61,7 +61,11 @@ enum ScriptDialogs {
         alert.addButton(withTitle: "OK")
         alert.addButton(withTitle: "Cancel")
 
-        var rows: [[NSView]] = []
+        // Labels sit above their inputs, so long labels wrap instead of
+        // pushing the inputs sideways.
+        let width: CGFloat = 260
+        var views: [NSView] = []
+        var gaps: [CGFloat] = []
         var readers: [(String, () -> Any)] = []
         for field in fields {
             let control: NSView
@@ -69,7 +73,8 @@ enum ScriptDialogs {
             case .checkbox:
                 let box = NSButton(checkboxWithTitle: field.label, target: nil, action: nil)
                 box.state = (field.value as? Bool ?? false) ? .on : .off
-                rows.append([NSView(), box])
+                views.append(box)
+                gaps.append(12)
                 readers.append((field.id, { box.state == .on }))
                 continue
             case .select:
@@ -87,7 +92,6 @@ enum ScriptDialogs {
                 } ?? ""
                 let input = field.kind == .password ? NSSecureTextField(string: text) : NSTextField(string: text)
                 input.placeholderString = field.placeholder
-                input.widthAnchor.constraint(equalToConstant: 240).isActive = true
                 if field.kind == .number {
                     readers.append((field.id, { Double(input.stringValue.trimmingCharacters(in: .whitespaces)).map { $0 as Any } ?? NSNull() }))
                 } else {
@@ -95,17 +99,25 @@ enum ScriptDialogs {
                 }
                 control = input
             }
-            let label = NSTextField(labelWithString: field.label.isEmpty ? "" : "\(field.label):")
-            label.alignment = .right
-            rows.append([label, control])
+            control.widthAnchor.constraint(equalToConstant: width).isActive = true
+            if !field.label.isEmpty {
+                let label = NSTextField(wrappingLabelWithString: field.label)
+                label.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .medium)
+                label.preferredMaxLayoutWidth = width
+                label.widthAnchor.constraint(equalToConstant: width).isActive = true
+                views.append(label)
+                gaps.append(4)
+            }
+            views.append(control)
+            gaps.append(12)
         }
-        let grid = NSGridView(views: rows)
-        grid.rowSpacing = 8
-        grid.columnSpacing = 8
-        grid.column(at: 0).xPlacement = .trailing
-        grid.rowAlignment = .firstBaseline
-        grid.frame.size = grid.fittingSize
-        alert.accessoryView = grid
+        let stack = NSStackView(views: views)
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 0
+        for (view, gap) in zip(views, gaps) { stack.setCustomSpacing(gap, after: view) }
+        stack.frame.size = stack.fittingSize
+        alert.accessoryView = stack
         makeTextSelectable(alert)
         guard Interaction.confirm(alert) else { return nil }
         return Dictionary(readers.map { ($0.0, $0.1()) }, uniquingKeysWith: { _, last in last })
@@ -141,7 +153,10 @@ private final class ScriptChooser: NSViewController, NSTableViewDataSource, NSTa
         column.resizingMask = .autoresizingMask
         table.addTableColumn(column)
         table.headerView = nil
-        table.rowHeight = choices.contains { !$0.detail.isEmpty } ? 38 : 24
+        table.style = .inset
+        table.rowHeight = choices.contains { !$0.detail.isEmpty } ? 40 : 28
+        table.intercellSpacing = NSSize(width: 0, height: 2)
+        table.backgroundColor = .clear
         table.delegate = self
         table.dataSource = self
         table.target = self
@@ -149,7 +164,8 @@ private final class ScriptChooser: NSViewController, NSTableViewDataSource, NSTa
         let scroll = NSScrollView()
         scroll.documentView = table
         scroll.hasVerticalScroller = true
-        scroll.borderType = .bezelBorder
+        scroll.borderType = .noBorder
+        scroll.drawsBackground = false
 
         let hint = NSTextField(labelWithString: "Up and Down Arrow choose    Return picks    Escape cancels")
         hint.font = .systemFont(ofSize: 11)
@@ -163,9 +179,11 @@ private final class ScriptChooser: NSViewController, NSTableViewDataSource, NSTa
             searchField.topAnchor.constraint(equalTo: root.topAnchor, constant: 12),
             searchField.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 12),
             searchField.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -12),
-            scroll.topAnchor.constraint(equalTo: searchField.bottomAnchor, constant: 8),
-            scroll.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 12),
-            scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -12),
+            // The inset table style pads rows by about 10 points, which lines
+            // the row highlights up with the search field's edges.
+            scroll.topAnchor.constraint(equalTo: searchField.bottomAnchor, constant: 6),
+            scroll.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 2),
+            scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -2),
             scroll.bottomAnchor.constraint(equalTo: hint.topAnchor, constant: -6),
             hint.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 12),
             hint.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -8),
@@ -230,16 +248,30 @@ private final class ScriptChooser: NSViewController, NSTableViewDataSource, NSTa
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         let choice = choices[shown[row]]
         let title = NSTextField(labelWithString: choice.title)
+        title.font = .systemFont(ofSize: 13)
         title.lineBreakMode = .byTruncatingTail
-        guard !choice.detail.isEmpty else { return title }
-        let detail = NSTextField(labelWithString: choice.detail)
-        detail.font = .systemFont(ofSize: 11)
-        detail.textColor = .secondaryLabelColor
-        detail.lineBreakMode = .byTruncatingMiddle
-        let stack = NSStackView(views: [title, detail])
+        var views: [NSView] = [title]
+        if !choice.detail.isEmpty {
+            let detail = NSTextField(labelWithString: choice.detail)
+            detail.font = .systemFont(ofSize: 11)
+            detail.textColor = .secondaryLabelColor
+            detail.lineBreakMode = .byTruncatingMiddle
+            views.append(detail)
+        }
+        let stack = NSStackView(views: views)
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 1
-        return stack
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        // Centred vertically with the same inset as the search field's text.
+        let cell = NSTableCellView()
+        cell.textField = title
+        cell.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 8),
+            stack.trailingAnchor.constraint(lessThanOrEqualTo: cell.trailingAnchor, constant: -8),
+            stack.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+        ])
+        return cell
     }
 }
