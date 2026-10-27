@@ -112,6 +112,10 @@ final class ScriptLibrary: NSObject {
         if !FileManager.default.fileExists(atPath: config.path) {
             try? ScriptTypes.config.write(to: config, atomically: true, encoding: .utf8)
         }
+        let agents = folder.appendingPathComponent(ScriptTypes.agentsName)
+        if !FileManager.default.fileExists(atPath: agents.path) {
+            try? ScriptTypes.agentsGuide.write(to: agents, atomically: true, encoding: .utf8)
+        }
     }
 
     private func problem(_ file: URL, _ message: String) {

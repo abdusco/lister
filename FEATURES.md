@@ -615,7 +615,10 @@ The Scripts folder includes `lister.d.ts` and `jsconfig.json`, so opening the
 folder in VS Code (or another editor that understands TypeScript) gives you
 completion and documentation for the whole `lister` API and underlines
 mistakes as you type. Lister keeps `lister.d.ts` up to date; your own
-`jsconfig.json` is never replaced.
+`jsconfig.json` is never replaced. An `AGENTS.md` in the folder tells coding
+assistants such as Claude Code or Codex how Lister scripts work, so you can
+ask one to write a script for you; edit it as you like, Lister won't replace
+it.
 
 To step through a script, turn on **Settings → System → Allow debugging in
 Safari**, then in Safari turn on **Settings → Advanced → Show features for

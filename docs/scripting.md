@@ -140,7 +140,8 @@ rather than shown in an alert.
 
 - **Types.** `ScriptTypes.declarations` is written to the Scripts folder as
   `lister.d.ts` on every load (overwritten when it changes), plus a
-  `jsconfig.json` unless one exists. The config type-checks plain JavaScript
+  `jsconfig.json` unless one exists, and `AGENTS.md` (`ScriptTypes.agentsGuide`,
+  guidance for coding agents writing scripts) unless one exists. The config type-checks plain JavaScript
   with top-level `await` and no browser globals, so VS Code completes and
   checks scripts with no setup. `scripts/check-script-types.sh` runs `tsc`
   over the declarations, `scripts/ui-checks/*.js` and

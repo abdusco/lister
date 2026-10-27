@@ -4,6 +4,76 @@
 enum ScriptTypes {
     static let fileName = "lister.d.ts"
     static let configName = "jsconfig.json"
+    static let agentsName = "AGENTS.md"
+
+    /// Guidance for coding agents (and people) writing scripts in this folder.
+    /// Written once; the person's edits are kept.
+    static let agentsGuide = #"""
+    # Lister scripts — agent guide
+
+    This folder holds JavaScript scripts for Lister, a macOS file manager. Every
+    `.js` file here is run by Lister's JavaScriptCore engine when Lister starts
+    and on **Tools → Scripts → Reload Scripts**.
+
+    ## The API
+
+    - `lister.d.ts` is the complete, authoritative API reference. Read it before
+      writing code and do not use anything it does not declare. Lister rewrites
+      it on every load; do not edit it.
+    - `jsconfig.json` makes editors and `tsc` type-check the scripts. Check your
+      work with `npx -p typescript@5 tsc -p jsconfig.json` (no output means it
+      passes).
+    - Everything goes through the global `lister` object, plus `console.log`.
+
+    ## The runtime is not Node and not a browser
+
+    - No `require`, `import`, `process`, `fs`, `fetch`, `setTimeout`, DOM or
+      npm packages. Use `lister.wait(ms)` instead of timers and `lister.fs` for
+      file operations; `lister.env` holds environment variables.
+    - Each file runs as the body of an async function: top-level `await` works,
+      and each file has its own global scope.
+    - Everything runs on Lister's main thread. A script that keeps it busy for
+      more than 10 seconds without awaiting is stopped (unless debugging is
+      allowed in Settings). Keep work small or `await` between chunks.
+
+    ## What a script usually does
+
+    A script in this folder runs once to register things, then stays loaded:
+
+    ```js
+    lister.commands.register({ id: "my-command", title: "My Command", run: async () => { … } })
+    lister.columns.add({ id: "my-column", title: "Mine", value: item => … })
+    lister.on("navigate", event => { … })
+    ```
+
+    - Command and column ids: letters, digits, `.`, `_`, `-`; unique across all
+      scripts. Commands appear in Tools → Scripts, the command palette and
+      Settings → Hotkeys. Columns appear in the Details view column header menu
+      as `script.<id>`.
+    - Column `value` functions are called for every file shown, so keep them
+      fast; return a promise for slow work.
+    - Event listeners must not trigger the same event in a loop.
+
+    ## Safety
+
+    - Scripts run with the user's permissions. Prefer `lister.fs.trash` (undoable)
+      and never delete permanently; there is no permanent delete API on purpose.
+    - Ask before destructive or bulk changes with `lister.ui.confirm(...)`.
+      Report results with `lister.toast(...)` rather than alerts.
+    - Lister asks the user to allow each new or changed script before it runs.
+      After editing a script, tell the user to reload scripts and allow it.
+
+    ## Debugging
+
+    - `console.log` output and load errors go to Lister's Debug Log
+      (Option-Cmd-L). Error messages include the line number in the file.
+    - Try code interactively in **Run Function** (Shift-Cmd-L), a JavaScript
+      console with the same API; Cmd-Return runs it.
+    - With **Settings → System → Allow debugging in Safari**, each script appears
+      in Safari under Develop → this Mac → Lister, with breakpoints and
+      `debugger;` statements.
+
+    """#
 
     /// Settings that let editors check scripts: plain JavaScript run with
     /// top-level `await` (hence each file is a module), no browser globals.

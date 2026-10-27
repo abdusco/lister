@@ -140,8 +140,9 @@ extension SelfTest {
         library.load()
         check(library.commands.map(\.id).sorted() == ["fails", "select-text"], "allowed scripts register their commands")
         check(FileManager.default.fileExists(atPath: folder.appendingPathComponent(ScriptTypes.fileName).path)
-              && FileManager.default.fileExists(atPath: folder.appendingPathComponent(ScriptTypes.configName).path),
-              "the Scripts folder gets type definitions for editors")
+              && FileManager.default.fileExists(atPath: folder.appendingPathComponent(ScriptTypes.configName).path)
+              && FileManager.default.fileExists(atPath: folder.appendingPathComponent(ScriptTypes.agentsName).path),
+              "the Scripts folder gets type definitions and an agent guide for editors")
         let config = folder.appendingPathComponent(ScriptTypes.configName)
         try? "{}".write(to: config, atomically: true, encoding: .utf8)
         ScriptLibrary.writeTypes()
