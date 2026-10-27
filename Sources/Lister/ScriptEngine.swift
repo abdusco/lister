@@ -526,6 +526,7 @@ final class ScriptEngine {
             let alert = NSAlert()
             alert.messageText = message
             alert.informativeText = detail?.optionalString ?? ""
+            Self.makeTextSelectable(alert)
             if Interaction.automaticAnswer == nil { alert.runModal() }
         } as @convention(block) (String, JSValue?) -> Void)
 
@@ -535,6 +536,7 @@ final class ScriptEngine {
             alert.informativeText = detail?.optionalString ?? ""
             alert.addButton(withTitle: "OK")
             alert.addButton(withTitle: "Cancel")
+            Self.makeTextSelectable(alert)
             return Interaction.confirm(alert)
         } as @convention(block) (String, JSValue?) -> Bool)
 
@@ -655,6 +657,19 @@ final class ScriptEngine {
             body({ value in resolve?.call(withArguments: value.map { [$0] } ?? []) },
                  { message in reject?.call(withArguments: [message]) })
         }
+    }
+
+    /// NSAlert's message and detail labels aren't selectable; make them so the
+    /// text a script shows can be copied.
+    private static func makeTextSelectable(_ alert: NSAlert) {
+        alert.layout()
+        func visit(_ view: NSView) {
+            if let field = view as? NSTextField, !field.isEditable, !field.stringValue.isEmpty {
+                field.isSelectable = true
+            }
+            view.subviews.forEach(visit)
+        }
+        if let content = alert.window.contentView { visit(content) }
     }
 
     // MARK: - Conversions
