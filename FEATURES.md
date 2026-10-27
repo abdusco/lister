@@ -590,7 +590,7 @@ A script that keeps the app busy for more than 10 seconds without pausing is
 stopped. See `docs/scripting.md` for the full reference.
 
 ### Script commands
-Put `.js` files in the Scripts folder (**Scripts → Open Scripts Folder**) to
+Put `.js` files in the Scripts folder (**Tools → Scripts → Open Scripts Folder**) to
 add your own commands:
 
 ```js
@@ -601,9 +601,9 @@ lister.commands.register({
 })
 ```
 
-Each command appears in the **Scripts** menu and in the command palette
+Each command appears in the **Tools → Scripts** menu and in the command palette
 (Shift-Cmd-P), and you can give it a key in **Settings → Hotkeys**. Scripts
-load when Lister starts; after editing one, choose **Scripts → Reload Scripts**.
+load when Lister starts; after editing one, choose **Tools → Scripts → Reload Scripts**.
 
 The first time a script would run, Lister asks whether to allow it, and asks
 again whenever the file changes. Scripts run with your permissions, so only

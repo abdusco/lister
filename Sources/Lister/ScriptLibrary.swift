@@ -169,8 +169,9 @@ final class ScriptLibrary: NSObject {
     // MARK: - Menu
 
     static let menuTitle = "Scripts"
+    static let parentMenuTitle = "Tools"
 
-    /// Puts the Scripts menu in the menu bar, or refreshes it, and rebuilds the
+    /// Puts the Scripts submenu in the Tools menu, or refreshes it, and rebuilds the
     /// hotkey list so script commands can be given keys.
     func installMenu() {
         guard let mainMenu = NSApp.mainMenu else { return }
@@ -189,15 +190,23 @@ final class ScriptLibrary: NSObject {
         reload.target = self
         menu.addItem(reload)
 
-        if let existing = mainMenu.items.first(where: { $0.submenu?.title == Self.menuTitle }) {
+        let tools = mainMenu.items.first { $0.submenu?.title == Self.parentMenuTitle }?.submenu ?? mainMenu
+        if let existing = tools.items.first(where: { $0.submenu?.title == Self.menuTitle }) {
             existing.submenu = menu
         } else {
-            let item = NSMenuItem()
+            let item = NSMenuItem(title: Self.menuTitle, action: nil, keyEquivalent: "")
             item.submenu = menu
-            let window = mainMenu.items.firstIndex { $0.submenu === NSApp.windowsMenu } ?? mainMenu.items.count
-            mainMenu.insertItem(item, at: window)
+            // Next to Run Function, the other way into scripting.
+            let runFunction = tools.items.firstIndex { $0.action == #selector(FileCommandActions.runFunction(_:)) }
+            tools.insertItem(item, at: runFunction.map { $0 + 1 } ?? tools.items.count)
         }
         HotkeyRegistry.shared.build(from: mainMenu)
+    }
+
+    /// Lists every script menu item, wherever the Scripts submenu sits.
+    static func scriptsMenu() -> NSMenu? {
+        NSApp.mainMenu?.items.first { $0.submenu?.title == parentMenuTitle }?.submenu?
+            .items.first { $0.submenu?.title == menuTitle }?.submenu
     }
 
     @objc func openFolder(_ sender: Any?) {

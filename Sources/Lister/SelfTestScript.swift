@@ -148,7 +148,9 @@ extension SelfTest {
         check((try? String(contentsOf: config, encoding: .utf8)) == "{}", "an existing jsconfig.json is left alone")
         check(library.problems.contains { $0.hasPrefix("broken.js") && $0.contains("run function") }, "a broken script is reported")
 
-        let menu = NSApp.mainMenu?.items.first { $0.submenu?.title == ScriptLibrary.menuTitle }?.submenu
+        let menu = ScriptLibrary.scriptsMenu()
+        check(NSApp.mainMenu?.items.contains { $0.submenu?.title == ScriptLibrary.menuTitle } == false,
+              "Scripts is a submenu of Tools, not a top-level menu")
         check(menu?.items.map(\.title).prefix(2) == ["Always Fails", "Select Text Files"], "the Scripts menu lists the commands")
         check(menu?.items.contains { $0.title == "Reload Scripts" } == true, "the Scripts menu can reload scripts")
         check(HotkeyRegistry.shared.commands.contains { $0.id == "script.select-text" }, "script commands can be given hotkeys")

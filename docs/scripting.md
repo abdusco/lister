@@ -167,7 +167,7 @@ rather than shown in an alert.
 - **The Scripts folder** (`~/Library/Application Support/Lister/Scripts`,
   `ScriptLibrary`). Every `.js` file runs once at launch and on Reload Scripts,
   each in its own engine, so its top-level state lives as long as its commands.
-  Registered commands become items in the Scripts menu
+  Registered commands become items in the Tools → Scripts submenu
   (`runScriptCommand:` with the id as `representedObject`); the palette picks
   them up from the menu and `HotkeyRegistry` lists them as `script.<id>`. A
   command's returned promise is not awaited; a rejection is logged.
