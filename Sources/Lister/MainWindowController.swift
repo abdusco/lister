@@ -190,6 +190,17 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
                 self.selectTab(in: pane, index: index)
                 self.newTab(in: pane)
             }
+            pane.tabBar.onMoveTab = { [weak self] sourceIndex, sourceBar, destinationBar, destinationIndex in
+                guard let self else { return }
+                let source: PaneView = sourceBar === self.leftPane.tabBar ? self.leftPane : self.rightPane
+                let destination: PaneView = destinationBar === self.leftPane.tabBar ? self.leftPane : self.rightPane
+                self.moveTab(from: source, index: sourceIndex, to: destination, at: destinationIndex)
+            }
+            pane.tabBar.onDropFiles = { [weak pane] urls, _, folder, kind in
+                // A tab is only the destination folder here. Selecting it would
+                // pull the folder the user is watching out from under them.
+                pane?.acceptDrop(urls: urls, destination: folder, kind: kind, activating: false)
+            }
             pane.onLockedNavigation = { [weak self, weak pane] url in
                 guard let self, let pane else { return }
                 let tabs = pane === self.leftPane ? self.leftTabs : self.rightTabs
@@ -402,6 +413,80 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         resetNavigationLockSync()
         updateTitle()
         postTabChange(.paneTabOpened, pane: pane, index: pane === leftPane ? leftTabIndex : rightTabIndex, url: state.url)
+    }
+
+    /// Moves a tab within its strip or into the other pane's strip. The moved
+    /// tab keeps its folder, history, view format and lock. It becomes the
+    /// destination's selected tab; the source falls back to its neighbour if
+    /// the tab that left was the one on screen.
+    private func moveTab(from sourcePane: PaneView, index sourceIndex: Int,
+                         to destinationPane: PaneView, at proposedIndex: Int) {
+        saveTab(in: leftPane)
+        saveTab(in: rightPane)
+
+        let sourceIsLeft = sourcePane === leftPane
+        var sourceTabs = sourceIsLeft ? leftTabs : rightTabs
+        guard sourceTabs.indices.contains(sourceIndex), sourceTabs.count > 1 else { return }
+        let moved = sourceTabs[sourceIndex]
+        let sourceSelection = sourceIsLeft ? leftTabIndex : rightTabIndex
+
+        if sourcePane === destinationPane {
+            var tabs = sourceTabs
+            var insertion = min(max(proposedIndex, 0), tabs.count)
+            tabs.remove(at: sourceIndex)
+            if sourceIndex < insertion { insertion -= 1 }
+            tabs.insert(moved, at: insertion)
+            var selection: Int
+            if sourceIndex == sourceSelection {
+                selection = insertion
+            } else {
+                selection = sourceSelection - (sourceIndex < sourceSelection ? 1 : 0)
+                if insertion <= selection { selection += 1 }
+            }
+            selection = min(max(selection, 0), tabs.count - 1)
+            if sourceIsLeft {
+                leftTabs = tabs
+                leftTabIndex = selection
+            } else {
+                rightTabs = tabs
+                rightTabIndex = selection
+            }
+            refreshTabs()
+            resetNavigationLockSync()
+            return
+        }
+
+        sourceTabs.remove(at: sourceIndex)
+        let nextSource = sourceIndex < sourceSelection
+            ? sourceSelection - 1
+            : min(sourceSelection, sourceTabs.count - 1)
+        if sourceIsLeft {
+            leftTabs = sourceTabs
+            leftTabIndex = nextSource
+        } else {
+            rightTabs = sourceTabs
+            rightTabIndex = nextSource
+        }
+
+        var destinationTabs = destinationPane === leftPane ? leftTabs : rightTabs
+        let insertion = min(max(proposedIndex, 0), destinationTabs.count)
+        destinationTabs.insert(moved, at: insertion)
+        if destinationPane === leftPane {
+            leftTabs = destinationTabs
+            leftTabIndex = insertion
+        } else {
+            rightTabs = destinationTabs
+            rightTabIndex = insertion
+        }
+
+        if sourceIndex == sourceSelection {
+            sourcePane.restoreTab(sourceTabs[nextSource])
+        }
+        destinationPane.restoreTab(moved)
+        makeSource(destinationPane)
+        refreshTabs()
+        resetNavigationLockSync()
+        updateTitle()
     }
 
     /// Opens `url` as a new tab on the active pane.

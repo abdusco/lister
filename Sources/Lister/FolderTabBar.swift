@@ -1,8 +1,13 @@
 import AppKit
+import ListerCore
 
 /// Each file display has its own strip. Overflow scrolls without shrinking
 /// folder names to nothing, and the new-tab button remains reachable.
 final class FolderTabBar: NSView {
+    /// The local drag type for a whole tab. Carrying an index on the pasteboard
+    /// lets the destination ask the window to move the tab it names.
+    static let tabDragType = NSPasteboard.PasteboardType("dev.abdus.app.lister.folder-tab")
+
     private let scroll = NSScrollView()
     private let stack = NSStackView()
     private let addButton = Symbol.button("plus", accessibility: "New Tab", target: nil, action: nil)
@@ -11,7 +16,19 @@ final class FolderTabBar: NSView {
     var onNew: (() -> Void)?
     var onLock: ((Int, PaneView.TabLock) -> Void)?
     var onDuplicate: ((Int) -> Void)?
+    /// A tab was dropped on this strip. The parameters are the source index,
+    /// the source strip, this strip, and the insertion index in this strip.
+    var onMoveTab: ((Int, FolderTabBar, FolderTabBar, Int) -> Void)?
+    /// Files were dropped on a tab. Parameters are the files, tab index, the
+    /// tab's folder and the drag operation.
+    var onDropFiles: (([URL], Int, URL, FileOperationKind) -> Void)?
     private var locks: [PaneView.TabLock] = []
+    private var tabURLs: [URL] = []
+    private var selectedIndex = 0
+    private var dropInsertionIndex: Int?
+    private var dropTargetIndex: Int?
+    private var springIndex: Int?
+    private var springWork: DispatchWorkItem?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -37,6 +54,7 @@ final class FolderTabBar: NSView {
         addButton.target = self
         addButton.action = #selector(newTab)
         addButton.toolTip = "New Tab"
+        registerForDraggedTypes([.fileURL, Self.tabDragType])
         addSubview(scroll)
         addSubview(addButton)
         NSLayoutConstraint.activate([
@@ -68,11 +86,14 @@ final class FolderTabBar: NSView {
         super.draw(dirtyRect)
         NSColor.separatorColor.setFill()
         NSRect(x: bounds.minX, y: bounds.maxY - 0.5, width: bounds.width, height: 0.5).fill()
+        drawDropInsertion()
     }
 
     func update(urls: [URL], selected: Int, source: Bool, side: String, canCloseLast: Bool = false,
                 locks: [PaneView.TabLock] = []) {
         self.locks = locks
+        tabURLs = urls
+        selectedIndex = selected
         addButton.setAccessibilityLabel("New tab in \(side) pane")
         for child in stack.arrangedSubviews {
             stack.removeArrangedSubview(child)
@@ -80,7 +101,7 @@ final class FolderTabBar: NSView {
         }
         for (index, url) in urls.enumerated() {
             let name = url.lastPathComponent.isEmpty ? url.path : url.lastPathComponent
-            let button = NSButton(title: name, target: self, action: #selector(selectTab(_:)))
+            let button = FolderTabButton(title: name, target: self, action: #selector(selectTab(_:)))
             button.tag = index
             button.bezelStyle = .inline
             button.isBordered = false
@@ -108,7 +129,9 @@ final class FolderTabBar: NSView {
             close.isHidden = mode != .unlocked
             close.toolTip = "Close Tab"
             let group = FolderTabItem(titleButton: button, closeButton: close,
-                                      selected: index == selected, source: source)
+                                      selected: index == selected, source: source,
+                                      index: index, dragEnabled: urls.count > 1)
+            group.sourceBar = self
             let menu = NSMenu()
             func entry(_ title: String, _ action: Selector, tag: Int = index) -> NSMenuItem {
                 let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
@@ -139,10 +162,182 @@ final class FolderTabBar: NSView {
             close.menu = menu
             stack.addArrangedSubview(group)
         }
+        applyDropAppearance()
         layoutSubtreeIfNeeded()
         if stack.arrangedSubviews.indices.contains(selected) {
             stack.scrollToVisible(stack.arrangedSubviews[selected].frame)
         }
+    }
+
+    // MARK: - Drops on tabs
+
+    /// Test hook: the folders the strip currently shows.
+    var urlsForTesting: [URL] { tabURLs }
+
+    /// Test hook: a tab's frame in the strip's coordinates.
+    func tabFrameForTesting(_ index: Int) -> NSRect? {
+        guard stack.arrangedSubviews.indices.contains(index) else { return nil }
+        let item = stack.arrangedSubviews[index]
+        return convert(item.bounds, from: item)
+    }
+
+    private struct TabDrop {
+        let index: Int
+        let folder: URL?
+        let operation: NSDragOperation
+    }
+
+    private func proposedDrop(_ sender: NSDraggingInfo) -> TabDrop? {
+        guard let window else { return nil }
+        let point = convert(sender.draggingLocation, from: nil)
+        guard bounds.contains(point) else { return nil }
+
+        if sender.draggingPasteboard.string(forType: Self.tabDragType) != nil {
+            guard let source = sender.draggingSource as? NSView, source.window === window else { return nil }
+            return TabDrop(index: insertionIndex(at: point), folder: nil, operation: .move)
+        }
+
+        let urls = FileDropTarget.urls(from: sender.draggingPasteboard)
+        guard !urls.isEmpty, let index = tabIndex(at: point),
+              tabURLs.indices.contains(index) else { return nil }
+        let destination = tabURLs[index]
+        // AppKit narrows a source's mask as modifiers change. Lister's own
+        // views always support copy, move and link, as they do in the listing.
+        let sourceView = sender.draggingSource as? NSView
+        let isLocal = sourceView?.window?.windowController is MainWindowController
+        let allowed = isLocal ? FileDragPolicy.supported : sender.draggingSourceOperationMask
+        let operation = FileDragPolicy.operation(modifiers: NSEvent.modifierFlags, allowed: allowed,
+                                                sameVolume: FileDragPolicy.sameVolume(urls, destination: destination))
+        guard FileDragPolicy.accepts(urls, destination: destination, operation: operation) else { return nil }
+        return TabDrop(index: index, folder: destination, operation: operation)
+    }
+
+    private func tabIndex(at point: NSPoint) -> Int? {
+        for (index, item) in stack.arrangedSubviews.enumerated() {
+            let frame = convert(item.bounds, from: item)
+            if frame.contains(point) { return index }
+        }
+        return nil
+    }
+
+    /// Tabs are narrow, so a tab drag uses the nearer edge as its insertion
+    /// point instead of requiring the pointer to land in the gap between two.
+    private func insertionIndex(at point: NSPoint) -> Int {
+        for (index, item) in stack.arrangedSubviews.enumerated() {
+            let frame = convert(item.bounds, from: item)
+            if point.x < frame.midX { return index }
+        }
+        return stack.arrangedSubviews.count
+    }
+
+    private func updateDrop(_ sender: NSDraggingInfo) -> NSDragOperation {
+        guard let drop = proposedDrop(sender) else {
+            clearDrop()
+            return []
+        }
+        let insertion = drop.folder == nil ? drop.index : nil
+        let target = drop.folder == nil ? nil : drop.index
+        if insertion != dropInsertionIndex || target != dropTargetIndex {
+            dropInsertionIndex = insertion
+            dropTargetIndex = target
+            applyDropAppearance()
+        }
+        scheduleSpringLoad(drop)
+        return drop.operation
+    }
+
+    /// Hovering a tab with files springs to it after the same pause as a folder
+    /// row. The selected tab is already on screen, so hovering it does nothing.
+    private func scheduleSpringLoad(_ drop: TabDrop) {
+        guard drop.folder != nil, drop.index != selectedIndex else {
+            cancelSpringLoad()
+            return
+        }
+        guard springIndex != drop.index else { return }
+        cancelSpringLoad()
+        springIndex = drop.index
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, let index = self.springIndex else { return }
+            self.springWork = nil
+            self.springIndex = nil
+            guard self.tabURLs.indices.contains(index), self.selectedIndex != index else { return }
+            self.onSelect?(index)
+        }
+        springWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + FileDragPolicy.springLoadDelay, execute: work)
+    }
+
+    private func cancelSpringLoad() {
+        springWork?.cancel()
+        springWork = nil
+        springIndex = nil
+    }
+
+    private func applyDropAppearance() {
+        for (index, item) in stack.arrangedSubviews.enumerated() {
+            (item as? FolderTabItem)?.isDropTarget = index == dropTargetIndex
+        }
+        needsDisplay = true
+    }
+
+    private func clearDrop() {
+        cancelSpringLoad()
+        guard dropInsertionIndex != nil || dropTargetIndex != nil else { return }
+        dropInsertionIndex = nil
+        dropTargetIndex = nil
+        applyDropAppearance()
+    }
+
+    private func insertionX(_ index: Int) -> CGFloat {
+        let items = stack.arrangedSubviews
+        if items.indices.contains(index) {
+            let frame = convert(items[index].bounds, from: items[index])
+            return frame.minX - 1
+        }
+        if let last = items.last {
+            let frame = convert(last.bounds, from: last)
+            return frame.maxX + 1
+        }
+        return scroll.frame.minX + 2
+    }
+
+    private func drawDropInsertion() {
+        guard let index = dropInsertionIndex else { return }
+        let x = insertionX(index)
+        guard x >= scroll.frame.minX - 1, x <= scroll.frame.maxX + 1 else { return }
+        NSColor.controlAccentColor.setFill()
+        NSRect(x: x - 1, y: 4, width: 2, height: bounds.height - 8).fill()
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { updateDrop(sender) }
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { updateDrop(sender) }
+    override func draggingExited(_ sender: NSDraggingInfo?) { clearDrop() }
+
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        proposedDrop(sender) != nil
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        guard let drop = proposedDrop(sender) else {
+            clearDrop()
+            return false
+        }
+        defer { clearDrop() }
+
+        if let raw = sender.draggingPasteboard.string(forType: Self.tabDragType) {
+            guard drop.folder == nil, let sourceIndex = Int(raw) else { return false }
+            let sourceBar = (sender.draggingSource as? FolderTabItem)?.sourceBar
+                ?? sender.draggingSource as? FolderTabBar
+            guard let sourceBar else { return false }
+            onMoveTab?(sourceIndex, sourceBar, self, drop.index)
+            return true
+        }
+
+        guard let folder = drop.folder else { return false }
+        let urls = FileDropTarget.urls(from: sender.draggingPasteboard)
+        guard !urls.isEmpty else { return false }
+        onDropFiles?(urls, drop.index, folder, FileDragPolicy.kind(for: drop.operation))
+        return true
     }
 
     @objc private func selectTab(_ sender: NSButton) {
@@ -161,20 +356,63 @@ final class FolderTabBar: NSView {
     @objc private func newTab() { onNew?() }
 }
 
+/// A tab title that starts a drag instead of running a mouse-tracking loop.
+/// The stock button would swallow mouse-dragged events, leaving no way to pick
+/// a tab up; a click on mouse-up still runs the button's action.
+private final class FolderTabButton: NSButton {
+    var onDrag: ((NSEvent) -> Void)?
+    private var downEvent: NSEvent?
+    private var isDragging = false
+
+    override func mouseDown(with event: NSEvent) {
+        downEvent = event
+        isDragging = false
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let downEvent, !isDragging else { return }
+        let dx = event.locationInWindow.x - downEvent.locationInWindow.x
+        let dy = event.locationInWindow.y - downEvent.locationInWindow.y
+        guard dx * dx + dy * dy >= 9 else { return }
+        isDragging = true
+        onDrag?(event)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        let dragged = isDragging
+        downEvent = nil
+        isDragging = false
+        guard !dragged, bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
+        performClick(nil)
+    }
+}
+
 /// A macOS tab is one surface with an inset leading close control. The close
 /// control appears on hover; it is not another toolbar button beside the tab.
 private final class FolderTabItem: NSView {
-    private let titleButton: NSButton
+    private let titleButton: FolderTabButton
     private let closeButton: NSButton
     private let selected: Bool
     private let source: Bool
+    private let index: Int
+    private let dragEnabled: Bool
+    weak var sourceBar: FolderTabBar?
     private var tracking: NSTrackingArea?
+    var isDropTarget = false {
+        didSet {
+            guard isDropTarget != oldValue else { return }
+            updateColors()
+        }
+    }
 
-    init(titleButton: NSButton, closeButton: NSButton, selected: Bool, source: Bool) {
+    init(titleButton: FolderTabButton, closeButton: NSButton, selected: Bool, source: Bool,
+         index: Int, dragEnabled: Bool) {
         self.titleButton = titleButton
         self.closeButton = closeButton
         self.selected = selected
         self.source = source
+        self.index = index
+        self.dragEnabled = dragEnabled
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         wantsLayer = true
@@ -182,6 +420,7 @@ private final class FolderTabItem: NSView {
         addSubview(titleButton)
         addSubview(closeButton)
         closeButton.alphaValue = 0
+        titleButton.onDrag = { [weak self] event in self?.beginDrag(with: event) }
         NSLayoutConstraint.activate([
             heightAnchor.constraint(equalToConstant: 24),
             widthAnchor.constraint(greaterThanOrEqualToConstant: 110),
@@ -200,6 +439,22 @@ private final class FolderTabItem: NSView {
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
+    private func beginDrag(with event: NSEvent) {
+        guard dragEnabled else { return }
+        let pasteboardItem = NSPasteboardItem()
+        pasteboardItem.setString(String(index), forType: FolderTabBar.tabDragType)
+        let draggingItem = NSDraggingItem(pasteboardWriter: pasteboardItem)
+        if let representation = bitmapImageRepForCachingDisplay(in: bounds) {
+            cacheDisplay(in: bounds, to: representation)
+            let image = NSImage(size: bounds.size)
+            image.addRepresentation(representation)
+            draggingItem.setDraggingFrame(bounds, contents: image)
+        } else {
+            draggingItem.setDraggingFrame(bounds, contents: nil)
+        }
+        beginDraggingSession(with: [draggingItem], event: event, source: self)
+    }
+
     override var intrinsicContentSize: NSSize {
         NSSize(width: min(220, max(110, titleButton.intrinsicContentSize.width + 50)), height: 24)
     }
@@ -211,7 +466,15 @@ private final class FolderTabItem: NSView {
 
     private func updateColors() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = selected ? NSColor.controlColor.cgColor : NSColor.clear.cgColor
+            let background: NSColor
+            if isDropTarget {
+                background = NSColor.controlAccentColor.withAlphaComponent(0.24)
+            } else if selected {
+                background = NSColor.controlColor
+            } else {
+                background = .clear
+            }
+            layer?.backgroundColor = background.cgColor
             titleButton.contentTintColor = selected && source ? .labelColor : .secondaryLabelColor
         }
     }
@@ -236,4 +499,11 @@ private final class FolderTabItem: NSView {
     override func mouseExited(with event: NSEvent) { closeButton.alphaValue = 0 }
 
     override func mouseDown(with event: NSEvent) { titleButton.performClick(nil) }
+}
+
+extension FolderTabItem: NSDraggingSource {
+    func draggingSession(_ session: NSDraggingSession,
+                         sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+        context == .withinApplication ? .move : []
+    }
 }

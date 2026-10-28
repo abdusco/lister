@@ -20,6 +20,17 @@ private final class TestDraggingInfo: NSObject, NSDraggingInfo {
         super.init()
     }
 
+    init(tabIndex: Int, location: NSPoint, window: NSWindow?, source: Any?) {
+        draggingPasteboard = NSPasteboard(name: NSPasteboard.Name("ListerTabDragTest-\(UUID().uuidString)"))
+        draggingPasteboard.clearContents()
+        draggingPasteboard.setString(String(tabIndex), forType: FolderTabBar.tabDragType)
+        draggingLocation = location
+        draggingSourceOperationMask = .move
+        draggingDestinationWindow = window
+        draggingSource = source
+        super.init()
+    }
+
     var draggedImageLocation: NSPoint { draggingLocation }
     var draggedImage: NSImage? { nil }
     var draggingSequenceNumber: Int { 1 }
@@ -242,6 +253,112 @@ extension SelfTest {
         settle()
         check(names(left).contains("one.txt") && !names(folder).contains("one.txt"),
               "drag: a breadcrumb drop moves a file out of a folder")
+
+        // Tabs are drag sources and drop targets too. Add a second left tab so
+        // one can be moved to the other strip without emptying its pane.
+        pane.navigate(to: left)
+        settle(0.4)
+        controller.makeSource(pane)
+        controller.newTabInActivePane()
+        pane.navigate(to: secondFolder)
+        settle(0.5)
+        let destinationBar = rightPane.tabBar
+        let tabPoint = NSPoint(x: destinationBar.bounds.midX, y: destinationBar.bounds.midY)
+        let tabDrag = TestDraggingInfo(
+            tabIndex: 1,
+            location: destinationBar.convert(tabPoint, to: nil),
+            window: controller.window,
+            source: pane.tabBar)
+        check(destinationBar.draggingUpdated(tabDrag) == .move,
+              "drag: a tab shows a move cursor over the other strip")
+        check(destinationBar.performDragOperation(tabDrag),
+              "drag: dropping a tab on the other strip moves it")
+        settle(0.6)
+        check(controller.tabSummary.contains("tabs=1,2")
+              && destinationBar.urlsForTesting.last?.standardizedFileURL == secondFolder.standardizedFileURL,
+              "drag: a moved tab keeps its folder")
+        check(pane.directoryURL.standardizedFileURL == left.standardizedFileURL,
+              "drag: the source pane falls back to its neighbour")
+        check(rightPane.directoryURL.standardizedFileURL == secondFolder.standardizedFileURL
+              && controller.activePaneRef === rightPane,
+              "drag: the moved tab is selected in the destination pane")
+
+        // Dropping files on a tab targets that tab's folder and selects it.
+        let tabDropFile = left.appendingPathComponent("tab-drop.txt")
+        try? Data("tab drop".utf8).write(to: tabDropFile)
+        guard let targetTab = rightPane.tabBar.tabFrameForTesting(0) else {
+            check(false, "drag: the destination tab is addressable"); exit(1)
+        }
+        let beforeDropTab = rightPane.directoryURL.standardizedFileURL
+        let fileDrop = TestDraggingInfo(
+            urls: [tabDropFile],
+            location: rightPane.tabBar.convert(targetTab.center, to: nil),
+            operation: all,
+            window: controller.window,
+            source: pane.detailsView.tableView)
+        check(rightPane.tabBar.draggingUpdated(fileDrop) == .move,
+              "drag: files show a move cursor over a tab")
+        check(rightPane.tabBar.performDragOperation(fileDrop),
+              "drag: a tab accepts files")
+        settle(0.8)
+        check(names(right).contains("tab-drop.txt") && !names(left).contains("tab-drop.txt"),
+              "drag: files dropped on a tab move into its folder")
+        check(rightPane.directoryURL.standardizedFileURL == beforeDropTab,
+              "drag: dropping files leaves the selected tab alone")
+
+        // Hovering a tab with files springs to it after the same pause as a
+        // folder row. Leaving before the pause must cancel it.
+        guard let springTab = rightPane.tabBar.tabFrameForTesting(0) else {
+            check(false, "drag: the tab strip is addressable"); exit(1)
+        }
+        let springFile = left.appendingPathComponent("spring-drop.txt")
+        try? Data("spring".utf8).write(to: springFile)
+        let briefHover = TestDraggingInfo(
+            urls: [springFile],
+            location: rightPane.tabBar.convert(springTab.center, to: nil),
+            operation: all,
+            window: controller.window,
+            source: pane.detailsView.tableView)
+        check(rightPane.tabBar.draggingUpdated(briefHover) == .move,
+              "drag: files can hover a tab")
+        settle(1.0)
+        check(rightPane.directoryURL.standardizedFileURL == beforeDropTab,
+              "drag: a brief tab hover does not switch")
+        rightPane.tabBar.draggingExited(briefHover)
+        settle(FileDragPolicy.springLoadDelay + 0.4)
+        check(rightPane.directoryURL.standardizedFileURL == beforeDropTab,
+              "drag: leaving a tab cancels the spring")
+
+        let springHover = TestDraggingInfo(
+            urls: [springFile],
+            location: rightPane.tabBar.convert(springTab.center, to: nil),
+            operation: all,
+            window: controller.window,
+            source: pane.detailsView.tableView)
+        check(rightPane.tabBar.draggingUpdated(springHover) == .move,
+              "drag: files can wait over a tab")
+        settle(FileDragPolicy.springLoadDelay + 0.4)
+        check(rightPane.directoryURL.standardizedFileURL == right.standardizedFileURL,
+              "drag: hovering over a tab springs to it")
+        rightPane.tabBar.draggingExited(springHover)
+
+        // A tab can also be reordered inside its own strip.
+        guard let firstTab = rightPane.tabBar.tabFrameForTesting(0) else {
+            check(false, "drag: the tab strip is addressable"); exit(1)
+        }
+        let reorder = TestDraggingInfo(
+            tabIndex: 1,
+            location: rightPane.tabBar.convert(NSPoint(x: firstTab.minX + 1, y: firstTab.midY), to: nil),
+            window: controller.window,
+            source: rightPane.tabBar)
+        check(rightPane.tabBar.draggingUpdated(reorder) == .move,
+              "drag: a tab can be repositioned in its own strip")
+        check(rightPane.tabBar.performDragOperation(reorder),
+              "drag: reordering a tab is accepted")
+        settle(0.4)
+        check(rightPane.tabBar.urlsForTesting.map(\.lastPathComponent) == ["Second Folder", "right"]
+              && rightPane.directoryURL.standardizedFileURL == right.standardizedFileURL,
+              "drag: tabs reorder without changing the selected folder")
 
         pane.navigate(to: left)
         pane.setViewMode(.details)

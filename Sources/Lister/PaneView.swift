@@ -3049,10 +3049,10 @@ final class PaneView: NSViewController {
         return target
     }
 
-    func acceptDrop(urls: [URL], destination: URL, kind: FileOperationKind) {
+    func acceptDrop(urls: [URL], destination: URL, kind: FileOperationKind, activating: Bool = true) {
         let operation: NSDragOperation = kind == .alias ? .link : kind == .move ? .move : .copy
         guard FileDragPolicy.accepts(urls, destination: destination, operation: operation) else { return }
-        activate()
+        if activating { activate() }
         runOperation(FileOperationRequest(kind: kind,
                                           sources: urls,
                                           destination: destination,

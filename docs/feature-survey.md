@@ -32,7 +32,7 @@ not started, **n/a** = no Mac equivalent worth building.
 | Dual display, source/destination | done | | [Dual pane](../FEATURES.md#dual-pane) |
 | Single display | done | Horizontal layout and cross-window source/destination | [Dual pane](../FEATURES.md#dual-pane) |
 | Navigation lock | done | | [Navigation lock](../FEATURES.md#navigation-lock) |
-| Folder tabs | done | Tab reordering, linked tabs, tab groups (`tabs__*`); option to close locked tabs individually, bulk locking, auto home reset on switching, `Go TABLOCK` arguments | [Folder tabs](../FEATURES.md#folder-tabs), [Locked tabs](../FEATURES.md#locked-tabs) |
+| Folder tabs | done | Linked tabs, tab groups (`tabs__*`); option to close locked tabs individually, bulk locking, auto home reset on switching, `Go TABLOCK` arguments | [Folder tabs](../FEATURES.md#folder-tabs), [Locked tabs](../FEATURES.md#locked-tabs) |
 | Folder tree | done | One sidebar rather than Opus's per-pane tree | [Sidebar](../FEATURES.md#sidebar) |
 | Status bar and its code language | done | | [Status bar](../FEATURES.md#status-bar) |
 | Location bar / breadcrumbs | done | | [Location bar and history](../FEATURES.md#location-bar-and-history) |
@@ -90,7 +90,7 @@ compare-with-other-pane commands are menu-only; Opus's equivalents are
 | Feature | Status | Missing / notes | Guide |
 | ------- | ------ | --------------- | ----- |
 | Copy, move, delete, new folder | done | | [Copy, move, delete, new folder](../FEATURES.md#copy-move-delete-new-folder) |
-| Drag and drop | done | Tab spring-loading; customisable file-type drop menus | [Drag and drop](../FEATURES.md#drag-and-drop) |
+| Drag and drop | done | Customisable file-type drop menus | [Drag and drop](../FEATURES.md#drag-and-drop) |
 | Copy queues, ghost files, jobs bar | done | Serial queue, jobs bar with byte progress and pause/resume, ghost items in the destination | [Copy progress](../FEATURES.md#copy-progress-pause-and-ghost-files) |
 | Confirm replace dialog | part | `the_confirm_file_replace_dialog` options; per-item dialog with side-by-side comparison, Replace, Keep Both (Rename New), Rename Old, Keep Newer, Skip, typed name and apply-to-all, large previews with Quick Look. Missing: Skip Identical, rename presets | [Name conflicts](../FEATURES.md#name-conflicts) |
 | Synchronize / copy updated files | done | No "copy updated files" option | [Synchronize](../FEATURES.md#synchronize) |
@@ -161,8 +161,7 @@ Recent, Show, Split, Toolbar.
 
 1. Advanced Find: filter-clause expressions.
 2. The rest of `Select` (`NEXT` variants, `DUPES`, `PATH`).
-3. Paired folders, recent/history lists, tab reordering, linked tabs and tab
-   groups.
+3. Paired folders, recent/history lists, linked tabs and tab groups.
 4. User-editable toolbars, user-defined commands and file types.
 5. Metadata editing, advanced selection and filtered operations.
 6. Remote folders beyond SFTP/FTP/SMB/WebDAV (cloud storage), and a saved

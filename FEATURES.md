@@ -29,6 +29,12 @@ the previous.
 closing it had switched to a single pane, the second pane comes back too.
 Right-click a tab for **New Tab**, **Duplicate Tab**, **Close Tab** and
 **Lock Tab**. Closing a pane's last tab switches to a single pane.
+Drag a tab sideways to reorder it, or onto the other pane's tab strip to move it
+there. Dropping files on a tab copies or moves them into that tab's folder
+without changing the tab you are viewing. Hold the pointer over another tab
+while dragging for two seconds and it springs to that tab, like a folder row;
+move away before then and the tab you were on stays put. A pane always keeps at
+least one tab, so its last tab stays put.
 
 ### Locked tabs
 Lock a tab to keep it on a folder. Right-click it and choose a lock mode, or
@@ -319,12 +325,14 @@ Where you can drop:
 
 - a folder row or icon drops into that folder; empty space drops into the
   folder the pane is showing;
+- a folder tab drops into that tab's folder without switching to it;
 - a breadcrumb in the location bar drops into that folder, which is the
   quickest way to move something up a level;
 - in Columns view, any folder in any column.
 
-Hold the pointer over a folder for two seconds and it springs open, so you can
-drill down without letting go. Lister won't let you drop a folder into itself,
+Hold the pointer over a folder or another folder tab for two seconds and it
+springs open, so you can drill down without letting go. Lister won't let you
+drop a folder into itself,
 a file onto another file, or into a folder you can't write to. Dropping on the
 same folder with Option makes a copy with a new name. If a name is already
 taken, the [name conflict dialog](#name-conflicts) asks what to do. Every drop
