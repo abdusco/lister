@@ -52,6 +52,18 @@ lister.isDual: boolean              // assignable
 lister.showsTree: boolean           // assignable: the folder tree
 lister.showsHidden: boolean         // assignable: hidden files, all panes
 
+lister.text.encodeUtf8(text): Uint8Array        // the string as UTF-8 bytes
+lister.text.decodeUtf8(bytes): string           // invalid UTF-8 becomes U+FFFD
+lister.path.join(...parts): string              // lexical POSIX paths; no disk access
+lister.path.normalize(path): string             // resolves ".", ".." and repeated slashes
+lister.path.dirname(path): string
+lister.path.basename(path, suffix?): string     // suffix such as ".txt" is removed
+lister.path.extension(path): string             // without the dot; "" for dotfiles
+lister.path.isAbsolute(path): boolean
+lister.path.resolve(path, base?): string        // ~ and relative paths; base defaults to the active pane
+lister.path.relative(from, to): string          // "to" when the roots differ
+lister.path.isInside(parent, child, { includeSelf? }): boolean
+
 Pane.side: "left" | "right"
 Pane.path: string
 Pane.isActive: boolean
@@ -100,7 +112,8 @@ lister.fs.writeJSON(path, value, { overwrite?, indent = 2 }): string
 lister.fs.readBytes(path, { offset?, length? }): Uint8Array
 lister.fs.writeBytes(path, bytes, { overwrite?, append? }): string   // typed array or ArrayBuffer
 // Background, promise-returning:
-lister.fs.hash(path, "sha256" | "sha1" | "md5" | "sha384" | "sha512"): Promise<string>   // hex
+lister.fs.hash(value, "sha256" | "sha1" | "md5" | "sha384" | "sha512"): Promise<string>   // hex;
+                                    // value is a path, a typed array or an ArrayBuffer
 lister.fs.walk(path = ".", { filter?, maxDepth?, hidden?, limit = 100000 })
   : Promise<(FileItem & { relativePath, depth })[]>   // depth first, name order; links and
                                                       // packages not entered; rejects past limit
@@ -163,6 +176,13 @@ lister.off(event, listener)
 // "focusChange"     { focused }       Lister gained or lost focus (app active with a Lister window key)
 // "appStart"        {}                once, after scripts load at startup
 ```
+
+`atob` and `btoa` are globals with the Web API's semantics: a binary string,
+one character per byte, not text. `btoa` throws for characters outside Latin-1,
+so encode text as UTF-8 bytes first when it is not ASCII or Latin-1; `atob`
+ignores ASCII whitespace, accepts missing padding, and throws for invalid input.
+Use `lister.text.encodeUtf8` and `decodeUtf8` for that conversion; there is no
+browser `TextEncoder`/`TextDecoder`.
 
 Events are delivered on the main thread for panes in the window the engine
 follows. An event a listener causes itself (selecting files from a

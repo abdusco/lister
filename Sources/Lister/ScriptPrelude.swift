@@ -12,6 +12,70 @@ enum ScriptPrelude {
   const pathOf = target => target && typeof target === "object" ? String(target.path) : String(target);
   const item = info => Object.freeze(info);
 
+  // Lexical POSIX path helpers. They never touch the disk; `resolve` is the
+  // exception and uses Lister's own ~ and relative-path rules.
+  function normalizePath(value) {
+    const text = String(value ?? "");
+    if (text === "") return ".";
+    const absolute = text.startsWith("/");
+    const home = !absolute && (text === "~" || text.startsWith("~/"));
+    const out = [];
+    for (const part of text.split("/")) {
+      if (part === "" || part === ".") continue;
+      if (part === "..") {
+        if (out.length > 0 && out[out.length - 1] !== "..") out.pop();
+        else if (!absolute && !home) out.push("..");
+      } else out.push(part);
+    }
+    const joined = out.join("/");
+    if (home) return joined ? `~/${joined}` : "~";
+    return absolute ? `/${joined}` : joined || ".";
+  }
+  function joinPath(...parts) {
+    const text = parts.filter(part => part != null && String(part) !== "").map(String).join("/");
+    return normalizePath(text || ".");
+  }
+  function dirnamePath(value) {
+    const raw = String(value ?? "");
+    const text = raw.replace(/\/+$/, "");
+    if (text === "") return raw.startsWith("/") ? "/" : ".";
+    const at = text.lastIndexOf("/");
+    return at < 0 ? "." : at === 0 ? "/" : text.slice(0, at);
+  }
+  function basenamePath(value, suffix) {
+    const text = String(value ?? "").replace(/\/+$/, "");
+    if (text === "") return "";
+    const name = text.slice(text.lastIndexOf("/") + 1);
+    if (suffix == null || suffix === "") return name;
+    const tail = String(suffix);
+    return name.length > tail.length && name.endsWith(tail) ? name.slice(0, -tail.length) : name;
+  }
+  function extensionPath(value) {
+    const name = basenamePath(value);
+    const at = name.lastIndexOf(".");
+    return at > 0 && at < name.length - 1 ? name.slice(at + 1) : "";
+  }
+  function relativePath(from, to) {
+    const aText = normalizePath(from);
+    const bText = normalizePath(to);
+    const root = text => text.startsWith("/") ? "/" : text === "~" || text.startsWith("~/") ? "~" : "";
+    if (root(aText) !== root(bText)) return bText;
+    const parts = text => text.split("/").filter(part => part !== "" && part !== "." && part !== "~");
+    const a = parts(aText), b = parts(bText);
+    let i = 0;
+    while (i < a.length && i < b.length && a[i] === b[i]) i++;
+    return [...Array(a.length - i).fill(".."), ...b.slice(i)].join("/") || ".";
+  }
+  function isInsidePath(parent, child, options = {}) {
+    let a = normalizePath(parent).replace(/\/+$/, "");
+    const b = normalizePath(child).replace(/\/+$/, "");
+    if (a === "") a = "/";
+    if (a === b) return options.includeSelf === true;
+    if (a === "/") return b.startsWith("/");
+    if (a === ".") return b !== ".." && !b.startsWith("../") && !b.startsWith("/");
+    return b.startsWith(`${a}/`);
+  }
+
   class Pane {
     constructor(index) { this.index = index; Object.freeze(this); }
     get side() { return this.index === 0 ? "left" : "right"; }
@@ -169,6 +233,31 @@ enum ScriptPrelude {
     get showsHidden() { return native.windowState("hidden", null); },
     set showsHidden(on) { native.windowState("hidden", !!on); },
 
+    // UTF-8 between strings and bytes; invalid bytes decode to U+FFFD.
+    text: Object.freeze({
+      encodeUtf8: value => native.encodeUtf8(String(value)),
+      decodeUtf8: bytes => {
+        if (!ArrayBuffer.isView(bytes) && !(bytes instanceof ArrayBuffer)) {
+          throw new TypeError("decodeUtf8 takes a Uint8Array or an ArrayBuffer");
+        }
+        return native.utf8(bytes);
+      },
+    }),
+
+    // Paths as text: no folder is read and symbolic links are not followed.
+    // resolve is the exception: it expands ~ and uses the active pane's folder.
+    path: Object.freeze({
+      join: (...parts) => joinPath(...parts),
+      normalize: value => normalizePath(value),
+      dirname: value => dirnamePath(value),
+      basename: (value, suffix) => basenamePath(value, suffix),
+      extension: value => extensionPath(value),
+      isAbsolute: value => String(value ?? "").startsWith("/"),
+      resolve: (value, base) => native.resolvePath(String(value), base == null ? null : String(base)),
+      relative: (from, to) => relativePath(from, to),
+      isInside: (parent, child, options) => isInsidePath(parent, child, options),
+    }),
+
     fs: Object.freeze({
       copy: (files, to, options) => operate("copy", files, to, options),
       move: (files, to, options) => operate("move", files, to, options),
@@ -203,8 +292,9 @@ enum ScriptPrelude {
       writeBytes: (path, bytes, options = {}) =>
         native.writeBytes(String(path), bytes, !!options.overwrite, !!options.append),
       // Runs in the background: "sha256" (default), "sha1", "md5", "sha384", "sha512".
-      hash: (path, algorithm = "sha256") =>
-        native.hash(String(path), String(algorithm)).then(null, message => { throw new Error(message); }),
+      // `value` is a path, or bytes as a typed array or ArrayBuffer.
+      hash: (value, algorithm = "sha256") =>
+        native.hash(value, String(algorithm)).then(null, message => { throw new Error(message); }),
       // Runs in the background; `filter` is applied to the results.
       walk: (path = ".", options = {}) => {
         const { filter, maxDepth, hidden, limit } = options;
@@ -365,9 +455,66 @@ enum ScriptPrelude {
     toJSON() {
       return { version: 1, isDual: native.isDual(), activePane: panes[native.activeIndex()],
                otherPane: panes[1 - native.activeIndex()],
-               api: ["panes", "activePane", "otherPane", "fs", "ui", "commands", "columns", "opus", "wait", "http", "exec", "execSync", "env", "log", "toast", "on", "off"] };
+               api: ["panes", "activePane", "otherPane", "fs", "ui", "text", "path", "commands", "columns", "opus", "wait", "http", "exec", "execSync", "env", "log", "toast", "on", "off"] };
     },
   });
+
+  // atob/btoa: JavaScriptCore's context does not provide these, and scripts
+  // need them often enough (data: URLs, API payloads) to have the Web API's
+  // names. They work on binary strings, one character per byte, as in browsers.
+  const base64Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  const base64Values = new Int16Array(128).fill(-1);
+  for (let i = 0; i < base64Alphabet.length; i++) base64Values[base64Alphabet.charCodeAt(i)] = i;
+  const invalidBase64 = message => {
+    const error = new Error(message);
+    error.name = "InvalidCharacterError";
+    return error;
+  };
+  function btoa(value) {
+    if (arguments.length === 0) throw new TypeError("btoa needs a string");
+    const text = String(value);
+    let out = "";
+    for (let i = 0; i < text.length; i += 3) {
+      const a = text.charCodeAt(i);
+      const b = i + 1 < text.length ? text.charCodeAt(i + 1) : 0;
+      const c = i + 2 < text.length ? text.charCodeAt(i + 2) : 0;
+      if (a > 0xff || b > 0xff || c > 0xff) {
+        throw invalidBase64("btoa: the string contains a character outside Latin-1; convert it to UTF-8 bytes first");
+      }
+      const n = (a << 16) | (b << 8) | c;
+      out += base64Alphabet[(n >> 18) & 63] + base64Alphabet[(n >> 12) & 63] +
+             (i + 1 < text.length ? base64Alphabet[(n >> 6) & 63] : "=") +
+             (i + 2 < text.length ? base64Alphabet[n & 63] : "=");
+    }
+    return out;
+  }
+  function atob(value) {
+    if (arguments.length === 0) throw new TypeError("atob needs a string");
+    let text = String(value).replace(/[\t\n\f\r ]/g, "");
+    if (text.length % 4 === 1) throw invalidBase64("atob: the string is not valid Base64");
+    while (text.length % 4 !== 0) text += "=";
+    let out = "";
+    for (let i = 0; i < text.length; i += 4) {
+      const a = text.charCodeAt(i), b = text.charCodeAt(i + 1);
+      const c = text.charCodeAt(i + 2), d = text.charCodeAt(i + 3);
+      const av = a < 128 ? base64Values[a] : -1;
+      const bv = b < 128 ? base64Values[b] : -1;
+      const cv = c === 61 ? 0 : c < 128 ? base64Values[c] : -1;
+      const dv = d === 61 ? 0 : d < 128 ? base64Values[d] : -1;
+      if (av < 0 || bv < 0 || cv < 0 || dv < 0 || (c === 61 && d !== 61)) {
+        throw invalidBase64("atob: the string is not valid Base64");
+      }
+      const padding = c === 61 ? 2 : d === 61 ? 1 : 0;
+      if (padding && i + 4 !== text.length) throw invalidBase64("atob: padding may only end the string");
+      const n = (av << 18) | (bv << 12) | (cv << 6) | dv;
+      out += String.fromCharCode((n >> 16) & 0xff);
+      if (padding < 2) out += String.fromCharCode((n >> 8) & 0xff);
+      if (padding < 1) out += String.fromCharCode(n & 0xff);
+    }
+    return out;
+  }
+  Object.defineProperty(globalThis, "atob", { value: atob, writable: true, configurable: true });
+  Object.defineProperty(globalThis, "btoa", { value: btoa, writable: true, configurable: true });
 
   Object.defineProperty(globalThis, "lister", { value: lister, enumerable: true });
   globalThis.console = Object.freeze({ log, info: log, warn: log, error: log });

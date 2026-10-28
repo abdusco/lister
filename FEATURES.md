@@ -578,10 +578,16 @@ lister.opus("Set VIEW=Thumbnails")
   `readJSON` and `writeJSON` do the same for JSON, and `readBytes` and
   `writeBytes` work with raw bytes (a `Uint8Array`), for example to read just a
   file's first few bytes with `{ length: 16 }`.
-- `await lister.fs.hash(path)` gives a file's SHA-256 (or `"md5"`, `"sha1"`,
-  `"sha384"`, `"sha512"`), and `await lister.fs.walk(folder, { maxDepth,
+- `await lister.fs.hash(fileOrBytes)` gives a file's SHA-256 (or `"md5"`,
+  `"sha1"`, `"sha384"`, `"sha512"`); pass a path or bytes you already have as a
+  `Uint8Array` or `ArrayBuffer`. `await lister.fs.walk(folder, { maxDepth,
   filter })` lists everything inside a folder and its subfolders. Both work in
   the background, so Lister stays responsive on big files and folders.
+  `btoa` and `atob` convert binary strings to and from Base64, as in a browser.
+- `lister.text.encodeUtf8` and `decodeUtf8` convert between strings and UTF-8
+  bytes. `lister.path.join`, `dirname`, `basename`, `extension`, `normalize`,
+  `resolve`, `relative` and `isInside` work on path text without reading the
+  folder first.
 - `await lister.http(url, options)` fetches a web page or calls a web API, like
   `fetch` in a browser: `response.text()`, `response.json()`, `response.status`.
   Both HTTP and HTTPS work; prefer HTTPS when the server supports it.

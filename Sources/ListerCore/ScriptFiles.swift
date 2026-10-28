@@ -29,6 +29,18 @@ public enum ScriptFiles {
         }
     }
 
+    /// Bytes in memory, as lower-case hex.
+    public static func hash(_ data: Data, algorithm: String) throws -> String {
+        switch algorithm.lowercased().replacingOccurrences(of: "-", with: "") {
+        case "sha256": return digest(data, SHA256())
+        case "sha1": return digest(data, Insecure.SHA1())
+        case "md5": return digest(data, Insecure.MD5())
+        case "sha384": return digest(data, SHA384())
+        case "sha512": return digest(data, SHA512())
+        default: throw Failure.unknownAlgorithm(algorithm)
+        }
+    }
+
     private static func digest<H: HashFunction>(_ url: URL, _ hasher: H) throws -> String {
         var hasher = hasher
         let handle = try FileHandle(forReadingFrom: url)
@@ -36,6 +48,12 @@ public enum ScriptFiles {
         while let chunk = try handle.read(upToCount: 1 << 20), !chunk.isEmpty {
             hasher.update(data: chunk)
         }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func digest<H: HashFunction>(_ data: Data, _ hasher: H) -> String {
+        var hasher = hasher
+        hasher.update(data: data)
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 

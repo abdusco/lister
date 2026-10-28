@@ -776,21 +776,50 @@ final class ScriptEngine {
             self?.data(of: bytes).map { String(decoding: $0, as: UTF8.self) } ?? ""
         } as @convention(block) (JSValue) -> String)
 
-        define("hash", { [weak self] (path: String, algorithm: String) -> JSValue? in
+        define("encodeUtf8", { [weak self] (text: String) -> JSValue? in
+            self?.makeBytes(Data(text.utf8))
+        } as @convention(block) (String) -> JSValue?)
+
+        define("resolvePath", { [weak self] (path: String, base: JSValue?) -> String in
+            guard let self else { return path }
+            let relativeTo = base?.optionalString.map { Self.resolve($0, relativeTo: self.localBase) } ?? self.localBase
+            return Self.resolve(path, relativeTo: relativeTo).path
+        } as @convention(block) (String, JSValue?) -> String)
+
+        define("hash", { [weak self] (source: JSValue, algorithm: String) -> JSValue? in
             guard let self else { return nil }
-            let url = Self.resolve(path, relativeTo: self.localBase)
-            return self.promise { resolve, reject in
-                DispatchQueue.global(qos: .userInitiated).async {
-                    let result = Result { try ScriptFiles.hash(url, algorithm: algorithm) }
-                    DispatchQueue.main.async {
-                        switch result {
-                        case .success(let digest): resolve(digest)
-                        case .failure(let error): reject("hash \(url.path): \(Self.reason(error))")
+            // A path reads the file in chunks; an ArrayBuffer or typed array
+            // hashes bytes the script already holds.
+            if source.isString {
+                let url = Self.resolve(source.toString(), relativeTo: self.localBase)
+                return self.promise { resolve, reject in
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        let result = Result { try ScriptFiles.hash(url, algorithm: algorithm) }
+                        DispatchQueue.main.async {
+                            switch result {
+                            case .success(let digest): resolve(digest)
+                            case .failure(let error): reject("hash \(url.path): \(Self.reason(error))")
+                            }
                         }
                     }
                 }
             }
-        } as @convention(block) (String, String) -> JSValue?)
+            guard let data = self.data(of: source) else {
+                self.throwError("hash needs a path, a Uint8Array or an ArrayBuffer")
+                return nil
+            }
+            return self.promise { resolve, reject in
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let result = Result { try ScriptFiles.hash(data, algorithm: algorithm) }
+                    DispatchQueue.main.async {
+                        switch result {
+                        case .success(let digest): resolve(digest)
+                        case .failure(let error): reject("hash: \(Self.reason(error))")
+                        }
+                    }
+                }
+            }
+        } as @convention(block) (JSValue, String) -> JSValue?)
 
         define("walk", { [weak self] (path: String, options: [String: Any]) -> JSValue? in
             guard let self else { return nil }

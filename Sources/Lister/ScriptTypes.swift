@@ -35,6 +35,13 @@ enum ScriptTypes {
       with `lister.exec([program, ...args])` (async) or `lister.execSync`
       (blocks Lister; short commands only). There is no shell: pass arguments
       as an array, or run `["/bin/sh", "-c", "…"]` explicitly.
+    - `btoa` and `atob` work on binary strings, one character per byte, as in
+      browsers; convert text to UTF-8 bytes before `btoa` when it is not plain
+      ASCII or Latin-1.
+    - `lister.text.encodeUtf8` and `decodeUtf8` convert between strings and
+      UTF-8 bytes. `lister.path` has `join`, `normalize`, `dirname`,
+      `basename`, `extension`, `isAbsolute`, `resolve`, `relative` and
+      `isInside` for path text.
     - Each file runs as the body of an async function: top-level `await` works,
       and each file has its own global scope.
     - Everything runs on Lister's main thread. A script that keeps it busy for
@@ -281,8 +288,9 @@ declare namespace Lister {
     readBytes(path: string, options?: { offset?: number; length?: number }): Uint8Array;
     /** Same overwrite rule as writeText. */
     writeBytes(path: string, bytes: ArrayBufferView | ArrayBuffer, options?: { overwrite?: boolean; append?: boolean }): string;
-    /** Lower-case hex digest, computed in the background. */
-    hash(path: string, algorithm?: "sha256" | "sha1" | "md5" | "sha384" | "sha512"): Promise<string>;
+    /** Lower-case hex digest, computed in the background, of a file's contents
+     *  or of bytes already in memory. */
+    hash(value: string | ArrayBufferView | ArrayBuffer, algorithm?: "sha256" | "sha1" | "md5" | "sha384" | "sha512"): Promise<string>;
     /** Everything below a folder, depth first, read in the background.
      *  Links are listed but not followed, and packages are not entered.
      *  Rejects when there are more than `limit` items (default 100000). */
@@ -483,6 +491,35 @@ declare namespace Lister {
     readonly ok: boolean;
   }
 
+  interface TextHelpers {
+    /** The string as UTF-8 bytes. */
+    encodeUtf8(text: string): Uint8Array;
+    /** UTF-8 bytes as a string; invalid sequences become U+FFFD. */
+    decodeUtf8(bytes: ArrayBufferView | ArrayBuffer): string;
+  }
+
+  /** Lexical POSIX path helpers; no folder is read and links are not followed. */
+  interface PathHelpers {
+    /** Joins parts with "/" and resolves ".", ".." and repeated slashes. */
+    join(...parts: string[]): string;
+    normalize(path: string): string;
+    /** The parent, or "." for a bare name; "/" stays "/". */
+    dirname(path: string): string;
+    /** The last component, with an optional suffix such as ".txt" removed. */
+    basename(path: string, suffix?: string): string;
+    /** Without the dot; "" for none and for dotfiles such as ".gitignore". */
+    extension(path: string): string;
+    isAbsolute(path: string): boolean;
+    /** Expands ~ and makes `path` absolute; relative paths use `base`, or the
+     *  active pane's folder when it is omitted. */
+    resolve(path: string, base?: string): string;
+    /** The path from `from` to `to`; `to` when they have different roots. */
+    relative(from: string, to: string): string;
+    /** Whether `child` is below `parent` after normalization. Symlinks are not
+     *  followed, so a link that points outside still counts as inside. */
+    isInside(parent: string, child: string, options?: { includeSelf?: boolean }): boolean;
+  }
+
   interface Api {
     readonly version: 1;
     readonly panes: readonly [Pane, Pane];
@@ -493,6 +530,8 @@ declare namespace Lister {
     showsHidden: boolean;
     readonly fs: Fs;
     readonly ui: Ui;
+    readonly text: TextHelpers;
+    readonly path: PathHelpers;
     readonly commands: { register(command: Command): void };
     readonly columns: { add(column: Column): void };
     /** Runs Opus commands; returns the report summary. */
@@ -522,6 +561,16 @@ declare namespace Lister {
 }
 
 declare const lister: Lister.Api;
+
+/** Encodes a binary string (one character per byte, 0–255) as Base64.
+ *  Throws an InvalidCharacterError for characters outside Latin-1; encode
+ *  text as UTF-8 bytes first when it has other characters. */
+declare function btoa(value: string): string;
+
+/** Decodes Base64 to a binary string (one character per byte, 0–255).
+ *  ASCII whitespace is ignored and padding is optional. Throws an
+ *  InvalidCharacterError for invalid input. */
+declare function atob(value: string): string;
 
 declare const console: {
   log(...values: unknown[]): void;

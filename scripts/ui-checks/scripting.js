@@ -9,11 +9,55 @@ const check = (condition, message) => {
 const fixture = lister.env.LISTER_FIXTURE;
 check(typeof fixture === "string" && fixture.length > 0, "the fixture path is in lister.env");
 
+check(btoa("hello") === "aGVsbG8=" && atob("aGVsbG8=") === "hello", "btoa and atob round-trip");
+let latin1 = "";
+for (let i = 0; i < 256; i++) latin1 += String.fromCharCode(i);
+check(atob(btoa(latin1)) === latin1, "btoa and atob handle every byte");
+check(atob(" aGVs\nbG8 ") === "hello" && atob("aGVsbG8") === "hello", "atob ignores whitespace and missing padding");
+let badBase64 = false;
+try { atob("a$bc"); } catch (e) { badBase64 = e.name === "InvalidCharacterError"; }
+check(badBase64, "atob rejects invalid characters");
+let wideBase64 = false;
+try { btoa("€"); } catch (e) { wideBase64 = e.name === "InvalidCharacterError"; }
+check(wideBase64, "btoa rejects characters outside Latin-1");
+
+const utf8 = lister.text.encodeUtf8("héllo");
+check(utf8 instanceof Uint8Array && Array.from(utf8).join() === "104,195,169,108,108,111",
+      "text.encodeUtf8 gives UTF-8 bytes");
+check(lister.text.decodeUtf8(utf8) === "héllo", "text.decodeUtf8 decodes UTF-8");
+check(lister.text.decodeUtf8(new Uint8Array([0xff])) === "\uFFFD", "text.decodeUtf8 replaces invalid bytes");
+check(btoa(String.fromCharCode(...utf8)) === "aMOpbGxv", "text.encodeUtf8 bytes can feed btoa");
+let badUtf8 = false;
+try {
+  // @ts-expect-error: a string is not a byte array on purpose
+  lister.text.decodeUtf8("nope");
+} catch (e) { badUtf8 = e instanceof TypeError; }
+check(badUtf8, "text.decodeUtf8 needs bytes");
+
 const pane = lister.activePane;
 check(pane.isActive && lister.otherPane !== pane, "there is an active and an other pane");
 
 await pane.go(fixture);
 check(pane.path === fixture, "go() resolves once the folder is shown");
+check(lister.path.join("Alpha", "fs", "note.txt") === "Alpha/fs/note.txt", "path.join joins parts");
+check(lister.path.join("Alpha", "..", "Beta/./x") === "Beta/x", "path.join normalizes");
+check(lister.path.normalize("a//b/../c") === "a/c", "path.normalize");
+check(lister.path.dirname("/a/b.txt") === "/a" && lister.path.dirname("a") === "." &&
+      lister.path.dirname("/") === "/", "path.dirname");
+check(lister.path.basename("/a/b.txt") === "b.txt" && lister.path.basename("/a/b.txt", ".txt") === "b",
+      "path.basename");
+check(lister.path.extension("/a/b.TXT") === "TXT" && lister.path.extension(".bashrc") === "" &&
+      lister.path.extension("a.") === "", "path.extension");
+check(lister.path.isAbsolute("/a") && !lister.path.isAbsolute("a"), "path.isAbsolute");
+check(lister.path.resolve("Alpha") === `${fixture}/Alpha`, "path.resolve uses the active pane's folder");
+check(lister.path.resolve("../one.txt", `${fixture}/Alpha`) === `${fixture}/one.txt`,
+      "path.resolve uses an explicit base");
+check(lister.path.relative("/a/b", "/a/c/d") === "../c/d" && lister.path.relative("Alpha", "Alpha/Beta") === "Beta",
+      "path.relative");
+check(lister.path.isInside("/a", "/a/b") && !lister.path.isInside("/a", "/ab") &&
+      !lister.path.isInside("/a", "/a") && lister.path.isInside(".", "a"), "path.isInside");
+check(lister.path.isInside("/a", "/a", { includeSelf: true }) && !lister.path.isInside("/a", "b"),
+      "path.isInside can include itself and needs matching roots");
 const names = pane.items.map(f => f.name).sort();
 check(JSON.stringify(names) === JSON.stringify(["Alpha", "Beta", "one.txt", "two.txt"]), "items lists the folder");
 check(pane.items.find(f => f.name === "Alpha").isDir === true, "items know folders");
@@ -196,6 +240,17 @@ check(lister.fs.readJSON("Alpha/fs/data.json").list[1] === "two", "fs.writeJSON 
 lister.fs.writeText("Alpha/fs/hello.txt", "hello");
 check(await lister.fs.hash("Alpha/fs/hello.txt") === "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824", "fs.hash gives SHA-256");
 check(await lister.fs.hash("Alpha/fs/hello.txt", "md5") === "5d41402abc4b2a76b9719d911017c592", "fs.hash gives MD5");
+const helloBytes = new Uint8Array([0, 104, 101, 108, 108, 111]).subarray(1);
+check(await lister.fs.hash(helloBytes) === "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+      "fs.hash hashes bytes in memory");
+check(await lister.fs.hash(helloBytes.buffer.slice(1)) === "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+      "fs.hash hashes an ArrayBuffer");
+let badHashValue = false;
+try {
+  // @ts-expect-error: a number is neither a path nor bytes on purpose
+  await lister.fs.hash(42);
+} catch (e) { badHashValue = /path, a Uint8Array/.test(e.message); }
+check(badHashValue, "fs.hash rejects other values");
 const walked = await lister.fs.walk("Alpha");
 check(walked.some(f => f.relativePath === "fs/deep" && f.depth === 2) && walked.some(f => f.relativePath === "fs/hello.txt"),
       "fs.walk lists a tree with relative paths");
