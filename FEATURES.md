@@ -584,6 +584,7 @@ lister.opus("Set VIEW=Thumbnails")
   the background, so Lister stays responsive on big files and folders.
 - `await lister.http(url, options)` fetches a web page or calls a web API, like
   `fetch` in a browser: `response.text()`, `response.json()`, `response.status`.
+  Both HTTP and HTTPS work; prefer HTTPS when the server supports it.
   Pass `{ json: data }` to send JSON. You can turn this off with **Allow scripts
   to use the network** in Settings → Scripts.
 - `lister.ui.alert`, `confirm`, `prompt` and `lister.ui.clipboard` talk to you.

@@ -136,7 +136,9 @@ lister.wait(ms): Promise<void>
 lister.http(url, { method?, headers?, body?, json?, timeout = 30000, check? }): Promise<response>
 // response: { status, ok, url, headers (lower-case names), text(), json(), bytes() }
 // http and https only, through URLSession; Settings → Scripts can turn it off
-// (scriptsAllowNetwork). Network errors reject; with `check`, so do non-2xx answers.
+// (scriptsAllowNetwork). Cleartext http is allowed (ATS is off for Lister), so
+// prefer https when the server supports it. Network errors reject; with
+// `check`, so do non-2xx answers.
 lister.exec([program, ...args], { cwd, env, input, timeout, check }): Promise<result>
 lister.execSync([program, ...args], options): result   // blocks; timeout 10 s default, 60 s max
 // result: { args, code, signal, stdout, stderr, timedOut, ok }

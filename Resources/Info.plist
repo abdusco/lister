@@ -38,6 +38,13 @@
 	<string>Lister — a Directory Opus inspired file manager for macOS.</string>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Lister asks Finder to reveal files when you choose Reveal in Finder while Lister is your file viewer.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<!-- Scripts are explicitly allowed before they run and already have
+		     file and process access; lister.http promises plain HTTP too. -->
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
+	</dict>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
