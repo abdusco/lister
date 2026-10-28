@@ -29,3 +29,6 @@ analysis/dopus-res/*
 
 # Screenshots taken while checking the UI
 .shots/
+
+# Promo screenshots; regenerate with scripts/promo-shots.sh
+artwork/

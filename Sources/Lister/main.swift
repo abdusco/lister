@@ -16,6 +16,9 @@ let delegate = AppDelegate()
 app.delegate = delegate
 
 // A self-test run never activates, so it cannot take focus from whatever the
-// person is doing. A normal launch behaves like any other app.
-app.setActivationPolicy(SelfTest.options(from: CommandLine.arguments) == nil ? .regular : .prohibited)
+// person is doing. A normal launch behaves like any other app. A screenshot run
+// is the exception: its window has to be the active one for the picture to show
+// the active look, and an app that launched as an accessory cannot claim it.
+let selftest = SelfTest.options(from: CommandLine.arguments)
+app.setActivationPolicy(selftest == nil || selftest?.screenCapture == true ? .regular : .prohibited)
 app.run()

@@ -120,6 +120,25 @@ enum SelfTest {
         /// Render the window frame — title bar and toolbar included — rather than
         /// just the content view.
         var captureFrame = false
+        /// Read the window back from the window server instead of drawing its
+        /// views. Promo shots need this: the toolbar's glass background, the
+        /// window's rounded corners and its shadow are composited, not drawn.
+        /// The window has to be on screen for it, so it is placed there and made
+        /// the key window rather than kept off-screen.
+        var screenCapture = false
+        /// Leave the shadow out of a screen capture, so the picture is exactly
+        /// the window: 1440x900 points is 2880x1800 pixels on a Retina display,
+        /// which is the size the App Store asks for.
+        var captureShadow = true
+        /// Force the light or dark look rather than following the system.
+        var appearance: String?
+        /// Content size in points, for shots that have to come out at an exact
+        /// size (`1440x900` gives 2880x1800 pixels on a Retina display).
+        var windowSize: String?
+        /// Sidebar width in points. The 120 it starts at truncates every name.
+        var sidebarWidth: Double?
+        /// Thumbnail size in points, for a Thumbnails shot that fills its pane.
+        var thumbnailSize: Int?
         /// Seconds to let the initial listing load before starting, and to let
         /// a capture settle afterwards.
         var settle: Double = 1.0
@@ -136,7 +155,8 @@ enum SelfTest {
         while index < arguments.count {
             let argument = arguments[index]
             switch argument {
-            case "--function", "--script", "--js", "--capture", "--settle", "--click", "--find-bar":
+            case "--function", "--script", "--js", "--capture", "--settle", "--click", "--find-bar",
+                 "--appearance", "--window-size", "--sidebar-width", "--thumbnail-size":
                 guard index + 1 < arguments.count else { break }
                 let value = arguments[index + 1]
                 index += 1
@@ -159,6 +179,14 @@ enum SelfTest {
                 case "--capture":
                     options.capture = value
                     requested = true
+                case "--appearance":
+                    options.appearance = value.lowercased()
+                case "--window-size":
+                    options.windowSize = value
+                case "--sidebar-width":
+                    options.sidebarWidth = Double(value)
+                case "--thumbnail-size":
+                    options.thumbnailSize = Int(value)
                 default:
                     options.settle = Double(value) ?? options.settle
                 }
@@ -177,6 +205,10 @@ enum SelfTest {
                 requested = true
             case "--capture-frame":
                 options.captureFrame = true
+            case "--screen-capture":
+                options.screenCapture = true
+            case "--no-shadow":
+                options.captureShadow = false
             case "--verify-script-console":
                 options.steps.append(.verifyScriptConsole)
                 requested = true
@@ -347,11 +379,45 @@ enum SelfTest {
             Preferences.shared = Preferences(defaults: scratch)
         }
 
+        // Geometry is read from the preferences once the window has been laid
+        // out, so the shot's width has to be in place before it is opened.
+        if let width = options.sidebarWidth {
+            Preferences.shared.sidebarWidth = min(max(width, MainWindowController.sidebarWidthRange.lowerBound),
+                                                  MainWindowController.sidebarWidthRange.upperBound)
+        }
+        if let size = options.thumbnailSize {
+            Preferences.shared.thumbnailSize = ThumbnailSize.clamp(size)
+        }
+
+        // A window only shows its active look — coloured traffic lights, the
+        // title in full strength — while it is the key window of the active app.
+        // The launch policy is already `.regular` for a capture; `main.swift`
+        // picks it from the same flags.
+        if options.screenCapture {
+            NSApp.activate(ignoringOtherApps: true)
+        }
+
         let controller = delegate.openWindow(restoringSavedPaths: false)
 
-        // Keep the window off-screen. It is a real window with real layout, but
-        // it is never composited anywhere the person can see.
-        controller.window?.setFrameOrigin(NSPoint(x: -20000, y: -20000))
+        if let appearance = options.appearance {
+            NSApp.appearance = NSAppearance(named: appearance == "dark" ? .darkAqua : .aqua)
+        }
+
+        if let window = controller.window {
+            if let text = options.windowSize {
+                window.setContentSize(sizeFrom(text))
+            }
+            if options.screenCapture {
+                // The window server can only read back a window it composites,
+                // so a shot sits on screen for the second or two it takes.
+                showOnScreen(window)
+                window.makeKeyAndOrderFront(nil)
+            } else {
+                // Keep the window off-screen. It is a real window with real
+                // layout, but it is never composited anywhere the person sees.
+                window.setFrameOrigin(NSPoint(x: -20000, y: -20000))
+            }
+        }
 
         settle(options.settle)
 
@@ -492,7 +558,16 @@ enum SelfTest {
 
         if let path = options.capture {
             settle(options.settle)
-            capture(controller, to: path, frame: options.captureFrame)
+            if options.screenCapture, let window = controller.window {
+                // Taking the key window back just before the picture: running a
+                // step can open a sheet, and the shot is only worth taking with
+                // the window looking active.
+                NSApp.activate(ignoringOtherApps: true)
+                window.makeKeyAndOrderFront(nil)
+                settle(0.2)
+            }
+            capture(controller, to: path, frame: options.captureFrame, screen: options.screenCapture,
+                    shadow: options.captureShadow)
         }
 
         exit(0)
@@ -2545,11 +2620,51 @@ enum SelfTest {
         check(!(window.firstResponder is NSTextView), "Escape hands focus back to the file display")
     }
 
+    /// Parses `1440x900` into the content size it names.
+    ///
+    /// A size a picture was asked for and did not get is worse than no picture,
+    /// so a wrong one stops the run instead of falling back to the default.
+    private static func sizeFrom(_ text: String) -> NSSize {
+        let parts = text.lowercased().split(separator: "x")
+        guard parts.count == 2, let width = Double(parts[0]), let height = Double(parts[1]),
+              width > 0, height > 0 else {
+            FileHandle.standardError.write(Data("window-size: expected WIDTHxHEIGHT, not \(text)\n".utf8))
+            exit(1)
+        }
+        return NSSize(width: width, height: height)
+    }
+
+    /// Puts the window where it can be composited: near the top-left of the
+    /// screen, shrunk to fit if it is bigger than the screen.
+    ///
+    /// A window larger than the screen is clipped by the window server, and
+    /// `screencapture` would hand back the clipped picture.
+    private static func showOnScreen(_ window: NSWindow) {
+        guard let visible = (window.screen ?? NSScreen.main)?.visibleFrame else {
+            window.center()
+            return
+        }
+        var frame = window.frame
+        if frame.width > visible.width || frame.height > visible.height {
+            FileHandle.standardError.write(Data(
+                "window-size: \(Int(frame.width))x\(Int(frame.height)) does not fit the screen; shrinking\n".utf8))
+            frame.size.width = min(frame.width, visible.width)
+            frame.size.height = min(frame.height, visible.height)
+        }
+        frame.origin = NSPoint(x: visible.minX + 40, y: visible.maxY - frame.height - 40)
+        window.setFrame(frame, display: true)
+    }
+
     /// Renders the window's content view into a PNG.
     ///
     /// This draws the view hierarchy directly, so it works for a window that is
-    /// off-screen and does not involve the window server or the desktop.
-    private static func capture(_ controller: MainWindowController, to path: String, frame: Bool) {
+    /// off-screen and does not involve the window server or the desktop. What
+    /// the window server composites — the toolbar's glass, the window's rounded
+    /// corners and shadow — is missing from it, which is why shots that need
+    /// those ask for `screen`.
+    private static func capture(_ controller: MainWindowController, to path: String, frame: Bool,
+                                screen: Bool = false, shadow: Bool = true) {
+        if screen, grab(controller, to: path, shadow: shadow) { return }
         // The content view stops at the title bar; the frame view is the window
         // as a whole, which is what shows whether the toolbar fits.
         let window = controller.window
@@ -2573,5 +2688,49 @@ enum SelfTest {
         } catch {
             FileHandle.standardError.write(Data("capture: \(error)\n".utf8))
         }
+    }
+
+    /// Asks the window server for the window as it is really drawn.
+    ///
+    /// `screencapture -l` gives back the window at its backing scale, with its
+    /// rounded corners, its shadow and everything else the server composites.
+    /// Returns `false` when it could not take the picture, so the caller can
+    /// fall back to drawing the views.
+    private static func grab(_ controller: MainWindowController, to path: String, shadow: Bool) -> Bool {
+        guard let window = controller.window else {
+            FileHandle.standardError.write(Data("capture: no window\n".utf8))
+            return false
+        }
+        let scale = window.backingScaleFactor
+        if scale < 2 {
+            FileHandle.standardError.write(Data(
+                "capture: this screen is \(Int(scale))x, so the picture is too; run it on a Retina display\n".utf8))
+        }
+        window.displayIfNeeded()
+
+        let grab = Process()
+        grab.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        // -x: no sound; -l: this window; -o: without its shadow.
+        grab.arguments = ["-x"] + (shadow ? [] : ["-o"]) + ["-l", String(window.windowNumber), path]
+        do {
+            try grab.run()
+        } catch {
+            FileHandle.standardError.write(Data("capture: \(error)\n".utf8))
+            return false
+        }
+        grab.waitUntilExit()
+        guard grab.terminationStatus == 0 else {
+            FileHandle.standardError.write(Data(
+                "capture: screencapture exited with \(grab.terminationStatus)\n".utf8))
+            return false
+        }
+        guard let image = NSImage(contentsOfFile: path),
+              let representation = image.representations.first else {
+            FileHandle.standardError.write(Data("capture: no picture was written\n".utf8))
+            return false
+        }
+        print("capture\t\(path)\t\(representation.pixelsWide)x\(representation.pixelsHigh)\tscale=\(Int(scale))" +
+              "\tkey=\(window.isKeyWindow)\tactive=\(NSApp.isActive)")
+        return true
     }
 }

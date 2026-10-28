@@ -37,6 +37,7 @@ Use the scripts, not SwiftPM. `Package.swift` is only there for editors.
 ./build.sh clean
 ./scripts/run-tests.sh        # ListerCore checks
 ./scripts/run-ui-checks.sh    # real off-screen Lister window checks
+./scripts/promo-shots.sh      # promo screenshots into artwork/promo/
 ./scripts/check-script-types.sh  # tsc over lister.d.ts and the JS checks (needs Node)
 ```
 
@@ -47,6 +48,12 @@ Use the scripts, not SwiftPM. `Package.swift` is only there for editors.
 policy, keeps the window off-screen, and drives it through self-test commands.
 It can run while the machine is in use. Add `--shots` to write screenshots to
 `.shots/`.
+
+`promo-shots.sh` is the opposite trade: it puts a real window on screen, lets it
+be the active window and reads it back from the window server, so the pictures
+have the toolbar's glass, the rounded corners and the active look. It takes the
+focus briefly per picture and writes to `artwork/promo/`. See
+`docs/promo-shots.md`.
 
 Focused checks are available directly:
 
@@ -69,6 +76,8 @@ Sources/Lister/       AppKit application:
                       window, panes, views, menus, dialogs, prompts, self-tests.
 Tests/                ListerCore unit checks, compiled by run-tests.sh.
 scripts/              Build, test, and reference-analysis helpers.
+scripts/promo/        The demo folder and scenes the promo screenshots show.
+artwork/              Rendered promo pictures (gitignored).
 docs/                 Reference notes and feature surveys.
 analysis/             Derived reference material (mostly gitignored).
 reference/manual/     Mirrored Opus manual (gitignored).
