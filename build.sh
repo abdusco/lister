@@ -4,10 +4,18 @@
 # No Xcode, no xcodebuild, no Interface Builder, no SwiftPM required.
 #
 #   ./build.sh          build build/Lister.app
+#   ./build.sh --fast   unoptimised build that reuses an unchanged ListerCore
 #   ./build.sh run      build then launch
 #   ./build.sh clean    remove build/
 #
 set -euo pipefail
+
+FAST=0
+if [[ "${1:-}" == "--fast" ]]; then
+    FAST=1
+    shift
+fi
+ACTION="${1:-build}"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BUILD="$ROOT/build"
@@ -20,7 +28,7 @@ BIN="$APP/Contents/MacOS/Lister"
 TARGET="${LISTER_ARCH:-arm64}-apple-macos14.0"
 SDK="$(xcrun --show-sdk-path)"
 
-if [[ "${1:-build}" == "clean" ]]; then
+if [[ "$ACTION" == "clean" ]]; then
     rm -rf "$BUILD"
     echo "cleaned"
     exit 0
@@ -31,27 +39,55 @@ if ! command -v swiftc >/dev/null 2>&1; then
     exit 1
 fi
 
-rm -rf "$BUILD"
-mkdir -p "$MOD" "$APP/Contents/MacOS" "$APP/Contents/Resources"
+# Whole-module -O is what makes a full build slow. `--fast` drops the
+# optimiser, which is plenty for running the app and the checks.
+FLAGS=(-O -wmo)
+if [[ $FAST == 1 ]]; then
+    FLAGS=(-Onone)
+fi
+
+if [[ $FAST == 1 ]]; then
+    rm -rf "$APP"
+    mkdir -p "$MOD" "$APP/Contents/MacOS" "$APP/Contents/Resources"
+else
+    rm -rf "$BUILD"
+    mkdir -p "$MOD" "$APP/Contents/MacOS" "$APP/Contents/Resources"
+fi
 
 # ---------------------------------------------------------------- ListerCore
 # Compiled as a real module so the UI layer imports it the same way SwiftPM would.
 CORE_SOURCES=("$ROOT"/Sources/ListerCore/*.swift)
 
-swiftc \
-    -target "$TARGET" -sdk "$SDK" \
-    -O -wmo \
-    -module-name ListerCore \
-    -emit-module -emit-module-path "$MOD/ListerCore.swiftmodule" \
-    -emit-library -static -o "$MOD/libListerCore.a" \
-    "${CORE_SOURCES[@]}"
+core_hash() {
+    {
+        find "$ROOT/Sources/ListerCore" -name '*.swift' -exec shasum -a 256 {} + | LC_ALL=C sort
+        swiftc --version 2>&1
+        echo "$SDK"
+        echo "$TARGET"
+    } | shasum -a 256 | awk '{print $1}'
+}
+
+CORE_HASH="$(core_hash)"
+if [[ $FAST == 1 && -f "$MOD/.core-hash" && -f "$MOD/ListerCore.swiftmodule" \
+      && "$(cat "$MOD/.core-hash")" == "$CORE_HASH" ]]; then
+    echo "ListerCore unchanged"
+else
+    swiftc \
+        -target "$TARGET" -sdk "$SDK" \
+        "${FLAGS[@]}" \
+        -module-name ListerCore \
+        -emit-module -emit-module-path "$MOD/ListerCore.swiftmodule" \
+        -emit-library -static -o "$MOD/libListerCore.a" \
+        "${CORE_SOURCES[@]}"
+    printf '%s' "$CORE_HASH" > "$MOD/.core-hash"
+fi
 
 # -------------------------------------------------------------------- Lister
 APP_SOURCES=("$ROOT"/Sources/Lister/*.swift)
 
 swiftc \
     -target "$TARGET" -sdk "$SDK" \
-    -O \
+    "${FLAGS[@]}" \
     -module-name Lister \
     -I "$MOD" -L "$MOD" -lListerCore \
     -framework AppKit -framework Quartz -framework QuickLookUI -framework JavaScriptCore \
@@ -100,6 +136,6 @@ fi
 
 echo "built $APP"
 
-if [[ "${1:-build}" == "run" ]]; then
+if [[ "$ACTION" == "run" ]]; then
     open -n "$APP"
 fi

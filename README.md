@@ -13,10 +13,15 @@ Only the Xcode **Command Line Tools** are required — no Xcode, no SwiftPM, no
 Interface Builder. The app is built by a script that calls `swiftc` directly.
 
 ```sh
-./build.sh          # build build/Lister.app
+./build.sh          # build build/Lister.app (optimised)
+./build.sh --fast   # unoptimised build for quick iteration
 ./build.sh run      # build and launch
 ./build.sh clean    # remove build/
 ```
+
+The default build uses whole-module optimisation and takes a few minutes.
+`--fast` drops the optimiser and skips recompiling `ListerCore` when its
+sources have not changed, which is much quicker; use it while iterating.
 
 `Package.swift` exists so the code can be opened by editors that expect SwiftPM,
 but `build.sh` is the supported build.
