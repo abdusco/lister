@@ -2,7 +2,7 @@ import AppKit
 import ListerCore
 
 /// Each file display has its own strip. Overflow scrolls without shrinking
-/// folder names to nothing, and the new-tab button remains reachable.
+/// folder names to nothing; the new-tab button sits just after the last tab.
 final class FolderTabBar: NSView {
     /// The local drag type for a whole tab. Carrying an index on the pasteboard
     /// lets the destination ask the window to move the tab it names.
@@ -47,29 +47,32 @@ final class FolderTabBar: NSView {
         stack.alignment = .centerY
         stack.spacing = 2
         stack.translatesAutoresizingMaskIntoConstraints = false
-        let document = NSView()
-        document.translatesAutoresizingMaskIntoConstraints = false
-        document.addSubview(stack)
-        scroll.documentView = document
         addButton.target = self
         addButton.action = #selector(newTab)
         addButton.toolTip = "New Tab"
+        let document = NSView()
+        document.translatesAutoresizingMaskIntoConstraints = false
+        document.addSubview(stack)
+        // The new-tab button rides just after the last tab inside the scroll
+        // document, so it follows the strip instead of being pinned to the
+        // far right edge of the pane.
+        document.addSubview(addButton)
+        scroll.documentView = document
         registerForDraggedTypes([.fileURL, Self.tabDragType])
         addSubview(scroll)
-        addSubview(addButton)
         NSLayoutConstraint.activate([
             scroll.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
             scroll.topAnchor.constraint(equalTo: topAnchor),
             scroll.bottomAnchor.constraint(equalTo: bottomAnchor),
-            scroll.trailingAnchor.constraint(equalTo: addButton.leadingAnchor, constant: -4),
-            addButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
-            addButton.centerYAnchor.constraint(equalTo: centerYAnchor),
+            scroll.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
             document.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
             document.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
             document.heightAnchor.constraint(equalTo: scroll.contentView.heightAnchor),
             stack.leadingAnchor.constraint(equalTo: document.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: document.trailingAnchor),
             stack.centerYAnchor.constraint(equalTo: document.centerYAnchor),
+            addButton.leadingAnchor.constraint(equalTo: stack.trailingAnchor, constant: 4),
+            addButton.trailingAnchor.constraint(equalTo: document.trailingAnchor),
+            addButton.centerYAnchor.constraint(equalTo: document.centerYAnchor),
         ])
     }
 
