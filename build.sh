@@ -3,19 +3,20 @@
 # Builds Lister.app using nothing but `swiftc` from the Command Line Tools.
 # No Xcode, no xcodebuild, no Interface Builder, no SwiftPM required.
 #
-#   ./build.sh          build build/Lister.app
-#   ./build.sh --fast   unoptimised build that reuses an unchanged ListerCore
-#   ./build.sh run      build then launch
-#   ./build.sh clean    remove build/
+#   ./build.sh          build build/Lister.app, reusing the previous build
+#   ./build.sh --clean  remove build/ first, then build
 #
 set -euo pipefail
 
-FAST=0
-if [[ "${1:-}" == "--fast" ]]; then
-    FAST=1
+CLEAN=0
+if [[ "${1:-}" == "--clean" ]]; then
+    CLEAN=1
     shift
 fi
-ACTION="${1:-build}"
+if [[ $# -gt 0 ]]; then
+    echo "usage: ./build.sh [--clean]" >&2
+    exit 2
+fi
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BUILD="$ROOT/build"
@@ -28,31 +29,20 @@ BIN="$APP/Contents/MacOS/Lister"
 TARGET="${LISTER_ARCH:-arm64}-apple-macos14.0"
 SDK="$(xcrun --show-sdk-path)"
 
-if [[ "$ACTION" == "clean" ]]; then
-    rm -rf "$BUILD"
-    echo "cleaned"
-    exit 0
-fi
-
 if ! command -v swiftc >/dev/null 2>&1; then
     echo "error: swiftc not found. Install the Command Line Tools: xcode-select --install" >&2
     exit 1
 fi
 
-# Whole-module -O is what makes a full build slow. `--fast` drops the
-# optimiser, which is plenty for running the app and the checks.
-FLAGS=(-O -wmo)
-if [[ $FAST == 1 ]]; then
-    FLAGS=(-Onone)
-fi
-
-if [[ $FAST == 1 ]]; then
-    rm -rf "$APP"
-    mkdir -p "$MOD" "$APP/Contents/MacOS" "$APP/Contents/Resources"
-else
+if [[ $CLEAN == 1 ]]; then
     rm -rf "$BUILD"
-    mkdir -p "$MOD" "$APP/Contents/MacOS" "$APP/Contents/Resources"
 fi
+rm -rf "$APP"
+mkdir -p "$MOD" "$APP/Contents/MacOS" "$APP/Contents/Resources"
+
+# Unoptimised builds are much faster to produce and plenty for running the app
+# and the checks. `--clean` is for starting over after a stale build.
+FLAGS=(-Onone)
 
 # ---------------------------------------------------------------- ListerCore
 # Compiled as a real module so the UI layer imports it the same way SwiftPM would.
@@ -64,11 +54,12 @@ core_hash() {
         swiftc --version 2>&1
         echo "$SDK"
         echo "$TARGET"
+        echo "${FLAGS[*]}"
     } | shasum -a 256 | awk '{print $1}'
 }
 
 CORE_HASH="$(core_hash)"
-if [[ $FAST == 1 && -f "$MOD/.core-hash" && -f "$MOD/ListerCore.swiftmodule" \
+if [[ -f "$MOD/.core-hash" && -f "$MOD/ListerCore.swiftmodule" \
       && "$(cat "$MOD/.core-hash")" == "$CORE_HASH" ]]; then
     echo "ListerCore unchanged"
 else
@@ -135,7 +126,3 @@ else
 fi
 
 echo "built $APP"
-
-if [[ "$ACTION" == "run" ]]; then
-    open -n "$APP"
-fi

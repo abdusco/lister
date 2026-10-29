@@ -32,9 +32,8 @@ the next task.
 Use the scripts, not SwiftPM. `Package.swift` is only there for editors.
 
 ```sh
-./build.sh                    # build/Lister.app
-./build.sh run                # build and launch
-./build.sh clean
+./build.sh                    # build/Lister.app, reusing the previous build
+./build.sh --clean            # remove build/ first, then build
 ./scripts/run-tests.sh        # ListerCore checks
 ./scripts/run-ui-checks.sh    # real off-screen Lister window checks
 ./scripts/promo-shots.sh      # promo screenshots into artwork/promo/
