@@ -893,12 +893,13 @@ final class PaneView: NSViewController {
         // change, a re-sort) keeps the list still too; only a caller asking
         // for a different selection (a new folder, pasted files) scrolls to it.
         let keepsSelection = pendingSelection.map { Set($0.map { $0.standardizedFileURL.path }) == selectedPaths } ?? true
-        if appliedListingURL == currentURL, keepsSelection {
+        let sameFolder = appliedListingURL == currentURL
+        if sameFolder, keepsSelection {
             anchor = currentScrollAnchor()
         }
         if pendingSelection == nil {
             pendingSelection = Set(selected.map(\.url))
-            if appliedListingURL == currentURL, let first = selected.first {
+            if sameFolder, let first = selected.first {
                 let previous = allItems.map { $0.url.standardizedFileURL.path }
                 fallbackRow = previous.firstIndex(of: first.url.standardizedFileURL.path)
             }
@@ -930,6 +931,10 @@ final class PaneView: NSViewController {
         }
         startPendingRename()
         advanceBatchInlineIfReady()
+        // The listing may have been rebuilt by an external change (or a new
+        // filter) while the find bar was open; its preview holds row indexes,
+        // so recompute it against the listing now on screen.
+        if sameFolder { reapplyFind() }
 
         // Reading the volume is a filesystem call, so it is done once per folder
         // rather than on every selection change.
@@ -1052,10 +1057,10 @@ final class PaneView: NSViewController {
             externalRefreshPending = false
             return
         }
-        // Reloading during an in-place rename would destroy its field editor,
-        // and during find-as-you-type would throw away what was typed. The
-        // change is applied when the interaction finishes.
-        guard !inlineRenameActive, !isFinding else { return }
+        // Reloading during an in-place rename would destroy its field editor.
+        // The find bar survives a reload: applyListing recomputes its preview
+        // against the new listing, so what was typed is not lost.
+        guard !inlineRenameActive else { return }
         if pendingSelection == nil {
             pendingSelection = Set(selectedItems.map(\.url))
         }
@@ -1068,7 +1073,7 @@ final class PaneView: NSViewController {
     var isShowingPaneDropFeedback: Bool { paneDropFeedback.isActive }
 
     private func resumeDeferredExternalRefresh() {
-        guard externalRefreshPending, !inlineRenameActive, !isFinding else { return }
+        guard externalRefreshPending, !inlineRenameActive else { return }
         refreshFromDisk()
     }
 
@@ -1792,7 +1797,7 @@ final class PaneView: NSViewController {
         findTextChanged(initial)
     }
 
-    private func findTextChanged(_ text: String) {
+    private func findTextChanged(_ text: String, keepingSelection: Bool = false, scrolling: Bool = true) {
         let items = allItems
         let names = items.map(\.name)
         let (mode, body) = FindAsYouType.parse(text)
@@ -1807,9 +1812,15 @@ final class PaneView: NSViewController {
             previewRows = IndexSet(findMatches)
             findBar.setHint(text.isEmpty ? "" : "\(findMatches.count) match\(findMatches.count == 1 ? "" : "es")")
             // Like Opus, Find moves the selection to a single match; the
-            // other matches are only highlighted.
-            if let first = FindAsYouType.firstMatch(names, matches: findMatches, text: text) {
-                selectRows(IndexSet(integer: first))
+            // other matches are only highlighted. A reload under an open bar
+            // keeps the selected match when it is still one, so files arriving
+            // elsewhere do not pull the selection away.
+            let selectedURL = keepingSelection ? selectedItems.first?.url : nil
+            let current = selectedURL
+                .flatMap { url in items.firstIndex { $0.url == url } }
+                .flatMap { findMatches.contains($0) ? $0 : nil }
+            if let target = current ?? FindAsYouType.firstMatch(names, matches: findMatches, text: text) {
+                selectRows(IndexSet(integer: target))
                 findMovedSelection = true
             }
         case .select:
@@ -1835,7 +1846,15 @@ final class PaneView: NSViewController {
         listView.setPreview(urls)
         iconsView.setPreview(urls)
         columnsView.setPreview(urls)
-        if !previewRows.isEmpty { scrollToPreview() }
+        if scrolling, !previewRows.isEmpty { scrollToPreview() }
+    }
+
+    /// Recomputes the bar's preview after the listing was rebuilt underneath it
+    /// (an external change arriving while the bar is open, or a new filter).
+    /// The typed text stays as it is; only the matches and highlights move.
+    private func reapplyFind() {
+        guard isFinding else { return }
+        findTextChanged(findBar.text, keepingSelection: true, scrolling: false)
     }
 
     private func clearPreview() {

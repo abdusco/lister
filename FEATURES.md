@@ -250,6 +250,10 @@ press **Return**, so your old selection stays put if you change your mind.
 **Shift-Return** adds the matches to the selection and
 **Option-Shift-Return** removes them.
 
+Files that other apps add, rename or remove keep appearing while the bar is
+open: the pane refreshes the listing underneath it, keeps what you typed, and
+recalculates the matches and highlights.
+
 ### Quick filter
 Filter the current pane to names that match what you type
 (**Shift-Cmd-F**). Filters you save are listed in **Settings → Saved**, where

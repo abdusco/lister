@@ -72,15 +72,21 @@ extension SelfTest {
         check(pane.selectedItems.map(\.name) == ["existing.txt"],
               "refresh: an external removal keeps the selection")
 
-        // A dangling find bar must not be reset under the person's typing.
-        pane.beginFind(initial: "")
+        // A find bar stays open across an external change: the listing is
+        // refreshed underneath it, so new matches are found, and what was
+        // typed is left alone.
+        pane.beginFind(initial: "w")
+        let typedBefore = pane.findBarForTesting.text
         external("/usr/bin/touch", [root.appendingPathComponent("while-finding.txt").path])
-        settle(1.0)
-        check(!pane.allItems.contains { $0.name == "while-finding.txt" },
-              "refresh: external changes wait while find-as-you-type is open")
+        check(wait(pane.allItems.contains { $0.name == "while-finding.txt" }),
+              "refresh: external changes appear while find-as-you-type is open")
+        check(pane.findBarForTesting.text == typedBefore,
+              "refresh: an external change keeps the find text")
+        check(pane.previewedRowCount == 1,
+              "refresh: the find preview is recomputed against the new listing")
         pane.commitFind()
         check(wait(pane.allItems.contains { $0.name == "while-finding.txt" }),
-              "refresh: the deferred external change is applied after find closes")
+              "refresh: the added file stays after find closes")
         try? fm.removeItem(at: root.appendingPathComponent("while-finding.txt"))
 
         let nested = root.appendingPathComponent("Nested")
