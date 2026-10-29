@@ -35,6 +35,7 @@ extension SelfTest {
         do {
             try fm.createDirectory(at: root, withIntermediateDirectories: true)
             try Data("existing".utf8).write(to: root.appendingPathComponent("existing.txt"))
+            try Data("second".utf8).write(to: root.appendingPathComponent("second.txt"))
         } catch {
             check(false, "refresh fixture: \(error.localizedDescription)")
             exit(1)
@@ -88,6 +89,19 @@ extension SelfTest {
         check(wait(pane.allItems.contains { $0.name == "while-finding.txt" }),
               "refresh: the added file stays after find closes")
         try? fm.removeItem(at: root.appendingPathComponent("while-finding.txt"))
+
+        // Moving the selection while a refresh is still reading must keep the
+        // item reached, not jump back to the one selected when the read began.
+        // Quick Look follows this selection, so a stale snapshot would preview
+        // files already passed.
+        pane.selectRows(IndexSet(integer: pane.allItems.firstIndex { $0.name == "existing.txt" } ?? 0))
+        check(pane.selectedItems.map(\.name) == ["existing.txt"],
+              "refresh: a file is selected before an in-place read")
+        pane.refreshFromDiskForTesting()
+        pane.selectRows(IndexSet(integer: pane.allItems.firstIndex { $0.name == "second.txt" } ?? 0))
+        check(wait(pane.isLoaded), "refresh: the in-place read finishes")
+        check(pane.selectedItems.map(\.name) == ["second.txt"],
+              "refresh: a selection made while the read runs is kept")
 
         let nested = root.appendingPathComponent("Nested")
         try? fm.createDirectory(at: nested, withIntermediateDirectories: true)

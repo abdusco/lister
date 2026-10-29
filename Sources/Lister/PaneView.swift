@@ -74,6 +74,11 @@ final class PaneView: NSViewController {
     private var reloadInFlight = false
     /// Whether the listing for the current folder has arrived.
     var isLoaded: Bool { !reloadInFlight && listing?.url == currentURL }
+    /// Test access: start the same in-place refresh an external change uses.
+    func refreshFromDiskForTesting() {
+        externalRefreshPending = true
+        refreshFromDisk()
+    }
     private(set) var flatView: FlatView = .off
     private var pendingSelection: Set<URL>?
     /// Find results shown in place of a folder listing (Opus's results
@@ -1065,9 +1070,11 @@ final class PaneView: NSViewController {
         // The find bar survives a reload: applyListing recomputes its preview
         // against the new listing, so what was typed is not lost.
         guard !inlineRenameActive else { return }
-        if pendingSelection == nil {
-            pendingSelection = Set(selectedItems.map(\.url))
-        }
+        // Deliberately leave `pendingSelection` alone. The read is
+        // asynchronous, and arrowing through the list (or Quick Look) while it
+        // runs should keep the item the person has reached. `applyListing`
+        // carries the selection current at that point over by path, rather
+        // than the one from when the refresh started.
         reload(preservingFolderSizes: true)
     }
 
