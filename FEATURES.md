@@ -530,9 +530,9 @@ Open with **Cmd-,**. Changes apply to every open window straight away.
 - **Labels:** label styles and the rules that apply them.
 - **Hotkeys:** change, add or remove keys for any command. Conflicts are
   highlighted, any command can be reset, and the whole set can be exported
-  and imported. **Operation Feedback** adds a **Toast** box to every key: tick
-  it to see a short message when that key's file operation finishes, such as
-  “Moved 3 items to the other pane” after F6.
+  and imported. Each key has a **Toast** box: tick it to see a short message
+  when that key's file operation finishes, such as “Moved 3 items to the other
+  pane” after F6.
 
 ### Toolbar
 Rearrange and customise the window toolbar.

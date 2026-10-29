@@ -136,7 +136,7 @@ final class HotkeysViewController: NSViewController, NSTableViewDataSource, NSTa
         status.translatesAutoresizingMaskIntoConstraints = false
 
         let feedbackNote = SettingsLayout.note("Tick Toast for a key to show a short message when that key's file operation finishes, such as “Moved 3 items to the other pane” after F6.")
-        let feedback = NSStackView(views: [SettingsLayout.header("Operation Feedback"), feedbackNote])
+        let feedback = NSStackView(views: [feedbackNote])
         feedback.orientation = .vertical
         feedback.alignment = .leading
         feedback.spacing = 6
