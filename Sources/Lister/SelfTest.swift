@@ -1461,11 +1461,12 @@ enum SelfTest {
         registry.resetAll()
         pane.show()
         check(pane.visibleRows.filter(\.conflict).isEmpty, "resetting clears the conflicts")
-        check(!pane.showsOperationToasts && !Preferences.shared.operationToasts,
-              "operation toasts are off by default")
-        pane.setOperationToasts(true)
-        check(pane.showsOperationToasts && Preferences.shared.operationToasts,
-              "the Hotkeys page turns operation toasts on")
+        check(pane.toastRows.allSatisfy { !$0.toast }, "key toasts are off by default")
+        check(pane.setToast(true, titled: "Move to Other Pane", key: "F6"),
+              "a key's toast can be switched on")
+        check(registry.binding(for: KeyChord("f6"))?.toast == true, "the key remembers its toast")
+        check(registry.announcesOperation(for: event(KeyChord("f6"))), "F6 asks for a toast")
+        check(!registry.announcesOperation(for: event(KeyChord("f5"))), "another key does not")
         var moved = FileOperationReport(kind: .move)
         moved.succeeded = [URL(fileURLWithPath: "/tmp/one"), URL(fileURLWithPath: "/tmp/two")]
         let other = URL(fileURLWithPath: "/tmp/destination", isDirectory: true)
@@ -1478,7 +1479,7 @@ enum SelfTest {
         check(PaneView.operationToastText(FileOperationRequest(kind: .trash, sources: trashed.succeeded),
                                           report: trashed, otherPane: nil) == "Moved 1 item to the Trash",
               "the toast counts one item in the singular")
-        pane.setOperationToasts(false)
+        _ = pane.setToast(false, titled: "Move to Other Pane", key: "F6")
         let rows = HotkeyExport.rows(for: registry.commands, map: registry.map)
         check(HotkeyExport.csv(rows).contains("\"New Folder\",\"⇧⌘N\",yes"), "the list exports")
         PreferencesWindow.current?.window?.close()
@@ -2460,11 +2461,9 @@ enum SelfTest {
         let root = fm.temporaryDirectory.appendingPathComponent("lister-trash-undo-\(UUID().uuidString)")
         let answer = Interaction.automaticAnswer
         let confirmation = Preferences.shared.confirmDelete
-        let toasts = Preferences.shared.operationToasts
         defer {
             Interaction.automaticAnswer = answer
             Preferences.shared.confirmDelete = confirmation
-            Preferences.shared.operationToasts = toasts
             controller.fileUndo.manager.removeAllActions()
             try? fm.removeItem(at: root)
         }
@@ -2489,7 +2488,6 @@ enum SelfTest {
         pane.selectAll()
         Interaction.automaticAnswer = true // Only this test's disposable files.
         Preferences.shared.confirmDelete = true
-        Preferences.shared.operationToasts = true
         let prompts = Interaction.confirmationCount
         let presentations = controller.jobsBar.presentationCount
         // Deterministically exercise cancellation of a pending progress strip.
@@ -2501,8 +2499,6 @@ enum SelfTest {
         check(controller.jobsBar.isHidden && controller.jobsBar.presentationCount == presentations,
               "completed quick Trash never flashes the jobs bar")
         controller.jobsBar.presentationDelay = delay
-        check(Toast.current(in: controller.window)?.text == "Moved 2 items to the Trash",
-              "a finished file operation shows a toast")
         check(files.allSatisfy { !fm.fileExists(atPath: $0.path) }, "Trash removes selected files immediately")
         check(Interaction.confirmationCount == prompts, "Trash does not ask for confirmation")
         check(controller.fileUndo.manager.canUndo, "Trash registers a window undo action")
@@ -2526,8 +2522,11 @@ enum SelfTest {
         let old = root.appendingPathComponent("before.txt")
         let renamed = root.appendingPathComponent("after.txt")
         try? Data("rename contents".utf8).write(to: old)
-        pane.runOperation(FileOperationRequest(kind: .rename, sources: [old], newName: "after.txt"))
+        pane.runOperation(FileOperationRequest(kind: .rename, sources: [old], newName: "after.txt"),
+                          announcesToast: true)
         waitForJobs()
+        check(Toast.current(in: controller.window)?.text == "Renamed to “after.txt”",
+              "a key that asks for a toast shows one when its operation finishes")
         check(controller.fileUndo.manager.undoActionName == "Rename", "renames register named Undo actions")
         controller.undo(nil)
         settle()

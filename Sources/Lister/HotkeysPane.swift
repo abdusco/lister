@@ -41,6 +41,7 @@ final class HotkeysViewController: NSViewController, NSTableViewDataSource, NSTa
         var index: Int?
         var chord: KeyChord?
         var enabled: Bool
+        var toast: Bool
         var conflictWith: [String]
         /// A second or later key of the same command: its name is not repeated.
         var continuation = false
@@ -55,7 +56,6 @@ final class HotkeysViewController: NSViewController, NSTableViewDataSource, NSTa
     private let addButton = NSButton(title: "Add Alternative", target: nil, action: nil)
     private let removeButton = NSButton(title: "Remove Key", target: nil, action: nil)
     private let resetButton = NSButton(title: "Reset Command", target: nil, action: nil)
-    private let toastCheckbox = NSButton(checkboxWithTitle: "Show a toast after file operations", target: nil, action: nil)
     private var recordingRow: (id: String, index: Int?)?
 
     private static let allKeys = "All Keys"
@@ -90,6 +90,7 @@ final class HotkeysViewController: NSViewController, NSTableViewDataSource, NSTa
         table.addTableColumn(column("command", "Command", 300, min: 140, flexible: true))
         table.addTableColumn(column("category", "Menu", 90, min: 60))
         table.addTableColumn(column("key", "Key", 150, min: 110))
+        table.addTableColumn(column("toast", "Toast", 44, min: 44))
         table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
         table.dataSource = self
         table.delegate = self
@@ -134,11 +135,8 @@ final class HotkeysViewController: NSViewController, NSTableViewDataSource, NSTa
         buttons.translatesAutoresizingMaskIntoConstraints = false
         status.translatesAutoresizingMaskIntoConstraints = false
 
-        toastCheckbox.target = self
-        toastCheckbox.action = #selector(toggleOperationToasts)
-        toastCheckbox.state = Preferences.shared.operationToasts ? .on : .off
-        let feedbackNote = SettingsLayout.note("A short message confirms copies, moves, renames and deletes when they finish, such as “Moved 3 items to the other pane” after F6.")
-        let feedback = NSStackView(views: [SettingsLayout.header("Operation Feedback"), toastCheckbox, feedbackNote])
+        let feedbackNote = SettingsLayout.note("Tick Toast for a key to show a short message when that key's file operation finishes, such as “Moved 3 items to the other pane” after F6.")
+        let feedback = NSStackView(views: [SettingsLayout.header("Operation Feedback"), feedbackNote])
         feedback.orientation = .vertical
         feedback.alignment = .leading
         feedback.spacing = 6
@@ -216,8 +214,8 @@ final class HotkeysViewController: NSViewController, NSTableViewDataSource, NSTa
                     if !hit { continue }
                 }
                 rows.append(Row(id: entry.info.id, title: entry.info.title, category: entry.info.category, index: index,
-                                chord: binding?.chord, enabled: binding?.enabled ?? true, conflictWith: others,
-                                continuation: rows.last?.id == entry.info.id))
+                                chord: binding?.chord, enabled: binding?.enabled ?? true, toast: binding?.toast ?? false,
+                                conflictWith: others, continuation: rows.last?.id == entry.info.id))
             }
         }
         rowShaded = []
@@ -294,6 +292,15 @@ final class HotkeysViewController: NSViewController, NSTableViewDataSource, NSTa
                 button.toolTip = "Also used by: " + item.conflictWith.joined(separator: ", ")
             }
             return button
+        case "toast":
+            let box = NSButton(checkboxWithTitle: "", target: self, action: #selector(toggleToast(_:)))
+            box.tag = row
+            box.state = item.toast ? .on : .off
+            box.isHidden = item.chord == nil
+            box.isEnabled = item.enabled
+            box.toolTip = "Show a toast when this key's file operation finishes"
+            box.setAccessibilityLabel("Toast after \(item.title)")
+            return box
         default:
             let text = id == "command" ? commandText(item) : (item.continuation ? "" : item.category)
             let label = NSTextField(labelWithString: text)
@@ -320,8 +327,12 @@ final class HotkeysViewController: NSViewController, NSTableViewDataSource, NSTa
     @objc private func filterChanged() { reloadRows() }
     func controlTextDidChange(_ obj: Notification) { reloadRows() }
 
-    @objc private func toggleOperationToasts() {
-        Preferences.shared.operationToasts = toastCheckbox.state == .on
+    @objc private func toggleToast(_ sender: NSButton) {
+        guard sender.tag < rows.count, let index = rows[sender.tag].index else { return }
+        var bindings = registry.bindings(for: rows[sender.tag].id)
+        bindings[index].toast = sender.state == .on
+        registry.setBindings(bindings, for: rows[sender.tag].id)
+        reloadRows()
     }
 
     @objc private func toggleEnabled(_ sender: NSButton) {
@@ -449,11 +460,19 @@ final class HotkeysViewController: NSViewController, NSTableViewDataSource, NSTa
     }
 
     /// Test access: the operation-toast switch and its checked state.
-    var showsOperationToasts: Bool { toastCheckbox.state == .on }
+    var toastRows: [(title: String, key: String, toast: Bool)] {
+        rows.compactMap { row in row.chord.map { (row.title, $0.display, row.toast) } }
+    }
 
-    func setOperationToasts(_ on: Bool) {
-        toastCheckbox.state = on ? .on : .off
-        toggleOperationToasts()
+    @discardableResult
+    func setToast(_ on: Bool, titled title: String, key: String? = nil) -> Bool {
+        guard let row = rows.firstIndex(where: { $0.title == title && (key == nil || $0.chord?.display == key) }),
+              let index = rows[row].index else { return false }
+        var bindings = registry.bindings(for: rows[row].id)
+        bindings[index].toast = on
+        registry.setBindings(bindings, for: rows[row].id)
+        reloadRows()
+        return true
     }
 
     func show(category: String? = nil, search text: String = "") {

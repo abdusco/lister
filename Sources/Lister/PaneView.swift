@@ -95,6 +95,10 @@ final class PaneView: NSViewController {
     /// move the selection first. The captured files stand in for the selection
     /// until the command has run, then `perform` clears them.
     var pendingCommandTargets: [FileItem]?
+    /// Whether the command now running was started by a key that asks for a
+    /// toast. Captured before an alert or inline editor takes over, because the
+    /// key event is gone by the time the operation actually starts.
+    private var announcesActionToast = false
     var isShowingCollection: Bool { collection != nil && collectionBase == currentURL }
 
     /// What the path bar says: the folder, or the results collection.
@@ -2450,6 +2454,12 @@ final class PaneView: NSViewController {
         let operationSelection = pinned
             ?? (checkboxMode && !checkedItems.isEmpty ? checkedItems : selection)
         let targets = operationSelection.isEmpty ? (item.map { [$0] } ?? []) : operationSelection
+        // A key event is gone once a confirmation alert or an inline editor
+        // takes over. Remember its toast choice for the operation it starts.
+        let announces = HotkeyRegistry.shared.announcesOperation(for: NSApp.currentEvent)
+        let previousAnnounces = announcesActionToast
+        announcesActionToast = announces
+        defer { announcesActionToast = previousAnnounces }
 
         switch action {
         case .open:
@@ -2513,12 +2523,12 @@ final class PaneView: NSViewController {
             showInfo(for: targets)
         case .rename:
             if targets.count > 1 {
-                promptBatchRename(targets)
+                promptBatchRename(targets, announcesToast: announces)
             } else if let first = targets.first {
-                beginInlineRename(first)
+                beginInlineRename(first, announcesToast: announces)
             }
         case .renameInline:
-            beginBatchInlineRename(targets)
+            beginBatchInlineRename(targets, announcesToast: announces)
         case .duplicate:
             runOperation(FileOperationRequest(kind: .duplicate, sources: targets.map(\.url)))
         case .makeLink(let symbolic, let inOtherPane):
@@ -2539,7 +2549,7 @@ final class PaneView: NSViewController {
         case .delete:
             confirmAndRun(kind: .delete, targets: targets)
         case .newFolder:
-            createFolderInline()
+            createFolderInline(announcesToast: announces)
         case .copy:
             FileClipboard.copy(targets.map(\.url), asCut: false)
         case .cut:
@@ -2610,6 +2620,7 @@ final class PaneView: NSViewController {
     private var pendingRename: URL?
     /// Remaining items in a Batch Inline Rename run.
     private var batchInlineQueue: [FileItem] = []
+    private var batchInlineAnnouncesToast = false
     private var pendingBatchInlineAdvance = false
     private var listingDeferred = false
     /// The folder `paneDidShowFolder` was last posted for; refreshes of the same folder are not announced.
@@ -2629,8 +2640,9 @@ final class PaneView: NSViewController {
 
     /// Renames several selected items one after another in their rows. Each
     /// accepted name advances to the next item; Escape stops the run.
-    func beginBatchInlineRename(_ items: [FileItem]) {
+    func beginBatchInlineRename(_ items: [FileItem], announcesToast: Bool = false) {
         batchInlineQueue = items
+        batchInlineAnnouncesToast = announcesToast
         startNextBatchInlineRename()
     }
 
@@ -2640,7 +2652,8 @@ final class PaneView: NSViewController {
             guard let item = allItems.first(where: {
                 $0.url.standardizedFileURL == queued.url.standardizedFileURL
             }) else { continue }
-            if beginInlineRename(item, then: { [weak self] in self?.queueBatchInlineAdvance() }) {
+            if beginInlineRename(item, announcesToast: batchInlineAnnouncesToast,
+                                 then: { [weak self] in self?.queueBatchInlineAdvance() }) {
                 return
             }
         }
@@ -2675,12 +2688,13 @@ final class PaneView: NSViewController {
         }
         guard let first = targets.first else { return }
         InlineRenamer.nextSelection = selection
-        if !beginInlineRename(first) { InlineRenamer.nextSelection = nil }
+        if !beginInlineRename(first, announcesToast: announcesActionToast) { InlineRenamer.nextSelection = nil }
     }
 
     /// Edits `item`'s name in place, in whichever view mode is showing.
     @discardableResult
-    func beginInlineRename(_ item: FileItem, then finished: (() -> Void)? = nil) -> Bool {
+    func beginInlineRename(_ item: FileItem, announcesToast: Bool = false,
+                           then finished: (() -> Void)? = nil) -> Bool {
         let index = allItems.firstIndex(where: { $0.url.standardizedFileURL == item.url.standardizedFileURL })
         if viewMode != .columns {
             guard let index else { return false }
@@ -2697,7 +2711,7 @@ final class PaneView: NSViewController {
             guard !name.isEmpty, name != item.name else {
                 self.resumeDeferredExternalRefresh()
                 proceed()
-                if let next { self.beginInlineRename(next) } else { self.flushDeferredListing() }
+                if let next { self.beginInlineRename(next, announcesToast: announcesToast) } else { self.flushDeferredListing() }
                 return
             }
             Preferences.shared.recordInlineRenameName(name)
@@ -2710,7 +2724,7 @@ final class PaneView: NSViewController {
                 alert.informativeText = "Choose a different name."
                 if Interaction.automaticAnswer == nil { alert.runModal() }
                 DispatchQueue.main.async {
-                    guard self.beginInlineRename(item, then: finished),
+                    guard self.beginInlineRename(item, announcesToast: announcesToast, then: finished),
                           let editor = self.view.window?.firstResponder as? NSTextView else { return }
                     editor.string = name
                     editor.selectAll(nil)
@@ -2720,8 +2734,9 @@ final class PaneView: NSViewController {
             if next == nil { self.pendingSelection = [target] }
             self.inlineRenamedNames[item.name] = name
             self.runOperation(FileOperationRequest(kind: .rename, sources: [item.url], newName: name, policy: .stop),
+                              announcesToast: announcesToast,
                               completion: { _ in proceed() })
-            if let next { self.beginInlineRename(next) }
+            if let next { self.beginInlineRename(next, announcesToast: announcesToast) }
         }
         let cancel: () -> Void = { [weak self] in
             self?.batchInlineQueue.removeAll()
@@ -2766,13 +2781,14 @@ final class PaneView: NSViewController {
     }
 
     /// Creates the folder at once and lets the person name it in place.
-    private func createFolderInline() {
+    private func createFolderInline(announcesToast: Bool = false) {
         let request = FileOperationRequest(kind: .newFolder, sources: [], destination: currentURL, newName: "untitled folder")
         let undo = (view.window?.windowController as? MainWindowController)?.fileUndo
         operations.run(request, progress: { _ in }) { [weak self] report in
             undo?.record(report)
             guard let self else { return }
             if !report.failures.isEmpty { self.presentReport(report); return }
+            self.notifyOperationFinished(request, report: report, announces: announcesToast)
             self.pendingRename = report.succeeded.first
             self.reload()
         }
@@ -2789,7 +2805,7 @@ final class PaneView: NSViewController {
 
 
     /// The multi-file Rename dialog. Nothing runs until the preview is clean.
-    private func promptBatchRename(_ items: [FileItem]) {
+    private func promptBatchRename(_ items: [FileItem], announcesToast: Bool = false) {
         // A headless run cannot answer a dialog, and must never rename anything.
         guard Interaction.automaticAnswer == nil else { return }
 
@@ -2801,7 +2817,7 @@ final class PaneView: NSViewController {
         let changes = dialog.changes
         guard !changes.isEmpty else { return }
         Preferences.shared.recordRename(dialog.settings)
-        applyRenameChanges(changes)
+        applyRenameChanges(changes, announcesToast: announcesToast)
     }
 
     /// Renames the selection with a saved preset, without opening the dialog
@@ -2819,7 +2835,7 @@ final class PaneView: NSViewController {
         return changes.count
     }
 
-    private func applyRenameChanges(_ changes: [BatchRename.Entry],
+    private func applyRenameChanges(_ changes: [BatchRename.Entry], announcesToast: Bool = false,
                                     completion: ((FileOperationReport?) -> Void)? = nil) {
         let folder = currentURL
         let engine = operations
@@ -2840,6 +2856,8 @@ final class PaneView: NSViewController {
                 undo?.record(report)
                 self?.pendingSelection = Set(reselect)
                 self?.reload()
+                self?.notifyOperationFinished(FileOperationRequest(kind: .rename, sources: report.succeeded),
+                                              report: report, announces: announcesToast)
                 if let completion {
                     completion(report)
                     return
@@ -2928,9 +2946,10 @@ final class PaneView: NSViewController {
     /// policy, which keeps the engine free of UI concerns.
     func runOperation(_ request: FileOperationRequest, retryOnConflict: Bool = true,
                       selectResults: Bool = false, presentsFailures: Bool = true,
-                      scriptsConsulted: Bool = false,
+                      scriptsConsulted: Bool = false, announcesToast: Bool? = nil,
                       completion: ((FileOperationReport?) -> Void)? = nil) {
         var request = request
+        let announces = announcesToast ?? announcesActionToast
         if !scriptsConsulted {
             guard let changed = ScriptEngine.beforeFileOperation(request) else {
                 completion?(nil)
@@ -2962,7 +2981,8 @@ final class PaneView: NSViewController {
                         var retry = request
                         retry.policy = policy
                         self.runOperation(retry, retryOnConflict: policy != .stop, selectResults: selectResults,
-                                          presentsFailures: presentsFailures, scriptsConsulted: true, completion: completion)
+                                          presentsFailures: presentsFailures, scriptsConsulted: true,
+                                          announcesToast: announces, completion: completion)
                         return
                     }
                 }
@@ -2980,16 +3000,17 @@ final class PaneView: NSViewController {
             if presentsFailures, !report.failures.isEmpty || report.cancelled {
                 self.presentReport(report)
             }
-            self.notifyOperationFinished(request, report: report)
+            self.notifyOperationFinished(request, report: report, announces: announces)
             completion?(report)
         }
     }
 
-    /// A short toast in the window when a file operation finishes, if the
-    /// person turned it on in Settings ▸ Hotkeys. Failed and cancelled jobs
-    /// already have their own alert, so they get no toast.
-    private func notifyOperationFinished(_ request: FileOperationRequest, report: FileOperationReport) {
-        guard Preferences.shared.operationToasts,
+    /// A short toast in the window when a file operation finishes, for a key
+    /// that asked for one. Failed and cancelled jobs already have their own
+    /// alert, so they get no toast.
+    private func notifyOperationFinished(_ request: FileOperationRequest, report: FileOperationReport,
+                                         announces: Bool) {
+        guard announces,
               !report.cancelled, report.failures.isEmpty, !report.succeeded.isEmpty,
               let window = view.window,
               let text = Self.operationToastText(request, report: report,

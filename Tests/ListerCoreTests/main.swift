@@ -1261,6 +1261,16 @@ do {
     let data = map.exportedJSON()
     check(data != nil && HotkeyMap.imported(from: data!) == map, "hotkey: the list round-trips through JSON")
     check(HotkeyMap.imported(from: Data("nope".utf8)) == nil, "hotkey: a bad file is not imported")
+    var toastMap = HotkeyMap()
+    toastMap.set([HotkeyBinding(KeyChord("f6"), toast: true)], for: "copy", defaults: commands[0].defaults)
+    check(toastMap.bindings(for: "copy", defaults: commands[0].defaults).first?.toast == true,
+          "hotkey: a key remembers its toast")
+    let toastData = toastMap.exportedJSON()
+    check(toastData.flatMap { HotkeyMap.imported(from: $0) } == toastMap, "hotkey: the toast survives a JSON round-trip")
+    let legacy = Data(#"{"chord":{"key":"f6","command":false,"option":false,"control":false,"shift":false},"enabled":true}"#.utf8)
+    let legacyBinding = try? JSONDecoder().decode(HotkeyBinding.self, from: legacy)
+    check(legacyBinding?.toast == false && legacyBinding?.enabled == true,
+          "hotkey: old keys load with their toast off")
     map.reset("copy")
     check(!map.isCustomized("copy"), "hotkey: reset restores the defaults")
     map.resetAll()

@@ -32,7 +32,7 @@ opens a tab.
 | File Display Modes | details, power, thumbnails, tiles | Details, List, Icons and Columns exist; no options pages |
 | File Display Columns | columns, appearance, filenames, icons, evaluator columns | Column menu on the Details header (Tags column). No pages |
 | Filtering and Sorting | filter bar, global and permanent filters, find-as-you-type, quick keys, sorting | **General**: folders first, case-sensitive sort, show hidden. **Saved** tab: saved filters. FAYT modes are not configurable |
-| File Operations | copying (confirmations, attributes, metadata), deleting, renaming control keys, logging, progress, options | **General**: ask before deleting. **Hotkeys**: operation toast. **Saved** tab: rename presets. Rest not yet |
+| File Operations | copying (confirmations, attributes, metadata), deleting, renaming control keys, logging, progress, options | **General**: ask before deleting. **Hotkeys**: a Toast box per key. **Saved** tab: rename presets. Rest not yet |
 | Labels | label definitions, assignments, options | **Labels** tab: label definitions (colours, bold, italic) and filter label assignments. Finder tags are shown as dots |
 | Colors and Fonts | colours, dark mode, fonts, themes | Follows macOS appearance; not configurable |
 | Toolbars | sets, icons, appearance, floating | Not yet |

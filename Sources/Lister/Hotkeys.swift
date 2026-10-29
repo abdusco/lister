@@ -162,6 +162,20 @@ final class HotkeyRegistry {
 
     func entry(for chord: KeyChord) -> Entry? { lookup[chord].map { entries[$0] } }
 
+    /// The enabled binding a chord runs, with its per-key options.
+    func binding(for chord: KeyChord) -> HotkeyBinding? {
+        guard let index = lookup[chord] else { return nil }
+        return bindings(for: entries[index].info.id).first { $0.enabled && $0.chord == chord }
+    }
+
+    /// Whether the key event just pressed belongs to a key that asks for an
+    /// operation toast. The caller has to read this before an alert or an
+    /// inline editor takes over the event loop.
+    func announcesOperation(for event: NSEvent?) -> Bool {
+        guard let event, event.type == .keyDown, let chord = Self.chord(for: event) else { return false }
+        return binding(for: chord)?.toast ?? false
+    }
+
     static func chord(for event: NSEvent) -> KeyChord? {
         guard let name = KeyChord.keyName(forCode: event.keyCode) else { return nil }
         let flags = event.modifierFlags

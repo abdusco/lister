@@ -103,10 +103,23 @@ public struct HotkeyBinding: Codable, Hashable, Sendable {
     public var chord: KeyChord
     /// Opus lets a key be switched off without deleting it.
     public var enabled: Bool
+    /// Show a short toast when this key's file operation finishes.
+    public var toast: Bool
 
-    public init(_ chord: KeyChord, enabled: Bool = true) {
+    public init(_ chord: KeyChord, enabled: Bool = true, toast: Bool = false) {
         self.chord = chord
         self.enabled = enabled
+        self.toast = toast
+    }
+
+    private enum CodingKeys: String, CodingKey { case chord, enabled, toast }
+
+    /// Older saved maps have no `toast`; they load with it off.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        chord = try container.decode(KeyChord.self, forKey: .chord)
+        enabled = try container.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
+        toast = try container.decodeIfPresent(Bool.self, forKey: .toast) ?? false
     }
 }
 
