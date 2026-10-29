@@ -177,6 +177,7 @@ lister.off(event, listener)
 // "appStart"        {}                once, after scripts load at startup
 // "volumeMount"     { path, name, ejectable, removable, internal, local, fileSystem, total, free }
 //                   a volume was mounted; path is its mount point and capacities are in bytes
+// "volumeUnmount"   { path, name }     a volume was unmounted or unplugged
 ```
 
 `atob` and `btoa` are globals with the Web API's semantics: a binary string,

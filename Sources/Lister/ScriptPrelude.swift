@@ -153,7 +153,8 @@ enum ScriptPrelude {
   const log = (...values) => native.log(values.map(format).join(" "));
 
   const eventNames = ["navigate", "selectionChange", "activate", "fileOperation", "beforeFileOperation",
-                      "tabOpen", "tabClose", "focusChange", "appStart", "volumeMount"];
+                      "tabOpen", "tabClose", "focusChange", "appStart", "volumeMount",
+                      "volumeUnmount"];
   const listeners = new Map(eventNames.map(name => [name, []]));
   const syncListening = () => native.events(dispatch, eventNames.filter(name => listeners.get(name).length > 0));
   const report = (name, error) => log(`${name} listener failed: ${format(error)}`);

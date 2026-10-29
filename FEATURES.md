@@ -630,8 +630,9 @@ listener)`. The events are `navigate` (a pane opened a different folder),
 `selectionChange`, `activate` (the other pane became the source) and
 `fileOperation` (a copy, move, trash or other file job finished), `tabOpen`,
 `tabClose`, `focusChange` (Lister gained or lost focus), `appStart` (once,
-after scripts load when Lister starts) and `volumeMount` (a drive, disk image
-or network volume was mounted). For
+after scripts load when Lister starts), `volumeMount` (a drive, disk image or
+network volume was mounted) and `volumeUnmount` (one was unmounted or
+unplugged). For
 example, a script in the Scripts folder could always sort Downloads by date:
 
 ```js

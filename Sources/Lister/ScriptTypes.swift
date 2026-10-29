@@ -436,6 +436,14 @@ declare namespace Lister {
     readonly total: number;
     readonly free: number;
   }
+  /** A volume was unmounted, such as an external drive being unplugged. */
+  interface VolumeUnmountEvent {
+    readonly type: "volumeUnmount";
+    /** The mount point, e.g. "/Volumes/My SSD". */
+    readonly path: string;
+    /** The last path component, used as the volume's name. */
+    readonly name: string;
+  }
   interface FileOperationEvent extends Readonly<Report> {
     readonly type: "fileOperation";
     readonly kind: "copy" | "move" | "duplicate" | "trash" | "delete" | "rename" | "newFolder" | "alias" | "symlink" | (string & {});
@@ -453,6 +461,7 @@ declare namespace Lister {
     /** Once, after scripts load when Lister starts (not on reloads). */
     appStart: { readonly type: "appStart" };
     volumeMount: VolumeMountEvent;
+    volumeUnmount: VolumeUnmountEvent;
   }
 
   /** Listeners answer synchronously: return false (or { cancel: true }) to

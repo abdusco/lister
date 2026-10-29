@@ -177,6 +177,13 @@ final class ScriptEngine {
                   let url = note.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL else { return }
             engine.emit("volumeMount", Self.describe(volume: url))
         }
+        observe(NSWorkspace.didUnmountNotification, in: NSWorkspace.shared.notificationCenter) { engine, note in
+            guard engine.listening.contains("volumeUnmount"),
+                  let url = note.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL else { return }
+            // The volume's resource values are gone by now; its path and last
+            // component still identify it.
+            engine.emit("volumeUnmount", ["path": url.path, "name": url.lastPathComponent])
+        }
         for (name, event) in [(Notification.Name.paneTabOpened, "tabOpen"), (.paneTabClosed, "tabClose")] {
             observe(name) { engine, note in
                 guard let pane = note.object as? PaneView, let index = engine.index(of: pane) else { return }

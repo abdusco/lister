@@ -68,19 +68,28 @@ extension SelfTest {
         while Date() < capped { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
         check(Toast.current(in: controller.window) == nil, "a toast's timeout is capped")
 
-        let mountEngine = ScriptEngine(controller: controller)
-        _ = mountEngine.runToCompletion("""
+        let volumeEngine = ScriptEngine(controller: controller)
+        _ = volumeEngine.runToCompletion("""
         globalThis.mounts = [];
+        globalThis.unmounts = [];
         lister.on("volumeMount", e => mounts.push(`${e.type}|${e.name}|${e.path}|${e.ejectable}`));
+        lister.on("volumeUnmount", e => unmounts.push(`${e.type}|${e.name}|${e.path}`));
         """, name: "volume.js")
-        let mountedAt = FileManager.default.temporaryDirectory
+        let volumePath = FileManager.default.temporaryDirectory
         NSWorkspace.shared.notificationCenter.post(
             name: NSWorkspace.didMountNotification, object: NSWorkspace.shared,
-            userInfo: [NSWorkspace.volumeURLUserInfoKey: mountedAt])
+            userInfo: [NSWorkspace.volumeURLUserInfoKey: volumePath])
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
-        let mount = mountEngine.runToCompletion("mounts[0] ?? ''", name: "volume.js")
-        check(mount.value?.hasPrefix("volumeMount|") == true && mount.value?.contains(mountedAt.path) == true,
+        let mount = volumeEngine.runToCompletion("mounts[0] ?? ''", name: "volume.js")
+        check(mount.value?.hasPrefix("volumeMount|") == true && mount.value?.contains(volumePath.path) == true,
               "volumeMount reports a mounted volume")
+        NSWorkspace.shared.notificationCenter.post(
+            name: NSWorkspace.didUnmountNotification, object: NSWorkspace.shared,
+            userInfo: [NSWorkspace.volumeURLUserInfoKey: volumePath])
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
+        let unmount = volumeEngine.runToCompletion("unmounts[0] ?? ''", name: "volume.js")
+        check(unmount.value?.hasPrefix("volumeUnmount|") == true && unmount.value?.contains(volumePath.path) == true,
+              "volumeUnmount reports an unmounted volume")
 
         Preferences.shared.runFunctionUsesOpus = false
         RunFunctionSheet.present(for: controller)
