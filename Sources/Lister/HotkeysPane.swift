@@ -137,12 +137,13 @@ final class HotkeysViewController: NSViewController, NSTableViewDataSource, NSTa
         toastCheckbox.target = self
         toastCheckbox.action = #selector(toggleOperationToasts)
         toastCheckbox.state = Preferences.shared.operationToasts ? .on : .off
-        let feedback = NSStackView(views: [SettingsLayout.header("Operation Feedback"), toastCheckbox,
-                                           SettingsLayout.note("A short message confirms copies, moves, renames and deletes when they finish, such as “Moved 3 items to the other pane” after F6.")])
+        let feedbackNote = SettingsLayout.note("A short message confirms copies, moves, renames and deletes when they finish, such as “Moved 3 items to the other pane” after F6.")
+        let feedback = NSStackView(views: [SettingsLayout.header("Operation Feedback"), toastCheckbox, feedbackNote])
         feedback.orientation = .vertical
-        feedback.alignment = .width
+        feedback.alignment = .leading
         feedback.spacing = 6
         feedback.translatesAutoresizingMaskIntoConstraints = false
+        feedbackNote.widthAnchor.constraint(equalTo: feedback.widthAnchor).isActive = true
 
         view.addSubview(top)
         view.addSubview(scroll)
