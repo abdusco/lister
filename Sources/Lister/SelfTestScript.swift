@@ -68,6 +68,20 @@ extension SelfTest {
         while Date() < capped { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
         check(Toast.current(in: controller.window) == nil, "a toast's timeout is capped")
 
+        let mountEngine = ScriptEngine(controller: controller)
+        _ = mountEngine.runToCompletion("""
+        globalThis.mounts = [];
+        lister.on("volumeMount", e => mounts.push(`${e.type}|${e.name}|${e.path}|${e.ejectable}`));
+        """, name: "volume.js")
+        let mountedAt = FileManager.default.temporaryDirectory
+        NSWorkspace.shared.notificationCenter.post(
+            name: NSWorkspace.didMountNotification, object: NSWorkspace.shared,
+            userInfo: [NSWorkspace.volumeURLUserInfoKey: mountedAt])
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
+        let mount = mountEngine.runToCompletion("mounts[0] ?? ''", name: "volume.js")
+        check(mount.value?.hasPrefix("volumeMount|") == true && mount.value?.contains(mountedAt.path) == true,
+              "volumeMount reports a mounted volume")
+
         Preferences.shared.runFunctionUsesOpus = false
         RunFunctionSheet.present(for: controller)
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))

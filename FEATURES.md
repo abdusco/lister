@@ -629,8 +629,9 @@ Scripts can also react to what happens in Lister with `lister.on(event,
 listener)`. The events are `navigate` (a pane opened a different folder),
 `selectionChange`, `activate` (the other pane became the source) and
 `fileOperation` (a copy, move, trash or other file job finished), `tabOpen`,
-`tabClose`, `focusChange` (Lister gained or lost focus) and `appStart` (once,
-after scripts load when Lister starts). For
+`tabClose`, `focusChange` (Lister gained or lost focus), `appStart` (once,
+after scripts load when Lister starts) and `volumeMount` (a drive, disk image
+or network volume was mounted). For
 example, a script in the Scripts folder could always sort Downloads by date:
 
 ```js

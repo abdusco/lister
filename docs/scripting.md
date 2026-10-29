@@ -175,6 +175,8 @@ lister.off(event, listener)
 // "tabOpen", "tabClose" { pane, index, path }
 // "focusChange"     { focused }       Lister gained or lost focus (app active with a Lister window key)
 // "appStart"        {}                once, after scripts load at startup
+// "volumeMount"     { path, name, ejectable, removable, internal, local, fileSystem, total, free }
+//                   a volume was mounted; path is its mount point and capacities are in bytes
 ```
 
 `atob` and `btoa` are globals with the Web API's semantics: a binary string,

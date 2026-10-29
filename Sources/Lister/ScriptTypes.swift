@@ -420,6 +420,22 @@ declare namespace Lister {
   interface NavigateEvent extends PaneEvent { readonly type: "navigate"; readonly path: string }
   interface SelectionChangeEvent extends PaneEvent { readonly type: "selectionChange" }
   interface ActivateEvent extends PaneEvent { readonly type: "activate" }
+  /** A volume was mounted, such as an external drive or disk image. */
+  interface VolumeMountEvent {
+    readonly type: "volumeMount";
+    /** The mount point, e.g. "/Volumes/My SSD". */
+    readonly path: string;
+    readonly name: string;
+    readonly ejectable: boolean;
+    readonly removable: boolean;
+    readonly internal: boolean;
+    readonly local: boolean;
+    /** The volume format, or null when it cannot be read. */
+    readonly fileSystem: string | null;
+    /** Capacity and remaining space, in bytes. */
+    readonly total: number;
+    readonly free: number;
+  }
   interface FileOperationEvent extends Readonly<Report> {
     readonly type: "fileOperation";
     readonly kind: "copy" | "move" | "duplicate" | "trash" | "delete" | "rename" | "newFolder" | "alias" | "symlink" | (string & {});
@@ -436,6 +452,7 @@ declare namespace Lister {
     focusChange: FocusChangeEvent;
     /** Once, after scripts load when Lister starts (not on reloads). */
     appStart: { readonly type: "appStart" };
+    volumeMount: VolumeMountEvent;
   }
 
   /** Listeners answer synchronously: return false (or { cancel: true }) to

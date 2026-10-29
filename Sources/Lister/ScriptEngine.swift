@@ -49,13 +49,13 @@ final class ScriptEngine {
     /// Events being delivered, so a listener that causes the same event does not recurse.
     private var emitting: Set<String> = []
     private var selectionChanges: Set<Int> = []
-    private var observers: [NSObjectProtocol] = []
+    private var observers: [(center: NotificationCenter, token: NSObjectProtocol)] = []
     /// Open `lister.ui.progress` panels, closed with the engine.
     private var progresses: [Int: ScriptProgress] = [:]
     private var nextProgressID = 0
 
     deinit {
-        observers.forEach(NotificationCenter.default.removeObserver)
+        observers.forEach { $0.center.removeObserver($0.token) }
         progresses.values.forEach { $0.close() }
     }
 
@@ -133,14 +133,15 @@ final class ScriptEngine {
     private static func text(of url: URL) -> String { url.isFileURL ? url.path : url.absoluteString }
 
     private func observeEvents() {
-        let center = NotificationCenter.default
-        func observe(_ name: Notification.Name, _ handler: @escaping (ScriptEngine, Notification) -> Void) {
-            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+        func observe(_ name: Notification.Name, in center: NotificationCenter = .default,
+                     _ handler: @escaping (ScriptEngine, Notification) -> Void) {
+            let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
                 MainActor.assumeIsolated {
                     guard let self else { return }
                     handler(self, note)
                 }
-            })
+            }
+            observers.append((center, token))
         }
         observe(.paneDidShowFolder) { engine, note in
             guard let pane = note.object as? PaneView, let index = engine.index(of: pane) else { return }
@@ -170,6 +171,11 @@ final class ScriptEngine {
             var payload = Self.describe(report: report)
             payload["kind"] = report.kind.rawValue
             engine.emit("fileOperation", payload)
+        }
+        observe(NSWorkspace.didMountNotification, in: NSWorkspace.shared.notificationCenter) { engine, note in
+            guard engine.listening.contains("volumeMount"),
+                  let url = note.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL else { return }
+            engine.emit("volumeMount", Self.describe(volume: url))
         }
         for (name, event) in [(Notification.Name.paneTabOpened, "tabOpen"), (.paneTabClosed, "tabClose")] {
             observe(name) { engine, note in
@@ -1061,6 +1067,32 @@ final class ScriptEngine {
             "skipped": report.skipped.map(\.path),
             "failed": report.failures.map { ["path": $0.url.path, "message": $0.message] },
             "cancelled": report.cancelled,
+        ]
+    }
+
+    /// A mounted volume as `volumeMount` reports it. Capacity is in bytes;
+    /// `free` uses the figure the system reports for important usage, the same
+    /// one the status bar shows.
+    private static func describe(volume url: URL) -> [String: Any] {
+        let keys: Set<URLResourceKey> = [
+            .volumeNameKey, .volumeIsEjectableKey, .volumeIsRemovableKey, .volumeIsInternalKey,
+            .volumeIsLocalKey, .volumeTotalCapacityKey, .volumeAvailableCapacityKey,
+            .volumeAvailableCapacityForImportantUsageKey, .volumeLocalizedFormatDescriptionKey,
+        ]
+        let values = try? url.resourceValues(forKeys: keys)
+        let total = Int(values?.volumeTotalCapacity ?? 0)
+        let reported = values?.volumeAvailableCapacityForImportantUsage
+            ?? Int64(values?.volumeAvailableCapacity ?? 0)
+        return [
+            "path": url.path,
+            "name": values?.volumeName ?? url.lastPathComponent,
+            "ejectable": values?.volumeIsEjectable ?? false,
+            "removable": values?.volumeIsRemovable ?? false,
+            "internal": values?.volumeIsInternal ?? false,
+            "local": values?.volumeIsLocal ?? false,
+            "fileSystem": values?.volumeLocalizedFormatDescription ?? NSNull(),
+            "total": total,
+            "free": min(max(Int(reported), 0), total),
         ]
     }
 
