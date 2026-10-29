@@ -2980,7 +2980,49 @@ final class PaneView: NSViewController {
             if presentsFailures, !report.failures.isEmpty || report.cancelled {
                 self.presentReport(report)
             }
+            self.notifyOperationFinished(request, report: report)
             completion?(report)
+        }
+    }
+
+    /// A short toast in the window when a file operation finishes, if the
+    /// person turned it on in Settings ▸ Hotkeys. Failed and cancelled jobs
+    /// already have their own alert, so they get no toast.
+    private func notifyOperationFinished(_ request: FileOperationRequest, report: FileOperationReport) {
+        guard Preferences.shared.operationToasts,
+              !report.cancelled, report.failures.isEmpty, !report.succeeded.isEmpty,
+              let window = view.window,
+              let text = Self.operationToastText(request, report: report,
+                                                 otherPane: otherPaneProvider?()?.currentURL) else { return }
+        Toast.show(text, in: window, duration: 2.5)
+    }
+
+    static func operationToastText(_ request: FileOperationRequest, report: FileOperationReport,
+                                   otherPane: URL?) -> String? {
+        let count = report.succeeded.count
+        guard count > 0 else { return nil }
+        let items = "\(count) item\(count == 1 ? "" : "s")"
+        func destination() -> String {
+            guard let url = request.destination else { return "" }
+            if let otherPane, PathUtil.identity(url) == PathUtil.identity(otherPane) {
+                return " to the other pane"
+            }
+            return " to “\(url.lastPathComponent)”"
+        }
+        switch request.kind {
+        case .copy: return "Copied \(items)\(destination())"
+        case .move: return "Moved \(items)\(destination())"
+        case .duplicate: return "Duplicated \(items)"
+        case .trash: return "Moved \(items) to the Trash"
+        case .delete: return "Deleted \(items)"
+        case .alias: return "Made aliases for \(items)\(destination())"
+        case .symlink: return "Made symbolic links for \(items)\(destination())"
+        case .rename:
+            if count == 1, let name = request.newName { return "Renamed to “\(name)”" }
+            return "Renamed \(items)"
+        case .newFolder:
+            if let name = report.succeeded.first?.lastPathComponent { return "Created “\(name)”" }
+            return "Created \(items)"
         }
     }
 

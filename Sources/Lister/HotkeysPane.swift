@@ -55,6 +55,7 @@ final class HotkeysViewController: NSViewController, NSTableViewDataSource, NSTa
     private let addButton = NSButton(title: "Add Alternative", target: nil, action: nil)
     private let removeButton = NSButton(title: "Remove Key", target: nil, action: nil)
     private let resetButton = NSButton(title: "Reset Command", target: nil, action: nil)
+    private let toastCheckbox = NSButton(checkboxWithTitle: "Show a toast after file operations", target: nil, action: nil)
     private var recordingRow: (id: String, index: Int?)?
 
     private static let allKeys = "All Keys"
@@ -133,8 +134,19 @@ final class HotkeysViewController: NSViewController, NSTableViewDataSource, NSTa
         buttons.translatesAutoresizingMaskIntoConstraints = false
         status.translatesAutoresizingMaskIntoConstraints = false
 
+        toastCheckbox.target = self
+        toastCheckbox.action = #selector(toggleOperationToasts)
+        toastCheckbox.state = Preferences.shared.operationToasts ? .on : .off
+        let feedback = NSStackView(views: [SettingsLayout.header("Operation Feedback"), toastCheckbox,
+                                           SettingsLayout.note("A short message confirms copies, moves, renames and deletes when they finish, such as “Moved 3 items to the other pane” after F6.")])
+        feedback.orientation = .vertical
+        feedback.alignment = .width
+        feedback.spacing = 6
+        feedback.translatesAutoresizingMaskIntoConstraints = false
+
         view.addSubview(top)
         view.addSubview(scroll)
+        view.addSubview(feedback)
         view.addSubview(status)
         view.addSubview(buttons)
         let margin: CGFloat = 20
@@ -145,7 +157,10 @@ final class HotkeysViewController: NSViewController, NSTableViewDataSource, NSTa
             scroll.topAnchor.constraint(equalTo: top.bottomAnchor, constant: 10),
             scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: margin),
             scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -margin),
-            status.topAnchor.constraint(equalTo: scroll.bottomAnchor, constant: 6),
+            feedback.topAnchor.constraint(equalTo: scroll.bottomAnchor, constant: 10),
+            feedback.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: margin),
+            feedback.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -margin),
+            status.topAnchor.constraint(equalTo: feedback.bottomAnchor, constant: 8),
             status.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: margin),
             status.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -margin),
             buttons.topAnchor.constraint(equalTo: status.bottomAnchor, constant: 10),
@@ -304,6 +319,10 @@ final class HotkeysViewController: NSViewController, NSTableViewDataSource, NSTa
     @objc private func filterChanged() { reloadRows() }
     func controlTextDidChange(_ obj: Notification) { reloadRows() }
 
+    @objc private func toggleOperationToasts() {
+        Preferences.shared.operationToasts = toastCheckbox.state == .on
+    }
+
     @objc private func toggleEnabled(_ sender: NSButton) {
         guard sender.tag < rows.count, let index = rows[sender.tag].index else { return }
         var bindings = registry.bindings(for: rows[sender.tag].id)
@@ -426,6 +445,14 @@ final class HotkeysViewController: NSViewController, NSTableViewDataSource, NSTa
     /// Test access: the command text and shading drawn for each row.
     var drawnRows: [(command: String, shaded: Bool)] {
         rows.indices.map { (commandText(rows[$0]), rowShaded[$0]) }
+    }
+
+    /// Test access: the operation-toast switch and its checked state.
+    var showsOperationToasts: Bool { toastCheckbox.state == .on }
+
+    func setOperationToasts(_ on: Bool) {
+        toastCheckbox.state = on ? .on : .off
+        toggleOperationToasts()
     }
 
     func show(category: String? = nil, search text: String = "") {

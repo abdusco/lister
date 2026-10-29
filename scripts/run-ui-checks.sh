@@ -686,6 +686,7 @@ echo "$output"
 refute "no Trash undo check fails" $'FAIL\t'
 check "Trash skips confirmation" $'ok\tTrash does not ask for confirmation'
 check "quick Trash does not flash progress" $'ok\tcompleted quick Trash never flashes the jobs bar'
+check "operation toast" $'ok\ta finished file operation shows a toast'
 check "Trash undo restores contents" $'ok\tUndo restores every trashed file and its contents'
 check "Trash redo" $'ok\tRedo moves the restored files back to Trash'
 check "Trash undo after redo" $'ok\tUndo works again after Redo'
@@ -723,6 +724,10 @@ check "hotkey conflicts list" $'ok\tthe Conflicts category lists both sides'
 check "hotkey extra keys named" $'ok\ta command\'s extra keys still name it'
 check "hotkey keys grouped" $'ok\ta command\'s keys share one shade'
 check "hotkey esc label" $'ok\tEscape is shown as Esc'
+check "hotkey toast setting" $'ok\toperation toasts are off by default'
+check "hotkey toast toggle" $'ok\tthe Hotkeys page turns operation toasts on'
+check "hotkey toast other pane" $'ok\ta move to the other pane names it in the toast'
+check "hotkey toast singular" $'ok\tthe toast counts one item in the singular'
 
 output="$("$BIN" --js "await lister.activePane.go('$hkfix')" --verify-settings --settle 0.6 2>/dev/null)"
 echo "$output"

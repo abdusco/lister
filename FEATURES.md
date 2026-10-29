@@ -530,7 +530,8 @@ Open with **Cmd-,**. Changes apply to every open window straight away.
 - **Labels:** label styles and the rules that apply them.
 - **Hotkeys:** change, add or remove keys for any command. Conflicts are
   highlighted, any command can be reset, and the whole set can be exported
-  and imported.
+  and imported. **Operation Feedback** can show a short toast when a file
+  operation finishes, such as “Moved 3 items to the other pane” after F6.
 
 ### Toolbar
 Rearrange and customise the window toolbar.
@@ -826,7 +827,8 @@ typing.
 
 *Example:* select three photos, press **F5**, and they are copied into the
 folder shown in the other pane. Changed your mind? **Cmd-Z** removes the
-copies.
+copies. Turn on **Settings → Hotkeys → Operation Feedback** to see a short
+toast like “Copied 3 items to the other pane” when an operation finishes.
 
 ### Selecting
 

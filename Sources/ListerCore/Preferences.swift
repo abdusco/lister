@@ -63,6 +63,7 @@ public final class Preferences {
         static let calculateFolderSizes = "lister.calculateFolderSizes"
         static let friendlyDates = "lister.friendlyDates"
         static let confirmDelete = "lister.confirmDelete"
+        static let operationToasts = "lister.operationToasts"
         static let runFunctionUsesOpus = "lister.runFunctionUsesOpus"
         static let scriptDebugging = "lister.scriptDebugging"
         static let serverCommands = "lister.serverCommands"
@@ -99,6 +100,7 @@ public final class Preferences {
             Key.splitFraction: 0.5,
             Key.calculateFolderSizes: false,
             Key.confirmDelete: true,
+            Key.operationToasts: false,
             Key.useTrash: true,
             Key.graphsSeparateFilesFolders: true,
             Key.sizeGraphsBehindSize: false,
@@ -403,6 +405,12 @@ public final class Preferences {
     public var confirmDelete: Bool {
         get { defaults.bool(forKey: Key.confirmDelete) }
         set { defaults.set(newValue, forKey: Key.confirmDelete) }
+    }
+
+    /// A short toast in the window when a file operation finishes.
+    public var operationToasts: Bool {
+        get { defaults.bool(forKey: Key.operationToasts) }
+        set { defaults.set(newValue, forKey: Key.operationToasts) }
     }
 
     /// Whether Run Function takes Opus commands rather than JavaScript.
