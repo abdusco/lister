@@ -1392,6 +1392,9 @@ enum SelfTest {
 
         func command(_ id: String) -> HotkeyRegistry.Entry? { registry.entries.first { $0.info.id == id } }
         check(registry.entries.count > 60, "the registry lists the menu commands (\(registry.entries.count))")
+        AppMenu.install()
+        check(!registry.commands.contains { $0.id == "makeKeyAndOrderFront:" },
+              "open windows are not listed as hotkey commands")
         check(command("newFolder:")?.info.defaults == [KeyChord("n", command: true, shift: true), KeyChord("f7")],
               "New Folder has ⇧⌘N from its menu and F7 as an extra")
         check(command("refresh:")?.menuItem?.keyEquivalent == "r", "a default key sits on its menu item")

@@ -715,6 +715,7 @@ output="$("$BIN" --js "await lister.activePane.go('$hkfix')" --verify-hotkeys --
 echo "$output"
 refute "no hotkey check fails" $'FAIL\t'
 check "hotkey registry" $'ok\tNew Folder has ⇧⌘N from its menu and F7 as an extra'
+check "hotkey windows excluded" $'ok\topen windows are not listed as hotkey commands'
 check "hotkey rebind bare" $'ok\tpressing the new key in the file display runs it'
 check "hotkey rebind menu" $'ok\ta modified key becomes the menu key'
 check "hotkey disabled" $'ok\ta disabled key is switched off'

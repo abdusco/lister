@@ -82,6 +82,10 @@ final class HotkeyRegistry {
 
     private func collect(_ menu: NSMenu, category: String, prefix: String, seen: inout Set<String>) {
         for item in menu.items where !item.isSeparatorItem {
+            // AppKit appends one item per open window to the Window menu, with
+            // the window itself as target. They jump to a window; they are not
+            // commands with keys of their own.
+            if item.target is NSWindow || item.action == #selector(NSWindow.makeKeyAndOrderFront(_:)) { continue }
             if let submenu = item.submenu {
                 collect(submenu, category: category, prefix: prefix + item.title + " ▸ ", seen: &seen)
                 continue
