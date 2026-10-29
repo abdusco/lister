@@ -141,6 +141,7 @@ extension SelfTest {
         lister.commands.register({ id: "select-text", title: "Select Text Files",
           run: () => lister.activePane.selectWhere(f => f.ext === "txt") })
         lister.commands.register({ id: "fails", title: "Always Fails", run: async () => { await lister.wait(10); throw new Error("on purpose") } })
+        lister.toolbar.on("backup", () => lister.toast("backup clicked"))
         lister.columns.add({ id: "shout", title: "Shout", value: f => f.name.toUpperCase() })
         lister.columns.add({ id: "later", title: "Later", align: "right", value: async f => { await lister.wait(20); return f.size + 1 } })
         lister.columns.add({ id: "boom", title: "Boom", value: f => { throw new Error("column on purpose") } })
@@ -148,6 +149,13 @@ extension SelfTest {
         try? source.write(to: good, atomically: true, encoding: .utf8)
         try? "lister.commands.register({ id: 'nope', title: 'Broken', run: 1 })".write(
             to: folder.appendingPathComponent("broken.js"), atomically: true, encoding: .utf8)
+
+        let originalToolbar = Preferences.shared.toolbarButtons
+        defer { ToolbarRegistry.shared.setDefinitions(originalToolbar) }
+        ToolbarRegistry.shared.setDefinitions([
+            ToolbarButton(id: "backup", title: "Back Up", tooltip: "Copy to the backup disk",
+                          symbol: "externaldrive", visible: false),
+        ])
 
         let library = ScriptLibrary.shared
         let confirmations = Interaction.confirmationCount
@@ -163,6 +171,20 @@ extension SelfTest {
         }
         library.load()
         check(library.commands.map(\.id).sorted() == ["fails", "select-text"], "allowed scripts register their commands")
+        check(ToolbarRegistry.shared.hasHandler("backup"), "scripts can handle toolbar buttons")
+        ToolbarRegistry.shared.show("backup")
+        let toolbarID = ToolbarRegistry.shared.itemIdentifier(for: "backup")
+        let customItem = controller.window?.toolbar?.items.first { $0.itemIdentifier == toolbarID }
+        check(customItem != nil && customItem?.isEnabled == true, "showing a toolbar button adds it enabled")
+        if let customItem, let action = customItem.action {
+            _ = NSApp.sendAction(action, to: customItem.target, from: customItem)
+        }
+        settle()
+        check(Toast.current(in: controller.window)?.text == "backup clicked", "clicking a toolbar button runs its script")
+        ToolbarRegistry.shared.hide("backup")
+        check(controller.window?.toolbar?.items.contains { $0.itemIdentifier == toolbarID } == false,
+              "hiding a toolbar button removes it")
+        ToolbarRegistry.shared.show("backup")
         check(FileManager.default.fileExists(atPath: folder.appendingPathComponent(ScriptTypes.fileName).path)
               && FileManager.default.fileExists(atPath: folder.appendingPathComponent(ScriptTypes.configName).path)
               && FileManager.default.fileExists(atPath: folder.appendingPathComponent(ScriptTypes.agentsName).path),
@@ -220,6 +242,10 @@ extension SelfTest {
         try? (source + "\n// edited").write(to: good, atomically: true, encoding: .utf8)
         library.load()
         check(!library.commands.contains { $0.id == "select-text" }, "a changed script must be allowed again")
+        check(!ToolbarRegistry.shared.hasHandler("backup")
+              && controller.window?.toolbar?.items.first(where: { $0.itemIdentifier == toolbarID })?.isEnabled == false,
+              "toolbar buttons disable when their script stops")
+        ToolbarRegistry.shared.hide("backup")
         check(ScriptColumns.shared.columns.isEmpty && !ListerActions(controller: controller).columns(pane).contains("script.shout"),
               "columns go away with their script")
 

@@ -41,6 +41,8 @@ final class ScriptEngine {
     var onRegister: ((ScriptCommandDefinition) -> Void)?
     /// Called for `lister.columns.add`; like commands, only library scripts can add columns.
     var onAddColumn: ((ScriptColumnDefinition) -> Void)?
+    /// Called for `lister.toolbar.on`; toolbar actions also come from library scripts only.
+    var onAddToolbar: ((ScriptToolbarDefinition) -> Void)?
 
     /// The prelude's event dispatcher, `(name, payload) => void`.
     private var dispatcher: JSValue?
@@ -269,11 +271,12 @@ final class ScriptEngine {
         return runToCompletion(source, name: "console", timeout: timeout)
     }
 
-    /// Calls a registered command. A returned promise is not waited for; its
-    /// outcome arrives in `finished`, as does a synchronous result or error.
-    func invoke(_ function: JSValue, finished: @escaping (String?) -> Void) {
+    /// Calls a registered command or toolbar handler. A returned promise is not
+    /// waited for; its outcome arrives in `finished`, as does a synchronous
+    /// result or error.
+    func invoke(_ function: JSValue, arguments: [Any] = [], finished: @escaping (String?) -> Void) {
         lastException = nil
-        let result = function.call(withArguments: [])
+        let result = function.call(withArguments: arguments)
         if let error = lastException {
             finished(error)
             return
@@ -920,6 +923,31 @@ final class ScriptEngine {
             onRegister(ScriptCommandDefinition(id: id, title: title, run: run))
             return true
         } as @convention(block) (String, String, JSValue) -> Bool)
+
+        define("toolbarDefined", { (id: String) -> Bool in
+            ToolbarRegistry.shared.definition(for: id) != nil
+        } as @convention(block) (String) -> Bool)
+
+        define("toolbarOn", { [weak self] (id: String, run: JSValue) -> Bool in
+            guard let self, let onAddToolbar = self.onAddToolbar else { return false }
+            onAddToolbar(ScriptToolbarDefinition(id: id, run: run))
+            return true
+        } as @convention(block) (String, JSValue) -> Bool)
+
+        define("toolbarOff", { [weak self] (id: String) -> Bool in
+            guard let self else { return false }
+            return ToolbarRegistry.shared.unbind(id, engine: self)
+        } as @convention(block) (String) -> Bool)
+
+        define("toolbarShow", { (id: String) -> Bool in
+            ToolbarRegistry.shared.show(id)
+        } as @convention(block) (String) -> Bool)
+        define("toolbarHide", { (id: String) -> Bool in
+            ToolbarRegistry.shared.hide(id)
+        } as @convention(block) (String) -> Bool)
+        define("toolbarVisible", { (id: String) -> Bool in
+            ToolbarRegistry.shared.isVisible(id)
+        } as @convention(block) (String) -> Bool)
 
         native.setObject(ProcessInfo.processInfo.environment, forKeyedSubscript: "env" as NSString)
         context.setObject(native, forKeyedSubscript: "__native" as NSString)

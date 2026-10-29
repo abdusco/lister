@@ -104,6 +104,7 @@ import ListerCore
     func toggleFolderSizes(_ sender: Any?)
     func openInTerminal(_ sender: Any?)
     func showCommandPalette(_ sender: Any?)
+    func customizeToolbar(_ sender: Any?)
     func runFunction(_ sender: Any?)
     func runScriptCommand(_ sender: Any?)
     func showPreferences(_ sender: Any?)
@@ -469,6 +470,10 @@ extension MainWindowController: FileCommandActions {
         CommandPalette.present(for: self)
     }
 
+    @objc func customizeToolbar(_ sender: Any?) {
+        window?.toolbar?.runCustomizationPalette(sender)
+    }
+
     @objc func runFunction(_ sender: Any?) {
         RunFunctionSheet.present(for: self)
     }
@@ -492,6 +497,7 @@ final class CommandFallback: NSResponder, FileCommandActions {
 
     @objc func newFolder(_ sender: Any?) {}
     @objc func newTab(_ sender: Any?) {}
+    @objc func customizeToolbar(_ sender: Any?) {}
     @objc func closeTab(_ sender: Any?) {}
     @objc func reopenClosedTab(_ sender: Any?) {}
     @objc func openSelection(_ sender: Any?) {}

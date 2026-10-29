@@ -47,7 +47,7 @@ not started, **n/a** = no Mac equivalent worth building.
 | Metadata pane | todo | `metadata_pane` | |
 | Utility panel | part | Find, Synchronize and Jobs exist; Opus's shared utility tabs and other tools | [Find Files](../FEATURES.md#find-files) |
 | Layouts, styles, themes | todo | `layouts`, `styles`, `themes` | |
-| Toolbars, dynamic toolbars | part | User-defined buttons, dynamic toolbars | [Toolbar](../FEATURES.md#toolbar) |
+| Toolbars, dynamic toolbars | part | Custom buttons defined in Settings for scripts, with show/hide. Missing: named toolbar sets, toolbar filter fields, other toolbar types | [Toolbar](../FEATURES.md#toolbar) |
 | Command palette | done | | [Command palette](../FEATURES.md#command-palette) |
 | External change detection | done | | [Live updates](../FEATURES.md#live-updates) |
 | Context menus | part | Customisable and per-file-type menus; Power Mode right-button selection modes | [Context menus](../FEATURES.md#context-menus) |
@@ -138,8 +138,8 @@ libraries and system folders have no counterpart on a Mac.
 | Feature | Status | Missing / notes | Guide |
 | ------- | ------ | --------------- | ----- |
 | Opus command language | part | See the internal commands list below and `docs/opus-command-language.md` | [Opus commands](../FEATURES.md#opus-commands) |
-| Customize dialog: commands, keys, toolbars, menus | part | Keys done (Settings → Hotkeys); toolbars and menus todo | [Keyboard shortcuts](../FEATURES.md#keyboard-shortcuts) |
-| User-defined commands and buttons | part | Commands: JavaScript files in the Scripts folder register commands for the Scripts menu, palette and hotkeys. Buttons/toolbars todo | [Script commands](../FEATURES.md#script-commands) |
+| Customize dialog: commands, keys, toolbars, menus | part | Keys done (Settings → Hotkeys) and custom toolbar buttons done (Settings → Toolbars); menus todo | [Keyboard shortcuts](../FEATURES.md#keyboard-shortcuts) |
+| User-defined commands and buttons | part | Commands: JavaScript files in the Scripts folder register commands for the Scripts menu, palette and hotkeys. Buttons: defined in Settings → Toolbars and handled by scripts; named toolbar sets still todo | [Script commands](../FEATURES.md#script-commands) |
 | File types (actions, context menus) | todo | Mac idiom: Launch Services plus user-defined open-with | |
 | Replacing Explorer / default file manager | done | Mac idiom; Finder keeps the Desktop, Trash and Open/Save panels | [Default file manager](../FEATURES.md#default-file-manager) |
 | Scripting (JScript, VBScript) | part | JavaScriptCore instead: `lister` object model (panes, items, selection, navigation, `fs` jobs, prompts, `lister.opus`), console in Run Function, `--script` for self-tests, 10 s watchdog, Scripts folder with permission prompts and registered commands in the menu/palette/hotkeys, toasts, events (`navigate`, `selectionChange`, `activate`, `fileOperation`, `beforeFileOperation` with cancel/change, `tabOpen`, `tabClose`, `focusChange`, `appStart`), script columns in Details view, `lister.d.ts`/`jsconfig.json` for editors, debugging in Safari's Web Inspector, running programs (`exec`, `execSync`), direct file access (text, JSON, bytes, background `hash` and `walk`), `lister.http`, `ui.choose`/`ui.form` dialogs, Settings → Scripts (folder, startup loading, automatic reload, program and network permissions). Todo: sorting by script columns. See `docs/scripting.md` | [JavaScript](../FEATURES.md#javascript) |

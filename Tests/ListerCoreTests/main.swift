@@ -1225,6 +1225,33 @@ do {
     check(eval("Nonsense(1)") == nil, "eval: unknown functions are errors")
 }
 
+// MARK: - Toolbar buttons
+
+do {
+    check(ToolbarButton.isValidID("backup") && ToolbarButton.isValidID("backup.disk_1"),
+          "toolbar: ids allow letters, digits, '.', '_' and '-'")
+    check(!ToolbarButton.isValidID("") && !ToolbarButton.isValidID("back up") && !ToolbarButton.isValidID("back/up"),
+          "toolbar: ids reject spaces, slashes and empty names")
+    let button = ToolbarButton(id: "backup", title: "Back Up", tooltip: "Copy to the backup disk",
+                               symbol: "externaldrive", visible: true)
+    checkEqual(button.displayTitle, "Back Up", "toolbar: the title is the display title")
+    checkEqual(ToolbarButton(id: "backup", title: "").displayTitle, "backup", "toolbar: an empty title falls back to the id")
+    let data = try? JSONEncoder().encode(button)
+    checkEqual(data.flatMap { try? JSONDecoder().decode(ToolbarButton.self, from: $0) }, button,
+               "toolbar: a button survives JSON")
+    let legacy = Data(#"{"id":"backup"}"#.utf8)
+    let decoded = try? JSONDecoder().decode(ToolbarButton.self, from: legacy)
+    checkEqual(decoded?.title, "backup", "toolbar: older definitions load with a title")
+    checkEqual(decoded?.visible, false, "toolbar: older definitions start hidden")
+
+    let suite = "toolbar-buttons-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let preferences = Preferences(defaults: defaults)
+    preferences.toolbarButtons = [button]
+    checkEqual(preferences.toolbarButtons, [button], "toolbar: buttons are stored in preferences")
+}
+
 // MARK: - Hotkeys
 
 do {

@@ -533,9 +533,25 @@ Open with **Cmd-,**. Changes apply to every open window straight away.
   and imported. Each key has a **Toast** box: tick it to see a short message
   when that key's file operation finishes, such as “Moved 3 items to the other
   pane” after F6.
+- **Toolbars:** add buttons for scripts and set their id, title, tooltip and
+  icon in a small editor, then place them with **View → Customize Toolbar…**.
 
 ### Toolbar
-Rearrange and customise the window toolbar.
+Choose what appears in the window toolbar with **View → Customize Toolbar…**.
+Drag built-in buttons in or out, or change their order. The toolbar remembers
+its layout for every Lister window.
+
+**Settings → Toolbars** defines buttons for scripts. Add a button, give it an
+id, then double-click it to set its title, tooltip and SF Symbol icon. The list
+shows each button's icon, and the editor shows a large preview at the top left.
+The icon field lists the SF Symbols installed on your Mac, filters as you type
+by any part of the name, and previews the highlighted symbol as you move
+through the list with the arrow keys. Any symbol name can still be typed. Add
+the button
+with **Customize Toolbar**. Until a script handles the button it is shown
+disabled. Scripts use the same id to handle clicks and to show or hide the
+button; see
+[JavaScript](#javascript) and [Script commands](#script-commands).
 
 ### Opus commands
 Run Directory Opus-style commands from **Run Function (Shift-Cmd-L)** by
@@ -624,6 +640,10 @@ lister.opus("Set VIEW=Thumbnails")
   milliseconds; it defaults to 2 seconds and is kept between half a second and
   10 seconds.
 - `lister.opus("…")` runs any Opus command.
+- `lister.toolbar.on(id, handler)` handles clicks on a button defined in
+  **Settings → Toolbars**. `lister.toolbar.show(id)` and `hide(id)` add or
+  remove it from the toolbar, and `isVisible(id)` reports the current state.
+  A button stays disabled until a script handles it.
 
 Scripts can also react to what happens in Lister with `lister.on(event,
 listener)`. The events are `navigate` (a pane opened a different folder),
@@ -674,6 +694,23 @@ Each command appears in the **Tools → Scripts** menu and in the command palett
 (Shift-Cmd-P), and you can give it a key in **Settings → Hotkeys**. Scripts
 load when Lister starts and reload by themselves when you save a script; you
 can also choose **Tools → Scripts → Reload Scripts**.
+
+A toolbar button combines a definition from **Settings → Toolbars** with a
+handler in a script. This example shows a backup button only while an external
+disk called `Backup SSD` is mounted:
+
+```js
+lister.toolbar.on("backup", () => {
+  lister.opus("Copy TO /Volumes/Backup")
+})
+
+lister.on("volumeMount", e => {
+  if (e.name === "Backup SSD") lister.toolbar.show("backup")
+})
+lister.on("volumeUnmount", e => {
+  if (e.name === "Backup SSD") lister.toolbar.hide("backup")
+})
+```
 
 **Settings → Scripts** has the related options:
 - **Scripts Folder:** use a different folder (for example one you keep in a

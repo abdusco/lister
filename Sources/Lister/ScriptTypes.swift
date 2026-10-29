@@ -406,6 +406,22 @@ declare namespace Lister {
     run(): unknown;
   }
 
+  interface ToolbarEvent {
+    readonly type: "toolbar";
+    readonly id: string;
+    /** The active pane in the window whose button was clicked. */
+    readonly pane: Pane;
+  }
+
+  interface Toolbar {
+    /** Handles clicks on a button defined in Settings; returns an unsubscribe function. */
+    on(id: string, run: (event: ToolbarEvent) => unknown): () => void;
+    /** Places the button in every window's toolbar. */
+    show(id: string): void;
+    hide(id: string): void;
+    isVisible(id: string): boolean;
+  }
+
   interface Column {
     /** Letters, digits, ".", "_" or "-"; the column's id is "script.<id>". */
     id: string;
@@ -559,6 +575,7 @@ declare namespace Lister {
     readonly text: TextHelpers;
     readonly path: PathHelpers;
     readonly commands: { register(command: Command): void };
+    readonly toolbar: Toolbar;
     readonly columns: { add(column: Column): void };
     /** Runs Opus commands; returns the report summary. */
     opus(text: string): string;

@@ -35,7 +35,7 @@ opens a tab.
 | File Operations | copying (confirmations, attributes, metadata), deleting, renaming control keys, logging, progress, options | **General**: ask before deleting. **Hotkeys**: a Toast box per key. **Saved** tab: rename presets. Rest not yet |
 | Labels | label definitions, assignments, options | **Labels** tab: label definitions (colours, bold, italic) and filter label assignments. Finder tags are shown as dots |
 | Colors and Fonts | colours, dark mode, fonts, themes | Follows macOS appearance; not configurable |
-| Toolbars | sets, icons, appearance, floating | Not yet |
+| Toolbars | sets, icons, appearance, floating | **Toolbars** tab defines script buttons; double-click opens an editor for title, tooltip and SF Symbol (the system catalog is listed, filters by any part of the name, and previews the highlighted result), and the native **Customize Toolbar** handles placement. No named sets, appearance options or floating toolbars yet |
 | Location Bar | path fields, completion, toolbars | Not yet |
 | Layouts and Styles | layouts, styles, default Lister | Not yet |
 | Viewer | viewer pane, standalone viewer, plugins | Quick Look is the viewer |
@@ -77,6 +77,7 @@ share a key the first in the list runs. The default keys are listed in
 | Saved | Saved filters (remove) · Rename presets (remove) · Saved folder formats (remove) · Forget folder formats · Forget default format |
 | Labels | Label definitions and filter label assignments |
 | Hotkeys | The Keys page above |
+| Toolbars | Custom script toolbar buttons: add/remove; double-click edits title, tooltip and SF Symbol with suggestions; placement through **View → Customize Toolbar…** |
 
 ## Next, in order of value
 

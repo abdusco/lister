@@ -85,6 +85,7 @@ public final class Preferences {
         static let graphsSeparateFilesFolders = "lister.graphsSeparateFilesFolders"
         static let sizeGraphsBehindSize = "lister.sizeGraphsBehindSize"
         static let iconArrowsWrap = "lister.iconArrowsWrap"
+        static let toolbarButtons = "lister.toolbarButtons"
     }
 
     private func register() {
@@ -322,6 +323,15 @@ public final class Preferences {
                 .flatMap { try? JSONDecoder().decode(HotkeyMap.self, from: $0) } ?? HotkeyMap()
         }
         set { defaults.set(try? JSONEncoder().encode(newValue), forKey: "lister.hotkeys") }
+    }
+
+    /// Buttons the person defined for scripts to bind and show.
+    public var toolbarButtons: [ToolbarButton] {
+        get {
+            defaults.data(forKey: Key.toolbarButtons)
+                .flatMap { try? JSONDecoder().decode([ToolbarButton].self, from: $0) } ?? []
+        }
+        set { defaults.set(try? JSONEncoder().encode(newValue), forKey: Key.toolbarButtons) }
     }
 
     /// Whether folders can be opened in place in the Details view.

@@ -10,6 +10,12 @@ struct ScriptCommandDefinition {
     let run: JSValue
 }
 
+/// A toolbar button handler registered by `lister.toolbar.on`.
+struct ScriptToolbarDefinition {
+    let id: String
+    let run: JSValue
+}
+
 /// The person's scripts, from `~/Library/Application Support/Lister/Scripts`.
 ///
 /// Each `.js` file runs once, in its own engine, when scripts are loaded. The
@@ -64,6 +70,7 @@ final class ScriptLibrary: NSObject {
         commands = []
         engines = []
         problems = []
+        ToolbarRegistry.shared.clearScriptBindings()
         var columns: [ScriptColumns.Column] = []
         let manager = FileManager.default
         try? manager.createDirectory(at: Self.folder, withIntermediateDirectories: true)
@@ -85,8 +92,10 @@ final class ScriptLibrary: NSObject {
             let engine = ScriptEngine(name: "Lister — \(file.lastPathComponent)") { [weak self] in self?.currentController }
             var registered: [ScriptCommandDefinition] = []
             var addedColumns: [ScriptColumnDefinition] = []
+            var toolbarHandlers: [ScriptToolbarDefinition] = []
             engine.onRegister = { registered.append($0) }
             engine.onAddColumn = { addedColumns.append($0) }
+            engine.onAddToolbar = { toolbarHandlers.append($0) }
             engine.onLog = { DebugLog.shared.info("Script", "\(file.lastPathComponent): \($0)") }
             let outcome = engine.runToCompletion(source, name: file.lastPathComponent, sourceURL: file,
                                                  timeout: Preferences.shared.scriptDebugging ? 600 : 5)
@@ -111,6 +120,11 @@ final class ScriptLibrary: NSObject {
                 }
                 commands.append(Command(id: definition.id, title: definition.title, file: file,
                                         run: definition.run, engine: engine))
+            }
+            for definition in toolbarHandlers {
+                if let failure = ToolbarRegistry.shared.bind(id: definition.id, run: definition.run, engine: engine) {
+                    problem(file, failure)
+                }
             }
         }
         ScriptColumns.shared.replaceAll(columns)
@@ -213,13 +227,30 @@ final class ScriptLibrary: NSObject {
         current = controller
         command.engine.invoke(command.run) { error in
             guard let error else { return }
-            DebugLog.shared.error("Script", "\(command.title): \(error)")
-            guard Interaction.automaticAnswer == nil else { return }
-            let alert = NSAlert()
-            alert.messageText = "“\(command.title)” failed"
-            alert.informativeText = error
-            alert.runModal()
+            Self.reportFailure(title: command.title, error: error)
         }
+    }
+
+    /// Runs the handler behind a custom toolbar button. The handler sees which
+    /// pane was active when the button was clicked.
+    func runToolbar(_ id: String, in controller: MainWindowController) {
+        guard let binding = ToolbarRegistry.shared.binding(for: id),
+              let definition = ToolbarRegistry.shared.definition(for: id) else { return }
+        current = controller
+        let pane = controller.allPanes().firstIndex { $0 === controller.activePaneRef } ?? 0
+        binding.engine.invoke(binding.run, arguments: [["id": id, "pane": pane]]) { error in
+            guard let error else { return }
+            Self.reportFailure(title: definition.displayTitle, error: error)
+        }
+    }
+
+    private static func reportFailure(title: String, error: String) {
+        DebugLog.shared.error("Script", "\(title): \(error)")
+        guard Interaction.automaticAnswer == nil else { return }
+        let alert = NSAlert()
+        alert.messageText = "“\(title)” failed"
+        alert.informativeText = error
+        alert.runModal()
     }
 
     // MARK: - Menu

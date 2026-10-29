@@ -112,6 +112,10 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
             return self.allPanes().contains { $0.handleFilterShortcut(event) }
         }
         buildToolbar()
+        NotificationCenter.default.addObserver(forName: ToolbarRegistry.didChange, object: nil,
+                                               queue: .main) { [weak self] _ in
+            self?.syncToolbarButtons()
+        }
         buildTabs()
         restorePaths()
         if restoringSavedPaths, !Preferences.shared.dualPane {
@@ -374,6 +378,8 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         window.toolbar = toolbar
         window.toolbar?.autosavesConfiguration = true
         syncNavigationLockState()
+        // Let AppKit restore the saved layout before adding or removing items.
+        DispatchQueue.main.async { [weak self] in self?.syncToolbarButtons() }
     }
 
     private func buildTabs() {
@@ -1061,11 +1067,26 @@ extension MainWindowController: NSToolbarDelegate {
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         toolbarDefaultItemIdentifiers(toolbar) + [ItemID.flexible, .space]
+            + ToolbarRegistry.shared.allowedIdentifiers
     }
 
     func toolbar(_ toolbar: NSToolbar,
                  itemForItemIdentifier itemIdentifier: NSToolbarItem.Identifier,
                  willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
+        if let id = ToolbarRegistry.shared.buttonID(for: itemIdentifier),
+           let definition = ToolbarRegistry.shared.definition(for: id) {
+            let item = NSToolbarItem(itemIdentifier: itemIdentifier)
+            item.isBordered = true
+            item.target = self
+            item.action = #selector(tbCustomButton(_:))
+            item.autovalidates = false
+            ToolbarRegistry.shared.configure(item, with: definition)
+            // The customization palette must still allow an unbound button to
+            // be dragged in; only its place in the real toolbar is disabled.
+            if !flag { item.isEnabled = true }
+            return item
+        }
+
         let item = NSToolbarItem(itemIdentifier: itemIdentifier)
 
         // Standard toolbar items rather than custom button views, so AppKit
@@ -1149,6 +1170,29 @@ extension MainWindowController: NSToolbarDelegate {
     @objc private func tbSwap() { swapPanes() }
     @objc private func tbNavLock() { toggleNavigationLock(nil) }
     @objc private func tbCheckbox() { activePaneRef.toggleCheckboxMode() }
+
+    @objc private func tbCustomButton(_ sender: NSToolbarItem) {
+        guard let id = ToolbarRegistry.shared.buttonID(for: sender.itemIdentifier) else { return }
+        ToolbarRegistry.shared.run(id, in: self)
+    }
+
+    /// Adds, removes and refreshes the script-backed toolbar buttons.
+    func syncToolbarButtons() {
+        guard let toolbar = window?.toolbar else { return }
+        ToolbarRegistry.shared.sync(toolbar)
+    }
+
+    func toolbarWillAddItem(_ notification: Notification) {
+        guard let item = notification.userInfo?[NSToolbarUserInfoKey.itemKey] as? NSToolbarItem,
+              let id = ToolbarRegistry.shared.buttonID(for: item.itemIdentifier) else { return }
+        ToolbarRegistry.shared.noteAdded(id)
+    }
+
+    func toolbarDidRemoveItem(_ notification: Notification) {
+        guard let item = notification.userInfo?[NSToolbarUserInfoKey.itemKey] as? NSToolbarItem,
+              let id = ToolbarRegistry.shared.buttonID(for: item.itemIdentifier) else { return }
+        ToolbarRegistry.shared.noteRemoved(id)
+    }
 
     /// Keeps the toolbar's checkbox button reflecting the active pane.
     func syncCheckboxToolbar() {

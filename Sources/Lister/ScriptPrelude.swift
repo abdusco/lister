@@ -392,6 +392,28 @@ enum ScriptPrelude {
         if (!native.register(id, String(title ?? id), run)) throw new Error("only scripts in the Scripts folder can register commands");
       },
     }),
+    toolbar: Object.freeze({
+      // Handles clicks on a button defined in Settings; returns an unsubscribe function.
+      on(id, run) {
+        const name = String(id ?? "");
+        if (!/^[A-Za-z0-9._-]+$/.test(name)) throw new TypeError("a toolbar button needs an id of letters, digits, '.', '_' or '-'");
+        if (typeof run !== "function") throw new TypeError(`toolbar button ${name} needs a run function`);
+        if (!native.toolbarDefined(name)) throw new Error(`toolbar button ${name} is not defined in Settings`);
+        const handler = event => run(Object.freeze(Object.assign({ type: "toolbar", id: name }, event,
+          typeof event.pane === "number" ? { pane: panes[event.pane] } : {})));
+        if (!native.toolbarOn(name, handler)) throw new Error("only scripts in the Scripts folder can handle toolbar buttons");
+        return () => { native.toolbarOff(name); };
+      },
+      show(id) {
+        const name = String(id ?? "");
+        if (!native.toolbarShow(name)) throw new Error(`toolbar button ${name} is not defined in Settings`);
+      },
+      hide(id) {
+        const name = String(id ?? "");
+        if (!native.toolbarHide(name)) throw new Error(`toolbar button ${name} is not defined in Settings`);
+      },
+      isVisible(id) { return !!native.toolbarVisible(String(id ?? "")); },
+    }),
     columns: Object.freeze({
       // value(item) returns text, a number, a Date, null or a promise of one.
       add(column) {

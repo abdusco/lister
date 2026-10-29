@@ -33,6 +33,7 @@ cursor moves (`Select NEXT/PREV/FIRST/LAST`), saved selections, and
   JavaScript on top of `__native`. Change the API's shape here.
 - `Sources/Lister/ScriptLibrary.swift` — the Scripts folder, permission, the Scripts menu.
 - `Sources/Lister/ScriptColumns.swift` — script columns and their value cache.
+- `Sources/Lister/ToolbarButtons.swift` — custom toolbar definitions, script handlers and item synchronisation.
 - `Sources/Lister/Toast.swift` — `lister.toast`.
 - `Sources/Lister/RunFunctionSheet.swift` — the console (JavaScript or Opus).
 - `Sources/Lister/SelfTestScript.swift` — `--script` and `--verify-script-console`.
@@ -141,6 +142,12 @@ lister.ui.toast(text, timeout = 2000)  // also lister.toast; fades after timeout
 
 lister.opus(text): string           // runs Opus commands, returns the report summary
 lister.commands.register({ id, title, run })  // Scripts folder only; id: [A-Za-z0-9._-]+
+lister.toolbar.on(id, handler): () => void    // Scripts folder only; id is a button defined
+                                     // in Settings → Toolbars. handler({ type, id, pane })
+lister.toolbar.show(id) / hide(id)   // add or remove the button in every window
+lister.toolbar.isVisible(id): boolean
+                                     // A button without a handler is shown disabled. Showing
+                                     // and hiding persists like a Customize Toolbar change.
 lister.columns.add({ id, title?, value: item => string | number | Date | null | Promise,
                      width? = 100, align?: "left" | "right" | "center" })   // Scripts folder only
 Pane.columns: string[]              // assignable: visible Details columns in order,

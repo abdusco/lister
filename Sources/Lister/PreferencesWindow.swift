@@ -36,6 +36,7 @@ final class PreferencesWindow: NSWindowController {
         ("labels", "Labels", "paintpalette"),
         ("scripts", "Scripts", "curlybraces"),
         ("hotkeys", "Hotkeys", "keyboard"),
+        ("toolbars", "Toolbars", "menubar.rectangle"),
     ]
 
     private let tabController = NSTabViewController()
@@ -71,6 +72,7 @@ final class PreferencesWindow: NSWindowController {
             case "saved": controller = SavedSettingsViewController()
             case "labels": controller = LabelsSettingsViewController()
             case "scripts": controller = ScriptSettingsViewController()
+            case "toolbars": controller = ToolbarsSettingsViewController()
             default: controller = HotkeysViewController()
             }
             controller.title = tab.title
