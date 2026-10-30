@@ -94,9 +94,9 @@ An open Quick Look preview keeps its zoom and position, because it only
 reloads when the selection changes.
 A live update rereads only the files that changed and leaves the rest of the
 listing alone, so a folder that is filling up stays cheap on the processor even
-when it holds thousands of files. Tags and type descriptions set by another app
-are picked up by **Cmd-R**, which rereads the whole folder and recalculates
-folder sizes too.
+when it holds thousands of files. Finder tag changes are picked up live.
+**Cmd-R** rereads the whole folder, including type descriptions, and
+recalculates folder sizes too.
 
 ### Context menus
 Right-click a file or folder for actions that suit it: Open in New Tab (for

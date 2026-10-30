@@ -547,6 +547,8 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         let sameFolder = baseURL == self.baseURL
         let previous = self.items
         let wasGrouped = !self.groups.isEmpty
+        let expansionNeedsReload = expansionChanged
+        expansionChanged = false
         self.items = items
         self.groups = groups
         relativeMaxima = nil
@@ -565,7 +567,7 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         var loaded = IndexSet()
         tableView.enumerateAvailableRowViews { _, row in if row >= 0, row < self.rows.count { loaded.insert(row) } }
         guard !loaded.isEmpty else { return }
-        let changed = changedRows(from: previous, rows: loaded)
+        let changed = expansionNeedsReload ? loaded : changedRows(from: previous, rows: loaded)
         if !changed.isEmpty {
             tableView.reloadData(forRowIndexes: changed, columnIndexes: IndexSet(integersIn: 0..<tableView.numberOfColumns))
         }
@@ -574,6 +576,11 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
             view.isPreviewed = itemIndex(row: row).map { previewURLs.contains(self.items[$0].url) } ?? false
             view.labelBackground = itemIndex(row: row).flatMap { LabelRendering.background(for: self.items[$0]) }
         }
+        if previous != items {
+            let rows = Array(loaded)
+            reloadColumn(.relativeSize, rows: rows)
+            if graphsBehindSize { reloadColumn(.size, rows: rows) }
+        }
     }
 
     // MARK: Expandable folders
@@ -581,10 +588,12 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
     private var expansionEnabled = false
     private var expandedPaths: Set<String> = []
     private var depths: [String: Int] = [:]
+    private var expansionChanged = false
     var onToggleExpansion: ((FileItem) -> Void)?
 
     /// Which folders are open inline, and how deep each listed item sits.
     func setExpansion(enabled: Bool, expanded: Set<String>, depths: [String: Int]) {
+        expansionChanged = expansionChanged || expansionEnabled != enabled || expandedPaths != expanded || self.depths != depths
         expansionEnabled = enabled
         expandedPaths = expanded
         self.depths = depths

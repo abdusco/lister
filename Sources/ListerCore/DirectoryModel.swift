@@ -83,11 +83,12 @@ public final class DirectoryModel {
                      filter: FileFilter,
                      flat: FlatView = .off,
                      reusing sorted: [FileItem] = [],
+                     invalidating paths: Set<String> = [],
                      completion: @escaping @MainActor @Sendable (DirectoryListing) -> Void) {
         queue.async {
             let listing = sorted.isEmpty || flat != .off
                 ? Self.read(url: url, order: order, filter: filter, flat: flat)
-                : Self.refresh(url: url, order: order, filter: filter, previous: sorted)
+                : Self.refresh(url: url, order: order, filter: filter, previous: sorted, invalidating: paths)
             DispatchQueue.main.async { completion(listing) }
         }
     }
@@ -101,7 +102,7 @@ public final class DirectoryModel {
     /// asked for again. Only new or changed entries get the full read, and
     /// they are inserted in place rather than sorting the folder again.
     static func refresh(url: URL, order: ListingSort, filter: FileFilter,
-                        previous: [FileItem]) -> DirectoryListing {
+                        previous: [FileItem], invalidating paths: Set<String> = []) -> DirectoryListing {
         let started = Date()
         let fileManager = FileManager()
         let keys = FileItem.fastKeys
@@ -135,7 +136,7 @@ public final class DirectoryModel {
                 continue
             }
             present.insert(name)
-            if let old = known[name], old.matchesFastRead(values) { continue }
+            if !paths.contains(child.standardizedFileURL.path), let old = known[name], old.matchesFastRead(values) { continue }
             if changed.count >= changedLimit { return Self.read(url: url, order: order, filter: filter) }
             // New or rewritten: read everything the listing shows.
             if let full = try? child.resourceValues(forKeys: Set(FileItem.resourceKeys)) {

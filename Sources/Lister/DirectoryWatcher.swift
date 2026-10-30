@@ -7,7 +7,7 @@ import Foundation
 /// folder, so changes above it are ignored; it is recursive, so Flat View also
 /// sees changes in sub-folders.
 final class DirectoryWatcher {
-    var onChange: (() -> Void)?
+    var onChange: ((Set<String>, Bool) -> Void)?
     private var stream: FSEventStreamRef?
     private(set) var watchedPath: String?
 
@@ -29,10 +29,22 @@ final class DirectoryWatcher {
             kFSEventStreamCreateFlagWatchRoot)
         guard let stream = FSEventStreamCreate(
             kCFAllocatorDefault,
-            { _, info, _, _, _, _ in
+            { _, info, count, paths, eventFlags, _ in
                 guard let info else { return }
+                let paths = paths.assumingMemoryBound(to: UnsafePointer<CChar>.self)
+                var metadataPaths = Set<String>()
+                var rescan = false
+                for index in 0..<count {
+                    let flags = eventFlags[index]
+                    if flags & UInt32(kFSEventStreamEventFlagMustScanSubDirs | kFSEventStreamEventFlagUserDropped | kFSEventStreamEventFlagKernelDropped | kFSEventStreamEventFlagRootChanged) != 0 {
+                        rescan = true
+                    }
+                    if flags & UInt32(kFSEventStreamEventFlagItemXattrMod | kFSEventStreamEventFlagItemFinderInfoMod) != 0 {
+                        metadataPaths.insert(URL(fileURLWithPath: String(cString: paths[index])).standardizedFileURL.path)
+                    }
+                }
                 Unmanaged<DirectoryWatcher>.fromOpaque(info)
-                    .takeUnretainedValue().onChange?()
+                    .takeUnretainedValue().onChange?(metadataPaths, rescan)
             },
             &context,
             [path] as CFArray,

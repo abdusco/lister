@@ -128,9 +128,8 @@ public struct FileItem: Hashable, Sendable, Identifiable {
     }
 
     /// Whether a `fastKeys` read of the same entry matches this item: same
-    /// kind of entry, same size and same dates. The type description, the UTI
-    /// and the tags can change without any of these changing, but that needs a
-    /// deliberate edit elsewhere, and Refresh rereads them.
+    /// kind of entry, same size and same dates. Metadata events separately
+    /// invalidate entries whose tags or Finder information may have changed.
     public func matchesFastRead(_ values: URLResourceValues) -> Bool {
         (values.isDirectory ?? false) == isDirectory
             && (values.isSymbolicLink ?? false) == isSymlink
@@ -141,8 +140,10 @@ public struct FileItem: Hashable, Sendable, Identifiable {
             && (values.isReadable ?? true) == isReadable
             && (values.isWritable ?? false) == isWritable
             && Int64(values.fileSize ?? 0) == size
+            && Int64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? values.fileSize ?? 0) == allocatedSize
             && values.contentModificationDate == modified
             && values.creationDate == created
+            && values.contentAccessDate == accessed
             && values.addedToDirectoryDate == added
     }
 

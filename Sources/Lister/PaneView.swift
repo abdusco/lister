@@ -26,6 +26,8 @@ final class PaneView: NSViewController {
     private let directoryWatcher = DirectoryWatcher()
     private var externalRefreshWork: DispatchWorkItem?
     private var externalRefreshPending = false
+    private var pendingMetadataPaths = Set<String>()
+    private var pendingFullRescan = false
     private var inlineRenameActive = false
     private var findSnapshot: Set<URL> = []
     private var lastFind = ""
@@ -259,7 +261,7 @@ final class PaneView: NSViewController {
     // MARK: - View
 
     override func loadView() {
-        directoryWatcher.onChange = { [weak self] in self?.directoryDidChange() }
+        directoryWatcher.onChange = { [weak self] paths, rescan in self?.directoryDidChange(paths: paths, rescan: rescan) }
         let container = ActivatingView()
         container.wantsLayer = true
         container.onPaneActivate = { [weak self] in self?.activate() }
@@ -716,6 +718,10 @@ final class PaneView: NSViewController {
 
     func reload(preservingFolderSizes: Bool = false) {
         externalRefreshPending = false
+        let metadataPaths = pendingMetadataPaths
+        let fullRescan = pendingFullRescan
+        pendingMetadataPaths.removeAll()
+        pendingFullRescan = false
         hiddenByUser.removeAll()
         lastDeselected.removeAll()
         if let collection, collectionBase == currentURL {
@@ -744,12 +750,12 @@ final class PaneView: NSViewController {
         // An external change rereads only what changed, reusing the listing on
         // screen for everything else. Refresh (⌘R) and a sort or filter change
         // read the folder from scratch.
-        let sorted = preservingFolderSizes && listing?.url == url && flat == .off && appliedOrder == order
+        let sorted = preservingFolderSizes && !fullRescan && listing?.url == url && flat == .off && appliedOrder == order
             ? listing?.allItems ?? [] : []
         loadGeneration += 1
         let generation = loadGeneration
         reloadInFlight = true
-        model.load(url: url, order: order, filter: filter, flat: flat, reusing: sorted) { [weak self] result in
+        model.load(url: url, order: order, filter: filter, flat: flat, reusing: sorted, invalidating: metadataPaths) { [weak self] result in
             guard let self, self.currentURL == result.url, self.loadGeneration == generation else { return }
             self.reloadInFlight = false
             guard self.filter == filter, self.sortOrder == order, self.flatView == flat else {
@@ -1051,7 +1057,9 @@ final class PaneView: NSViewController {
         directoryWatcher.watch(currentURL)
     }
 
-    private func directoryDidChange() {
+    private func directoryDidChange(paths: Set<String>, rescan: Bool) {
+        pendingMetadataPaths.formUnion(paths)
+        pendingFullRescan = pendingFullRescan || rescan
         externalRefreshPending = true
         scheduleExternalRefresh()
     }

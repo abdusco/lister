@@ -1135,6 +1135,21 @@ do {
     let second = DirectoryModel.refresh(url: root, order: order, filter: filter, previous: first.allItems)
     checkEqual(second.allItems, first.allItems, "refresh: an unchanged folder keeps its items")
 
+    let alphaURL = root.appendingPathComponent("alpha")
+    var fast = try! alphaURL.resourceValues(forKeys: Set(FileItem.fastKeys))
+    let alpha = first.allItems.first!
+    fast.contentAccessDate = (alpha.accessed ?? Date()).addingTimeInterval(60)
+    check(!alpha.matchesFastRead(fast), "refresh: access date changes invalidate the item")
+    if #available(macOS 26.0, *) {
+        var stale = try! alphaURL.resourceValues(forKeys: Set(FileItem.resourceKeys))
+        stale.tagNames = ["stale tag"]
+        var staleItems = first.allItems
+        staleItems[0] = FileItem(url: alphaURL, values: stale)
+        let invalidated = DirectoryModel.refresh(url: root, order: order, filter: filter,
+                                                 previous: staleItems, invalidating: [alphaURL.standardizedFileURL.path])
+        checkEqual(invalidated.allItems.first?.tags, alpha.tags, "refresh: metadata events force a full item read")
+    }
+
     // An addition goes into its sorted place, and the rest keep theirs.
     write("delta", "four")
     let third = DirectoryModel.refresh(url: root, order: order, filter: filter, previous: second.allItems)

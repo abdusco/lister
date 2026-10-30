@@ -1663,6 +1663,12 @@ enum SelfTest {
         check(details.relativeSize(named: "two.txt") == 0.05 && details.relativeSize(named: "Beta") == 1,
               "relative size bars can scale files and folders together")
         check(details.sizeCellGraph(named: "two.txt") == 0.05, "the graph can be drawn behind the Size column")
+        let originalItems = details.allItems
+        let larger = FileItem(url: pane.currentURL.appendingPathComponent("zz-graph-test"), name: "zz-graph-test",
+                              isDirectory: false, size: 80, kind: "Document")
+        details.update(items: originalItems + [larger], baseURL: pane.currentURL, sortOrder: .default)
+        check(details.sizeCellGraph(named: "two.txt") == 0.025, "an unchanged row redraws when the largest file changes")
+        details.update(items: originalItems, baseURL: pane.currentURL, sortOrder: .default)
         Preferences.shared.graphsSeparateFilesFolders = true
         Preferences.shared.sizeGraphsBehindSize = false
         pane.syncPreferences()

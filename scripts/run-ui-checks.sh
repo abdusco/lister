@@ -922,6 +922,7 @@ check "relsize folders" $'ok\trelative size bars scale folders against the large
 check "relsize unsized" $'ok\ta folder without a size has no bar'
 check "relsize combined" $'ok\trelative size bars can scale files and folders together'
 check "relsize behind size" $'ok\tthe graph can be drawn behind the Size column'
+check "relsize redraw" $'ok\tan unchanged row redraws when the largest file changes'
 check "relsize behind off" $'ok\tthe Size column is plain with the option off'
 check "everything keeps selection" $'ok\tShow Everything keeps the selection'
 check "inline details New Folder creates the folder at once" $'ok\tdetails: New Folder creates the folder at once'
