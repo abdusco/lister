@@ -215,7 +215,24 @@ public enum FileSorter {
     public static func sort(_ items: [FileItem],
                             by order: ListingSort,
                             folderSizes: [URL: Int64] = [:]) -> [FileItem] {
-        items.sorted { areInIncreasingOrder($0, $1, by: order, folderSizes: folderSizes) }
+        // Folding is locale-dependent and much more expensive than comparing.
+        // Do it once per distinct string, not twice for every sort comparison.
+        // Keep this local to a sort so locale changes need no cache invalidation.
+        var folded: [String: String] = [:]
+        if !order.caseSensitive, [.name, .extensionName, .kind].contains(order.key) {
+            folded.reserveCapacity(items.count)
+            for item in items {
+                if folded[item.name] == nil { folded[item.name] = FileFilter.fold(item.name) }
+                let primary: String?
+                switch order.key {
+                case .extensionName: primary = item.extensionKey
+                case .kind: primary = item.kind
+                default: primary = nil
+                }
+                if let primary, folded[primary] == nil { folded[primary] = FileFilter.fold(primary) }
+            }
+        }
+        return items.sorted { increasing($0, $1, by: order, folderSizes: folderSizes, folded: folded) }
     }
 
     /// Where `sort` would put `lhs` against `rhs`. Sorting a folder costs a
@@ -223,12 +240,17 @@ public enum FileSorter {
     /// `insert(_:into:by:)` instead of sorting everything again.
     public static func areInIncreasingOrder(_ lhs: FileItem, _ rhs: FileItem, by order: ListingSort,
                                             folderSizes: [URL: Int64] = [:]) -> Bool {
+        increasing(lhs, rhs, by: order, folderSizes: folderSizes, folded: [:])
+    }
+
+    private static func increasing(_ lhs: FileItem, _ rhs: FileItem, by order: ListingSort,
+                                   folderSizes: [URL: Int64], folded: [String: String]) -> Bool {
         if order.foldersFirst, lhs.isDirectory != rhs.isDirectory {
             return lhs.isDirectory
         }
 
         let result = compare(lhs, rhs, key: order.key, caseSensitive: order.caseSensitive,
-                             folderSizes: folderSizes)
+                             folderSizes: folderSizes, folded: folded)
         if result == .orderedSame {
             // Stable tiebreaker so listings do not jitter between reloads.
             return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
@@ -249,6 +271,17 @@ public enum FileSorter {
 
     public static func compare(_ lhs: FileItem, _ rhs: FileItem, key: SortKey, caseSensitive: Bool,
                                folderSizes: [URL: Int64] = [:]) -> ComparisonResult {
+        compare(lhs, rhs, key: key, caseSensitive: caseSensitive, folderSizes: folderSizes, folded: [:])
+    }
+
+    private static func compare(_ lhs: FileItem, _ rhs: FileItem, key: SortKey, caseSensitive: Bool,
+                                folderSizes: [URL: Int64], folded: [String: String]) -> ComparisonResult {
+        func compareStrings(_ lhs: String, _ rhs: String, caseSensitive: Bool) -> ComparisonResult {
+            if caseSensitive { return lhs.localizedStandardCompare(rhs) }
+            let a = folded[lhs] ?? FileFilter.fold(lhs)
+            let b = folded[rhs] ?? FileFilter.fold(rhs)
+            return a.localizedStandardCompare(b)
+        }
         switch key {
         case .name:
             return compareStrings(lhs.name, rhs.name, caseSensitive: caseSensitive)
@@ -275,13 +308,6 @@ public enum FileSorter {
             if a != .orderedSame { return a }
             return compareStrings(lhs.name, rhs.name, caseSensitive: caseSensitive)
         }
-    }
-
-    private static func compareStrings(_ lhs: String, _ rhs: String, caseSensitive: Bool) -> ComparisonResult {
-        if caseSensitive {
-            return lhs.localizedStandardCompare(rhs)
-        }
-        return FileFilter.fold(lhs).localizedStandardCompare(FileFilter.fold(rhs))
     }
 
     private static func compareDates(_ lhs: Date?, _ rhs: Date?) -> ComparisonResult {

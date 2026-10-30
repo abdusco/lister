@@ -345,6 +345,32 @@ do {
           "terms are case-insensitive")
 }
 
+// Cached string folding must produce the exact same ordering as individual
+// comparisons, including natural numbers, Unicode and descending ties.
+do {
+    let names = ["file10.txt", "file2.txt", "FILE2.TXT", "café.txt", "cafe.txt",
+                 "Ａ.txt", "a.txt", "Ångström", "ångström", "Zebra", ".hidden", "folder20", "folder3"]
+    let items = names.enumerated().map { index, name in
+        FileItem(url: URL(fileURLWithPath: "/sort/\(name)"), name: name,
+                 isDirectory: index > 10, size: Int64(index % 3),
+                 modified: index % 2 == 0 ? Date(timeIntervalSince1970: Double(index)) : nil,
+                 kind: index % 2 == 0 ? "Téxt" : "Text")
+    }
+    for key in SortKey.allCases {
+        for ascending in [true, false] {
+            for caseSensitive in [true, false] {
+                for foldersFirst in [true, false] {
+                    let order = ListingSort(key: key, ascending: ascending, foldersFirst: foldersFirst,
+                                            caseSensitive: caseSensitive)
+                    let expected = items.sorted { FileSorter.areInIncreasingOrder($0, $1, by: order) }
+                    checkEqual(FileSorter.sort(items, by: order), expected,
+                               "sort folding: \(key) ascending=\(ascending) case=\(caseSensitive) folders=\(foldersFirst)")
+                }
+            }
+        }
+    }
+}
+
 // A large direct listing uses parallel metadata reads. Compare it with the
 // sequential Flat View path on a folder without subfolders.
 do {
