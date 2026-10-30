@@ -368,6 +368,8 @@ final class SystemSettingsViewController: NSViewController {
     private let openTarget = NSPopUpButton()
     private let openTargetLabel = NSTextField(labelWithString: "Open folders from other apps in:")
     private let keepRunning = NSButton(checkboxWithTitle: "Keep running after the last window closes", target: nil, action: nil)
+    private let newWindowInSpace = NSButton(checkboxWithTitle: "Open a new Lister when activated with no window in this Space",
+                                            target: nil, action: nil)
     private let launchAtLogin = NSButton(checkboxWithTitle: "Open Lister at login", target: nil, action: nil)
     private let defaultStatus = NSTextField(labelWithString: "")
     private let defaultButton = NSButton(title: "Make Lister the Default", target: nil, action: nil)
@@ -390,17 +392,24 @@ final class SystemSettingsViewController: NSViewController {
         openTarget.action = #selector(apply)
         keepRunning.target = self
         keepRunning.action = #selector(apply)
+        newWindowInSpace.target = self
+        newWindowInSpace.action = #selector(apply)
+        let applicationNote = SettingsLayout.note("Spotlight, Alfred and the Dock open a new Lister when every window is in another Space, and bring the existing one forward when it is already in this Space. The Dock icon also opens a Lister when none is open.")
+        applicationNote.preferredMaxLayoutWidth = 460
+        let application = NSStackView(views: [keepRunning, newWindowInSpace, launchAtLogin, applicationNote])
+        application.orientation = .vertical
+        application.alignment = .leading
+        application.spacing = 6
         let openRow = NSStackView(views: [openTargetLabel, openTarget])
         openRow.orientation = .horizontal
         openRow.alignment = .firstBaseline
         openRow.spacing = 8
-        let size = NSSize(width: 520, height: 420)
+        let size = NSSize(width: 520, height: 455)
         view = SettingsLayout.page([SettingsLayout.header("Default File Manager"), defaultRow, fileViewer,
                                     SettingsLayout.note("Folders opened anywhere in macOS go to the default folder viewer. The Desktop, the Trash, Open and Save panels, and apps that call Finder directly stay with Finder."),
                                     SettingsLayout.header("Opening"), openRow,
                                     SettingsLayout.note("Applies to folders opened from Finder, the Dock, the open command and lister:// links. A file opens its folder with the file selected."),
-                                    SettingsLayout.header("Application"), keepRunning, launchAtLogin,
-                                    SettingsLayout.note("Clicking the Dock icon opens a new Lister when none is open.")],
+                                    SettingsLayout.header("Application"), application],
                                    size: size)
         preferredContentSize = size
         reload()
@@ -412,6 +421,7 @@ final class SystemSettingsViewController: NSViewController {
         let preferences = Preferences.shared
         openTarget.selectItem(at: ExternalOpenTarget.allCases.firstIndex(of: preferences.externalOpenTarget) ?? 0)
         keepRunning.state = preferences.keepRunningWithoutWindows ? .on : .off
+        newWindowInSpace.state = preferences.newWindowWhenActivatedWithoutActiveSpace ? .on : .off
         let isDefault = SystemIntegration.isDefaultFolderViewer
         defaultStatus.stringValue = isDefault ? "Lister opens folders." : "Finder opens folders."
         defaultButton.title = isDefault ? "Restore Finder" : "Make Lister the Default"
@@ -464,6 +474,14 @@ final class SystemSettingsViewController: NSViewController {
         let preferences = Preferences.shared
         preferences.externalOpenTarget = ExternalOpenTarget.allCases[max(0, openTarget.indexOfSelectedItem)]
         preferences.keepRunningWithoutWindows = keepRunning.state == .on
+        preferences.newWindowWhenActivatedWithoutActiveSpace = newWindowInSpace.state == .on
+    }
+
+    /// Test hook: flips the Space checkbox as a click would.
+    func clickNewWindowInSpace() {
+        _ = view
+        newWindowInSpace.state = newWindowInSpace.state == .on ? .off : .on
+        apply()
     }
 }
 

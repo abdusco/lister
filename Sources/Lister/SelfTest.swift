@@ -1518,6 +1518,16 @@ enum SelfTest {
         check(preferences.confirmDelete == !originalConfirm, "Ask before deleting is saved")
         general.click("confirm")
 
+        let originalSpaceWindows = preferences.newWindowWhenActivatedWithoutActiveSpace
+        if let system = PreferencesWindow.current?.viewController(for: "system") as? SystemSettingsViewController {
+            system.clickNewWindowInSpace()
+            check(preferences.newWindowWhenActivatedWithoutActiveSpace == !originalSpaceWindows,
+                  "a new Lister for an empty Space is saved as soon as it is clicked")
+            system.clickNewWindowInSpace()
+            check(preferences.newWindowWhenActivatedWithoutActiveSpace == originalSpaceWindows,
+                  "and turning it off again is saved too")
+        }
+
         let originalFavourites = preferences.favourites
         let originalNames = preferences.favouriteNames
         let originalAutoSort = preferences.sortNewFavourites

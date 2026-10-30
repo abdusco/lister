@@ -157,6 +157,14 @@ public final class Preferences {
         set { defaults.set(newValue, forKey: "lister.keepRunningWithoutWindows") }
     }
 
+    /// Whether activating Lister from Spotlight, Alfred or the Dock opens a
+    /// window here when every Lister window sits in another Space. Off, that
+    /// activation only brings the app forward, as macOS does by itself.
+    public var newWindowWhenActivatedWithoutActiveSpace: Bool {
+        get { defaults.object(forKey: "lister.newWindowWhenActivatedWithoutActiveSpace") as? Bool ?? false }
+        set { defaults.set(newValue, forKey: "lister.newWindowWhenActivatedWithoutActiveSpace") }
+    }
+
     /// Rename presets by name (Rename dialog ▸ presets), and the last ten renames.
     public var renamePresets: [String: BatchRename] {
         get { defaults.data(forKey: "lister.renamePresets").flatMap { try? JSONDecoder().decode([String: BatchRename].self, from: $0) } ?? [:] }

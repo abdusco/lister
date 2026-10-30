@@ -521,8 +521,8 @@ Open with **Cmd-,**. Changes apply to every open window straight away.
   above).
 - **System:** make Lister the default folder viewer, reveal "Show in Finder"
   requests in Lister, choose where folders from other apps open (current tab,
-  new tab or new window), keep running with no windows open, and open at
-  login.
+  new tab or new window), keep running with no windows open, open a new window
+  when activated with no window in the current Space, and open at login.
 - **Favourites:** add, rename, repoint, sort and reorder the sidebar's
   favourite folders.
 - **Saved:** saved filters, rename presets, saved and remembered folder
@@ -800,6 +800,9 @@ everywhere macOS allows it; **Restore Finder** switches back. Other ways in:
   `lister://reveal/Users/me/Downloads/file.zip`, or `open -a Lister ~/Desktop`.
 - The Dock icon opens a window when none is open, and its menu offers a new
   window, Home and recent folders.
+- **Open a new Lister when activated with no window in this Space** makes
+  Spotlight, Alfred and the Dock open a window where you are when every Lister
+  window is in another Space. Left off, they only bring the app forward.
 - **Keep running after the last window closes** and **Open Lister at login**
   make it behave like Finder.
 

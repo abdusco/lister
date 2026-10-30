@@ -72,7 +72,7 @@ share a key the first in the list runs. The default keys are listed in
 | Tab | Controls |
 |---|---|
 | General | Show hidden files · Folders before files · Case-sensitive sorting · Show folder sizes · Expandable folders · Relative size graphs (separate files/folders, behind Size column) · Checkbox mode exit behaviour · Inline rename default selection and retain cursor · Ask before deleting permanently · Servers: use server commands for SFTP folders |
-| System | Default folder viewer (Lister/Finder) · Reveal files from other apps in Lister (`NSFileViewer`) · Open folders from other apps in current tab / new tab / new window · Keep running without windows · Open at login. Opus's "Launching Opus" page, Mac idiom |
+| System | Default folder viewer (Lister/Finder) · Reveal files from other apps in Lister (`NSFileViewer`) · Open folders from other apps in current tab / new tab / new window · Keep running without windows · New Lister when activated with no window in the current Space · Open at login. Opus's "Launching Opus" page, Mac idiom |
 | Favourites | Sidebar favourites: names, folders, order, sort, auto-sort |
 | Saved | Saved filters (remove) · Rename presets (remove) · Saved folder formats (remove) · Forget folder formats · Forget default format |
 | Labels | Label definitions and filter label assignments |

@@ -54,10 +54,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Clicking the Dock icon with no Lister open brings one back, as Finder does.
+    ///
+    /// A window in another Space counts as visible, so the app can be activated
+    /// with nothing in front of the user. With the matching setting on, that
+    /// opens a window where they are instead of doing nothing.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if windowControllers.isEmpty { newWindow(nil) }
-        else if !flag { windowControllers.last?.showWindow(nil) }
+        if windowControllers.isEmpty {
+            newWindow(nil)
+        } else if Preferences.shared.newWindowWhenActivatedWithoutActiveSpace && !hasWindowOnActiveSpace {
+            // Activation may still switch to the Space that holds the window,
+            // so look again once it has settled. A Lister that did come
+            // forward here cancels the new window.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+                guard let self, NSApp.isActive, !self.hasWindowOnActiveSpace else { return }
+                self.newWindow(nil)
+            }
+        } else if !flag {
+            windowControllers.last?.showWindow(nil)
+        }
         return true
+    }
+
+    /// Whether any Lister is showing in the Space the user is looking at. An
+    /// offscreen window reports the Space it would appear in when ordered on
+    /// screen, so a minimized Lister in this Space counts as here.
+    private var hasWindowOnActiveSpace: Bool {
+        windowControllers.contains { $0.window?.isOnActiveSpace ?? false }
     }
 
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {

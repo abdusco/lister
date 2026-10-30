@@ -1112,6 +1112,20 @@ do {
     checkEqual(preferences.recentFolders, [], "the recent folder list can be cleared")
 }
 
+// MARK: - Activation
+
+do {
+    let suite = "activation-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let preferences = Preferences(defaults: defaults)
+    checkEqual(preferences.newWindowWhenActivatedWithoutActiveSpace, false,
+               "activation: a new Lister for an empty Space is off until asked for")
+    preferences.newWindowWhenActivatedWithoutActiveSpace = true
+    checkEqual(Preferences(defaults: defaults).newWindowWhenActivatedWithoutActiveSpace, true,
+               "activation: the Space setting is stored")
+}
+
 // MARK: - Auto folder formats
 
 do {
