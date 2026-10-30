@@ -109,6 +109,8 @@ extension SelfTest {
         let nested = root.appendingPathComponent("Nested")
         try? fm.createDirectory(at: nested, withIntermediateDirectories: true)
         pane.navigate(to: nested)
+        check(pane.detailsDisplayedNames.isEmpty,
+              "refresh: navigation clears the old folder before the new read finishes")
         settle(0.6)
         external("/usr/bin/touch", [root.appendingPathComponent("parent-only.txt").path])
         settle(1.0)

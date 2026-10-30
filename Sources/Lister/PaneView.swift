@@ -737,6 +737,16 @@ final class PaneView: NSViewController {
             return
         }
         collection = nil
+        // The path changes before the background read finishes. Do not leave
+        // the previous folder's rows under the new path in the meantime.
+        if let listing, listing.url != currentURL {
+            self.listing = nil
+            groups = []
+            detailsView.update(items: [], baseURL: currentURL, sortOrder: sortOrder)
+            listView.update(items: [], baseURL: currentURL)
+            iconsView.update(items: [], baseURL: currentURL)
+            columnsView.update(items: [], baseURL: currentURL)
+        }
         // An explicit reload (Refresh, or toggling sizes) recalculates totals.
         // A walk still running would refill the cache behind the fresh listing,
         // which arrives sorted without totals and would then never be re-sorted.
