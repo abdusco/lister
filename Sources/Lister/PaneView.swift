@@ -59,6 +59,9 @@ final class PaneView: NSViewController {
     private var backStack: [URL] = []
     private var forwardStack: [URL] = []
     private var listing: DirectoryListing?
+    /// The order the listing on screen was sorted with, so a refresh knows it
+    /// can slot a changed entry into place instead of sorting the folder again.
+    private var appliedOrder: ListingSort?
     private(set) var viewMode: ViewMode = Preferences.shared.viewMode
     private var sortOrder: ListingSort = Preferences.shared.sortOrder
     private var filter = FileFilter(pattern: "", showHidden: Preferences.shared.showHidden)
@@ -723,6 +726,7 @@ final class PaneView: NSViewController {
             listing = DirectoryListing(url: currentURL, allItems: sorted,
                                        visibleItems: filter.apply(to: sorted, flat: true),
                                        skipped: 0, duration: 0, error: nil)
+            appliedOrder = sortOrder
             applyListing()
             return
         }
@@ -737,10 +741,15 @@ final class PaneView: NSViewController {
         let order = sortOrder
         let filter = self.filter
         let flat = flatView
+        // An external change rereads only what changed, reusing the listing on
+        // screen for everything else. Refresh (⌘R) and a sort or filter change
+        // read the folder from scratch.
+        let sorted = preservingFolderSizes && listing?.url == url && flat == .off && appliedOrder == order
+            ? listing?.allItems ?? [] : []
         loadGeneration += 1
         let generation = loadGeneration
         reloadInFlight = true
-        model.load(url: url, order: order, filter: filter, flat: flat) { [weak self] result in
+        model.load(url: url, order: order, filter: filter, flat: flat, reusing: sorted) { [weak self] result in
             guard let self, self.currentURL == result.url, self.loadGeneration == generation else { return }
             self.reloadInFlight = false
             guard self.filter == filter, self.sortOrder == order, self.flatView == flat else {
@@ -748,6 +757,7 @@ final class PaneView: NSViewController {
                 return
             }
             self.listing = result
+            self.appliedOrder = order
             self.applyListing()
             if self.externalRefreshPending { self.scheduleExternalRefresh() }
         }
@@ -761,6 +771,7 @@ final class PaneView: NSViewController {
             return
         }
         let sorted = FileSorter.sort(listing.allItems, by: sortOrder, folderSizes: folderSizes)
+        appliedOrder = sortOrder
         if pendingSelection == nil { pendingSelection = Set(selectedItems.map(\.url)) }
         let visible = filter.apply(to: sorted, flat: flatView != .off)
         self.listing = DirectoryListing(url: listing.url,

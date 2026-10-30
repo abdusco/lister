@@ -117,6 +117,35 @@ public struct FileItem: Hashable, Sendable, Identifiable {
         .addedToDirectoryDateKey, .localizedTypeDescriptionKey, .typeIdentifierKey, .tagNamesKey,
     ]
 
+    /// The keys that describe an entry in its folder. The three left out — the
+    /// type description, the UTI and the tags — cost more than the rest
+    /// together, because each one is answered by LaunchServices or an extended
+    /// attribute rather than by the file system record. A refresh asks for
+    /// these first and keeps the item it already has when they agree, which is
+    /// what makes following a busy folder cheap.
+    public static let fastKeys: [URLResourceKey] = resourceKeys.filter {
+        $0 != .localizedTypeDescriptionKey && $0 != .typeIdentifierKey && $0 != .tagNamesKey
+    }
+
+    /// Whether a `fastKeys` read of the same entry matches this item: same
+    /// kind of entry, same size and same dates. The type description, the UTI
+    /// and the tags can change without any of these changing, but that needs a
+    /// deliberate edit elsewhere, and Refresh rereads them.
+    public func matchesFastRead(_ values: URLResourceValues) -> Bool {
+        (values.isDirectory ?? false) == isDirectory
+            && (values.isSymbolicLink ?? false) == isSymlink
+            && (values.isPackage ?? false) == isPackage
+            && (values.isAliasFile ?? false) == isAlias
+            && (values.isHidden ?? false) == isHidden
+            && (values.isApplication ?? false) == isApplication
+            && (values.isReadable ?? true) == isReadable
+            && (values.isWritable ?? false) == isWritable
+            && Int64(values.fileSize ?? 0) == size
+            && values.contentModificationDate == modified
+            && values.creationDate == created
+            && values.addedToDirectoryDate == added
+    }
+
     /// The extension bucket used for "group by type" style sorting. Folders and
     /// extension-less files sort under an empty key, like Opus does.
     public var extensionKey: String { isDirectory ? "" : extensionName }

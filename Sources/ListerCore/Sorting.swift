@@ -215,19 +215,36 @@ public enum FileSorter {
     public static func sort(_ items: [FileItem],
                             by order: ListingSort,
                             folderSizes: [URL: Int64] = [:]) -> [FileItem] {
-        items.sorted { lhs, rhs in
-            if order.foldersFirst, lhs.isDirectory != rhs.isDirectory {
-                return lhs.isDirectory
-            }
+        items.sorted { areInIncreasingOrder($0, $1, by: order, folderSizes: folderSizes) }
+    }
 
-            let result = compare(lhs, rhs, key: order.key, caseSensitive: order.caseSensitive,
-                                 folderSizes: folderSizes)
-            if result == .orderedSame {
-                // Stable tiebreaker so listings do not jitter between reloads.
-                return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
-            }
-            return order.ascending ? result == .orderedAscending : result == .orderedDescending
+    /// Where `sort` would put `lhs` against `rhs`. Sorting a folder costs a
+    /// localized comparison per pair, so a refresh that changes one entry uses
+    /// `insert(_:into:by:)` instead of sorting everything again.
+    public static func areInIncreasingOrder(_ lhs: FileItem, _ rhs: FileItem, by order: ListingSort,
+                                            folderSizes: [URL: Int64] = [:]) -> Bool {
+        if order.foldersFirst, lhs.isDirectory != rhs.isDirectory {
+            return lhs.isDirectory
         }
+
+        let result = compare(lhs, rhs, key: order.key, caseSensitive: order.caseSensitive,
+                             folderSizes: folderSizes)
+        if result == .orderedSame {
+            // Stable tiebreaker so listings do not jitter between reloads.
+            return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+        }
+        return order.ascending ? result == .orderedAscending : result == .orderedDescending
+    }
+
+    /// Puts one item in its place in an already sorted listing.
+    public static func insert(_ item: FileItem, into items: inout [FileItem], by order: ListingSort) {
+        var low = 0
+        var high = items.count
+        while low < high {
+            let mid = (low + high) / 2
+            if areInIncreasingOrder(items[mid], item, by: order) { low = mid + 1 } else { high = mid }
+        }
+        items.insert(item, at: low)
     }
 
     public static func compare(_ lhs: FileItem, _ rhs: FileItem, key: SortKey, caseSensitive: Bool,

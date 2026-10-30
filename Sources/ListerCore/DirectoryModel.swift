@@ -72,15 +72,98 @@ public final class DirectoryModel {
 
     public init() {}
 
+    /// - Parameter sorted: the listing already on screen for the same folder,
+    ///   sorted by `order`. Given one, a refresh keeps every entry whose file
+    ///   system record still matches, reads what is new or changed, and puts it
+    ///   in its sorted place, so following a folder that changes often costs a
+    ///   few milliseconds instead of a full read and sort. Leave it empty for a
+    ///   read from scratch.
     public func load(url: URL,
                      order: ListingSort,
                      filter: FileFilter,
                      flat: FlatView = .off,
+                     reusing sorted: [FileItem] = [],
                      completion: @escaping @MainActor @Sendable (DirectoryListing) -> Void) {
         queue.async {
-            let listing = Self.read(url: url, order: order, filter: filter, flat: flat)
+            let listing = sorted.isEmpty || flat != .off
+                ? Self.read(url: url, order: order, filter: filter, flat: flat)
+                : Self.refresh(url: url, order: order, filter: filter, previous: sorted)
             DispatchQueue.main.async { completion(listing) }
         }
+    }
+
+    /// Reads only what changed since `previous`, which is the folder's listing
+    /// as it was sorted by `order`.
+    ///
+    /// Every entry is still stat'ed — that is what tells it apart — but with
+    /// `FileItem.fastKeys`, and an entry that has not changed keeps the item
+    /// already built for it, so its type description, UTI and tags are not
+    /// asked for again. Only new or changed entries get the full read, and
+    /// they are inserted in place rather than sorting the folder again.
+    static func refresh(url: URL, order: ListingSort, filter: FileFilter,
+                        previous: [FileItem]) -> DirectoryListing {
+        let started = Date()
+        let fileManager = FileManager()
+        let keys = FileItem.fastKeys
+        guard let children = try? fileManager.contentsOfDirectory(
+            at: url,
+            includingPropertiesForKeys: keys,
+            options: []
+        ) else {
+            return DirectoryListing(url: url, allItems: [], visibleItems: [], skipped: 0,
+                                    duration: Date().timeIntervalSince(started),
+                                    error: "Cannot read folder")
+        }
+
+        var known: [String: FileItem] = [:]
+        known.reserveCapacity(previous.count)
+        for item in previous { known[item.name] = item }
+
+        var present = Set<String>()
+        present.reserveCapacity(children.count)
+        /// Entries whose item no longer describes them: new files and rewrites.
+        var changed: [FileItem] = []
+        var changedNames = Set<String>()
+        var skipped = 0
+        // Past a quarter of the folder (an unzip, a build, a mass retag) the
+        // entries are better read in one enumerated pass than one at a time.
+        let changedLimit = max(64, previous.count / 4)
+        for child in children {
+            let name = child.lastPathComponent
+            guard let values = try? child.resourceValues(forKeys: Set(keys)) else {
+                skipped += 1
+                continue
+            }
+            present.insert(name)
+            if let old = known[name], old.matchesFastRead(values) { continue }
+            if changed.count >= changedLimit { return Self.read(url: url, order: order, filter: filter) }
+            // New or rewritten: read everything the listing shows.
+            if let full = try? child.resourceValues(forKeys: Set(FileItem.resourceKeys)) {
+                changed.append(FileItem(url: child, values: full))
+                changedNames.insert(name)
+            } else if known[name] == nil {
+                skipped += 1
+            }
+        }
+
+        // The entries that stayed as they were are taken from the listing on
+        // screen, so they keep both their item and their order. The changed
+        // ones go in where they belong; sorting by size cannot do that, because
+        // folders are ordered by totals calculated after the read.
+        var all = previous.filter { present.contains($0.name) && !changedNames.contains($0.name) }
+        if order.key == .size {
+            all.append(contentsOf: changed)
+            all = FileSorter.sort(all, by: order)
+        } else {
+            for item in changed { FileSorter.insert(item, into: &all, by: order) }
+        }
+
+        return DirectoryListing(url: url,
+                                allItems: all,
+                                visibleItems: filter.apply(to: all, flat: false),
+                                skipped: skipped,
+                                duration: Date().timeIntervalSince(started),
+                                error: nil)
     }
 
     /// Synchronous read used by tests and by background prefetch.

@@ -92,7 +92,11 @@ off screen) stays in the same place on screen while files appear around it,
 even when several files are selected and new ones land between them.
 An open Quick Look preview keeps its zoom and position, because it only
 reloads when the selection changes.
-**Cmd-R** forces a full refresh, recalculating folder sizes too.
+A live update rereads only the files that changed and leaves the rest of the
+listing alone, so a folder that is filling up stays cheap on the processor even
+when it holds thousands of files. Tags and type descriptions set by another app
+are picked up by **Cmd-R**, which rereads the whole folder and recalculates
+folder sizes too.
 
 ### Context menus
 Right-click a file or folder for actions that suit it: Open in New Tab (for

@@ -544,6 +544,8 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
     }
 
     func update(items: [FileItem], baseURL: URL, sortOrder: ListingSort, groups: [ItemGroup] = []) {
+        let sameFolder = baseURL == self.baseURL
+        let previous = self.items
         let wasGrouped = !self.groups.isEmpty
         self.items = items
         self.groups = groups
@@ -554,8 +556,8 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         rebuildRows()
         // reloadData throws every cell away and builds new ones, which made a
         // re-sort or a Settings toggle slow. Refreshing the rows on screen
-        // reuses their cells instead.
-        guard !wasGrouped, groups.isEmpty, tableView.numberOfRows > 0 else {
+        // reuses their cells instead, and only the rows whose file changed.
+        guard sameFolder, !wasGrouped, groups.isEmpty, tableView.numberOfRows > 0 else {
             tableView.reloadData()
             return
         }
@@ -563,8 +565,11 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         var loaded = IndexSet()
         tableView.enumerateAvailableRowViews { _, row in if row >= 0, row < self.rows.count { loaded.insert(row) } }
         guard !loaded.isEmpty else { return }
-        tableView.reloadData(forRowIndexes: loaded, columnIndexes: IndexSet(integersIn: 0..<tableView.numberOfColumns))
-        for row in loaded {
+        let changed = changedRows(from: previous, rows: loaded)
+        if !changed.isEmpty {
+            tableView.reloadData(forRowIndexes: changed, columnIndexes: IndexSet(integersIn: 0..<tableView.numberOfColumns))
+        }
+        for row in changed {
             guard let view = tableView.rowView(atRow: row, makeIfNecessary: false) as? TintedTableRowView else { continue }
             view.isPreviewed = itemIndex(row: row).map { previewURLs.contains(self.items[$0].url) } ?? false
             view.labelBackground = itemIndex(row: row).flatMap { LabelRendering.background(for: self.items[$0]) }
@@ -615,6 +620,21 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
     func itemIndex(row: Int) -> Int? {
         guard row >= 0, row < rows.count, case .item(let index) = rows[row] else { return nil }
         return index
+    }
+
+    /// The rows on screen whose file is not the one they showed before, so a
+    /// refresh that added or removed a file elsewhere leaves their cells alone.
+    private func changedRows(from previous: [FileItem], rows loaded: IndexSet) -> IndexSet {
+        var changed = IndexSet()
+        for row in loaded {
+            guard let index = itemIndex(row: row) else { continue }
+            if index >= previous.count
+                || previous[index].url != items[index].url
+                || previous[index] != items[index] {
+                changed.insert(row)
+            }
+        }
+        return changed
     }
 
     func toggleGroup(_ index: Int) {

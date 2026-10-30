@@ -1112,6 +1112,67 @@ do {
     checkEqual(preferences.recentFolders, [], "the recent folder list can be cleared")
 }
 
+// MARK: - Refreshing a folder
+
+do {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent("refresh-\(UUID().uuidString)")
+    try! fm.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: root) }
+    func write(_ name: String, _ text: String) {
+        try? Data(text.utf8).write(to: root.appendingPathComponent(name))
+    }
+    write("alpha", "one")
+    write("beta", "two")
+    write("gamma", "three")
+
+    let order = ListingSort.default
+    let filter = FileFilter()
+    let first = DirectoryModel.read(url: root, order: order, filter: filter)
+    checkEqual(first.allItems.map(\.name), ["alpha", "beta", "gamma"], "refresh: a listing sorts by name")
+
+    // Nothing changed: every entry is reused as it was.
+    let second = DirectoryModel.refresh(url: root, order: order, filter: filter, previous: first.allItems)
+    checkEqual(second.allItems, first.allItems, "refresh: an unchanged folder keeps its items")
+
+    // An addition goes into its sorted place, and the rest keep theirs.
+    write("delta", "four")
+    let third = DirectoryModel.refresh(url: root, order: order, filter: filter, previous: second.allItems)
+    checkEqual(third.allItems.map(\.name), ["alpha", "beta", "delta", "gamma"],
+               "refresh: a new file lands in sorted order")
+
+    // A removal and a rewrite are both picked up.
+    try? fm.removeItem(at: root.appendingPathComponent("beta"))
+    write("alpha", "one, but longer")
+    let fourth = DirectoryModel.refresh(url: root, order: order, filter: filter, previous: third.allItems)
+    checkEqual(fourth.allItems.map(\.name), ["alpha", "delta", "gamma"], "refresh: a removed file is gone")
+    checkEqual(fourth.allItems.first?.size, Int64("one, but longer".utf8.count), "refresh: a rewritten file is reread")
+
+    // Descending order keeps its direction when an entry is slotted in.
+    let descending = ListingSort(key: .name, ascending: false)
+    let down = DirectoryModel.read(url: root, order: descending, filter: filter)
+    write("aardvark", "five")
+    let downAgain = DirectoryModel.refresh(url: root, order: descending, filter: filter, previous: down.allItems)
+    checkEqual(downAgain.allItems.map(\.name), ["gamma", "delta", "alpha", "aardvark"],
+               "refresh: a new file lands in place in a descending listing")
+
+    // Sorting by date puts a new file at the top of a newest-first listing.
+    let newestFirst = ListingSort(key: .modified, ascending: false)
+    let byDate = DirectoryModel.read(url: root, order: newestFirst, filter: filter)
+    let newest = root.appendingPathComponent("newest")
+    write("newest", "six")
+    try? fm.setAttributes([.modificationDate: Date().addingTimeInterval(60)], ofItemAtPath: newest.path)
+    let byDateAgain = DirectoryModel.refresh(url: root, order: newestFirst, filter: filter, previous: byDate.allItems)
+    checkEqual(byDateAgain.allItems.first?.name, "newest", "refresh: a newer file goes to the top of a newest-first listing")
+
+    // The filter still runs on the merged listing.
+    var filtered = FileFilter()
+    filtered.pattern = "a"
+    let matching = DirectoryModel.refresh(url: root, order: order, filter: filtered, previous: fourth.allItems)
+    checkEqual(matching.visibleItems.map(\.name), ["aardvark", "alpha", "delta", "gamma"],
+               "refresh: the filter applies to what the refresh found")
+}
+
 // MARK: - Activation
 
 do {
