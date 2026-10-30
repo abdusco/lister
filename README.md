@@ -15,10 +15,22 @@ Interface Builder. The app is built by a script that calls `swiftc` directly.
 ```sh
 ./build.sh          # build build/Lister.app, reusing the previous build
 ./build.sh --clean  # remove build/ first, then build
+./build.sh --debug  # faster compilation, unoptimised app
 ```
 
-Builds are unoptimised for speed. `ListerCore` is only recompiled when its
-sources, compiler, SDK or target change; `--clean` forces a from-scratch build.
+Builds are optimised for runtime speed; use `--debug` for a shorter development
+build. `ListerCore` is only recompiled when its sources, compiler, SDK, target
+or optimisation flags change; `--clean` forces a from-scratch build.
+
+To measure fresh folder navigation through layout and display (off-screen):
+
+```sh
+build/Lister.app/Contents/MacOS/Lister --function "Go /path/to/folder" --verify-navigation-performance
+```
+
+The benchmark reports five runs, including synchronous navigation dispatch and
+total time to display. It does not measure WindowServer presentation or provide
+a cold filesystem-cache benchmark.
 
 `Package.swift` exists so the code can be opened by editors that expect SwiftPM,
 but `build.sh` is the supported build.

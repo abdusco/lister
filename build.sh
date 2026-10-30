@@ -5,18 +5,20 @@
 #
 #   ./build.sh          build build/Lister.app, reusing the previous build
 #   ./build.sh --clean  remove build/ first, then build
+#   ./build.sh --debug  disable optimisation for faster development builds
 #
 set -euo pipefail
 
 CLEAN=0
-if [[ "${1:-}" == "--clean" ]]; then
-    CLEAN=1
+FLAGS=(-O)
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --clean) CLEAN=1 ;;
+        --debug) FLAGS=(-Onone) ;;
+        *) echo "usage: ./build.sh [--clean] [--debug]" >&2; exit 2 ;;
+    esac
     shift
-fi
-if [[ $# -gt 0 ]]; then
-    echo "usage: ./build.sh [--clean]" >&2
-    exit 2
-fi
+done
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BUILD="$ROOT/build"
@@ -40,9 +42,8 @@ fi
 rm -rf "$APP"
 mkdir -p "$MOD" "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
-# Unoptimised builds are much faster to produce and plenty for running the app
-# and the checks. `--clean` is for starting over after a stale build.
-FLAGS=(-Onone)
+# Build the app people run with optimisation; --debug trades runtime speed for
+# a shorter edit/build cycle. --clean is for starting over after a stale build.
 
 # ---------------------------------------------------------------- ListerCore
 # Compiled as a real module so the UI layer imports it the same way SwiftPM would.
