@@ -563,11 +563,19 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
             tableView.reloadData()
             return
         }
-        if tableView.numberOfRows != rows.count { tableView.noteNumberOfRowsChanged() }
+        let edits = rowEdits(from: previous, to: items)
+        if let edits, !edits.removed.isEmpty || !edits.inserted.isEmpty {
+            tableView.beginUpdates()
+            tableView.removeRows(at: edits.removed, withAnimation: [])
+            tableView.insertRows(at: edits.inserted, withAnimation: [])
+            tableView.endUpdates()
+        } else if tableView.numberOfRows != rows.count {
+            tableView.noteNumberOfRowsChanged()
+        }
         var loaded = IndexSet()
         tableView.enumerateAvailableRowViews { _, row in if row >= 0, row < self.rows.count { loaded.insert(row) } }
         guard !loaded.isEmpty else { return }
-        let changed = expansionNeedsReload ? loaded : changedRows(from: previous, rows: loaded)
+        let changed = expansionNeedsReload ? loaded : changedRows(from: previous, rows: loaded, matchedByURL: edits != nil)
         if !changed.isEmpty {
             tableView.reloadData(forRowIndexes: changed, columnIndexes: IndexSet(integersIn: 0..<tableView.numberOfColumns))
         }
@@ -633,17 +641,31 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
 
     /// The rows on screen whose file is not the one they showed before, so a
     /// refresh that added or removed a file elsewhere leaves their cells alone.
-    private func changedRows(from previous: [FileItem], rows loaded: IndexSet) -> IndexSet {
+    private func changedRows(from previous: [FileItem], rows loaded: IndexSet, matchedByURL: Bool) -> IndexSet {
+        let byURL = matchedByURL ? Dictionary(uniqueKeysWithValues: previous.map { ($0.url, $0) }) : [:]
         var changed = IndexSet()
         for row in loaded {
             guard let index = itemIndex(row: row) else { continue }
-            if index >= previous.count
+            if matchedByURL {
+                if let old = byURL[items[index].url], old != items[index] { changed.insert(row) }
+            } else if index >= previous.count
                 || previous[index].url != items[index].url
                 || previous[index] != items[index] {
                 changed.insert(row)
             }
         }
         return changed
+    }
+
+    /// Reuse rows only when the common items keep their order. Re-sorts and
+    /// duplicate URLs fall back to the ordinary visible-row reload.
+    private func rowEdits(from old: [FileItem], to new: [FileItem]) -> (removed: IndexSet, inserted: IndexSet)? {
+        let oldURLs = old.map(\.url), newURLs = new.map(\.url)
+        let oldSet = Set(oldURLs), newSet = Set(newURLs)
+        guard oldSet.count == old.count, newSet.count == new.count,
+              oldURLs.filter({ newSet.contains($0) }) == newURLs.filter({ oldSet.contains($0) }) else { return nil }
+        return (IndexSet(oldURLs.indices.filter { !newSet.contains(oldURLs[$0]) }),
+                IndexSet(newURLs.indices.filter { !oldSet.contains(newURLs[$0]) }))
     }
 
     func toggleGroup(_ index: Int) {

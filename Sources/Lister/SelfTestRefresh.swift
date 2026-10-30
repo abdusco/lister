@@ -50,6 +50,7 @@ extension SelfTest {
 
         pane.selectRows(IndexSet(integer: pane.allItems.firstIndex { $0.name == "existing.txt" } ?? 0))
         check(pane.selectedItems.map(\.name) == ["existing.txt"], "refresh: a file can be selected before the external change")
+        let existingCell = pane.detailsView.labelAppearance(named: "existing.txt")?.cell
 
         // Another process adds, renames and removes a file.
         external("/usr/bin/touch", [root.appendingPathComponent("added.txt").path])
@@ -57,6 +58,8 @@ extension SelfTest {
               "refresh: a file added by another process appears without Refresh")
         check(pane.selectedItems.map(\.name) == ["existing.txt"],
               "refresh: an external addition keeps the selection")
+        check(existingCell != nil && existingCell === pane.detailsView.labelAppearance(named: "existing.txt")?.cell,
+              "refresh: inserting before a visible file keeps its cell")
 
         let added = root.appendingPathComponent("added.txt")
         let renamed = root.appendingPathComponent("renamed.txt")
