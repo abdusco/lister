@@ -195,27 +195,57 @@ public final class DirectoryModel {
             options: []
         ) else {
             return DirectoryListing(url: url, allItems: [], visibleItems: [], skipped: 0,
-                                    duration: Date().timeIntervalSince(started),
-                                    error: "Cannot read folder")
+                                     duration: Date().timeIntervalSince(started),
+                                     error: "Cannot read folder")
         }
 
-        var pending: [[URL]] = [children]
-        while let batch = pending.popLast() {
-            for child in batch {
-                guard let values = try? child.resourceValues(forKeys: Set(keys)) else {
-                    skipped += 1
-                    continue
+        // LaunchServices and extended-attribute lookups dominate a large
+        // folder's first read. Each child is independent, so distribute those
+        // lookups across a bounded number of workers without publishing a
+        // partial listing. The collected items are sorted below.
+        if flat == .off, children.count >= 64 {
+            let keySet = Set(keys)
+            let workers = min(8, ProcessInfo.processInfo.activeProcessorCount, children.count)
+            let lock = NSLock()
+            var batches = Array(repeating: [FileItem](), count: workers)
+            var failures = Array(repeating: 0, count: workers)
+            DispatchQueue.concurrentPerform(iterations: workers) { worker in
+                var items: [FileItem] = []
+                var missing = 0
+                for index in stride(from: worker, to: children.count, by: workers) {
+                    let child = children[index]
+                    if let values = try? child.resourceValues(forKeys: keySet) {
+                        items.append(FileItem(url: child, values: values))
+                    } else {
+                        missing += 1
+                    }
                 }
-                let item = FileItem(url: child, values: values)
-                if flat == .off || flat == .mixed || !item.isDirectory || item.isPackage {
-                    collected.append(item)
+                lock.lock()
+                batches[worker] = items
+                failures[worker] = missing
+                lock.unlock()
+            }
+            collected = batches.flatMap { $0 }
+            skipped = failures.reduce(0, +)
+        } else {
+            var pending: [[URL]] = [children]
+            while let batch = pending.popLast() {
+                for child in batch {
+                    guard let values = try? child.resourceValues(forKeys: Set(keys)) else {
+                        skipped += 1
+                        continue
+                    }
+                    let item = FileItem(url: child, values: values)
+                    if flat == .off || flat == .mixed || !item.isDirectory || item.isPackage {
+                        collected.append(item)
+                    }
+                    guard flat != .off, item.isBrowsable, !item.isSymlink,
+                          filter.showHidden || !item.isHidden,
+                          collected.count < flatLimit,
+                          let inner = try? fileManager.contentsOfDirectory(at: child, includingPropertiesForKeys: keys, options: [])
+                    else { continue }
+                    pending.append(inner)
                 }
-                guard flat != .off, item.isBrowsable, !item.isSymlink,
-                      filter.showHidden || !item.isHidden,
-                      collected.count < flatLimit,
-                      let inner = try? fileManager.contentsOfDirectory(at: child, includingPropertiesForKeys: keys, options: [])
-                else { continue }
-                pending.append(inner)
             }
         }
 

@@ -345,6 +345,26 @@ do {
           "terms are case-insensitive")
 }
 
+// A large direct listing uses parallel metadata reads. Compare it with the
+// sequential Flat View path on a folder without subfolders.
+do {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("lister-parallel-read-\(UUID().uuidString)")
+    let fm = FileManager.default
+    try? fm.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: root) }
+    for index in 0..<100 {
+        try? Data(repeating: UInt8(index), count: index).write(to: root.appendingPathComponent("file-\(index).txt"))
+    }
+    try? Data().write(to: root.appendingPathComponent(".hidden"))
+    let filter = FileFilter()
+    let parallel = DirectoryModel.read(url: root, order: .default, filter: filter)
+    let sequential = DirectoryModel.read(url: root, order: .default, filter: filter, flat: .mixed)
+    checkEqual(parallel.allItems, sequential.allItems, "parallel read: all metadata matches a sequential read")
+    checkEqual(parallel.visibleItems, sequential.visibleItems, "parallel read: sorting and hidden filtering match")
+    checkEqual(parallel.skipped, 0, "parallel read: no entries lost")
+    checkEqual(parallel.allItems.count, 101, "parallel read: all fixture entries read")
+}
+
 // MARK: - Status bar definitions
 //
 // The definitions are Opus's own, taken from the language pack, so these double
