@@ -126,6 +126,8 @@ often rise to the top.
 Choose Details, List, Icons, Columns or Thumbnails. Lister remembers the view, sort,
 grouping and Details columns for each folder you change. **View → Format Lock**
 stops that, keeping the current look as you move between folders.
+Switching views keeps the selected files and shows the current folder's latest
+contents. Opening a folder does not prepare the other view modes first.
 
 ### Thumbnails
 **View → Thumbnails** (Control-Cmd-3) shows a large preview of each file's

@@ -742,10 +742,9 @@ final class PaneView: NSViewController {
         if let listing, listing.url != currentURL {
             self.listing = nil
             groups = []
-            detailsView.update(items: [], baseURL: currentURL, sortOrder: sortOrder)
-            listView.update(items: [], baseURL: currentURL)
-            iconsView.update(items: [], baseURL: currentURL)
-            columnsView.update(items: [], baseURL: currentURL)
+            displayItems = []
+            displayDetailItems = []
+            updateCurrentFileView()
         }
         // An explicit reload (Refresh, or toggling sizes) recalculates totals.
         // A walk still running would refill the cache behind the fresh listing,
@@ -886,6 +885,27 @@ final class PaneView: NSViewController {
     }
 
     private var appliedListingURL: URL?
+    private var displayItems: [FileItem] = []
+    private var displayDetailItems: [FileItem] = []
+
+    /// AppKit lays out hidden tables and collection views too. Keep their
+    /// contents in the pane and only populate the view the person can see.
+    private func updateCurrentFileView() {
+        guard isViewLoaded, detailsView != nil else { return }
+        let current = listing?.url == currentURL
+        let items = current ? displayItems : []
+        switch viewMode {
+        case .details:
+            detailsView.update(items: current ? displayDetailItems : [], baseURL: currentURL,
+                               sortOrder: sortOrder, groups: current ? groups : [])
+        case .list:
+            listView.update(items: items, baseURL: currentURL)
+        case .icons, .thumbnails:
+            iconsView.update(items: items, baseURL: currentURL)
+        case .columns:
+            columnsView.update(items: items, baseURL: currentURL)
+        }
+    }
 
     private func applyListing() {
         guard let listing else { return }
@@ -944,10 +964,9 @@ final class PaneView: NSViewController {
         startFolderSizing(for: items)
         syncCheckboxSettings()
         detailsView.setExpansion(enabled: expansionOn, expanded: expandedFolders, depths: depths)
-        detailsView.update(items: detailItems, baseURL: currentURL, sortOrder: sortOrder, groups: groups)
-        listView.update(items: items, baseURL: currentURL)
-        iconsView.update(items: items, baseURL: currentURL)
-        columnsView.update(items: items, baseURL: currentURL)
+        displayItems = items
+        displayDetailItems = detailItems
+        updateCurrentFileView()
         if let selection = pendingSelection {
             pendingSelection = nil
             // Compared by path: a folder's URL has a trailing slash when it came
@@ -2013,6 +2032,7 @@ final class PaneView: NSViewController {
     // MARK: - View mode / sorting / filtering
 
     func setViewMode(_ mode: ViewMode) {
+        if pendingSelection == nil { pendingSelection = Set(selectedItems.map(\.url)) }
         viewMode = mode
         Preferences.shared.viewMode = mode
         rememberFormat()
@@ -2038,6 +2058,7 @@ final class PaneView: NSViewController {
         iconsView?.isHidden = viewMode != .icons && viewMode != .thumbnails
         iconsView?.showsThumbnails = viewMode == .thumbnails
         columnsView?.isHidden = viewMode != .columns
+        if listing?.url == currentURL { applyListing() } else { updateCurrentFileView() }
         // A hidden view keeps the check state but may have stale visible cells.
         // Repaint just the newly shown view; no need to rebuild all four.
         refreshCheckboxDisplay()

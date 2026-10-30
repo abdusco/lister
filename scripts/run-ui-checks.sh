@@ -1097,6 +1097,16 @@ check "find recomputes preview" $'ok\trefresh: the find preview is recomputed ag
 check "find keeps new file" $'ok\trefresh: the added file stays after find closes'
 check "parent changes ignored" $'ok\trefresh: a pane ignores changes in folders above the one shown'
 check "navigation moves the watch" $'ok\trefresh: navigation moves the watch to the new folder'
+for mode in details list icons thumbnails columns; do
+    check "$mode keeps selection on view switch" "$(printf 'ok\tnavigation: switching from %s preserves selection' "$mode")"
+    check "$mode clears stale rows" "$(printf 'ok\tnavigation: %s clears stale rows immediately' "$mode")"
+    check "$mode loads on demand" "$(printf 'ok\tnavigation: %s shows the latest folder on demand' "$mode")"
+    check "$mode cannot revive old rows" "$(printf 'ok\tnavigation: switching views during %s navigation cannot revive old rows' "$mode")"
+done
+
+output="$("$BIN" --function "Go $fixture/Alpha" --verify-navigation-performance --settle 0.3 2>/dev/null)"
+echo "$output"
+check "navigation benchmark finishes" $'ok\tnavigation: fresh listings finish through layout and display'
 
 echo
 if (( failures > 0 )); then

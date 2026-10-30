@@ -2,6 +2,38 @@ import AppKit
 import ListerCore
 
 extension SelfTest {
+    /// Measures fresh navigation through AppKit layout and display, not just
+    /// the background metadata read. Use Go first to choose a real folder.
+    static func verifyNavigationPerformance(_ controller: MainWindowController) {
+        let pane = controller.activePaneRef
+        let folder = pane.currentURL
+        func waitForListing() {
+            let deadline = Date(timeIntervalSinceNow: 10)
+            while !pane.isLoaded, Date() < deadline {
+                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.001))
+            }
+            if !pane.isLoaded {
+                print("FAIL\tnavigation: listing did not finish")
+                exit(1)
+            }
+            pane.view.layoutSubtreeIfNeeded()
+            pane.view.displayIfNeeded()
+        }
+        waitForListing()
+        for trial in 1...5 {
+            pane.navigate(to: folder.deletingLastPathComponent())
+            waitForListing()
+            let start = ProcessInfo.processInfo.systemUptime
+            pane.navigate(to: folder)
+            let dispatched = ProcessInfo.processInfo.systemUptime
+            waitForListing()
+            let end = ProcessInfo.processInfo.systemUptime
+            print(String(format: "navigation: trial %d, %d items, dispatch %.1f ms, display %.1f ms",
+                         trial, pane.allItems.count, (dispatched - start) * 1000, (end - start) * 1000))
+        }
+        print("ok\tnavigation: fresh listings finish through layout and display")
+    }
+
     static func verifyExternalRefresh(_ controller: MainWindowController) {
         var failed = false
         func check(_ value: Bool, _ message: String) {
@@ -119,6 +151,30 @@ extension SelfTest {
         external("/usr/bin/touch", [nested.appendingPathComponent("inside.txt").path])
         check(wait(pane.allItems.contains { $0.name == "inside.txt" }),
               "refresh: navigation moves the watch to the new folder")
+
+        // Inactive file views are populated only when shown. Switching modes
+        // must use today's listing, carry selection by path, and never revive
+        // the old folder during an in-flight read.
+        for mode in [ViewMode.details, .list, .icons, .thumbnails, .columns] {
+            pane.navigate(to: root)
+            check(wait(pane.isLoaded), "navigation: source loads for \(mode.rawValue)")
+            pane.setViewMode(mode)
+            let row = pane.allItems.firstIndex { $0.name == "existing.txt" } ?? 0
+            pane.selectRows(IndexSet(integer: row))
+            pane.setViewMode(.details)
+            check(pane.selectedItems.map(\.name) == ["existing.txt"],
+                  "navigation: switching from \(mode.rawValue) preserves selection")
+            pane.setViewMode(mode)
+            pane.navigate(to: nested)
+            check(pane.allItems.isEmpty, "navigation: \(mode.rawValue) clears stale rows immediately")
+            pane.setViewMode(.details)
+            check(pane.detailsDisplayedNames.isEmpty,
+                  "navigation: switching views during \(mode.rawValue) navigation cannot revive old rows")
+            check(wait(pane.isLoaded), "navigation: destination loads for \(mode.rawValue)")
+            pane.setViewMode(mode)
+            check(pane.allItems.map(\.name) == ["inside.txt"],
+                  "navigation: \(mode.rawValue) shows the latest folder on demand")
+        }
 
         if failed { exit(1) }
     }
