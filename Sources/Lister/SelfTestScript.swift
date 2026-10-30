@@ -80,14 +80,14 @@ extension SelfTest {
             name: NSWorkspace.didMountNotification, object: NSWorkspace.shared,
             userInfo: [NSWorkspace.volumeURLUserInfoKey: volumePath])
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
-        let mount = volumeEngine.runToCompletion("mounts[0] ?? ''", name: "volume.js")
+        let mount = volumeEngine.runToCompletion("return mounts[0] ?? ''", name: "volume.js")
         check(mount.value?.hasPrefix("volumeMount|") == true && mount.value?.contains(volumePath.path) == true,
               "volumeMount reports a mounted volume")
         NSWorkspace.shared.notificationCenter.post(
             name: NSWorkspace.didUnmountNotification, object: NSWorkspace.shared,
             userInfo: [NSWorkspace.volumeURLUserInfoKey: volumePath])
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
-        let unmount = volumeEngine.runToCompletion("unmounts[0] ?? ''", name: "volume.js")
+        let unmount = volumeEngine.runToCompletion("return unmounts[0] ?? ''", name: "volume.js")
         check(unmount.value?.hasPrefix("volumeUnmount|") == true && unmount.value?.contains(volumePath.path) == true,
               "volumeUnmount reports an unmounted volume")
 
