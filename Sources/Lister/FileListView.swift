@@ -543,7 +543,12 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         column.isHidden = !visible
     }
 
+    private var appliedLabelGeneration = LabelRendering.generation
+
     func update(items: [FileItem], baseURL: URL, sortOrder: ListingSort, groups: [ItemGroup] = []) {
+        // File metadata can stay identical while Settings changes its styling.
+        let labelsChanged = appliedLabelGeneration != LabelRendering.generation
+        appliedLabelGeneration = LabelRendering.generation
         let sameFolder = baseURL == self.baseURL
         let previous = self.items
         let wasGrouped = !self.groups.isEmpty
@@ -575,7 +580,8 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         var loaded = IndexSet()
         tableView.enumerateAvailableRowViews { _, row in if row >= 0, row < self.rows.count { loaded.insert(row) } }
         guard !loaded.isEmpty else { return }
-        let changed = expansionNeedsReload ? loaded : changedRows(from: previous, rows: loaded, matchedByURL: edits != nil)
+        let changed = expansionNeedsReload || labelsChanged
+            ? loaded : changedRows(from: previous, rows: loaded, matchedByURL: edits != nil)
         if !changed.isEmpty {
             tableView.reloadData(forRowIndexes: changed, columnIndexes: IndexSet(integersIn: 0..<tableView.numberOfColumns))
         }
