@@ -1525,6 +1525,26 @@ enum SelfTest {
         check(PreferencesWindow.tabs.map(\.id) == ["general", "system", "favourites", "saved", "workspaces", "labels", "scripts",
                                                     "hotkeys", "toolbars"], "Settings has its pages")
         check(PreferencesWindow.current?.selectedPage == "general", "it opens on General")
+        check(PreferencesWindow.current?.hasVisibleSidebarAndPage == true, "Settings shows the sidebar beside its page")
+        let settingsFrame = PreferencesWindow.current?.window?.frame
+        for (index, page) in PreferencesWindow.tabs.enumerated() {
+            PreferencesWindow.current?.selectPage(index)
+            settle()
+            check(PreferencesWindow.current?.selectedPage == page.id && PreferencesWindow.current?.window?.frame == settingsFrame,
+                  "Settings sidebar opens \(page.title) without resizing")
+        }
+        PreferencesWindow.current?.selectPage(0)
+        if let settings = PreferencesWindow.current, let window = settings.window {
+            window.setContentSize(NSSize(width: 1040, height: 760))
+            settle()
+            let resizedFrame = window.frame
+            for index in PreferencesWindow.tabs.indices {
+                settings.selectPage(index)
+                settle()
+                check(window.frame == resizedFrame, "Settings keeps the resized window on page \(index)")
+            }
+            settings.selectPage(0)
+        }
         for page in PreferencesWindow.tabs.map(\.id) {
             check(PreferencesWindow.current?.viewController(for: page)?.view.frame.width ?? 0 >= 400, "the \(page) page has a view")
         }

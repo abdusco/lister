@@ -40,14 +40,18 @@ final class PreferencesWindow: NSWindowController {
         ("toolbars", "Toolbars", "menubar.rectangle"),
     ]
 
-    private let tabController = NSTabViewController()
+    private let sidebar = NSTableView()
+    private let scroll = NSScrollView(frame: NSRect(x: 201, y: 0, width: 739, height: 700))
+    private var pages: [NSViewController] = []
+    private var pageIndex = 0
+    private var pageConstraints: [NSLayoutConstraint] = []
 
     /// Opens Settings, optionally on a page (`Prefs PAGE=` in Opus).
     static func present(page: String? = nil) {
         let controller = shared ?? PreferencesWindow()
         shared = controller
         if let page, let index = tabs.firstIndex(where: { $0.id == page.lowercased() }) {
-            controller.tabController.selectedTabViewItemIndex = index
+            controller.selectPage(index)
         }
         controller.window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -55,15 +59,18 @@ final class PreferencesWindow: NSWindowController {
 
     static var current: PreferencesWindow? { shared }
 
-    var selectedPage: String { Self.tabs[max(tabController.selectedTabViewItemIndex, 0)].id }
+    var selectedPage: String { Self.tabs[pageIndex].id }
+
+    var hasVisibleSidebarAndPage: Bool {
+        return (sidebar.enclosingScrollView?.frame.width ?? 0) >= 150 && scroll.frame.width >= 700
+    }
 
     func viewController(for page: String) -> NSViewController? {
         guard let index = Self.tabs.firstIndex(where: { $0.id == page }) else { return nil }
-        return tabController.tabViewItems[index].viewController
+        return pages[index]
     }
 
     init() {
-        tabController.tabStyle = .toolbar
         for tab in Self.tabs {
             let controller: NSViewController
             switch tab.id {
@@ -78,20 +85,93 @@ final class PreferencesWindow: NSWindowController {
             default: controller = HotkeysViewController()
             }
             controller.title = tab.title
-            let item = NSTabViewItem(viewController: controller)
-            item.label = tab.title
-            item.image = NSImage(systemSymbolName: tab.symbol, accessibilityDescription: tab.title)
-            tabController.addTabViewItem(item)
+            pages.append(controller)
         }
-        let window = SettingsWindow(contentViewController: tabController)
+        let window = SettingsWindow(contentRect: NSRect(x: 0, y: 0, width: 940, height: 700),
+                                    styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                                    backing: .buffered, defer: false)
         window.title = "Settings"
-        window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+        window.contentMinSize = NSSize(width: 940, height: 700)
         window.autorecalculatesKeyViewLoop = false
         super.init(window: window)
+        let rootController = NSViewController()
+        rootController.view = NSView(frame: NSRect(x: 0, y: 0, width: 940, height: 700))
+        for page in pages { rootController.addChild(page) }
+        window.contentViewController = rootController
+        window.setContentSize(NSSize(width: 940, height: 700))
+        let sidebarScroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 200, height: 700))
+        sidebarScroll.translatesAutoresizingMaskIntoConstraints = false
+        sidebarScroll.hasVerticalScroller = true
+        sidebarScroll.drawsBackground = false
+        sidebar.style = .sourceList
+        sidebar.headerView = nil
+        sidebar.rowHeight = 30
+        let categoryColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("page"))
+        categoryColumn.width = 200
+        categoryColumn.resizingMask = .autoresizingMask
+        sidebar.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
+        sidebar.addTableColumn(categoryColumn)
+        sidebar.delegate = self
+        sidebar.dataSource = self
+        sidebar.setAccessibilityLabel("Settings categories")
+        sidebarScroll.documentView = sidebar
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        let divider = NSBox(frame: NSRect(x: 200, y: 0, width: 1, height: 700))
+        divider.boxType = .separator
+        divider.translatesAutoresizingMaskIntoConstraints = false
+        window.contentView?.addSubview(sidebarScroll)
+        window.contentView?.addSubview(divider)
+        window.contentView?.addSubview(scroll)
+        let root = rootController.view
+        NSLayoutConstraint.activate([
+            root.widthAnchor.constraint(greaterThanOrEqualToConstant: 940),
+            root.heightAnchor.constraint(greaterThanOrEqualToConstant: 700),
+            sidebarScroll.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            sidebarScroll.topAnchor.constraint(equalTo: root.topAnchor),
+            sidebarScroll.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            sidebarScroll.widthAnchor.constraint(equalToConstant: 200),
+            divider.leadingAnchor.constraint(equalTo: sidebarScroll.trailingAnchor),
+            divider.widthAnchor.constraint(equalToConstant: 1),
+            divider.topAnchor.constraint(equalTo: root.topAnchor),
+            divider.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            scroll.leadingAnchor.constraint(equalTo: divider.trailingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            scroll.topAnchor.constraint(equalTo: root.topAnchor),
+            scroll.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+        ])
+        root.layoutSubtreeIfNeeded()
+        selectPage(0)
         window.center()
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
+
+    func selectPage(_ index: Int) {
+        guard pages.indices.contains(index) else { return }
+        pageIndex = index
+        sidebar.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+        let page = pages[index]
+        let view = page.view
+        NSLayoutConstraint.deactivate(pageConstraints)
+        view.translatesAutoresizingMaskIntoConstraints = false
+        scroll.documentView = view
+        pageConstraints = [
+            view.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
+            view.trailingAnchor.constraint(equalTo: scroll.contentView.trailingAnchor),
+            view.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
+            view.heightAnchor.constraint(greaterThanOrEqualTo: scroll.contentView.heightAnchor),
+            view.heightAnchor.constraint(greaterThanOrEqualToConstant: page.preferredContentSize.height),
+        ]
+        let preferredHeight = view.heightAnchor.constraint(equalToConstant: page.preferredContentSize.height)
+        preferredHeight.priority = .defaultLow
+        pageConstraints.append(preferredHeight)
+        NSLayoutConstraint.activate(pageConstraints)
+        window?.contentView?.layoutSubtreeIfNeeded()
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: max(0, view.frame.height - scroll.contentSize.height)))
+        scroll.reflectScrolledClipView(scroll.contentView)
+    }
 
     /// Pushes changed preferences into every open window so nothing needs a relaunch.
     static func pushToWindows() {
@@ -101,6 +181,38 @@ final class PreferencesWindow: NSWindowController {
             controller.toggleSidebarIfNeeded(preferences)
             for pane in controller.allPanes() { pane.syncPreferences() }
         }
+    }
+}
+
+extension PreferencesWindow: NSTableViewDataSource, NSTableViewDelegate {
+    func numberOfRows(in tableView: NSTableView) -> Int { Self.tabs.count }
+
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        let tab = Self.tabs[row]
+        let cell = NSTableCellView()
+        let image = NSImageView(image: NSImage(systemSymbolName: tab.symbol, accessibilityDescription: tab.title) ?? NSImage())
+        let label = NSTextField(labelWithString: tab.title)
+        image.translatesAutoresizingMaskIntoConstraints = false
+        label.translatesAutoresizingMaskIntoConstraints = false
+        cell.addSubview(image)
+        cell.addSubview(label)
+        cell.imageView = image
+        cell.textField = label
+        NSLayoutConstraint.activate([
+            image.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 8),
+            image.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+            image.widthAnchor.constraint(equalToConstant: 20),
+            image.heightAnchor.constraint(equalToConstant: 20),
+            label.leadingAnchor.constraint(equalTo: image.trailingAnchor, constant: 8),
+            label.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+            label.trailingAnchor.constraint(lessThanOrEqualTo: cell.trailingAnchor, constant: -4),
+        ])
+        return cell
+    }
+
+    func tableViewSelectionDidChange(_ notification: Notification) {
+        let row = sidebar.selectedRow
+        if row >= 0 && row != pageIndex { selectPage(row) }
     }
 }
 

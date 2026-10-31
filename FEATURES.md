@@ -541,7 +541,9 @@ the macOS log, so you can find them in Console.app under Lister.
 ## Customising
 
 ### Settings
-Open with **Cmd-,**. Changes apply to every open window straight away.
+Open with **Cmd-,** and choose a category in the sidebar. The window stays the
+same size when switching categories; scroll a page to see its remaining options.
+Changes apply to every open window straight away.
 
 - **General:** hidden files, folders first, case-sensitive sorting, folder
   sizes, expandable folders, relative size graphs, checkbox mode, inline

@@ -803,6 +803,9 @@ check "hotkey toast singular" $'ok\tthe toast counts one item in the singular'
 output="$("$BIN" --js "await lister.activePane.go('$hkfix')" --verify-settings --settle 0.6 2>/dev/null)"
 echo "$output"
 refute "no settings check fails" $'FAIL\t'
+check "settings sidebar and page" $'ok\tSettings shows the sidebar beside its page'
+check "settings stable size" $'ok\tSettings sidebar opens Toolbars without resizing'
+check "settings resized size" $'ok\tSettings keeps the resized window on page 8'
 check "settings save at once" $'ok\ta checkbox is saved as soon as it is clicked'
 check "settings reach panes" $'ok\tand reaches the open panes'
 check "settings favourites add" $'ok\tfavourites: Add appends folders once each'

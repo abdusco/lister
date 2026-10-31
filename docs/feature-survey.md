@@ -156,6 +156,8 @@ Recent, Show, Split, Toolbar.
 20 categories in Opus; Lister's Settings window covers a small part. See
 `docs/settings-survey.md` for the category-by-category comparison and
 [Settings](../FEATURES.md#settings) for what users can change.
+The native Settings window uses sidebar categories and scrollable pages, with
+consistent window dimensions across category changes.
 
 ## Suggested order
 

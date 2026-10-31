@@ -140,9 +140,8 @@ extension SelfTest {
         for page in PreferencesWindow.tabs {
             guard let viewController = settings.viewController(for: page.id), let window = settings.window else { continue }
             // A detached page cannot become a key view: use the real selected page.
-            if let tabs = window.contentViewController as? NSTabViewController,
-               let index = PreferencesWindow.tabs.firstIndex(where: { $0.id == page.id }) {
-                tabs.selectedTabViewItemIndex = index
+            if let index = PreferencesWindow.tabs.firstIndex(where: { $0.id == page.id }) {
+                settings.selectPage(index)
             }
             audit(viewController.view, window: window, name: "Settings \(page.title)")
         }
