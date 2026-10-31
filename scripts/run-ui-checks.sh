@@ -11,6 +11,8 @@
 #
 #   scripts/run-ui-checks.sh          run the checks
 #   scripts/run-ui-checks.sh --shots  also render screenshots into .shots/
+#   scripts/run-ui-checks.sh --group workspaces --debug
+#   scripts/run-ui-checks.sh --group navlock --no-build
 #
 set -euo pipefail
 
@@ -19,9 +21,51 @@ BIN="$ROOT/build/Lister.app/Contents/MacOS/Lister"
 SHOTS="$ROOT/.shots"
 
 shots=no
-[[ "${1:-}" == "--shots" ]] && shots=yes
+build_mode=release
+group=all
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --shots) shots=yes ;;
+        --debug) [[ "$build_mode" != reuse ]] || { echo "--debug and --no-build cannot be combined" >&2; exit 2; }; build_mode=debug ;;
+        --no-build) [[ "$build_mode" != debug ]] || { echo "--debug and --no-build cannot be combined" >&2; exit 2; }; build_mode=reuse ;;
+        --group) [[ $# -gt 1 ]] || { echo "--group requires a name" >&2; exit 2; }; group="$2"; shift ;;
+        --list-groups) printf '%s\n' all workspaces tabs navlock; exit 0 ;;
+        *) echo "usage: $0 [--shots] [--debug | --no-build] [--group all|workspaces|tabs|navlock] [--list-groups]" >&2; exit 2 ;;
+    esac
+    shift
+done
+case "$group" in all|workspaces|tabs|navlock) ;; *) echo "unknown UI group: $group" >&2; exit 2 ;; esac
+if [[ "$shots" == yes && "$group" != all ]]; then
+    echo "--shots requires the full UI suite" >&2
+    exit 2
+fi
+SECONDS=0
+case "$build_mode" in
+    release) "$ROOT/build.sh" >/dev/null ;;
+    debug) "$ROOT/build.sh" --debug >/dev/null ;;
+    reuse) [[ -x "$BIN" ]] || { echo "No built app; run ./build.sh first" >&2; exit 1; } ;;
+esac
+echo "UI build: ${SECONDS}s ($build_mode)"
+SECONDS=0
 
-"$ROOT/build.sh" >/dev/null
+# These self-contained groups use the same verification steps as the full run.
+# The fixture-dependent checks remain in the full suite until grouped with their
+# setup and shell assertions, rather than silently running a weaker version.
+if [[ "$group" != all ]]; then
+    case "$group" in
+        workspaces) flag=--verify-workspaces; expected=$'ok\tworkspace restores tabs, selection, locks and panes' ;;
+        tabs) flag=--verify-close-tab; expected=$'ok\tthe reopened tab clones the current tab state' ;;
+        navlock) flag=--verify-navlock; expected=$'ok\tnavlock: single display cannot enable it' ;;
+    esac
+    output="$("$BIN" "$flag" --settle 0.3 2>/dev/null)"
+    printf '%s\n' "$output"
+    if grep -qF $'FAIL\t' <<<"$output" || ! grep -qF "$expected" <<<"$output"; then
+        echo "UI group $group failed" >&2
+        exit 1
+    fi
+    echo "UI group $group passed in ${SECONDS}s"
+    exit 0
+fi
 mkdir -p "$SHOTS"
 
 # A folder with known contents, so the status bar checks assert on real counts
@@ -1131,4 +1175,4 @@ if (( failures > 0 )); then
     echo "$failures check(s) failed"
     exit 1
 fi
-echo "all UI checks passed"
+echo "all UI checks passed in ${SECONDS}s"

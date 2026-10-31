@@ -40,6 +40,15 @@ Use the scripts, not SwiftPM. `Package.swift` is only there for editors.
 ./scripts/check-script-types.sh  # tsc over lister.d.ts and the JS checks (needs Node)
 ```
 
+For a quicker development loop, `./scripts/run-ui-checks.sh --list-groups`
+lists focused groups; for example, use `--group workspaces --debug` to build
+without optimization and run only workspace checks. Use `--no-build` instead
+of `--debug` to explicitly reuse the current app build (which may be stale).
+Focused groups do not replace the full UI suite. The UI runner reports build
+and test time. `run-tests.sh` caches its executable when its sources and compiler
+inputs are unchanged; use `--rebuild` to force a fresh compilation. Do not run
+builds concurrently against the same `build/` directory.
+
 `run-tests.sh` compiles `Sources/ListerCore/*.swift` plus
 `Tests/ListerCoreTests/main.swift` into one executable. There is no XCTest.
 
