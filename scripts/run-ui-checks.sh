@@ -804,6 +804,7 @@ output="$("$BIN" --js "await lister.activePane.go('$hkfix')" --verify-settings -
 echo "$output"
 refute "no settings check fails" $'FAIL\t'
 check "settings sidebar and page" $'ok\tSettings shows the sidebar beside its page'
+check "settings sidebar labels" $'ok\tSettings sidebar labels fit with Workspaces selected'
 check "settings stable size" $'ok\tSettings sidebar opens Toolbars without resizing'
 check "settings resized size" $'ok\tSettings keeps the resized window on page 8'
 check "settings save at once" $'ok\ta checkbox is saved as soon as it is clicked'

@@ -65,6 +65,17 @@ final class PreferencesWindow: NSWindowController {
         return (sidebar.enclosingScrollView?.frame.width ?? 0) >= 150 && scroll.frame.width >= 700
     }
 
+    var sidebarLabelsFit: Bool {
+        sidebar.layoutSubtreeIfNeeded()
+        return Self.tabs.indices.allSatisfy { row in
+            guard let cell = sidebar.view(atColumn: 0, row: row, makeIfNecessary: true) as? NSTableCellView,
+                  let label = cell.textField else { return false }
+            cell.layoutSubtreeIfNeeded()
+            return label.frame.width >= label.attributedStringValue.size().width
+                && cell.bounds.contains(label.frame)
+        }
+    }
+
     func viewController(for page: String) -> NSViewController? {
         guard let index = Self.tabs.firstIndex(where: { $0.id == page }) else { return nil }
         return pages[index]
@@ -192,6 +203,8 @@ extension PreferencesWindow: NSTableViewDataSource, NSTableViewDelegate {
         let cell = NSTableCellView()
         let image = NSImageView(image: NSImage(systemSymbolName: tab.symbol, accessibilityDescription: tab.title) ?? NSImage())
         let label = NSTextField(labelWithString: tab.title)
+        label.usesSingleLineMode = true
+        label.lineBreakMode = .byTruncatingTail
         image.translatesAutoresizingMaskIntoConstraints = false
         label.translatesAutoresizingMaskIntoConstraints = false
         cell.addSubview(image)
@@ -205,7 +218,7 @@ extension PreferencesWindow: NSTableViewDataSource, NSTableViewDelegate {
             image.heightAnchor.constraint(equalToConstant: 20),
             label.leadingAnchor.constraint(equalTo: image.trailingAnchor, constant: 8),
             label.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
-            label.trailingAnchor.constraint(lessThanOrEqualTo: cell.trailingAnchor, constant: -4),
+            label.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -8),
         ])
         return cell
     }

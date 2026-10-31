@@ -1532,6 +1532,8 @@ enum SelfTest {
             settle()
             check(PreferencesWindow.current?.selectedPage == page.id && PreferencesWindow.current?.window?.frame == settingsFrame,
                   "Settings sidebar opens \(page.title) without resizing")
+            check(PreferencesWindow.current?.sidebarLabelsFit == true,
+                  "Settings sidebar labels fit with \(page.title) selected")
         }
         PreferencesWindow.current?.selectPage(0)
         if let settings = PreferencesWindow.current, let window = settings.window {
