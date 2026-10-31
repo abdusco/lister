@@ -48,7 +48,7 @@ public enum FindAsYouType {
         let trimmed = expression.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return IndexSet() }
         if ItemEvaluation.problem(in: trimmed) != nil { return nil }
-        return IndexSet(items.indices.filter { ItemEvaluation.matches(trimmed, items[$0]) != invert })
+        return IndexSet(items.indices.filter { items[$0].metadataState == .complete && ItemEvaluation.matches(trimmed, items[$0]) != invert })
     }
 
     /// Rows whose names match `body`; a leading `~` selects the ones that do not.

@@ -107,8 +107,9 @@ public struct FileFilter: Equatable, Sendable {
             if hideFiles && !item.isDirectory { return false }
             if hideFolders && item.isDirectory { return false }
             if item.isDirectory && exemptFolders { return true }
-            if !types.isEmpty && !item.isDirectory && !types.contains(where: { FileTypes.matches(item, token: $0) }) {
-                return false
+            if !types.isEmpty && !item.isDirectory {
+                guard item.metadataState == .complete,
+                      types.contains(where: { FileTypes.matches(item, token: $0) }) else { return false }
             }
             if let expression { return ItemEvaluation.matches(expression, item) }
             if let matcher, !matcher(item.name) { return false }

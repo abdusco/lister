@@ -65,7 +65,11 @@ public enum ItemEvaluation {
     /// Whether the expression is true for the item. An expression that fails to
     /// evaluate matches nothing, so a typo shows an empty list rather than everything.
     public static func matches(_ expression: String, _ item: FileItem) -> Bool {
-        (try? Evaluator(variables: variables(for: item)).evaluate(expression))?.asBool ?? false
+        // Unknown tags/Kind must not make a negative predicate match. Panes
+        // wait for enrichment before applying expressions; failed reads do not
+        // participate until a later refresh succeeds.
+        guard item.metadataState == .complete else { return false }
+        return (try? Evaluator(variables: variables(for: item)).evaluate(expression))?.asBool ?? false
     }
 
     /// The error an expression gives, for showing next to a filter field.

@@ -1,7 +1,7 @@
 // Run after ./build.sh:
 // swiftc -O -I build/module -L build/module -lListerCore scripts/benchmark-directory.swift -o /path/to/benchmark-directory
 // /path/to/benchmark-directory [file-count]
-// Compares the old full-prefetch path with the current reader on one fixture.
+// Warmed alternating comparisons of old, complete and staged reads on one fixture.
 import Foundation
 import ListerCore
 
@@ -44,14 +44,53 @@ func optimizedRead() -> [FileItem] {
 }
 
 let expected = try originalRead()
+var essentialTimes: [Double] = []
+var stagedFirstTimes: [Double] = []
+var stagedCompleteTimes: [Double] = []
+let model = DirectoryModel()
+func stagedRead() {
+    let firstCount = stagedFirstTimes.count
+    let stagedStart = ProcessInfo.processInfo.systemUptime
+    let finished = DispatchSemaphore(value: 0)
+    model.loadStaged(url: root, order: .default, filter: FileFilter()) { listing in
+        let elapsed = (ProcessInfo.processInfo.systemUptime - stagedStart) * 1000
+        if listing.metadataComplete {
+            precondition(listing.allItems == expected, "Staged final metadata differs")
+            stagedCompleteTimes.append(elapsed)
+            if stagedFirstTimes.count == firstCount { stagedFirstTimes.append(elapsed) }
+            finished.signal()
+        } else {
+            precondition(listing.allItems.map(\.name) == expected.map(\.name))
+            precondition(listing.allItems.allSatisfy { $0.metadataState == .pending && $0.kind.isEmpty })
+            stagedFirstTimes.append(elapsed)
+        }
+    }
+    let deadline = Date().addingTimeInterval(60)
+    while finished.wait(timeout: .now()) != .success {
+        precondition(Date() < deadline, "Staged read timed out")
+        RunLoop.main.run(until: Date().addingTimeInterval(0.001))
+    }
+}
 precondition(expected.count == count)
 precondition(optimizedRead() == expected, "Metadata differs from native full-prefetch results")
 var originalTimes: [Double] = []
 var optimizedTimes: [Double] = []
 for trial in 0..<6 {
     // Alternate order to reduce cache-warming bias; both paths are warmed above.
-    for original in (trial % 2 == 0 ? [true, false] : [false, true]) {
+    for mode in (trial % 2 == 0 ? ["original", "optimized", "staged", "essential"] : ["essential", "staged", "optimized", "original"]) {
         let start = ProcessInfo.processInfo.systemUptime
+        if mode == "staged" {
+            stagedRead()
+            print(String(format: "trial %d\tstaged\tfirst %.1f ms, complete %.1f ms", trial + 1, stagedFirstTimes.last!, stagedCompleteTimes.last!))
+            continue
+        }
+        if mode == "essential" {
+            let first = DirectoryModel.readEssential(url: root, order: .default, filter: FileFilter())
+            essentialTimes.append((ProcessInfo.processInfo.systemUptime - start) * 1000)
+            precondition(first.allItems.map(\.name) == expected.map(\.name))
+            continue
+        }
+        let original = mode == "original"
         let items = original ? try originalRead() : optimizedRead()
         let elapsed = (ProcessInfo.processInfo.systemUptime - start) * 1000
         precondition(items == expected, "Metadata changed during benchmark")
@@ -65,4 +104,6 @@ func median(_ values: [Double]) -> Double {
 }
 let before = median(originalTimes)
 let after = median(optimizedTimes)
+print(String(format: "Essential listing median: %.1f ms", median(essentialTimes)))
+print(String(format: "Staged delivery medians: first %.1f ms, complete %.1f ms", median(stagedFirstTimes), median(stagedCompleteTimes)))
 print(String(format: "%d files, median: %.1f → %.1f ms (%.1f%% less time)", count, before, after, (1 - after / before) * 100))

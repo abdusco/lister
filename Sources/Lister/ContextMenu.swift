@@ -143,8 +143,12 @@ enum ContextMenuBuilder {
                                      canClear: items.contains { !$0.tags.isEmpty }) { name in
                 DispatchQueue.main.async { handler(name.map { .tag($0) } ?? .clearTags) }
             }
-            let tagItem = NSMenuItem(title: "Tags", action: nil, keyEquivalent: "")
-            tagItem.view = pills
+            // Unknown tags are not an empty tag set. Commands in the menu bar
+            // still read current tags from disk; these stateful pills wait.
+            let tagsUnknown = items.contains { $0.metadataState != .complete }
+            let title = items.contains { $0.metadataState == .pending } ? "Loading tags…" : "Tags unavailable"
+            let tagItem = NSMenuItem(title: tagsUnknown ? title : "Tags", action: nil, keyEquivalent: "")
+            if !tagsUnknown { tagItem.view = pills }
             menu.addItem(tagItem)
             add(items.count > 1 ? "Batch Rename…" : "Rename…", .rename, key: "")
             if items.count > 1 { add("Batch Inline Rename…", .renameInline) }

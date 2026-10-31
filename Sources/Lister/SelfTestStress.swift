@@ -42,7 +42,45 @@ extension SelfTest {
         while pane.allItems.count != expected && Date() < deadline {
             RunLoop.main.run(until: Date().addingTimeInterval(0.02))
         }
+        pane.view.layoutSubtreeIfNeeded()
+        pane.view.displayIfNeeded()
         bench("load", loadStart, "\(pane.allItems.count) items")
+        while !pane.isLoaded && Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.002))
+        }
+        bench("metadata-complete", loadStart, pane.isLoaded ? "complete" : "timed out")
+
+        // Alternate actual navigation, including first layout/display, against
+        // the complete-reader baseline. Leave the folder between trials so an
+        // in-place table update cannot masquerade as a faster first display.
+        for trial in 0..<4 {
+            for staged in (trial % 2 == 0 ? [false, true] : [true, false]) {
+                pane.navigate(to: root.deletingLastPathComponent())
+                let awayDeadline = Date().addingTimeInterval(60)
+                while !pane.isLoaded && Date() < awayDeadline {
+                    RunLoop.main.run(until: Date().addingTimeInterval(0.002))
+                }
+                pane.forceCompleteMetadataForTesting = !staged
+                var first = false
+                pane.onEssentialListingForTesting = { first = true }
+                let start = Date()
+                pane.navigate(to: root)
+                let deadline = Date().addingTimeInterval(60)
+                while !first && !pane.isLoaded && Date() < deadline {
+                    RunLoop.main.run(until: Date().addingTimeInterval(0.001))
+                }
+                pane.view.layoutSubtreeIfNeeded()
+                pane.view.displayIfNeeded()
+                let mode = staged ? "staged" : "complete"
+                bench("\(mode)-first", start, "trial \(trial + 1)")
+                while !pane.isLoaded && Date() < deadline {
+                    RunLoop.main.run(until: Date().addingTimeInterval(0.002))
+                }
+                bench("\(mode)-settled", start, "trial \(trial + 1)")
+                pane.onEssentialListingForTesting = nil
+            }
+        }
+        pane.forceCompleteMetadataForTesting = false
 
         let selectStart = Date()
         pane.selectRows(IndexSet(integersIn: 0..<pane.allItems.count))

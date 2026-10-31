@@ -56,6 +56,7 @@ final class ScriptColumns {
     /// The cell text, or "" while a promised value is still on its way;
     /// `ready` is called once it arrives.
     func text(_ column: Column, for item: FileItem, ready: @escaping () -> Void) -> String {
+        guard item.metadataState == .complete else { return "" }
         let key = "\(column.identifier)\u{0}\(item.url.path)\u{0}\(item.size)\u{0}\(item.modified?.timeIntervalSince1970 ?? 0)"
         if let cached = cache[key] { return cached }
         if pending[key] != nil {
