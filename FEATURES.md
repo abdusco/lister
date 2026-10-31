@@ -837,6 +837,10 @@ typing.
 
 ### Moving around
 
+Large folders with repeated file types avoid redundant Kind-description lookups
+while keeping macOS's file-type names. Folder contents and tags are read afresh
+when you navigate into a folder; no setting is needed.
+
 | Keys | Action |
 | ---- | ------ |
 | **Return** or **Cmd-Down Arrow** | Open the selected file or folder |

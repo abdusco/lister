@@ -1,5 +1,33 @@
 import Foundation
 
+/// Scoped to one read: no stale descriptions after language or app-registration
+/// changes. Cache the native description, not UTType.localizedDescription, which
+/// differs from Finder's wording for several common types.
+private final class DirectoryKindCache {
+    private let lock = NSLock()
+    private var descriptions: [String: String] = [:]
+
+    func item(url: URL, values: URLResourceValues) -> FileItem {
+        let reusable = values.isDirectory == false && values.isSymbolicLink == false
+            && values.isPackage != true && values.isAliasFile != true
+            && values.isApplication != true && !url.pathExtension.isEmpty
+        let kind: String?
+        if reusable, let type = values.typeIdentifier {
+            lock.lock()
+            defer { lock.unlock() }
+            if let cached = descriptions[type] {
+                kind = cached
+            } else {
+                kind = try? url.resourceValues(forKeys: [.localizedTypeDescriptionKey]).localizedTypeDescription
+                if let kind { descriptions[type] = kind }
+            }
+        } else {
+            kind = try? url.resourceValues(forKeys: [.localizedTypeDescriptionKey]).localizedTypeDescription
+        }
+        return FileItem(url: url, values: values, kind: kind)
+    }
+}
+
 public struct DirectoryListing: Sendable {
     public let url: URL
     public let allItems: [FileItem]
@@ -183,7 +211,10 @@ public final class DirectoryModel {
         var skipped = 0
         var failure: String?
 
-        let keys = FileItem.resourceKeys
+        // Prefetch the actual UTI for every entry, but ask LaunchServices for
+        // its localized description only once per ordinary file type.
+        let keys = FileItem.resourceKeys.filter { $0 != .localizedTypeDescriptionKey }
+        let kinds = DirectoryKindCache()
         // `contentsOfDirectory` is the right primitive for a single-folder
         // listing: it returns direct children only, keeps symlinks intact and
         // never descends into packages. `FileManager.enumerator` with
@@ -215,7 +246,7 @@ public final class DirectoryModel {
                 for index in stride(from: worker, to: children.count, by: workers) {
                     let child = children[index]
                     if let values = try? child.resourceValues(forKeys: keySet) {
-                        items.append(FileItem(url: child, values: values))
+                        items.append(kinds.item(url: child, values: values))
                     } else {
                         missing += 1
                     }
@@ -235,7 +266,7 @@ public final class DirectoryModel {
                         skipped += 1
                         continue
                     }
-                    let item = FileItem(url: child, values: values)
+                    let item = kinds.item(url: child, values: values)
                     if flat == .off || flat == .mixed || !item.isDirectory || item.isPackage {
                         collected.append(item)
                     }
