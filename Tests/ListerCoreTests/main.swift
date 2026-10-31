@@ -391,6 +391,98 @@ do {
     checkEqual(parallel.allItems.count, 101, "parallel read: all fixture entries read")
 }
 
+// Kind caching is process-wide, but actual types, tags and special entries
+// remain native per-file metadata. Both parallel and Flat View readers use it.
+do {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent("lister-kind-session-\(UUID().uuidString)")
+    let first = root.appendingPathComponent("first")
+    let second = root.appendingPathComponent("second")
+    try! fm.createDirectory(at: first, withIntermediateDirectories: true)
+    try! fm.createDirectory(at: second, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: root) }
+    for folder in [first, second] {
+        for index in 0..<80 {
+            let ext = ["txt", "text", "md", "pdf", "png", "sh", "unknown-lister-type"][index % 7]
+            try! Data().write(to: folder.appendingPathComponent("file-\(index).\(ext)"))
+        }
+        try! Data().write(to: folder.appendingPathComponent("extensionless"))
+        try! fm.createDirectory(at: folder.appendingPathComponent("folder.txt"), withIntermediateDirectories: true)
+        try! fm.createDirectory(at: folder.appendingPathComponent("Example.app"), withIntermediateDirectories: true)
+        try! fm.createSymbolicLink(atPath: folder.appendingPathComponent("link.txt").path,
+                                  withDestinationPath: folder.appendingPathComponent("file-0.txt").path)
+        let bookmark = try! folder.appendingPathComponent("file-0.txt").bookmarkData(
+            options: .suitableForBookmarkFile, includingResourceValuesForKeys: nil, relativeTo: nil)
+        try! URL.writeBookmarkData(bookmark, to: folder.appendingPathComponent("alias.txt"))
+        try! fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.appendingPathComponent("file-7.txt").path)
+    }
+    _ = FinderTags.set(["Blue"], on: second.appendingPathComponent("file-0.txt"))
+    for folder in [first, second, first] {
+        for flat in [FlatView.off, .mixed] {
+            let order = ListingSort(key: .kind, ascending: true)
+            let listing = DirectoryModel.read(url: folder, order: order, filter: FileFilter(), flat: flat)
+            let native = listing.allItems.map { item in
+                FileItem(url: item.url, values: try! URL(fileURLWithPath: item.url.path).resourceValues(forKeys: Set(FileItem.resourceKeys)))
+            }
+            checkEqual(listing.allItems.count, 85, "Kind session cache: no entries lost")
+            checkEqual(listing.allItems, native, "Kind session cache: all fields match native metadata across folders/revisits")
+            checkEqual(listing.allItems, FileSorter.sort(native, by: order), "Kind session cache: native Kind sorting")
+        }
+    }
+    let previous = DirectoryModel.read(url: second, order: .default, filter: FileFilter())
+    _ = FinderTags.set(["Green"], on: second.appendingPathComponent("file-0.txt"))
+    let refreshed = DirectoryModel.refresh(url: second, order: .default, filter: FileFilter(), previous: previous.allItems,
+                                         invalidating: [second.appendingPathComponent("file-0.txt").standardizedFileURL.path])
+    checkEqual(refreshed.allItems.first { $0.name == "file-0.txt" }?.tags, ["Green"], "Kind session cache: tags remain per-file on refresh")
+    try! fm.moveItem(at: second.appendingPathComponent("file-0.txt"), to: second.appendingPathComponent("renamed.pdf"))
+    let renamed = DirectoryModel.read(url: second, order: .default, filter: FileFilter()).allItems.first { $0.name == "renamed.pdf" }!
+    let renamedNative = try! URL(fileURLWithPath: renamed.url.path).resourceValues(forKeys: Set(FileItem.resourceKeys))
+    checkEqual(renamed.kind, renamedNative.localizedTypeDescription, "Kind session cache: renamed types are resolved afresh")
+    checkEqual(renamed.contentType, renamedNative.typeIdentifier, "Kind session cache: actual UTI is not cached by extension")
+
+    final class Counter: @unchecked Sendable {
+        private let lock = NSLock()
+        private var count = 0
+        var value: Int { lock.lock(); defer { lock.unlock() }; return count }
+        func next() -> String { lock.lock(); defer { lock.unlock() }; count += 1; return "native-\(count)" }
+    }
+    let counter = Counter()
+    let cache = DirectoryKindCache { _ in counter.next() }
+    let ordinary = first.appendingPathComponent("file-0.txt")
+    let keys = Set(FileItem.resourceKeys.filter { $0 != .localizedTypeDescriptionKey })
+    let values = try! ordinary.resourceValues(forKeys: keys)
+    DispatchQueue.concurrentPerform(iterations: 100) { _ in
+        _ = cache.description(for: ordinary, values: values)
+    }
+    checkEqual(counter.value, 1, "Kind session cache: concurrent misses resolve once")
+    let other = first.appendingPathComponent("file-14.txt")
+    checkEqual(cache.description(for: other, values: try! other.resourceValues(forKeys: keys)), "native-1",
+               "Kind session cache: another file reuses the resolved type")
+    let crossFolder = second.appendingPathComponent("file-14.txt")
+    checkEqual(cache.description(for: crossFolder, values: try! crossFolder.resourceValues(forKeys: keys)), "native-1",
+               "Kind session cache: another folder reuses the resolved type")
+    for name in ["extensionless", "folder.txt", "Example.app", "link.txt", "alias.txt"] {
+        let url = first.appendingPathComponent(name)
+        let special = try! url.resourceValues(forKeys: keys)
+        let before = counter.value
+        _ = cache.description(for: url, values: special)
+        _ = cache.description(for: url, values: special)
+        checkEqual(counter.value, before + 2, "Kind session cache: \(name) retains per-file descriptions")
+    }
+    let misses = Counter()
+    let failing = DirectoryKindCache { _ in _ = misses.next(); return nil }
+    _ = failing.description(for: ordinary, values: values)
+    _ = failing.description(for: ordinary, values: values)
+    checkEqual(misses.value, 2, "Kind session cache: failed lookups are not cached")
+    let bounded = DirectoryKindCache(capacity: 1) { _ in counter.next() }
+    _ = bounded.description(for: ordinary, values: values)
+    let pdf = first.appendingPathComponent("file-3.pdf")
+    _ = bounded.description(for: pdf, values: try! pdf.resourceValues(forKeys: keys))
+    let beforeEviction = counter.value
+    _ = bounded.description(for: ordinary, values: values)
+    checkEqual(counter.value, beforeEviction + 1, "Kind session cache: capacity bounds retained descriptions")
+}
+
 // MARK: - Status bar definitions
 //
 // The definitions are Opus's own, taken from the language pack, so these double

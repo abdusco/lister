@@ -72,6 +72,14 @@ public final class DirectoryModel {
 
     public init() {}
 
+    // Do not prefetch descriptions: that would pay for every lookup before
+    // consulting the process-wide cache. All other metadata remains per-file.
+    private static let readKeys = FileItem.resourceKeys.filter { $0 != .localizedTypeDescriptionKey }
+
+    private static func item(url: URL, values: URLResourceValues) -> FileItem {
+        FileItem(url: url, values: values, kind: DirectoryKindCache.shared.description(for: url, values: values))
+    }
+
     /// - Parameter sorted: the listing already on screen for the same folder,
     ///   sorted by `order`. Given one, a refresh keeps every entry whose file
     ///   system record still matches, reads what is new or changed, and puts it
@@ -139,8 +147,8 @@ public final class DirectoryModel {
             if !paths.contains(child.standardizedFileURL.path), let old = known[name], old.matchesFastRead(values) { continue }
             if changed.count >= changedLimit { return Self.read(url: url, order: order, filter: filter) }
             // New or rewritten: read everything the listing shows.
-            if let full = try? child.resourceValues(forKeys: Set(FileItem.resourceKeys)) {
-                changed.append(FileItem(url: child, values: full))
+            if let full = try? child.resourceValues(forKeys: Set(Self.readKeys)) {
+                changed.append(Self.item(url: child, values: full))
                 changedNames.insert(name)
             } else if known[name] == nil {
                 skipped += 1
@@ -183,7 +191,7 @@ public final class DirectoryModel {
         var skipped = 0
         var failure: String?
 
-        let keys = FileItem.resourceKeys
+        let keys = Self.readKeys
         // `contentsOfDirectory` is the right primitive for a single-folder
         // listing: it returns direct children only, keeps symlinks intact and
         // never descends into packages. `FileManager.enumerator` with
@@ -215,7 +223,7 @@ public final class DirectoryModel {
                 for index in stride(from: worker, to: children.count, by: workers) {
                     let child = children[index]
                     if let values = try? child.resourceValues(forKeys: keySet) {
-                        items.append(FileItem(url: child, values: values))
+                        items.append(Self.item(url: child, values: values))
                     } else {
                         missing += 1
                     }
@@ -235,7 +243,7 @@ public final class DirectoryModel {
                         skipped += 1
                         continue
                     }
-                    let item = FileItem(url: child, values: values)
+                    let item = Self.item(url: child, values: values)
                     if flat == .off || flat == .mixed || !item.isDirectory || item.isPackage {
                         collected.append(item)
                     }

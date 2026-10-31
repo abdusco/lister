@@ -834,6 +834,11 @@ typing.
 
 ### Moving around
 
+Lister reuses macOS's Kind descriptions for ordinary file types across folders
+and revisits while it is running. Files still arrive as one complete listing;
+tags and file attributes are read afresh. No setting is needed. Restart Lister
+after changing the system language or installing apps that change file-type names.
+
 | Keys | Action |
 | ---- | ------ |
 | **Return** or **Cmd-Down Arrow** | Open the selected file or folder |

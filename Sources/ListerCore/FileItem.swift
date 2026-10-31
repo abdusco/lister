@@ -85,7 +85,8 @@ public struct FileItem: Hashable, Sendable, Identifiable {
         tags = []
     }
 
-    public init(url: URL, values: URLResourceValues) {
+    /// `kind` can supply a cached native description for this resolved UTI.
+    public init(url: URL, values: URLResourceValues, kind: String? = nil) {
         self.url = url
         self.name = values.name ?? url.lastPathComponent
         self.isDirectory = values.isDirectory ?? false
@@ -102,7 +103,7 @@ public struct FileItem: Hashable, Sendable, Identifiable {
         self.created = values.creationDate
         self.accessed = values.contentAccessDate
         self.added = values.addedToDirectoryDate
-        self.kind = values.localizedTypeDescription ?? (values.isDirectory == true ? "Folder" : "Document")
+        self.kind = kind ?? values.localizedTypeDescription ?? (values.isDirectory == true ? "Folder" : "Document")
         self.contentType = values.typeIdentifier
         self.extensionName = url.pathExtension.lowercased()
         self.tags = values.tagNames ?? []
