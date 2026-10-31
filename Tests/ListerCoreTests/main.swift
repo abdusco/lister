@@ -391,54 +391,6 @@ do {
     checkEqual(parallel.allItems.count, 101, "parallel read: all fixture entries read")
 }
 
-// Kind-description reuse must preserve native wording and per-file metadata,
-// including special entries that cannot share an ordinary type description.
-do {
-    let fm = FileManager.default
-    let root = fm.temporaryDirectory.appendingPathComponent("lister-kind-cache-\(UUID().uuidString)")
-    try! fm.createDirectory(at: root, withIntermediateDirectories: true)
-    defer { try? fm.removeItem(at: root) }
-    for index in 0..<80 {
-        let ext = ["txt", "md", "pdf", "png", "sh", "unknown-lister-type"][index % 6]
-        try! Data().write(to: root.appendingPathComponent("file-\(index).\(ext)"))
-    }
-    try! Data().write(to: root.appendingPathComponent("extensionless"))
-    try! fm.createDirectory(at: root.appendingPathComponent("folder.txt"), withIntermediateDirectories: true)
-    try! fm.createDirectory(at: root.appendingPathComponent("Example.app"), withIntermediateDirectories: true)
-    try! fm.createSymbolicLink(atPath: root.appendingPathComponent("link.txt").path,
-                              withDestinationPath: root.appendingPathComponent("file-0.txt").path)
-    let bookmark = try! root.appendingPathComponent("file-0.txt").bookmarkData(
-        options: .suitableForBookmarkFile, includingResourceValuesForKeys: nil, relativeTo: nil)
-    try! URL.writeBookmarkData(bookmark, to: root.appendingPathComponent("alias.txt"))
-    try! fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: root.appendingPathComponent("file-6.txt").path)
-    if #available(macOS 26.0, *) {
-        var tagged = root.appendingPathComponent("file-0.txt")
-        var tags = URLResourceValues()
-        tags.tagNames = ["Lister kind cache test"]
-        try! tagged.setResourceValues(tags)
-    }
-    for flat in [FlatView.off, .mixed] {
-        let listing = DirectoryModel.read(url: root, order: ListingSort(key: .kind, ascending: true),
-                                         filter: FileFilter(), flat: flat)
-        checkEqual(listing.allItems.count, 85, "kind cache: all fixture entries read (\(flat))")
-        let native = listing.allItems.map { item in
-            let url = URL(fileURLWithPath: item.url.path)
-            return FileItem(url: item.url, values: try! url.resourceValues(forKeys: Set(FileItem.resourceKeys)))
-        }
-        checkEqual(listing.allItems, native, "kind cache: every field matches native metadata (\(flat))")
-        checkEqual(listing.allItems, FileSorter.sort(native, by: ListingSort(key: .kind, ascending: true)),
-                   "kind cache: native Kind sorting is preserved (\(flat))")
-        checkEqual(listing.skipped, 0, "kind cache: no entries lost (\(flat))")
-    }
-    try! fm.moveItem(at: root.appendingPathComponent("file-0.txt"),
-                     to: root.appendingPathComponent("renamed.pdf"))
-    let reread = DirectoryModel.read(url: root, order: .default, filter: FileFilter())
-    let renamed = reread.allItems.first { $0.name == "renamed.pdf" }!
-    let native = try! URL(fileURLWithPath: renamed.url.path).resourceValues(forKeys: Set(FileItem.resourceKeys))
-    checkEqual(renamed.kind, native.localizedTypeDescription, "kind cache: a new read sees a changed type")
-    checkEqual(renamed.contentType, native.typeIdentifier, "kind cache: a new read preserves the actual UTI")
-}
-
 // MARK: - Status bar definitions
 //
 // The definitions are Opus's own, taken from the language pack, so these double
