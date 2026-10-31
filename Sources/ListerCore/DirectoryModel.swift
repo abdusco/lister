@@ -192,6 +192,10 @@ public final class DirectoryModel {
         var failure: String?
 
         let keys = Self.readKeys
+        // Bulk-prefetch basic records, not tags/UTIs: Foundation resolves those
+        // serially during enumeration. The bounded workers below read the
+        // remaining metadata before publishing the one complete listing.
+        let prefetchKeys = flat == .off ? FileItem.fastKeys : keys
         // `contentsOfDirectory` is the right primitive for a single-folder
         // listing: it returns direct children only, keeps symlinks intact and
         // never descends into packages. `FileManager.enumerator` with
@@ -199,7 +203,7 @@ public final class DirectoryModel {
         // which is exactly what a file manager must not do.
         guard let children = try? fileManager.contentsOfDirectory(
             at: url,
-            includingPropertiesForKeys: keys,
+            includingPropertiesForKeys: prefetchKeys,
             options: []
         ) else {
             return DirectoryListing(url: url, allItems: [], visibleItems: [], skipped: 0,
@@ -213,12 +217,14 @@ public final class DirectoryModel {
         // partial listing. The collected items are sorted below.
         if flat == .off, children.count >= 64 {
             let keySet = Set(keys)
-            let workers = min(8, ProcessInfo.processInfo.activeProcessorCount, children.count)
+            // More workers contend in native tag/type lookup on large folders.
+            let workers = min(4, ProcessInfo.processInfo.activeProcessorCount, children.count)
             let lock = NSLock()
             var batches = Array(repeating: [FileItem](), count: workers)
             var failures = Array(repeating: 0, count: workers)
             DispatchQueue.concurrentPerform(iterations: workers) { worker in
                 var items: [FileItem] = []
+                items.reserveCapacity((children.count + workers - 1) / workers)
                 var missing = 0
                 for index in stride(from: worker, to: children.count, by: workers) {
                     let child = children[index]

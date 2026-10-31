@@ -391,6 +391,44 @@ do {
     checkEqual(parallel.allItems.count, 101, "parallel read: all fixture entries read")
 }
 
+// Basic-only prefetch must still produce complete native metadata on both
+// sides of the parallel-reader threshold, including per-file tags and UTIs.
+do {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent("lister-prefetch-\(UUID().uuidString)")
+    try! fm.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: root) }
+    for count in [0, 1, 63, 64, 65, 257] {
+        let folder = root.appendingPathComponent("count-\(count)")
+        try! fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        for index in 0..<count {
+            let name = index == 4 ? ".hidden" : index == 5 ? "extensionless" : "file-\(index).\(index % 2 == 0 ? "txt" : "png")"
+            let url = folder.appendingPathComponent(name)
+            if index == 1 {
+                try! fm.createDirectory(at: url, withIntermediateDirectories: true)
+                try! Data("nested".utf8).write(to: url.appendingPathComponent("not-a-direct-child.txt"))
+            } else if index == 2 {
+                try! fm.createDirectory(at: folder.appendingPathComponent("Example.app"), withIntermediateDirectories: true)
+            } else if index == 3 {
+                try! fm.createSymbolicLink(atPath: url.path, withDestinationPath: folder.appendingPathComponent("missing").path)
+            } else {
+                try! Data(repeating: 42, count: index).write(to: url)
+            }
+        }
+        if count > 0 { _ = FinderTags.set(["Blue"], on: folder.appendingPathComponent("file-0.txt")) }
+        let order = ListingSort(key: .kind, ascending: true)
+        let filter = FileFilter(pattern: "file-1")
+        let listing = DirectoryModel.read(url: folder, order: order, filter: filter)
+        let native = try! fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: FileItem.resourceKeys)
+            .map { FileItem(url: $0, values: try! $0.resourceValues(forKeys: Set(FileItem.resourceKeys))) }
+        let expected = FileSorter.sort(native, by: order)
+        checkEqual(listing.allItems.count, count, "basic prefetch \(count): direct children only")
+        checkEqual(listing.allItems, expected, "basic prefetch \(count): every native metadata field matches")
+        checkEqual(listing.visibleItems, filter.apply(to: expected), "basic prefetch \(count): sorting and filtering match")
+        check(listing.error == nil && listing.skipped == 0, "basic prefetch \(count): readable entries including dangling symlinks survive")
+    }
+}
+
 // Kind caching is process-wide, but actual types, tags and special entries
 // remain native per-file metadata. Both parallel and Flat View readers use it.
 do {

@@ -839,7 +839,9 @@ typing.
 
 Lister reuses macOS's Kind descriptions for ordinary file types across folders
 and revisits while it is running. Files still arrive as one complete listing;
-tags and file attributes are read afresh. No setting is needed. Restart Lister
+tags and file attributes are read afresh. Large local folders read their metadata
+in parallel before appearing, reducing the wait without showing an incomplete
+list. No setting is needed. Restart Lister
 after changing the system language or installing apps that change file-type names.
 
 | Keys | Action |
