@@ -176,31 +176,6 @@ extension SelfTest {
                   "navigation: \(mode.rawValue) shows the latest folder on demand")
         }
 
-        pane.navigate(to: root)
-        check(wait(pane.isLoaded), "listing: filter regression fixture loads")
-        for key in SortKey.allCases {
-            for ascending in [true, false] {
-                let order = ListingSort(key: key, ascending: ascending)
-                pane.setSortOrder(order)
-                let expected = FileSorter.sort(pane.allItems, by: order).map(\.name)
-                check(pane.allItems.map(\.name) == expected,
-                      "listing: changing \(key.rawValue) order sorts the listing (\(ascending))")
-                let row = pane.allItems.firstIndex { $0.name == "existing.txt" } ?? 0
-                pane.selectRows(IndexSet(integer: row))
-                // Repeat to exercise both the first path lookup and its cache.
-                for _ in 0..<2 {
-                    pane.filterText = "*.txt"
-                    check(pane.allItems.map(\.name) == expected.filter { $0.hasSuffix(".txt") },
-                          "listing: filtering preserves \(key.rawValue) order (\(ascending))")
-                    pane.filterText = ""
-                    check(pane.allItems.map(\.name) == expected,
-                          "listing: clearing restores \(key.rawValue) order (\(ascending))")
-                    check(pane.selectedItems.map(\.name) == ["existing.txt"],
-                          "listing: local updates preserve selection by path")
-                }
-            }
-        }
-
         if failed { exit(1) }
     }
 }

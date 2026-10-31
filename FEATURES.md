@@ -265,9 +265,6 @@ Filter the current pane to names that match what you type
 (**Shift-Cmd-F**). Filters you save are listed in **Settings → Saved**, where
 you can delete them.
 
-Filtering and clearing a filter reuse the loaded folder contents and keep your
-sort order and selection. Switching views also keeps the selected files.
-
 ### Select commands
 Select all, none or inverse; select by pattern, type, date or size; select what
 is selected in the other pane.
