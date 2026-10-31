@@ -11,6 +11,7 @@ final class WorkspaceSettingsViewController: NSViewController, NSTableViewDataSo
     private let downButton = SettingsLayout.footerButton("chevron.down", "Move Down", target: nil, action: nil)
     private let updateButton = SettingsLayout.footerButton("arrow.clockwise", "Update from Window", target: nil, action: nil)
     private let startup = NSPopUpButton()
+    private let summary = NSTextView()
     private var workspaces: [Workspace] = []
 
     override func loadView() {
@@ -38,23 +39,45 @@ final class WorkspaceSettingsViewController: NSViewController, NSTableViewDataSo
         }
         let list = SettingsLayout.listWithFooter(scroll, buttons: [addButton, deleteButton, upButton, downButton,
                                                                   renameButton, updateButton])
+        summary.isEditable = false
+        summary.isSelectable = true
+        summary.isRichText = false
+        summary.drawsBackground = false
+        summary.font = .systemFont(ofSize: 12)
+        summary.textColor = .labelColor
+        summary.textContainerInset = NSSize(width: 6, height: 6)
+        summary.isHorizontallyResizable = false
+        summary.isVerticallyResizable = true
+        summary.autoresizingMask = [.width]
+        summary.textContainer?.widthTracksTextView = true
+        summary.setAccessibilityLabel("Workspace summary")
+        let summaryScroll = NSScrollView()
+        summaryScroll.documentView = summary
+        summaryScroll.hasVerticalScroller = true
+        summaryScroll.autohidesScrollers = true
+        summaryScroll.drawsBackground = false
+        summaryScroll.borderType = .bezelBorder
+        summaryScroll.translatesAutoresizingMaskIntoConstraints = false
+        summaryScroll.heightAnchor.constraint(equalToConstant: 160).isActive = true
         startup.target = self
         startup.action = #selector(startupChanged)
         let startupRow = NSStackView(views: [NSTextField(labelWithString: "At startup:"), startup])
         startupRow.orientation = .horizontal
         startupRow.spacing = 8
-        let size = NSSize(width: 560, height: 410)
+        let size = NSSize(width: 560, height: 660)
         view = SettingsLayout.page([
             SettingsLayout.header("Workspaces"),
             SettingsLayout.note("Save a window's tabs with +. Opening a workspace creates a new window."),
             list,
+            SettingsLayout.header("Workspace Summary"),
+            summaryScroll,
             SettingsLayout.header("Startup"),
             startupRow,
             SettingsLayout.note("Opening a folder from another app still opens that folder. Updating replaces a saved snapshot, not files."),
         ], size: size)
         list.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20).isActive = true
         preferredContentSize = size
-        FormKeyLoop.install(in: view, order: [table, addButton, deleteButton, upButton, downButton, renameButton, updateButton, startup])
+        FormKeyLoop.install(in: view, order: [table, addButton, deleteButton, upButton, downButton, renameButton, updateButton, summary, startup])
         reload()
     }
 
@@ -96,6 +119,36 @@ final class WorkspaceSettingsViewController: NSViewController, NSTableViewDataSo
         updateButton.isEnabled = enabled
         SettingsLayout.updateFooter(remove: deleteButton, up: upButton, down: downButton,
                                     selection: table.selectedRowIndexes, count: workspaces.count)
+        updateSummary()
+    }
+
+    var summaryForTesting: String { summary.string }
+
+    private func updateSummary() {
+        guard workspaces.indices.contains(table.selectedRow) else {
+            summary.string = "Select a workspace to see its saved layout."
+            return
+        }
+        let workspace = workspaces[table.selectedRow]
+        var lines = ["\(workspace.dualPane ? "Dual pane" : "Single pane") · Source: \(workspace.sourceRight ? "Right" : "Left")"]
+        func path(_ url: URL) -> String { url.isFileURL ? url.path : url.absoluteString }
+        func appendPane(_ title: String, tabs: [WorkspaceTab], active: Int, hidden: Bool) {
+            lines.append("")
+            lines.append("\(title) pane\(hidden ? " — Hidden" : "") · \(tabs.count) \(tabs.count == 1 ? "tab" : "tabs")")
+            if tabs.isEmpty { lines.append("No saved tabs") }
+            for (index, tab) in tabs.enumerated() {
+                let mode = PaneView.TabLock(rawValue: tab.lock)?.title ?? "Unknown lock mode"
+                lines.append("\(index + 1). \(path(tab.url))\(index == active ? " — Active" : "")")
+                lines.append("    \(mode)")
+                if let home = tab.home { lines.append("    Home: \(path(home))") }
+            }
+        }
+        appendPane("Left", tabs: workspace.left, active: workspace.leftIndex,
+                   hidden: !workspace.dualPane && workspace.sourceRight)
+        appendPane("Right", tabs: workspace.right, active: workspace.rightIndex,
+                   hidden: !workspace.dualPane && !workspace.sourceRight)
+        summary.string = lines.joined(separator: "\n")
+        summary.scrollToBeginningOfDocument(nil)
     }
 
     func numberOfRows(in tableView: NSTableView) -> Int { workspaces.count }

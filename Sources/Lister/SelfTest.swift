@@ -2339,6 +2339,47 @@ enum SelfTest {
               && footer.allSatisfy { !$0.isBordered && $0.superview === footer[0].superview }
               && !footer[4].isEnabled && !footer[5].isEnabled,
               "workspace footer contains accessible management buttons")
+        check(settings.summaryForTesting == "Select a workspace to see its saved layout.",
+              "workspace summary explains an empty selection")
+        settings.reload(selecting: "Test")
+        let summary = settings.summaryForTesting
+        check(summary.contains("Dual pane · Source: Right")
+              && summary.contains("Left pane · \(original.left.count) tabs")
+              && summary.contains("2. /Applications — Active")
+              && summary.contains("Locked (Allow Folder Changes)")
+              && original.left.compactMap(\.home).allSatisfy { summary.contains("Home: \($0.path)") }
+              && original.right.allSatisfy { summary.contains($0.url.path) },
+              "workspace summary shows saved panes, ordered tabs, active tabs, locks and homes")
+        let previewWindow = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 739, height: 700),
+                                     styleMask: [.titled], backing: .buffered, defer: false)
+        previewWindow.contentViewController = settings
+        previewWindow.setContentSize(NSSize(width: 739, height: 700))
+        previewWindow.setFrameOrigin(NSPoint(x: -20000, y: -20000))
+        previewWindow.orderFront(nil)
+        defer { previewWindow.orderOut(nil) }
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.2))
+        previewWindow.contentView?.layoutSubtreeIfNeeded()
+        let previewSize = previewWindow.contentView?.bounds.size
+        let summaryView = FormKeyLoop.controls(in: settings.view).compactMap { $0 as? NSTextView }.first
+        check(summaryView?.isSelectable == true && summaryView?.isEditable == false
+              && (summaryView?.bounds.width ?? 0) > 400 && (summaryView?.bounds.height ?? 0) > 0,
+              "workspace summary renders selectable read-only text")
+        var longWorkspace = original
+        longWorkspace.name = "Long"
+        longWorkspace.left = (1...40).map {
+            WorkspaceTab(url: URL(fileURLWithPath: "/saved/folder-\($0)"), lock: 0, home: nil)
+        }
+        Preferences.shared.workspaces = [original, longWorkspace]
+        settings.reload(selecting: "Long")
+        previewWindow.contentView?.layoutSubtreeIfNeeded()
+        if let container = summaryView?.textContainer { summaryView?.layoutManager?.ensureLayout(for: container) }
+        summaryView?.scrollToEndOfDocument(nil)
+        check(settings.summaryForTesting.contains("40. /saved/folder-40")
+              && (summaryView?.enclosingScrollView?.contentView.bounds.minY ?? 0) > 0
+              && previewWindow.contentView?.bounds.size == previewSize,
+              "workspace summary scrolls long tab lists without resizing")
+        Preferences.shared.workspaces = [original]
+        settings.reload(selecting: "Test")
         check(settings.rename("Test", to: "Renamed") && Preferences.shared.defaultWorkspace == "Renamed",
               "workspace settings renames the default")
         settings.setDefault(nil)
@@ -2347,6 +2388,9 @@ enum SelfTest {
         settings.update("Renamed", from: controller)
         check(Preferences.shared.workspaces.first == controller.captureWorkspace(named: "Renamed"),
               "workspace settings updates from the chosen window")
+        check(settings.summaryForTesting.contains("Single pane · Source: Right")
+              && settings.summaryForTesting.contains("Left pane — Hidden"),
+              "workspace summary refreshes after updating and marks hidden panes")
         check(settings.add("Second", from: controller) && !settings.add("Second", from: controller),
               "workspace footer adds a uniquely named snapshot")
         settings.moveSelected(by: -1)
@@ -2359,6 +2403,8 @@ enum SelfTest {
         settings.delete("Renamed")
         check(Preferences.shared.workspaces.isEmpty && Preferences.shared.defaultWorkspace == nil,
               "workspace settings deletes and clears its default")
+        check(settings.summaryForTesting == "Select a workspace to see its saved layout.",
+              "workspace summary clears after deleting its workspace")
         let menu = NSMenu(title: "Workspaces")
         AppMenu.workspaceMenuDelegate.menuNeedsUpdate(menu)
         check(menu.items.contains(where: { $0.title == "Manage Workspaces…" })

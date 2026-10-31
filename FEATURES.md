@@ -52,6 +52,11 @@ and the arrows to change the order in the menu. Choose **Last folders** to
 restore the usual startup behavior.
 The pencil and refresh buttons rename the selected workspace or update it from
 an open window.
+Select a workspace to see its saved layout in **Workspace Summary**: each pane's
+folder tabs in order, active tabs, lock modes and home folders. Hidden panes are
+marked. The summary shows the saved snapshot, not the current window; it changes
+when you update the workspace. You can select and copy its text, and scroll to
+see longer tab lists.
 Opening a folder from another app continues to open that folder instead.
 Unavailable folders remain in their tabs and can be retried when available.
 
