@@ -545,7 +545,17 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
 
     private var appliedLabelGeneration = LabelRendering.generation
 
+    /// Opt-in CPU phase timings for the off-screen stress diagnostic.
+    var onUpdatePhaseForTesting: ((String, Double) -> Void)?
+
     func update(items: [FileItem], baseURL: URL, sortOrder: ListingSort, groups: [ItemGroup] = []) {
+        var phaseStart = onUpdatePhaseForTesting == nil ? 0 : ProcessInfo.processInfo.systemUptime
+        func phase(_ name: String) {
+            guard let report = onUpdatePhaseForTesting else { return }
+            let now = ProcessInfo.processInfo.systemUptime
+            report(name, (now - phaseStart) * 1000)
+            phaseStart = now
+        }
         // File metadata can stay identical while Settings changes its styling.
         let labelsChanged = appliedLabelGeneration != LabelRendering.generation
         appliedLabelGeneration = LabelRendering.generation
@@ -561,14 +571,17 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         self.sortOrder = sortOrder
         applySortIndicator()
         rebuildRows()
+        phase("row-mapping")
         // reloadData throws every cell away and builds new ones, which made a
         // re-sort or a Settings toggle slow. Refreshing the rows on screen
         // reuses their cells instead, and only the rows whose file changed.
         guard sameFolder, !wasGrouped, groups.isEmpty, tableView.numberOfRows > 0 else {
             tableView.reloadData()
+            phase("full-reload")
             return
         }
         let edits = rowEdits(from: previous, to: items)
+        phase("row-diff")
         if let edits, !edits.removed.isEmpty || !edits.inserted.isEmpty {
             tableView.beginUpdates()
             tableView.removeRows(at: edits.removed, withAnimation: [])
@@ -579,9 +592,11 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         }
         var loaded = IndexSet()
         tableView.enumerateAvailableRowViews { _, row in if row >= 0, row < self.rows.count { loaded.insert(row) } }
+        phase("apply-row-edits")
         guard !loaded.isEmpty else { return }
         let changed = expansionNeedsReload || labelsChanged
-            ? loaded : changedRows(from: previous, rows: loaded, matchedByURL: edits != nil)
+            ? loaded : changedRows(from: previous, rows: loaded, edits: edits)
+        phase("visible-diff")
         if !changed.isEmpty {
             tableView.reloadData(forRowIndexes: changed, columnIndexes: IndexSet(integersIn: 0..<tableView.numberOfColumns))
         }
@@ -590,11 +605,17 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
             view.isPreviewed = itemIndex(row: row).map { previewURLs.contains(self.items[$0].url) } ?? false
             view.labelBackground = itemIndex(row: row).flatMap { LabelRendering.background(for: self.items[$0]) }
         }
-        if previous != items {
+        // Only relative graphs depend on changes outside the loaded rows.
+        // Don't deep-compare a whole folder to refresh hidden graph columns.
+        let relativeColumn = tableView.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier(DetailsColumn.relativeSize.rawValue))
+        let sizeColumn = tableView.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier(DetailsColumn.size.rawValue))
+        let showsGraphs = relativeColumn?.isHidden == false || (graphsBehindSize && sizeColumn?.isHidden == false)
+        if showsGraphs, previous != items {
             let rows = Array(loaded)
             reloadColumn(.relativeSize, rows: rows)
             if graphsBehindSize { reloadColumn(.size, rows: rows) }
         }
+        phase("cells")
     }
 
     // MARK: Expandable folders
@@ -647,16 +668,27 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
 
     /// The rows on screen whose file is not the one they showed before, so a
     /// refresh that added or removed a file elsewhere leaves their cells alone.
-    private func changedRows(from previous: [FileItem], rows loaded: IndexSet, matchedByURL: Bool) -> IndexSet {
-        let byURL = matchedByURL ? Dictionary(uniqueKeysWithValues: previous.map { ($0.url, $0) }) : [:]
+    private func changedRows(from previous: [FileItem], rows loaded: IndexSet,
+                             edits: (removed: IndexSet, inserted: IndexSet)?) -> IndexSet {
         var changed = IndexSet()
         for row in loaded {
             guard let index = itemIndex(row: row) else { continue }
-            if matchedByURL {
-                if let old = byURL[items[index].url], old != items[index] { changed.insert(row) }
-            } else if index >= previous.count
-                || previous[index].url != items[index].url
-                || previous[index] != items[index] {
+            var oldIndex = index
+            if let edits {
+                if edits.inserted.contains(index) {
+                    changed.insert(row)
+                    continue
+                }
+                // Edits preserve the order of surviving items. Translate just
+                // the loaded rows back into the old snapshot, instead of
+                // hashing every file into a temporary URL dictionary.
+                oldIndex -= edits.inserted.count(in: 0..<index)
+                for range in edits.removed.rangeView {
+                    guard range.lowerBound <= oldIndex else { break }
+                    oldIndex += range.count
+                }
+            }
+            if oldIndex >= previous.count || previous[oldIndex] != items[index] {
                 changed.insert(row)
             }
         }
@@ -664,8 +696,20 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
     }
 
     /// Reuse rows only when the common items keep their order. Re-sorts and
-    /// duplicate URLs fall back to the ordinary visible-row reload.
+    /// ambiguous duplicate identities fall back to visible-row comparisons.
     private func rowEdits(from old: [FileItem], to new: [FileItem]) -> (removed: IndexSet, inserted: IndexSet)? {
+        // Most refreshes keep the same identities or change one contiguous
+        // span. Compare their stable edges before allocating whole-folder sets.
+        let shared = min(old.count, new.count)
+        var prefix = 0
+        while prefix < shared, old[prefix].url == new[prefix].url { prefix += 1 }
+        var suffix = 0
+        while suffix < shared - prefix,
+              old[old.count - suffix - 1].url == new[new.count - suffix - 1].url { suffix += 1 }
+        if prefix + suffix == shared {
+            return (IndexSet(integersIn: prefix..<(old.count - suffix)),
+                    IndexSet(integersIn: prefix..<(new.count - suffix)))
+        }
         let oldURLs = old.map(\.url), newURLs = new.map(\.url)
         let oldSet = Set(oldURLs), newSet = Set(newURLs)
         guard oldSet.count == old.count, newSet.count == new.count,

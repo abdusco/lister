@@ -49,7 +49,7 @@ not started, **n/a** = no Mac equivalent worth building.
 | Layouts, styles, themes | todo | `layouts`, `styles`, `themes` | |
 | Toolbars, dynamic toolbars | part | Custom buttons defined in Settings for scripts, with show/hide. Missing: named toolbar sets, toolbar filter fields, other toolbar types | [Toolbar](../FEATURES.md#toolbar) |
 | Command palette | done | | [Command palette](../FEATURES.md#command-palette) |
-| External change detection | done | | [Live updates](../FEATURES.md#live-updates) |
+| External change detection | done | Details refreshes use stable-edge row diffs for unchanged identities and contiguous insertions/removals; visible-row metadata comparisons translate edit indexes rather than building a whole-folder URL lookup | [Live updates](../FEATURES.md#live-updates) |
 | Context menus | part | Customisable and per-file-type menus; Power Mode right-button selection modes | [Context menus](../FEATURES.md#context-menus) |
 
 ## Selecting, sorting, grouping

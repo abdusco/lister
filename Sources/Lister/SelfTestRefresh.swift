@@ -2,6 +2,50 @@ import AppKit
 import ListerCore
 
 extension SelfTest {
+    static func verifyRenderUpdates(_ controller: MainWindowController) {
+        let pane = controller.activePaneRef
+        pane.setViewMode(.details)
+        let deadline = Date(timeIntervalSinceNow: 10)
+        while !pane.isLoaded, Date() < deadline {
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
+        }
+        let table = pane.detailsView!
+        let root = pane.currentURL.appendingPathComponent("render-fixture")
+        func item(_ id: String, _ label: String? = nil) -> FileItem {
+            FileItem(url: root.appendingPathComponent("\(id).txt"), name: label ?? id,
+                     isDirectory: false, kind: "Text", contentType: "public.plain-text")
+        }
+        var failed = false
+        func apply(_ snapshot: [FileItem], _ message: String) {
+            table.update(items: snapshot, baseURL: root, sortOrder: .default)
+            table.layoutSubtreeIfNeeded()
+            let correct = table.rowCount == snapshot.count && table.displayedNames == snapshot.map(\.name)
+            print("\(correct ? "ok" : "FAIL")\trender: \(message)")
+            failed = failed || !correct
+        }
+        apply([item("a"), item("b"), item("c"), item("d"), item("e")], "initial rows")
+        apply([item("a"), item("b", "updated b"), item("c"), item("d"), item("e")], "same identities repaint changed metadata")
+        apply([item("a"), item("c", "updated c"), item("e", "updated e")], "separate removals translate surviving rows")
+        apply([item("x"), item("a", "updated a"), item("c"), item("y"), item("e")], "separate insertions translate surviving rows")
+        apply([item("z"), item("a"), item("y", "updated y"), item("w")], "mixed edits translate surviving rows")
+        apply([item("w"), item("y"), item("a"), item("z")], "reordering repaints rows")
+        apply([item("w"), item("y"), item("a"), item("z")], "unchanged rows stay correct")
+        apply([item("w"), item("y"), item("a"), item("z"), item("tail")], "contiguous insertion")
+        apply([item("y", "updated y"), item("a"), item("z"), item("tail")], "contiguous removal with metadata change")
+        apply([item("a"), item("a", "duplicate a"), item("z")], "duplicate identities fall back safely")
+        apply([item("a", "first a"), item("a", "second a"), item("z")], "duplicate metadata repaint")
+        apply([], "empty listing")
+        apply([item("a")], "insertion into empty listing")
+        for trial in 0..<40 {
+            var snapshot = (0..<20).filter { ($0 + trial) % 4 != 0 }
+                .map { item("id-\($0)", "trial-\(trial)-\($0)") }
+            snapshot.insert(item("new-\(trial)"), at: trial % snapshot.count)
+            if trial.isMultiple(of: 7) { snapshot.reverse() }
+            apply(snapshot, "edit sequence \(trial)")
+        }
+        if failed { exit(1) }
+    }
+
     /// Measures fresh navigation through AppKit layout and display, not just
     /// the background metadata read. Use Go first to choose a real folder.
     static func verifyNavigationPerformance(_ controller: MainWindowController) {

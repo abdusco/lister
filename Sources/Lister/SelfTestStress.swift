@@ -44,6 +44,42 @@ extension SelfTest {
         }
         bench("load", loadStart, "\(pane.allItems.count) items")
 
+        // Isolate main-thread table application from directory reads and pane
+        // selection/status work. Include layout/display; these are CPU-side
+        // off-screen timings, not window-server presentation or frame times.
+        let table = pane.detailsView!
+        let items = direct.visibleItems
+        // Independent URL/resource-value objects, as in a real disk refresh;
+        // alternate snapshots so unchanged trials aren't just pointer equality.
+        let reread = DirectoryModel.read(url: root, order: .default,
+                                        filter: FileFilter(pattern: ""), flat: .off).visibleItems
+        if let first = items.first {
+            let extra = FileItem(ghostOf: first, at: root.appendingPathComponent("zz-benchmark-extra.txt"))
+            table.onUpdatePhaseForTesting = { name, elapsed in
+                print(String(format: "render-phase\t%@\t%.2f ms", name, elapsed))
+            }
+            for trial in 1...5 {
+                let current = trial.isMultiple(of: 2) ? reread : items
+                for (name, snapshot) in [("unchanged", current), ("insert", current + [extra]), ("remove", current)] {
+                    let start = ProcessInfo.processInfo.systemUptime
+                    table.update(items: snapshot, baseURL: root, sortOrder: .default)
+                    table.layoutSubtreeIfNeeded()
+                    table.displayIfNeeded()
+                    print(String(format: "render\t%@\ttrial %d\t%.2f ms\t%d items", name, trial,
+                                 (ProcessInfo.processInfo.systemUptime - start) * 1000, snapshot.count))
+                }
+            }
+            table.onUpdatePhaseForTesting = nil
+            // Use entries beyond the initial viewport to exercise cold paths.
+            let sample = Array(items.suffix(200))
+            for pass in ["cold", "warm"] {
+                let start = ProcessInfo.processInfo.systemUptime
+                for item in sample { _ = FileIconProvider.icon(for: item, size: 16) }
+                print(String(format: "render\ticons-%@\t%.2f ms\t%d icons", pass,
+                             (ProcessInfo.processInfo.systemUptime - start) * 1000, sample.count))
+            }
+        }
+
         let selectStart = Date()
         pane.selectRows(IndexSet(integersIn: 0..<pane.allItems.count))
         bench("select-all", selectStart, "\(pane.selectionCount) selected")

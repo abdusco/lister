@@ -95,6 +95,9 @@ reloads when the selection changes.
 A live update rereads only the files that changed and leaves the rest of the
 listing alone, so a folder that is filling up stays cheap on the processor even
 when it holds thousands of files. Finder tag changes are picked up live.
+In Details view, unchanged files and contiguous additions or removals take a
+lighter update path, keeping large-folder refreshes responsive without
+rebuilding cells that haven't changed.
 **Cmd-R** rereads the whole folder, including type descriptions, and
 recalculates folder sizes too.
 

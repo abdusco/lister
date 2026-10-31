@@ -1079,6 +1079,17 @@ check "tabs can be reordered" $'ok\tdrag: a tab can be repositioned in its own s
 check "tab reorder is accepted" $'ok\tdrag: reordering a tab is accepted'
 check "reorder keeps the folder" $'ok\tdrag: tabs reorder without changing the selected folder'
 
+output="$("$BIN" --verify-render-updates --settle 0.3 2>/dev/null)"
+echo "$output"
+refute "no render update checks fail" $'FAIL\t'
+check "same-identity metadata repaint" $'ok\trender: same identities repaint changed metadata'
+check "removed row translation" $'ok\trender: separate removals translate surviving rows'
+check "inserted row translation" $'ok\trender: separate insertions translate surviving rows'
+check "mixed row translation" $'ok\trender: mixed edits translate surviving rows'
+check "reordered row repaint" $'ok\trender: reordering repaints rows'
+check "duplicate row repaint" $'ok\trender: duplicate metadata repaint'
+check "empty row insertion" $'ok\trender: insertion into empty listing'
+
 output="$("$BIN" --verify-external-refresh --settle 0.6 2>/dev/null)"
 echo "$output"
 refute "no external refresh checks fail" $'FAIL\t'
