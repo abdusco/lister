@@ -193,6 +193,7 @@ final class PaneView: NSViewController {
         swap(&listing, &other.listing)
         swap(&viewMode, &other.viewMode)
         swap(&sortOrder, &other.sortOrder)
+        swap(&appliedOrder, &other.appliedOrder)
         swap(&filter, &other.filter)
         swap(&flatView, &other.flatView)
         swap(&folderSizes, &other.folderSizes)
@@ -717,6 +718,7 @@ final class PaneView: NSViewController {
     private(set) var archiveFailure: String?
 
     func reload(preservingFolderSizes: Bool = false) {
+        displayPaths.removeAll(keepingCapacity: true)
         externalRefreshPending = false
         let metadataPaths = pendingMetadataPaths
         let fullRescan = pendingFullRescan
@@ -772,6 +774,7 @@ final class PaneView: NSViewController {
                 return
             }
             self.listing = result
+            self.displayPaths.removeAll(keepingCapacity: true)
             self.appliedOrder = order
             self.applyListing()
             if self.externalRefreshPending { self.scheduleExternalRefresh() }
@@ -785,7 +788,11 @@ final class PaneView: NSViewController {
             reload()
             return
         }
-        let sorted = FileSorter.sort(listing.allItems, by: sortOrder, folderSizes: folderSizes)
+        // Filtering does not change the order. Size totals can change without
+        // the sort descriptor changing, so size sorting still needs a fresh pass.
+        let sorted = appliedOrder == sortOrder && sortOrder.key != .size
+            ? listing.allItems
+            : FileSorter.sort(listing.allItems, by: sortOrder, folderSizes: folderSizes)
         appliedOrder = sortOrder
         if pendingSelection == nil { pendingSelection = Set(selectedItems.map(\.url)) }
         let visible = filter.apply(to: sorted, flat: flatView != .off)
@@ -887,6 +894,8 @@ final class PaneView: NSViewController {
     private var appliedListingURL: URL?
     private var displayItems: [FileItem] = []
     private var displayDetailItems: [FileItem] = []
+    /// Shared by local filter/view updates; a filesystem reload invalidates it.
+    private var displayPaths: [URL: String] = [:]
 
     /// AppKit lays out hidden tables and collection views too. Keep their
     /// contents in the pane and only populate the view the person can see.
@@ -917,6 +926,7 @@ final class PaneView: NSViewController {
         }
         listingDeferred = false
         inlineRenamedNames.removeAll()
+        if appliedListingURL != currentURL { displayPaths.removeAll() }
         updatePathBar()
 
         detailsView.setLocationVisible(flatView != .off || isShowingCollection)
@@ -944,11 +954,20 @@ final class PaneView: NSViewController {
         // or top item where it was on screen, instead of jumping the list.
         var anchor: ScrollAnchor?
         let selected = selectedItems
-        let selectedPaths = Set(selected.map { $0.url.standardizedFileURL.path })
+        // A selected URL is used again for pending selection and row matching.
+        // Standardizing file URLs can stat paths; do it at most once per URL
+        // across local updates, and stop searching as soon as the cursor is found.
+        func path(_ url: URL) -> String {
+            if let cached = displayPaths[url] { return cached }
+            let value = url.standardizedFileURL.path
+            displayPaths[url] = value
+            return value
+        }
+        let selectedPaths = Set(selected.map { path($0.url) })
         // A refresh that carries the current selection over (an external
         // change, a re-sort) keeps the list still too; only a caller asking
         // for a different selection (a new folder, pasted files) scrolls to it.
-        let keepsSelection = pendingSelection.map { Set($0.map { $0.standardizedFileURL.path }) == selectedPaths } ?? true
+        let keepsSelection = pendingSelection.map { Set($0.map { path($0) }) == selectedPaths } ?? true
         let sameFolder = appliedListingURL == currentURL
         if sameFolder, keepsSelection {
             anchor = currentScrollAnchor()
@@ -956,8 +975,8 @@ final class PaneView: NSViewController {
         if pendingSelection == nil {
             pendingSelection = Set(selected.map(\.url))
             if sameFolder, let first = selected.first {
-                let previous = allItems.map { $0.url.standardizedFileURL.path }
-                fallbackRow = previous.firstIndex(of: first.url.standardizedFileURL.path)
+                let wanted = path(first.url)
+                fallbackRow = allItems.firstIndex { path($0.url) == wanted }
             }
         }
         appliedListingURL = currentURL
@@ -971,10 +990,10 @@ final class PaneView: NSViewController {
             pendingSelection = nil
             // Compared by path: a folder's URL has a trailing slash when it came
             // from a listing and often not when it was built by hand.
-            let wanted = Set(selection.map { $0.standardizedFileURL.path })
+            let wanted = Set(selection.map { path($0) })
             let shown = viewMode == .details ? detailItems : items
             var rows = wanted.isEmpty ? IndexSet()
-                : IndexSet(shown.indices.filter { wanted.contains(shown[$0].url.standardizedFileURL.path) })
+                : IndexSet(shown.indices.filter { wanted.contains(path(shown[$0].url)) })
             if rows.isEmpty, let row = fallbackRow, !shown.isEmpty {
                 rows = IndexSet(integer: min(row, shown.count - 1))
             }

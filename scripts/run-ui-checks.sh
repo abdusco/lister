@@ -1097,6 +1097,13 @@ check "find recomputes preview" $'ok\trefresh: the find preview is recomputed ag
 check "find keeps new file" $'ok\trefresh: the added file stays after find closes'
 check "parent changes ignored" $'ok\trefresh: a pane ignores changes in folders above the one shown'
 check "navigation moves the watch" $'ok\trefresh: navigation moves the watch to the new folder'
+check "filter preserves selection" $'ok\tlisting: local updates preserve selection by path'
+for key in name extensionName size modified created kind added; do
+    for ascending in true false; do
+        check "$key filter order ($ascending)" "$(printf 'ok\tlisting: filtering preserves %s order (%s)' "$key" "$ascending")"
+        check "$key clear order ($ascending)" "$(printf 'ok\tlisting: clearing restores %s order (%s)' "$key" "$ascending")"
+    done
+done
 for mode in details list icons thumbnails columns; do
     check "$mode keeps selection on view switch" "$(printf 'ok\tnavigation: switching from %s preserves selection' "$mode")"
     check "$mode clears stale rows" "$(printf 'ok\tnavigation: %s clears stale rows immediately' "$mode")"
