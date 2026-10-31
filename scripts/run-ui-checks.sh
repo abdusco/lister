@@ -287,6 +287,11 @@ check "workspace persists" $'ok\tworkspace and default persist'
 check "workspace restores" $'ok\tworkspace restores tabs, selection, locks and panes'
 check "workspace preserves pane preference" $'ok\tworkspace does not change pane preference'
 check "workspace restores single pane" $'ok\tworkspace restores a right-hand single pane'
+check "workspace settings rename" $'ok\tworkspace settings renames the default'
+check "workspace settings startup" $'ok\tworkspace settings clears the startup default'
+check "workspace settings update" $'ok\tworkspace settings updates from the chosen window'
+check "workspace settings delete" $'ok\tworkspace settings deletes and clears its default'
+check "workspace menu management" $'ok\tworkspace menu links to settings without management submenus'
 
 hiddenfix="$(mktemp -d)"
 touch "$hiddenfix/.secret" "$hiddenfix/visible"

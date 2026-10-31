@@ -33,6 +33,7 @@ final class PreferencesWindow: NSWindowController {
         ("system", "System", "macwindow"),
         ("favourites", "Favourites", "star"),
         ("saved", "Saved", "tray.full"),
+        ("workspaces", "Workspaces", "rectangle.split.2x1"),
         ("labels", "Labels", "paintpalette"),
         ("scripts", "Scripts", "curlybraces"),
         ("hotkeys", "Hotkeys", "keyboard"),
@@ -70,6 +71,7 @@ final class PreferencesWindow: NSWindowController {
             case "system": controller = SystemSettingsViewController()
             case "favourites": controller = FavouritesSettingsViewController()
             case "saved": controller = SavedSettingsViewController()
+            case "workspaces": controller = WorkspaceSettingsViewController()
             case "labels": controller = LabelsSettingsViewController()
             case "scripts": controller = ScriptSettingsViewController()
             case "toolbars": controller = ToolbarsSettingsViewController()

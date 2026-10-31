@@ -1522,7 +1522,7 @@ enum SelfTest {
         PreferencesWindow.present()
         settle()
         check(PreferencesWindow.current?.window?.isVisible == true, "Settings opens")
-        check(PreferencesWindow.tabs.map(\.id) == ["general", "system", "favourites", "saved", "labels", "scripts",
+        check(PreferencesWindow.tabs.map(\.id) == ["general", "system", "favourites", "saved", "workspaces", "labels", "scripts",
                                                     "hotkeys", "toolbars"], "Settings has its pages")
         check(PreferencesWindow.current?.selectedPage == "general", "it opens on General")
         for page in PreferencesWindow.tabs.map(\.id) {
@@ -2308,6 +2308,25 @@ enum SelfTest {
         controller.restoreWorkspace(singleRight)
         check(!controller.isDualPane && controller.activePaneRef === controller.rightPane,
               "workspace restores a right-hand single pane")
+        let settings = WorkspaceSettingsViewController()
+        _ = settings.view
+        settings.reload()
+        check(settings.rename("Test", to: "Renamed") && Preferences.shared.defaultWorkspace == "Renamed",
+              "workspace settings renames the default")
+        settings.setDefault(nil)
+        check(Preferences.shared.defaultWorkspace == nil, "workspace settings clears the startup default")
+        settings.setDefault("Renamed")
+        settings.update("Renamed", from: controller)
+        check(Preferences.shared.workspaces.first == controller.captureWorkspace(named: "Renamed"),
+              "workspace settings updates from the chosen window")
+        settings.delete("Renamed")
+        check(Preferences.shared.workspaces.isEmpty && Preferences.shared.defaultWorkspace == nil,
+              "workspace settings deletes and clears its default")
+        let menu = NSMenu(title: "Workspaces")
+        AppMenu.workspaceMenuDelegate.menuNeedsUpdate(menu)
+        check(menu.items.contains(where: { $0.title == "Manage Workspaces…" })
+              && !menu.items.contains(where: { $0.submenu != nil }),
+              "workspace menu links to settings without management submenus")
         if failed { exit(1) }
     }
 
