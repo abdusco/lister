@@ -1089,7 +1089,6 @@ final class ScriptEngine {
             "isHidden": item.isHidden,
             "size": item.size,
             "kind": item.kind,
-            "metadataState": item.metadataState.rawValue,
             "tags": item.tags,
         ]
         if let modified = item.modified { info["modified"] = modified }

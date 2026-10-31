@@ -66,7 +66,6 @@ enum SelfTest {
         case verifyLinks
         case verifyThumbnails
         case verifyExternalRefresh
-        case verifyStagedMetadata
         case verifyNavigationPerformance
         case verifyNavigationLock
         case verifyDebugLog
@@ -282,9 +281,6 @@ enum SelfTest {
             case "--verify-command-palette":
                 options.steps.append(.verifyCommandPalette)
                 requested = true
-            case "--verify-staged-metadata":
-                options.steps.append(.verifyStagedMetadata)
-                requested = true
             case "--verify-popup-focus":
                 options.steps.append(.verifyPopupFocus)
                 requested = true
@@ -471,8 +467,6 @@ enum SelfTest {
                 verifyThumbnails(controller)
             case .verifyExternalRefresh:
                 verifyExternalRefresh(controller)
-            case .verifyStagedMetadata:
-                verifyStagedMetadata(controller)
             case .verifyNavigationPerformance:
                 verifyNavigationPerformance(controller)
             case .verifyNavigationLock:

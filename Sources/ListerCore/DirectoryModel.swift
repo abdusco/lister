@@ -29,8 +29,6 @@ private final class DirectoryKindCache {
 }
 
 public struct DirectoryListing: Sendable {
-    /// All enrichment has settled, including any per-item failures.
-    public var metadataComplete: Bool { !allItems.contains { $0.metadataState == .pending } }
     public let url: URL
     public let allItems: [FileItem]
     public let visibleItems: [FileItem]
@@ -102,116 +100,6 @@ public final class DirectoryModel {
 
     public init() {}
 
-    /// Cancellation is shared by the serial reader and its caller; obsolete
-    /// enrichment stops at the next item instead of delaying a new navigation.
-    public final class ReadTask: @unchecked Sendable {
-        private let lock = NSLock()
-        private var cancelled = false
-        public init() {}
-        public func cancel() { lock.lock(); cancelled = true; lock.unlock() }
-        public var isCancelled: Bool { lock.lock(); defer { lock.unlock() }; return cancelled }
-    }
-
-    /// Two deliveries, not one task per entry: a usable sorted listing followed
-    /// by one coalesced metadata update. Complete readers remain unchanged.
-    @discardableResult
-    public func loadStaged(url: URL, order: ListingSort, filter: FileFilter,
-                           completion: @escaping @MainActor @Sendable (DirectoryListing) -> Void) -> ReadTask {
-        let task = ReadTask()
-        queue.async {
-            let started = Date()
-            guard !task.isCancelled else { return }
-            let first = Self.readEssential(url: url, order: order, filter: filter)
-            DispatchQueue.main.async {
-                guard !task.isCancelled else { return }
-                completion(first)
-                guard !first.metadataComplete, !task.isCancelled else { return }
-                // Give the first paint (and navigation from it) priority over
-                // more I/O. Cancellation from the first delivery stops here.
-                self.queue.async {
-                    guard let final = Self.enrich(first, order: order, filter: filter, task: task, started: started) else { return }
-                    DispatchQueue.main.async { if !task.isCancelled { completion(final) } }
-                }
-            }
-        }
-        return task
-    }
-
-    private static func enrich(_ first: DirectoryListing, order: ListingSort, filter: FileFilter,
-                               task: ReadTask, started: Date) -> DirectoryListing? {
-        guard !task.isCancelled else { return nil }
-        let kinds = DirectoryKindCache()
-        let keys = Set(FileItem.resourceKeys.filter { $0 != .localizedTypeDescriptionKey })
-        let workers = max(1, min(8, ProcessInfo.processInfo.activeProcessorCount, first.allItems.count))
-        let lock = NSLock()
-        var batches = Array(repeating: [FileItem](), count: workers)
-        DispatchQueue.concurrentPerform(iterations: workers) { worker in
-            var batch: [FileItem] = []
-            for index in stride(from: worker, to: first.allItems.count, by: workers) {
-                guard !task.isCancelled else { return }
-                let old = first.allItems[index]
-                // Refresh the filesystem record too: an entry may have been
-                // replaced while the first listing was being displayed.
-                let child = URL(fileURLWithPath: old.url.path)
-                if let values = try? child.resourceValues(forKeys: keys) {
-                    batch.append(kinds.item(url: child, values: values))
-                } else {
-                    var failed = old
-                    failed.metadataState = .failed
-                    batch.append(failed)
-                }
-            }
-            lock.lock()
-            batches[worker] = batch
-            lock.unlock()
-        }
-        guard !task.isCancelled else { return nil }
-        let items = FileSorter.sort(batches.flatMap { $0 }, by: order)
-        return DirectoryListing(url: first.url, allItems: items, visibleItems: filter.apply(to: items),
-                                skipped: first.skipped, duration: Date().timeIntervalSince(started), error: first.error)
-    }
-
-    /// Diagnostic and staged first pass. Never use for Kind sorting or evaluator
-    /// filters: those consumers require a complete listing.
-    public static func readEssential(url: URL, order: ListingSort, filter: FileFilter) -> DirectoryListing {
-        guard url.isFileURL, order.key != .kind, filter.types.isEmpty,
-              FileFilter.expression(in: filter.pattern) == nil else {
-            return read(url: url, order: order, filter: filter)
-        }
-        let started = Date()
-        let keys = FileItem.essentialKeys
-        do {
-            let children = try FileManager().contentsOfDirectory(at: url, includingPropertiesForKeys: keys)
-            // Small folders finish in one pass: no useful latency to hide, and
-            // dialogs and automation immediately see their complete metadata.
-            if children.count < 64 { return read(url: url, order: order, filter: filter) }
-            let workers = max(1, min(8, ProcessInfo.processInfo.activeProcessorCount, children.count))
-            let keySet = Set(keys)
-            let lock = NSLock()
-            var batches = Array(repeating: [FileItem](), count: workers)
-            DispatchQueue.concurrentPerform(iterations: workers) { worker in
-                var batch: [FileItem] = []
-                for index in stride(from: worker, to: children.count, by: workers) {
-                    let child = children[index]
-                    if let values = try? child.resourceValues(forKeys: keySet) {
-                        batch.append(FileItem(url: child, values: values, metadataState: .pending))
-                    }
-                }
-                lock.lock()
-                batches[worker] = batch
-                lock.unlock()
-            }
-            let items = batches.flatMap { $0 }
-            let skipped = children.count - items.count
-            let sorted = FileSorter.sort(items, by: order)
-            return DirectoryListing(url: url, allItems: sorted, visibleItems: filter.apply(to: sorted),
-                                    skipped: skipped, duration: Date().timeIntervalSince(started), error: nil)
-        } catch {
-            return DirectoryListing(url: url, allItems: [], visibleItems: [], skipped: 0,
-                                    duration: Date().timeIntervalSince(started), error: "Cannot read folder")
-        }
-    }
-
     /// - Parameter sorted: the listing already on screen for the same folder,
     ///   sorted by `order`. Given one, a refresh keeps every entry whose file
     ///   system record still matches, reads what is new or changed, and puts it
@@ -276,8 +164,7 @@ public final class DirectoryModel {
                 continue
             }
             present.insert(name)
-            if !paths.contains(child.standardizedFileURL.path), let old = known[name],
-               old.metadataState == .complete, old.matchesFastRead(values) { continue }
+            if !paths.contains(child.standardizedFileURL.path), let old = known[name], old.matchesFastRead(values) { continue }
             if changed.count >= changedLimit { return Self.read(url: url, order: order, filter: filter) }
             // New or rewritten: read everything the listing shows.
             if let full = try? child.resourceValues(forKeys: Set(FileItem.resourceKeys)) {

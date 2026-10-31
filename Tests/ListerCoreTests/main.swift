@@ -32,13 +32,6 @@ func checkEqual<T: Equatable>(_ actual: T, _ expected: T, _ message: String) {
 
 typealias Opus = OpusCommandLanguage
 
-final class ListingDeliveries: @unchecked Sendable {
-    private let lock = NSLock()
-    private var listings: [DirectoryListing] = []
-    var values: [DirectoryListing] { lock.lock(); defer { lock.unlock() }; return listings }
-    func append(_ listing: DirectoryListing) { lock.lock(); listings.append(listing); lock.unlock() }
-}
-
 // MARK: - Commands from the reference toolbars
 
 // Buttons/Drives.dop
@@ -437,60 +430,6 @@ do {
                    "kind cache: native Kind sorting is preserved (\(flat))")
         checkEqual(listing.skipped, 0, "kind cache: no entries lost (\(flat))")
     }
-    let essential = DirectoryModel.readEssential(url: root, order: .default, filter: FileFilter())
-    check(!essential.metadataComplete, "staged: essential listing is explicitly pending")
-    check(!ItemEvaluation.matches("not contains(tags, \"Blue\")", essential.allItems[0]),
-          "staged: unknown tags do not satisfy negative predicates")
-    checkEqual(FindAsYouType.selectExpression(essential.allItems, body: "~= contains(tags, \"Blue\")"), IndexSet(),
-               "staged: inverted expressions exclude unknown metadata")
-    check(essential.allItems.allSatisfy { $0.kind.isEmpty && $0.contentType == nil },
-          "staged: no approximate Kind or UTI is published")
-    check(essential.allItems.first { $0.name == "Example.app" }?.isPackage == true,
-          "staged: package navigation is known before enrichment")
-    let complete = DirectoryModel.read(url: root, order: .default, filter: FileFilter())
-    var retryItems = complete.allItems
-    retryItems[0].metadataState = .failed
-    let retried = DirectoryModel.refresh(url: root, order: .default, filter: FileFilter(), previous: retryItems)
-    check(retried.allItems.allSatisfy { $0.metadataState == .complete }, "staged: refresh retries failed metadata even if filesystem attributes match")
-    checkEqual(essential.allItems.map(\.name), complete.allItems.map(\.name), "staged: essential order matches")
-    let model = DirectoryModel()
-    let deliveries = ListingDeliveries()
-    model.loadStaged(url: root, order: .default, filter: FileFilter()) { deliveries.append($0) }
-    let deadline = Date().addingTimeInterval(10)
-    while deliveries.values.count < 2 && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.005)) }
-    checkEqual(deliveries.values.count, 2, "staged: exactly two ordered deliveries")
-    check(deliveries.values.first?.metadataComplete == false && deliveries.values.last?.metadataComplete == true,
-          "staged: usable listing precedes complete metadata")
-    checkEqual(deliveries.values.last?.allItems, complete.allItems, "staged: every final field matches native complete read")
-    let kindFirst = DirectoryModel.readEssential(url: root, order: ListingSort(key: .kind, ascending: true), filter: FileFilter())
-    check(kindFirst.metadataComplete, "staged: Kind sorting waits for complete metadata")
-    let expressionFirst = DirectoryModel.readEssential(url: root, order: .default, filter: FileFilter(pattern: "= contains(tags, \"Lister\")"))
-    check(expressionFirst.metadataComplete, "staged: evaluator filters wait for complete metadata")
-    let cancelled = model.loadStaged(url: root, order: .default, filter: FileFilter()) { _ in
-        check(false, "staged: cancelled reads must not deliver")
-    }
-    cancelled.cancel()
-    RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-    check(cancelled.isCancelled, "staged: cancellation is recorded")
-
-    let raced = ListingDeliveries()
-    let replacement = root.appendingPathComponent("file-0.txt")
-    let removed = root.appendingPathComponent("file-1.md")
-    model.loadStaged(url: root, order: .default, filter: FileFilter()) { listing in
-        if !listing.metadataComplete {
-            try! Data("replacement content".utf8).write(to: replacement, options: .atomic)
-            try! FileManager().removeItem(at: removed)
-        }
-        raced.append(listing)
-    }
-    let raceDeadline = Date().addingTimeInterval(10)
-    while raced.values.count < 2 && Date() < raceDeadline { RunLoop.main.run(until: Date().addingTimeInterval(0.005)) }
-    checkEqual(raced.values.last?.allItems.first { $0.name == "file-0.txt" }?.size, 19,
-               "staged: replaced paths get a fresh filesystem record")
-    checkEqual(raced.values.last?.allItems.first { $0.name == "file-1.md" }?.metadataState, .failed,
-               "staged: deleted entries settle as failed, not pending forever")
-    check(raced.values.last?.metadataComplete == true, "staged: failures finish the read")
-
     try! fm.moveItem(at: root.appendingPathComponent("file-0.txt"),
                      to: root.appendingPathComponent("renamed.pdf"))
     let reread = DirectoryModel.read(url: root, order: .default, filter: FileFilter())

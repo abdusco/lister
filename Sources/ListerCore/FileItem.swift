@@ -5,9 +5,6 @@ import Foundation
 /// Populated entirely from `URLResourceValues` gathered during directory
 /// enumeration, so constructing a `FileItem` never touches the filesystem again.
 public struct FileItem: Hashable, Sendable, Identifiable {
-    public enum MetadataState: String, Sendable { case pending, complete, failed }
-    /// Pending items have filesystem attributes, but Kind, UTI and tags are unknown.
-    public var metadataState: MetadataState = .complete
     public let url: URL
     public let name: String
     public let isDirectory: Bool
@@ -40,7 +37,6 @@ public struct FileItem: Hashable, Sendable, Identifiable {
     /// A placeholder for an item still being copied to `url`: it looks like
     /// `source` under its new name.
     public init(ghostOf source: FileItem, at url: URL) {
-        metadataState = source.metadataState
         self.url = url
         name = url.lastPathComponent
         isDirectory = source.isDirectory
@@ -90,9 +86,7 @@ public struct FileItem: Hashable, Sendable, Identifiable {
     }
 
     /// `kind` may supply a native description already resolved for this UTI.
-    public init(url: URL, values: URLResourceValues, kind: String? = nil,
-                metadataState: MetadataState = .complete) {
-        self.metadataState = metadataState
+    public init(url: URL, values: URLResourceValues, kind: String? = nil) {
         self.url = url
         self.name = values.name ?? url.lastPathComponent
         self.isDirectory = values.isDirectory ?? false
@@ -109,7 +103,7 @@ public struct FileItem: Hashable, Sendable, Identifiable {
         self.created = values.creationDate
         self.accessed = values.contentAccessDate
         self.added = values.addedToDirectoryDate
-        self.kind = metadataState == .pending ? "" : kind ?? values.localizedTypeDescription ?? (values.isDirectory == true ? "Folder" : "Document")
+        self.kind = kind ?? values.localizedTypeDescription ?? (values.isDirectory == true ? "Folder" : "Document")
         self.contentType = values.typeIdentifier
         self.extensionName = url.pathExtension.lowercased()
         self.tags = values.tagNames ?? []
@@ -133,8 +127,6 @@ public struct FileItem: Hashable, Sendable, Identifiable {
     public static let fastKeys: [URLResourceKey] = resourceKeys.filter {
         $0 != .localizedTypeDescriptionKey && $0 != .typeIdentifierKey && $0 != .tagNamesKey
     }
-
-    public static let essentialKeys = fastKeys
 
     /// Whether a `fastKeys` read of the same entry matches this item: same
     /// kind of entry, same size and same dates. Metadata events separately

@@ -837,13 +837,9 @@ typing.
 
 ### Moving around
 
-Large local folders show selectable files before Kind descriptions and Finder
-tags finish loading. You can navigate, select and filter by name while those
-details fill in; selection and scroll position stay put. Kind sorting/grouping,
-type or evaluator filters, custom labels and script columns wait for complete
-metadata. Small folders, remote folders and Flat View load in one pass.
-Folder contents and tags are read afresh, and macOS's native file-type names are
-preserved. No setting is needed.
+Large folders with repeated file types avoid redundant Kind-description lookups
+while keeping macOS's file-type names. Folder contents and tags are read afresh
+when you navigate into a folder; no setting is needed.
 
 | Keys | Action |
 | ---- | ------ |

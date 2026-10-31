@@ -73,17 +73,6 @@ final class PaneView: NSViewController {
     private var sizingJob: FolderSizingJob?
     private var historyCursorInvoked = false
     private var loadGeneration = 0
-    private var metadataTask: DirectoryModel.ReadTask?
-    /// Runs at the publication boundary so off-screen checks can interact
-    /// deterministically before the coalesced enrichment delivery is applied.
-    var onEssentialListingForTesting: (() -> Void)?
-    var forceCompleteMetadataForTesting = false
-    private var pendingExpressionSelection: (generation: Int, expression: String)?
-    private var permitsPartialMetadata: Bool {
-        !forceCompleteMetadataForTesting && sortOrder.key != .kind && grouping?.key != .kind && filter.types.isEmpty
-            && !filter.pattern.trimmingCharacters(in: .whitespaces).hasPrefix("=")
-            && !LabelRendering.book.hasActiveAssignments && ScriptColumns.shared.columns.isEmpty
-    }
     /// True while a directory read is in flight. External-change events that
     /// arrive meanwhile are coalesced into one refresh after it finishes,
     /// rather than starting overlapping reads that discard each other.
@@ -218,12 +207,10 @@ final class PaneView: NSViewController {
         for pane in [self, other] {
             // Anything in flight was started for the folder the pane just gave up.
             pane.loadGeneration += 1
-            pane.metadataTask?.cancel()
-            pane.reloadInFlight = false
             pane.filterField.stringValue = pane.filter.pattern
             pane.applyViewMode()
             pane.pathBar.update(url: pane.currentURL)
-            if pane.listing?.metadataComplete == true { pane.applyListing() } else { pane.reload() }
+            if pane.listing != nil { pane.applyListing() } else { pane.reload() }
         }
     }
 
@@ -267,7 +254,6 @@ final class PaneView: NSViewController {
     required init?(coder: NSCoder) { fatalError("not used") }
 
     deinit {
-        metadataTask?.cancel()
         NotificationCenter.default.removeObserver(self)
         externalRefreshWork?.cancel()
         directoryWatcher.stop()
@@ -732,8 +718,6 @@ final class PaneView: NSViewController {
     private(set) var archiveFailure: String?
 
     func reload(preservingFolderSizes: Bool = false) {
-        metadataTask?.cancel()
-        metadataTask = nil
         displayPaths.removeAll(keepingCapacity: true)
         externalRefreshPending = false
         let metadataPaths = pendingMetadataPaths
@@ -777,38 +761,23 @@ final class PaneView: NSViewController {
         // An external change rereads only what changed, reusing the listing on
         // screen for everything else. Refresh (⌘R) and a sort or filter change
         // read the folder from scratch.
-        let sorted = preservingFolderSizes && !fullRescan && listing?.metadataComplete == true && listing?.url == url && flat == .off && appliedOrder == order
+        let sorted = preservingFolderSizes && !fullRescan && listing?.url == url && flat == .off && appliedOrder == order
             ? listing?.allItems ?? [] : []
         loadGeneration += 1
         let generation = loadGeneration
         reloadInFlight = true
-        let receive: @MainActor @Sendable (DirectoryListing) -> Void = { [weak self] result in
+        model.load(url: url, order: order, filter: filter, flat: flat, reusing: sorted, invalidating: metadataPaths) { [weak self] result in
             guard let self, self.currentURL == result.url, self.loadGeneration == generation else { return }
-            self.reloadInFlight = !result.metadataComplete
-            guard self.flatView == flat else {
+            self.reloadInFlight = false
+            guard self.filter == filter, self.sortOrder == order, self.flatView == flat else {
                 self.reload()
                 return
             }
-            guard result.metadataComplete || self.permitsPartialMetadata else { return }
-            let all = self.sortOrder == order ? result.allItems
-                : FileSorter.sort(result.allItems, by: self.sortOrder, folderSizes: self.folderSizes)
-            self.listing = result.replacing(allItems: all, visibleItems: self.filter.apply(to: all, flat: flat != .off))
+            self.listing = result
             self.displayPaths.removeAll(keepingCapacity: true)
-            self.appliedOrder = self.sortOrder
+            self.appliedOrder = order
             self.applyListing()
-            if !result.metadataComplete { self.onEssentialListingForTesting?() }
-            if result.metadataComplete, let pending = self.pendingExpressionSelection,
-               pending.generation == generation {
-                self.pendingExpressionSelection = nil
-                self.selectMatching(expression: pending.expression)
-            }
-            if result.metadataComplete, self.externalRefreshPending { self.scheduleExternalRefresh() }
-        }
-        if sorted.isEmpty, flat == .off, url.isFileURL, permitsPartialMetadata {
-            metadataTask = model.loadStaged(url: url, order: order, filter: filter, completion: receive)
-        } else {
-            model.load(url: url, order: order, filter: filter, flat: flat, reusing: sorted,
-                       invalidating: metadataPaths, completion: receive)
+            if self.externalRefreshPending { self.scheduleExternalRefresh() }
         }
     }
 
@@ -816,10 +785,6 @@ final class PaneView: NSViewController {
     /// used when only sorting or filtering changed.
     private func reFilterLocally() {
         guard let listing, listing.url == currentURL else {
-            reload()
-            return
-        }
-        if !listing.metadataComplete, !permitsPartialMetadata {
             reload()
             return
         }
@@ -953,10 +918,6 @@ final class PaneView: NSViewController {
 
     private func applyListing() {
         guard let listing else { return }
-        if !listing.metadataComplete, !permitsPartialMetadata {
-            reload()
-            return
-        }
         // A rebuilt table would destroy the open editor; the rename's own
         // reload arrives while the next row is already being edited.
         if inlineRenameActive {
@@ -1321,12 +1282,6 @@ final class PaneView: NSViewController {
 
     private func fileTypesMenu() -> NSMenu {
         let menu = NSMenu()
-        if listing?.metadataComplete == false {
-            let waiting = NSMenuItem(title: "Loading file types…", action: nil, keyEquivalent: "")
-            waiting.isEnabled = false
-            menu.addItem(waiting)
-            return menu
-        }
         let entries = FileTypes.entries(in: listing?.allItems ?? [])
         func add(_ entry: FileTypes.Entry) {
             let item = NSMenuItem(title: "\(entry.title)  (\(entry.count))", action: #selector(toggleFilterType(_:)), keyEquivalent: "")
@@ -1656,10 +1611,6 @@ final class PaneView: NSViewController {
     /// Selects the given rows in whichever view is showing.
     /// Adds the items an evaluator expression is true for to the selection.
     func selectMatching(expression: String) {
-        if listing?.metadataComplete == false {
-            pendingExpressionSelection = (loadGeneration, expression)
-            return
-        }
         let items = allItems
         var rows = IndexSet(items.indices.filter { ItemEvaluation.matches(expression, items[$0]) })
         let current = Set((checkboxMode ? checkedItems : selectedItems).map(\.url))
@@ -1954,10 +1905,7 @@ final class PaneView: NSViewController {
             previewRows = FindAsYouType.select(names, body: body)
             findBar.setHint(body.isEmpty ? "type a name or pattern" : "\(previewRows.count) selected")
         case .expression:
-            if listing?.metadataComplete == false {
-                previewRows = []
-                findBar.setHint("Loading metadata…")
-            } else if let rows = FindAsYouType.selectExpression(items, body: body) {
+            if let rows = FindAsYouType.selectExpression(items, body: body) {
                 previewRows = rows
                 findBar.setHint("\(rows.count) selected")
                 findBar.setProblem(nil)
@@ -2018,10 +1966,6 @@ final class PaneView: NSViewController {
     /// selection, Option-Shift removes it, and Escape leaves the selection
     /// exactly as it was when the bar opened.
     private func endFind(keepingSelection keep: Bool, modifiers: NSEvent.ModifierFlags = []) {
-        if keep, listing?.metadataComplete == false, FindAsYouType.parse(findBar.text).mode == .expression {
-            findBar.setHint("Loading metadata…")
-            return
-        }
         findBar.hide()
         setFindBarSpace(false)
         let wasFinding = FindAsYouType.parse(findBar.text).mode == .find

@@ -130,8 +130,6 @@ declare namespace Lister {
     /** Bytes; 0 for folders. */
     readonly size: number;
     readonly kind: string;
-    /** Kind and tags are unknown while pending. Obtain a new pane snapshot after loading. */
-    readonly metadataState: "pending" | "complete" | "failed";
     /** Finder tag names. */
     readonly tags: readonly string[];
     readonly modified?: Date;

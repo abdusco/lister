@@ -1120,16 +1120,4 @@ if (( failures > 0 )); then
     echo "$failures check(s) failed"
     exit 1
 fi
-output="$("$BIN" --verify-staged-metadata --settle 0.1 2>/dev/null)"
-echo "$output"
-check "essential files are usable" $'ok\tstaged: pending files can be selected'
-check "metadata preserves selection" $'ok\tstaged: enrichment preserves selection'
-check "metadata preserves checkboxes" $'ok\tstaged: enrichment preserves checkboxes'
-check "metadata preserves scroll" $'ok\tstaged: enrichment preserves the scroll anchor'
-check "metadata preserves inline editing" $'ok\tstaged: enrichment preserves the inline editor'
-check "metadata preserves filtering" $'ok\tstaged: enrichment preserves the current filter'
-check "metadata arrives in place" $'ok\tstaged: tags arrive without a reload'
-check "metadata cannot revive another folder" $'ok\tstaged: navigation discards stale enrichment'
-check "Kind sorting waits" $'ok\tstaged: Kind sorting waits for complete metadata'
-if (( failures > 0 )); then exit 1; fi
 echo "all UI checks passed"

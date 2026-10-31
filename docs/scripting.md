@@ -88,7 +88,7 @@ Pane.selectAll() / selectNone() / invertSelection()
 Pane.activate(): Pane
 
 FileItem: { name, path, ext, isDir, isPackage, isLink, isHidden,
-            size, kind, tags, metadataState, modified?: Date, created?: Date }
+            size, kind, tags, modified?: Date, created?: Date }
 
 lister.fs.copy(files, to, { onConflict? }): Promise<Report>
 lister.fs.move(files, to, { onConflict? }): Promise<Report>
@@ -186,13 +186,6 @@ lister.off(event, listener)
 //                   a volume was mounted; path is its mount point and capacities are in bytes
 // "volumeUnmount"   { path, name }     a volume was unmounted or unplugged
 ```
-
-Pane items are snapshots. In a staged local listing, `metadataState` is
-`"pending"` until Kind and tags are available (`kind` is blank and `tags` is
-temporarily empty, not known to be absent). Wait and obtain a new pane snapshot
-before using those fields. `"complete"` means resolved; `"failed"` means the
-metadata read failed. Synchronous `lister.fs.stat` and `lister.fs.list` still
-return complete items.
 
 `atob` and `btoa` are globals with the Web API's semantics: a binary string,
 one character per byte, not text. `btoa` throws for characters outside Latin-1,

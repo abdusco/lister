@@ -36,7 +36,7 @@ not started, **n/a** = no Mac equivalent worth building.
 | Folder tree | done | One sidebar rather than Opus's per-pane tree | [Sidebar](../FEATURES.md#sidebar) |
 | Status bar and its code language | done | | [Status bar](../FEATURES.md#status-bar) |
 | Location bar / breadcrumbs | done | | [Location bar and history](../FEATURES.md#location-bar-and-history) |
-| Back / forward / up | done | Staged local listings: essential attributes first, native Kind/UTI/tags in a coalesced background update; metadata-dependent formats/filters wait for full reads. Native Kind descriptions reused by resolved UTI; only the active view populated | [Moving around](../FEATURES.md#moving-around) |
+| Back / forward / up | done | Fresh complete listings; native Kind descriptions reused by resolved UTI within a read for ordinary files, locale folding reused within each sort, and only the active file view populated | [Moving around](../FEATURES.md#moving-around) |
 | Favorites, SmartFavorites, recent/history | part | SmartFavorites, branches, separators/headings, favourite files, favourite hotkeys, richer history lists | [Sidebar](../FEATURES.md#sidebar) |
 | Paired folders, aliases, home folder | part | Paired folders (`navigation__paired_folders`) | |
 | Drive buttons and lists | part | Volumes are in the sidebar only | [Sidebar](../FEATURES.md#sidebar) |
