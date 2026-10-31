@@ -4,9 +4,12 @@ import ListerCore
 /// Named workspace management is separate from opening one in the File menu.
 final class WorkspaceSettingsViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate {
     private let table = NSTableView()
-    private let renameButton = NSButton(title: "Rename…", target: nil, action: nil)
-    private let deleteButton = NSButton(title: "Delete…", target: nil, action: nil)
-    private let updateButton = NSButton(title: "Update from Window…", target: nil, action: nil)
+    private let renameButton = SettingsLayout.footerButton("pencil", "Rename Workspace", target: nil, action: nil)
+    private let addButton = SettingsLayout.footerButton("+", "Save Workspace", target: nil, action: nil)
+    private let deleteButton = SettingsLayout.footerButton("-", "Delete Workspace", target: nil, action: nil)
+    private let upButton = SettingsLayout.footerButton("chevron.up", "Move Up", target: nil, action: nil)
+    private let downButton = SettingsLayout.footerButton("chevron.down", "Move Down", target: nil, action: nil)
+    private let updateButton = SettingsLayout.footerButton("arrow.clockwise", "Update from Window", target: nil, action: nil)
     private let startup = NSPopUpButton()
     private var workspaces: [Workspace] = []
 
@@ -26,14 +29,15 @@ final class WorkspaceSettingsViewController: NSViewController, NSTableViewDataSo
         scroll.translatesAutoresizingMaskIntoConstraints = false
         scroll.heightAnchor.constraint(equalToConstant: 190).isActive = true
 
-        for (button, action) in [(renameButton, #selector(renameClicked)), (deleteButton, #selector(deleteClicked)),
+        for (button, action) in [(addButton, #selector(addClicked)), (deleteButton, #selector(deleteClicked)),
+                                 (upButton, #selector(moveUpClicked)), (downButton, #selector(moveDownClicked)),
+                                 (renameButton, #selector(renameClicked)),
                                  (updateButton, #selector(updateClicked))] {
             button.target = self
             button.action = action
         }
-        let actions = NSStackView(views: [renameButton, deleteButton, updateButton])
-        actions.orientation = .horizontal
-        actions.spacing = 8
+        let list = SettingsLayout.listWithFooter(scroll, buttons: [addButton, deleteButton, upButton, downButton,
+                                                                  renameButton, updateButton])
         startup.target = self
         startup.action = #selector(startupChanged)
         let startupRow = NSStackView(views: [NSTextField(labelWithString: "At startup:"), startup])
@@ -42,21 +46,26 @@ final class WorkspaceSettingsViewController: NSViewController, NSTableViewDataSo
         let size = NSSize(width: 560, height: 410)
         view = SettingsLayout.page([
             SettingsLayout.header("Workspaces"),
-            SettingsLayout.note("Save the current tabs with File → Workspaces → Save Workspace. Opening a workspace creates a new window."),
-            scroll, actions,
+            SettingsLayout.note("Save a window's tabs with +. Opening a workspace creates a new window."),
+            list,
             SettingsLayout.header("Startup"),
             startupRow,
             SettingsLayout.note("Opening a folder from another app still opens that folder. Updating replaces a saved snapshot, not files."),
         ], size: size)
-        scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20).isActive = true
+        list.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20).isActive = true
         preferredContentSize = size
-        FormKeyLoop.install(in: view, order: [table, renameButton, deleteButton, updateButton, startup])
+        FormKeyLoop.install(in: view, order: [table, addButton, deleteButton, upButton, downButton, renameButton, updateButton, startup])
         reload()
     }
 
     override func viewWillAppear() { reload() }
 
     func refreshIfLoaded() { if isViewLoaded { reload() } }
+
+    var footerButtonsForTesting: [NSButton] {
+        _ = view
+        return [addButton, deleteButton, upButton, downButton, renameButton, updateButton]
+    }
 
     func reload(selecting name: String? = nil) {
         guard isViewLoaded else { return }
@@ -84,8 +93,9 @@ final class WorkspaceSettingsViewController: NSViewController, NSTableViewDataSo
     private func updateButtons() {
         let enabled = selectedName != nil
         renameButton.isEnabled = enabled
-        deleteButton.isEnabled = enabled
         updateButton.isEnabled = enabled
+        SettingsLayout.updateFooter(remove: deleteButton, up: upButton, down: downButton,
+                                    selection: table.selectedRowIndexes, count: workspaces.count)
     }
 
     func numberOfRows(in tableView: NSTableView) -> Int { workspaces.count }
@@ -117,6 +127,39 @@ final class WorkspaceSettingsViewController: NSViewController, NSTableViewDataSo
         guard name == nil || workspaces.contains(where: { $0.name == name }) else { return }
         Preferences.shared.defaultWorkspace = name
         reload()
+    }
+
+    @objc private func addClicked() {
+        guard let controller = chooseWindow(title: "Save Workspace", message: "Choose a window to save.", button: "Continue"),
+              let name = WorkspaceMenuDelegate.askName("Save Workspace") else { return }
+        if !add(name, from: controller) {
+            let alert = NSAlert()
+            alert.messageText = "A workspace named “\(name)” already exists."
+            alert.runModal()
+        }
+    }
+
+    @discardableResult
+    func add(_ name: String, from controller: MainWindowController) -> Bool {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        var items = Preferences.shared.workspaces
+        guard !name.isEmpty, !items.contains(where: { $0.name == name }) else { return false }
+        items.append(controller.captureWorkspace(named: name))
+        Preferences.shared.workspaces = items
+        reload(selecting: name)
+        return true
+    }
+
+    @objc private func moveUpClicked() { moveSelected(by: -1) }
+    @objc private func moveDownClicked() { moveSelected(by: 1) }
+
+    func moveSelected(by offset: Int) {
+        guard let name = selectedName else { return }
+        var items = Preferences.shared.workspaces
+        guard let index = items.firstIndex(where: { $0.name == name }), items.indices.contains(index + offset) else { return }
+        items.swapAt(index, index + offset)
+        Preferences.shared.workspaces = items
+        reload(selecting: name)
     }
 
     @objc private func renameClicked() {
@@ -158,19 +201,26 @@ final class WorkspaceSettingsViewController: NSViewController, NSTableViewDataSo
     }
 
     @objc private func updateClicked() {
-        guard let name = selectedName else { return }
+        guard let name = selectedName,
+              let controller = chooseWindow(title: "Update workspace “\(name)”?",
+                                            message: "Choose the window whose tabs will replace this saved workspace.",
+                                            button: "Update") else { return }
+        update(name, from: controller)
+    }
+
+    private func chooseWindow(title: String, message: String, button: String) -> MainWindowController? {
+        guard Interaction.automaticAnswer == nil else { return nil }
         let windows = NSApp.orderedWindows.filter { $0.isVisible && $0.windowController is MainWindowController }
         guard !windows.isEmpty else {
             let alert = NSAlert()
             alert.messageText = "Open a Lister window first."
             alert.runModal()
-            return
+            return nil
         }
-        guard Interaction.automaticAnswer == nil else { return }
         let alert = NSAlert()
-        alert.messageText = "Update workspace “\(name)”?"
-        alert.informativeText = "Choose the window whose tabs will replace this saved workspace."
-        alert.addButton(withTitle: "Update")
+        alert.messageText = title
+        alert.informativeText = message
+        alert.addButton(withTitle: button)
         alert.addButton(withTitle: "Cancel")
         let popup = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 360, height: 26))
         for (index, window) in windows.enumerated() {
@@ -181,8 +231,8 @@ final class WorkspaceSettingsViewController: NSViewController, NSTableViewDataSo
         FormKeyLoop.prepare(alert)
         guard alert.runModal() == .alertFirstButtonReturn,
               windows.indices.contains(popup.indexOfSelectedItem),
-              let controller = windows[popup.indexOfSelectedItem].windowController as? MainWindowController else { return }
-        update(name, from: controller)
+              let controller = windows[popup.indexOfSelectedItem].windowController as? MainWindowController else { return nil }
+        return controller
     }
 
     func update(_ name: String, from controller: MainWindowController) {

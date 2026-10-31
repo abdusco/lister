@@ -2311,6 +2311,12 @@ enum SelfTest {
         let settings = WorkspaceSettingsViewController()
         _ = settings.view
         settings.reload()
+        let footer = settings.footerButtonsForTesting
+        check(footer.map(\.toolTip) == ["Save Workspace", "Delete Workspace", "Move Up", "Move Down",
+                                       "Rename Workspace", "Update from Window"]
+              && footer.allSatisfy { !$0.isBordered && $0.superview === footer[0].superview }
+              && !footer[4].isEnabled && !footer[5].isEnabled,
+              "workspace footer contains accessible management buttons")
         check(settings.rename("Test", to: "Renamed") && Preferences.shared.defaultWorkspace == "Renamed",
               "workspace settings renames the default")
         settings.setDefault(nil)
@@ -2319,6 +2325,15 @@ enum SelfTest {
         settings.update("Renamed", from: controller)
         check(Preferences.shared.workspaces.first == controller.captureWorkspace(named: "Renamed"),
               "workspace settings updates from the chosen window")
+        check(settings.add("Second", from: controller) && !settings.add("Second", from: controller),
+              "workspace footer adds a uniquely named snapshot")
+        settings.moveSelected(by: -1)
+        check(Preferences.shared.workspaces.map(\.name) == ["Second", "Renamed"],
+              "workspace footer changes menu order")
+        settings.moveSelected(by: 1)
+        check(Preferences.shared.workspaces.map(\.name) == ["Renamed", "Second"],
+              "workspace footer moves the selection back")
+        settings.delete("Second")
         settings.delete("Renamed")
         check(Preferences.shared.workspaces.isEmpty && Preferences.shared.defaultWorkspace == nil,
               "workspace settings deletes and clears its default")

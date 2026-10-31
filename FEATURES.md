@@ -47,7 +47,11 @@ window without disturbing the current one.
 Use **Settings → Workspaces** (or **File → Workspaces → Manage Workspaces**) to
 rename or delete a workspace, choose the startup workspace, or update a saved
 snapshot from an open window. Changes to tabs are not saved until you update
-the workspace. Choose **Last folders** to restore the usual startup behavior.
+the workspace. Use the list's plus and minus buttons to save or delete one,
+and the arrows to change the order in the menu. Choose **Last folders** to
+restore the usual startup behavior.
+The pencil and refresh buttons rename the selected workspace or update it from
+an open window.
 Opening a folder from another app continues to open that folder instead.
 Unavailable folders remain in their tabs and can be retried when available.
 
