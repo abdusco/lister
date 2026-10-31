@@ -237,6 +237,13 @@ check "reopen restores tab" $'ok\tReopen Closed Tab restores a tab in its pane'
 check "reopened pane clones tab state" $'ok\tthe reopened tab clones the current tab state'
 check "inactive last tab closes its pane" $'ok\tclosing an inactive pane\x27s last tab keeps the source pane'
 
+output="$("$BIN" --verify-workspaces --settle 0.3 2>/dev/null)"
+echo "$output"
+check "workspace persists" $'ok\tworkspace and default persist'
+check "workspace restores" $'ok\tworkspace restores tabs, selection, locks and panes'
+check "workspace preserves pane preference" $'ok\tworkspace does not change pane preference'
+check "workspace restores single pane" $'ok\tworkspace restores a right-hand single pane'
+
 hiddenfix="$(mktemp -d)"
 touch "$hiddenfix/.secret" "$hiddenfix/visible"
 output="$("$BIN" --js "await lister.activePane.go('$hiddenfix')" --verify-hidden-count --settle 0.6 2>/dev/null)"

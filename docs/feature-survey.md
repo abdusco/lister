@@ -46,7 +46,7 @@ not started, **n/a** = no Mac equivalent worth building.
 | Viewer pane | todo | Quick Look stands in; no in-window pane | |
 | Metadata pane | todo | `metadata_pane` | |
 | Utility panel | part | Find, Synchronize and Jobs exist; Opus's shared utility tabs and other tools | [Find Files](../FEATURES.md#find-files) |
-| Layouts, styles, themes | todo | `layouts`, `styles`, `themes` | |
+| Layouts, styles, themes | part | Named workspaces save pane and tab arrangements; no full Opus layouts, styles or themes | [Workspaces](../FEATURES.md#workspaces) |
 | Toolbars, dynamic toolbars | part | Custom buttons defined in Settings for scripts, with show/hide. Missing: named toolbar sets, toolbar filter fields, other toolbar types | [Toolbar](../FEATURES.md#toolbar) |
 | Command palette | done | | [Command palette](../FEATURES.md#command-palette) |
 | External change detection | done | Details refreshes use stable-edge row diffs for unchanged identities and contiguous insertions/removals; visible-row metadata comparisons translate edit indexes rather than building a whole-folder URL lookup | [Live updates](../FEATURES.md#live-updates) |

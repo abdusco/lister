@@ -24,7 +24,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.servicesProvider = self
         NSUpdateDynamicServices()
         if pendingOpen.isEmpty {
-            newWindow(nil)
+            if let name = Preferences.shared.defaultWorkspace,
+               let workspace = Preferences.shared.workspaces.first(where: { $0.name == name }) {
+                openWorkspace(workspace)
+            } else {
+                newWindow(nil)
+            }
         } else {
             let request = ExternalOpenRequest(urls: pendingOpen, isDirectory: isDirectory)
             pendingOpen = []
@@ -189,6 +194,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func newWindow(_ sender: Any?) {
         openWindow()
+    }
+
+    func openWorkspace(_ workspace: Workspace) {
+        let controller = openWindow(restoringSavedPaths: false)
+        controller.restoreWorkspace(workspace)
+        controller.window?.makeKeyAndOrderFront(nil)
     }
 
     /// Opens a Lister and returns its controller, so a caller can steer it.

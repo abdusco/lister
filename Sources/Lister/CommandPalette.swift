@@ -122,7 +122,7 @@ enum CommandCatalog {
                                 into result: inout [CommandPaletteEntry]) {
         // The Recent Folders menu is rebuilt in its delegate when the menu opens.
         // Do the same before reading it, or those commands would be missing.
-        if menu.title == "Recent Folders" {
+        if menu.title == "Recent Folders" || menu.title == "Workspaces" {
             menu.delegate?.menuNeedsUpdate?(menu)
         }
 

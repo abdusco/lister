@@ -9,6 +9,7 @@ import ListerCore
 enum AppMenu {
     /// NSMenu keeps its delegate weakly, so this stays alive for the app.
     static let recentMenuDelegate = RecentFoldersMenuDelegate()
+    static let workspaceMenuDelegate = WorkspaceMenuDelegate()
 
     static func install() {
         let mainMenu = NSMenu()
@@ -71,6 +72,12 @@ enum AppMenu {
         menu.addItem(entry("New Window", #selector(FileCommandActions.newWindow(_:)), "n"))
         menu.addItem(entry("New Folder", #selector(FileCommandActions.newFolder(_:)), "N", [.command, .shift]))
         menu.addItem(entry("New Tab", #selector(FileCommandActions.newTab(_:)), "t"))
+        let workspaces = NSMenuItem(title: "Workspaces", action: nil, keyEquivalent: "")
+        let workspaceMenu = NSMenu(title: "Workspaces")
+        workspaceMenu.delegate = workspaceMenuDelegate
+        workspaceMenuDelegate.menuNeedsUpdate(workspaceMenu)
+        workspaces.submenu = workspaceMenu
+        menu.addItem(workspaces)
         menu.addItem(.separator())
 
         menu.addItem(entry("Open", #selector(FileCommandActions.openSelection(_:)), "o"))

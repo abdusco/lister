@@ -167,6 +167,7 @@ final class PaneView: NSViewController {
         var flatView: FlatView = .off
         var lock: TabLock = .unlocked
         var home: URL?
+        var resolveFormatOnRestore = false
     }
 
     func captureTab() -> TabState {
@@ -228,7 +229,7 @@ final class PaneView: NSViewController {
         filterField.stringValue = filter.pattern
         pendingSelection = state.selection
         listing = nil
-        if resolveFormat { applyRememberedFormat() }
+        if resolveFormat || state.resolveFormatOnRestore { applyRememberedFormat() }
         applyViewMode()
         updatePathBar()
         reload()

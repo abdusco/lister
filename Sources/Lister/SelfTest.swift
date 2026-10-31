@@ -57,6 +57,7 @@ enum SelfTest {
         case verifyLister
         case verifyFilter
         case verifyCloseTab
+        case verifyWorkspaces
         case verifyHiddenCount
         case verifyTrashUndo
         case verifyLockedTabs
@@ -225,6 +226,10 @@ enum SelfTest {
                 requested = true
             case "--verify-close-tab":
                 options.steps.append(.verifyCloseTab)
+                requested = true
+            case "--verify-workspaces":
+                options.steps.append(.verifyWorkspaces)
+                requested = true
             case "--verify-hidden-count":
                 options.steps.append(.verifyHiddenCount)
                 requested = true
@@ -453,6 +458,8 @@ enum SelfTest {
                 verifyFilter(controller)
             case .verifyCloseTab:
                 verifyCloseTab(controller)
+            case .verifyWorkspaces:
+                verifyWorkspaces(controller)
             case .verifyHiddenCount:
                 verifyHiddenCount(controller)
             case .verifyTrashUndo:
@@ -2271,6 +2278,37 @@ enum SelfTest {
               "clicking the hidden count shows hidden files in this tab only")
         pane.toggleHiddenInTab()
         check(!pane.showsHidden, "toggling again hides them")
+    }
+
+    private static func verifyWorkspaces(_ controller: MainWindowController) {
+        var failed = false
+        func check(_ condition: Bool, _ message: String) {
+            print("\(condition ? "ok" : "FAIL")\t\(message)")
+            if !condition { failed = true }
+        }
+        controller.makeSource(controller.leftPane)
+        controller.openInNewTab(url: URL(fileURLWithPath: "/Applications"))
+        controller.setTabLock(in: controller.leftPane, index: 1, mode: .allowChanges)
+        controller.makeSource(controller.rightPane)
+        let original = controller.captureWorkspace(named: "Test")
+        Preferences.shared.workspaces = [original]
+        Preferences.shared.defaultWorkspace = "Test"
+        check(Preferences.shared.workspaces == [original] && Preferences.shared.defaultWorkspace == "Test",
+              "workspace and default persist")
+        controller.setDualPane(false, closing: "left")
+        let dualPreference = Preferences.shared.dualPane
+        controller.restoreWorkspace(original)
+        check(controller.captureWorkspace(named: "Test") == original,
+              "workspace restores tabs, selection, locks and panes")
+        check(Preferences.shared.dualPane == dualPreference, "workspace does not change pane preference")
+        let single = controller.captureWorkspace(named: "Single")
+        var singleRight = single
+        singleRight.dualPane = false
+        singleRight.sourceRight = true
+        controller.restoreWorkspace(singleRight)
+        check(!controller.isDualPane && controller.activePaneRef === controller.rightPane,
+              "workspace restores a right-hand single pane")
+        if failed { exit(1) }
     }
 
     private static func verifyCloseTab(_ controller: MainWindowController) {

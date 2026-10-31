@@ -46,6 +46,16 @@ public final class Preferences {
 
     private let defaults: UserDefaults
 
+    public var workspaces: [Workspace] {
+        get { defaults.data(forKey: "lister.workspaces").flatMap { try? JSONDecoder().decode([Workspace].self, from: $0) } ?? [] }
+        set { defaults.set(try? JSONEncoder().encode(newValue), forKey: "lister.workspaces") }
+    }
+
+    public var defaultWorkspace: String? {
+        get { defaults.string(forKey: "lister.defaultWorkspace") }
+        set { defaults.set(newValue, forKey: "lister.defaultWorkspace") }
+    }
+
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         register()

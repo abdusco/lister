@@ -390,6 +390,54 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         refreshTabs()
     }
 
+    func captureWorkspace(named name: String) -> Workspace {
+        saveTab(in: leftPane)
+        saveTab(in: rightPane)
+        func tabs(_ states: [PaneView.TabState]) -> [WorkspaceTab] {
+            states.map { WorkspaceTab(url: $0.url, lock: $0.lock.rawValue, home: $0.home) }
+        }
+        return Workspace(name: name, left: tabs(leftTabs), right: tabs(rightTabs),
+                         leftIndex: leftTabIndex, rightIndex: rightTabIndex,
+                         dualPane: isDualPane, sourceRight: activePaneRef === rightPane)
+    }
+
+    func restoreWorkspace(_ workspace: Workspace) {
+        let savedDualPane = Preferences.shared.dualPane
+        let savedSinglePaneRight = Preferences.shared.singlePaneRight
+        defer {
+            Preferences.shared.dualPane = savedDualPane
+            Preferences.shared.singlePaneRight = savedSinglePaneRight
+        }
+        func states(_ saved: [WorkspaceTab], fallback: PaneView) -> [PaneView.TabState] {
+            saved.map { tab in
+                var state = fallback.captureTab()
+                state.url = tab.url
+                state.back = []
+                state.forward = []
+                state.selection = []
+                state.lock = PaneView.TabLock(rawValue: tab.lock) ?? .unlocked
+                state.home = tab.home
+                state.resolveFormatOnRestore = true
+                return state
+            }
+        }
+        // Reconstruct the panes before switching mode: setDualPane can clone a
+        // tab when bringing back a previously closed pane.
+        if !isDualPane { setDualPane(true, remember: true) }
+        leftTabs = states(workspace.left, fallback: leftPane)
+        rightTabs = states(workspace.right, fallback: rightPane)
+        if leftTabs.isEmpty { leftTabs = [leftPane.captureTab()] }
+        if rightTabs.isEmpty { rightTabs = [rightPane.captureTab()] }
+        leftTabIndex = min(max(0, workspace.leftIndex), leftTabs.count - 1)
+        rightTabIndex = min(max(0, workspace.rightIndex), rightTabs.count - 1)
+        leftPane.restoreTab(leftTabs[leftTabIndex], resolveFormat: true)
+        rightPane.restoreTab(rightTabs[rightTabIndex], resolveFormat: true)
+        makeSource(workspace.sourceRight ? rightPane : leftPane)
+        if !workspace.dualPane { setDualPane(false, closing: workspace.sourceRight ? "left" : "right") }
+        refreshTabs()
+        updateTitle()
+    }
+
     private func restorePaths() {
         updateTitle()
         updateStatusForActivePane()

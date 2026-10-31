@@ -36,6 +36,21 @@ while dragging for two seconds and it springs to that tab, like a folder row;
 move away before then and the tab you were on stays put. A pane always keeps at
 least one tab, so its last tab stays put.
 
+### Workspaces
+Use **File → Workspaces → Save Workspace** to save a named set of tabs from
+both panes. A workspace remembers tab order, the active tabs, tab locks and
+their home folders, the active pane, and whether one or both panes are shown.
+Folder formats remain separate. Select **Open** followed by a workspace name
+in the same menu, or search for it in the command palette, to open it in a new
+window without disturbing the current one.
+
+Use the **Update**, **Rename**, and **Delete** submenus to manage saved
+workspaces. Changes to tabs are not saved until you update the workspace.
+Choose **Set Default** to open a workspace when Lister normally starts;
+**Clear Default Workspace** returns to the usual last-folder startup. Opening
+a folder from another app continues to open that folder instead. Unavailable
+folders remain in their tabs and can be retried when available.
+
 ### Locked tabs
 Lock a tab to keep it on a folder. Right-click it and choose a lock mode, or
 Option-click the tab to cycle through them:
