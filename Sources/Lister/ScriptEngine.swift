@@ -1138,10 +1138,12 @@ final class ScriptEngine {
     }
 
     static func resolve(_ path: String, relativeTo base: URL) -> URL {
-        let expanded = (path as NSString).expandingTildeInPath
-        if let url = URL(string: expanded), let scheme = url.scheme, scheme != "file", scheme.count > 1 {
-            return url
+        // A server address is a URL already. Treating it as a path first would
+        // squash its `//`, and `dav://host/files` would lose its host.
+        if path.contains("://"), let url = URL(string: path), let scheme = url.scheme, scheme != "file", scheme.count > 1 {
+            return PathUtil.normalize(path: path)
         }
+        let expanded = (path as NSString).expandingTildeInPath
         if expanded.hasPrefix("/") { return URL(fileURLWithPath: expanded).standardizedFileURL }
         return base.appendingPathComponent(expanded).standardizedFileURL
     }
