@@ -5,7 +5,7 @@ import Foundation
 /// A folder is listed with one `PROPFIND` that asks for every child's type,
 /// size and date, so a folder of thousands costs one round trip. Mounting the
 /// share through macOS answers the same question with a request per file.
-final class WebDAVClient: NSObject, RemoteFileSystem, URLSessionTaskDelegate {
+final class WebDAVClient: NSObject, RemoteFileSystem, URLSessionDataDelegate {
     private let endpoint: RemoteEndpoint
     private let credentials: RemoteCredentials
     private lazy var session = URLSession(configuration: .ephemeral, delegate: self, delegateQueue: nil)
@@ -60,13 +60,18 @@ final class WebDAVClient: NSObject, RemoteFileSystem, URLSessionTaskDelegate {
         done.wait()
         do {
             return try outcome.result.get()
-        } catch let error as URLError {
-            switch error.code {
-            case .cancelled: throw RemoteError.cancelled
-            case .userCancelledAuthentication: throw RemoteError.permissionDenied(path)
-            case .networkConnectionLost, .notConnectedToInternet: throw RemoteError.disconnected
-            default: throw RemoteError.connection(error.localizedDescription)
-            }
+        } catch {
+            throw Self.remoteError(error, path: path)
+        }
+    }
+
+    private static func remoteError(_ error: Error, path: String) -> RemoteError {
+        guard let error = error as? URLError else { return .failure(error.localizedDescription) }
+        switch error.code {
+        case .cancelled: return .cancelled
+        case .userCancelledAuthentication: return .permissionDenied(path)
+        case .networkConnectionLost, .notConnectedToInternet: return .disconnected
+        default: return .connection(error.localizedDescription)
         }
     }
 
@@ -75,8 +80,93 @@ final class WebDAVClient: NSObject, RemoteFileSystem, URLSessionTaskDelegate {
         switch status {
         case 401, 403: return .permissionDenied(path)
         case 404, 410: return .noSuchFile(path)
+        // WebDAV answers 409 when the folder a new item goes into is missing.
+        case 409: return .noSuchFile(RemotePath.parent(path))
+        case 405, 412: return .failure("“\((path as NSString).lastPathComponent)” already exists.")
+        case 423: return .failure("“\((path as NSString).lastPathComponent)” is locked on the server.")
+        case 507: return .failure("The server is out of space.")
         default: return .failure("The server answered HTTP \(status).")
         }
+    }
+
+    // MARK: - Transfers
+
+    /// A download or upload in flight. The session delegate fills it in on the
+    /// session's queue while the calling thread waits on `done`.
+    private final class Transfer: @unchecked Sendable {
+        /// Receives bytes moved since the last call; false stops the transfer.
+        let onBytes: (Int64) -> Bool
+        /// Where a download's body goes.
+        var handle: FileHandle?
+        var response: HTTPURLResponse?
+        /// What the session or a failed write reported.
+        var error: Error?
+        /// `onBytes` asked to stop.
+        var stopped = false
+        let done = DispatchSemaphore(value: 0)
+
+        init(onBytes: @escaping (Int64) -> Bool) { self.onBytes = onBytes }
+    }
+
+    private let transferLock = NSLock()
+    private var transfers: [Int: Transfer] = [:]
+
+    private func transfer(for task: URLSessionTask) -> Transfer? {
+        transferLock.lock(); defer { transferLock.unlock() }
+        return transfers[task.taskIdentifier]
+    }
+
+    /// Runs a task to the end and returns its answer, throwing for a stop, a
+    /// network failure or a status that is not 2xx.
+    @discardableResult
+    private func run(_ task: URLSessionTask, _ transfer: Transfer, path: String) throws -> HTTPURLResponse {
+        transferLock.lock(); transfers[task.taskIdentifier] = transfer; transferLock.unlock()
+        task.resume()
+        transfer.done.wait()
+        transferLock.lock(); transfers[task.taskIdentifier] = nil; transferLock.unlock()
+        if transfer.stopped { throw RemoteError.cancelled }
+        if let error = transfer.error { throw Self.remoteError(error, path: path) }
+        guard let response = transfer.response else { throw RemoteError.disconnected }
+        guard (200..<300).contains(response.statusCode) else { throw failure(response.statusCode, path: path) }
+        return response
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+                    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        transfer(for: dataTask)?.response = response as? HTTPURLResponse
+        completionHandler(.allow)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        // An error page is not the file, so only a successful answer is written.
+        guard let transfer = transfer(for: dataTask), let handle = transfer.handle,
+              transfer.response.map({ (200..<300).contains($0.statusCode) }) == true else { return }
+        do { try handle.write(contentsOf: data) } catch {
+            transfer.error = error
+            dataTask.cancel()
+            return
+        }
+        if !transfer.onBytes(Int64(data.count)) {
+            transfer.stopped = true
+            dataTask.cancel()
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64,
+                    totalBytesSent: Int64, totalBytesExpectedToSend: Int64) {
+        guard let transfer = transfer(for: task) else { return }
+        if !transfer.onBytes(bytesSent) {
+            transfer.stopped = true
+            task.cancel()
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        // Plain requests report through their completion handler instead.
+        guard let transfer = transfer(for: task) else { return }
+        if transfer.error == nil { transfer.error = error }
+        if transfer.response == nil { transfer.response = task.response as? HTTPURLResponse }
+        transfer.done.signal()
     }
 
     private func propfind(_ path: String, depth: Int, directory: Bool) throws -> [Resource]? {
@@ -115,8 +205,31 @@ final class WebDAVClient: NSObject, RemoteFileSystem, URLSessionTaskDelegate {
         return Self.entry(resource, name: (target as NSString).lastPathComponent)
     }
 
-    func download(_ path: String, to local: URL, progress: (Int64) -> Bool) throws { throw RemoteError.unsupported("Downloading over WebDAV") }
-    func upload(_ local: URL, to path: String, progress: (Int64) -> Bool) throws { throw RemoteError.unsupported("Uploading over WebDAV") }
+    func download(_ path: String, to local: URL, progress: (Int64) -> Bool) throws {
+        let fileManager = FileManager.default
+        guard fileManager.createFile(atPath: local.path, contents: nil),
+              let handle = try? FileHandle(forWritingTo: local) else {
+            throw RemoteError.failure("Cannot create “\(local.lastPathComponent)”.")
+        }
+        var finished = false
+        defer {
+            try? handle.close()
+            if !finished { try? fileManager.removeItem(at: local) }
+        }
+        try withoutActuallyEscaping(progress) { onBytes in
+            let transfer = Transfer(onBytes: onBytes)
+            transfer.handle = handle
+            _ = try run(session.dataTask(with: request("GET", path)), transfer, path: path)
+        }
+        finished = true
+    }
+
+    func upload(_ local: URL, to path: String, progress: (Int64) -> Bool) throws {
+        try withoutActuallyEscaping(progress) { onBytes in
+            _ = try run(session.uploadTask(with: request("PUT", path), fromFile: local), Transfer(onBytes: onBytes), path: path)
+        }
+    }
+
     func makeDirectory(_ path: String) throws { throw RemoteError.unsupported("Creating a folder over WebDAV") }
     func removeFile(_ path: String) throws { throw RemoteError.unsupported("Deleting over WebDAV") }
     func removeDirectory(_ path: String) throws { throw RemoteError.unsupported("Deleting over WebDAV") }
@@ -135,10 +248,11 @@ final class WebDAVClient: NSObject, RemoteFileSystem, URLSessionTaskDelegate {
         let password = method == NSURLAuthenticationMethodHTTPBasic || method == NSURLAuthenticationMethodHTTPDigest
             || method == NSURLAuthenticationMethodNTLM
         guard password else { return completionHandler(.performDefaultHandling, nil) }
-        // A second challenge means the first answer was wrong; stop asking so the
-        // 401 reaches the caller instead of looping.
+        // A second challenge means the first answer was wrong. Answering with no
+        // credential lets the 401 reach the caller; cancelling the challenge would
+        // surface as a plain "cancelled" instead.
         guard challenge.previousFailureCount == 0, let user = endpoint.user else {
-            return completionHandler(.cancelAuthenticationChallenge, nil)
+            return completionHandler(.performDefaultHandling, nil)
         }
         completionHandler(.useCredential, URLCredential(user: user, password: credentials.password ?? "", persistence: .none))
     }

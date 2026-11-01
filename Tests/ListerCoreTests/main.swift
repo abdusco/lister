@@ -2360,6 +2360,271 @@ do {
     checkEqual(WebDAVClient.parseMultiStatus(Data("<multistatus xmlns=\"DAV:\"/>".utf8))?.count, 0, "webdav: an empty answer lists nothing")
 }
 
+// MARK: - WebDAV against a private server
+
+/// A small WebDAV server over a folder, one request per connection. Enough of
+/// the protocol for the client's calls, and it counts what it was asked.
+final class TestDAVServer {
+    let root: URL
+    private(set) var port = 0
+    /// "user:password" required as Basic credentials, or nil for an open server.
+    var requiredLogin: String?
+    private var listener: Int32 = -1
+    private let lock = NSLock()
+    private var log: [String] = []
+
+    init(root: URL) {
+        self.root = root
+        signal(SIGPIPE, SIG_IGN)
+        listener = socket(AF_INET, SOCK_STREAM, 0)
+        var yes: Int32 = 1
+        setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &yes, socklen_t(MemoryLayout<Int32>.size))
+        var address = sockaddr_in()
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = 0
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { _ = bind(listener, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+        }
+        var bound = sockaddr_in()
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        withUnsafeMutablePointer(to: &bound) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { _ = getsockname(listener, $0, &length) }
+        }
+        port = Int(UInt16(bigEndian: bound.sin_port))
+        _ = listen(listener, 16)
+        Thread.detachNewThread { [self] in
+            while true {
+                let connection = accept(listener, nil, nil)
+                if connection < 0 { break }
+                Thread.detachNewThread { self.handle(connection) }
+            }
+        }
+    }
+
+    func stop() {
+        shutdown(listener, SHUT_RDWR)
+        close(listener)
+    }
+
+    /// "METHOD /path" for every request so far.
+    var requests: [String] {
+        lock.lock(); defer { lock.unlock() }
+        return log
+    }
+
+    func count(_ method: String) -> Int { requests.filter { $0.hasPrefix(method + " ") }.count }
+
+    private struct Request {
+        var method: String
+        var path: String
+        var headers: [String: String]
+        var body: Data
+    }
+
+    private func readRequest(_ connection: Int32) -> Request? {
+        var buffer = Data()
+        var chunk = [UInt8](repeating: 0, count: 65536)
+        var headerEnd: Range<Data.Index>?
+        while headerEnd == nil {
+            let count = read(connection, &chunk, chunk.count)
+            if count <= 0 { return nil }
+            buffer.append(chunk, count: count)
+            headerEnd = buffer.range(of: Data("\r\n\r\n".utf8))
+        }
+        guard let end = headerEnd else { return nil }
+        var lines = String(decoding: buffer[..<end.lowerBound], as: UTF8.self).components(separatedBy: "\r\n")
+        let first = lines.removeFirst().split(separator: " ")
+        guard first.count >= 2 else { return nil }
+        var headers: [String: String] = [:]
+        for line in lines {
+            guard let colon = line.firstIndex(of: ":") else { continue }
+            headers[line[..<colon].lowercased()] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+        }
+        var body = Data(buffer[end.upperBound...])
+        let wanted = Int(headers["content-length"] ?? "0") ?? 0
+        while body.count < wanted {
+            let count = read(connection, &chunk, chunk.count)
+            if count <= 0 { return nil }
+            body.append(chunk, count: count)
+        }
+        return Request(method: String(first[0]), path: String(first[1]), headers: headers, body: body)
+    }
+
+    private func send(_ connection: Int32, _ status: Int, _ reason: String, headers: [String: String] = [:], body: Data = Data()) {
+        var head = "HTTP/1.1 \(status) \(reason)\r\nContent-Length: \(body.count)\r\nConnection: close\r\n"
+        for (name, value) in headers { head += "\(name): \(value)\r\n" }
+        var out = Data((head + "\r\n").utf8)
+        out.append(body)
+        out.withUnsafeBytes { raw in
+            var sent = 0
+            while sent < raw.count {
+                let count = write(connection, raw.baseAddress! + sent, raw.count - sent)
+                if count <= 0 { break }
+                sent += count
+            }
+        }
+        close(connection)
+    }
+
+    private static let httpDate: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "GMT")
+        formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss 'GMT'"
+        return formatter
+    }()
+
+    private func xml(_ text: String) -> String {
+        text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
+    }
+
+    private func response(href: String, url: URL) -> String {
+        let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey])
+        let isDirectory = values?.isDirectory == true
+        let modified = values?.contentModificationDate.map { Self.httpDate.string(from: $0) } ?? ""
+        return """
+        <D:response><D:href>\(xml(href))</D:href><D:propstat><D:prop>
+        <D:resourcetype>\(isDirectory ? "<D:collection/>" : "")</D:resourcetype>
+        \(isDirectory ? "" : "<D:getcontentlength>\(values?.fileSize ?? 0)</D:getcontentlength>")
+        <D:getlastmodified>\(modified)</D:getlastmodified>
+        </D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>
+        """
+    }
+
+    private func handle(_ connection: Int32) {
+        guard let request = readRequest(connection) else {
+            close(connection)
+            return
+        }
+        lock.lock(); log.append(request.method + " " + request.path); lock.unlock()
+        if let login = requiredLogin, request.headers["authorization"] != "Basic " + Data(login.utf8).base64EncodedString() {
+            return send(connection, 401, "Unauthorized", headers: ["WWW-Authenticate": "Basic realm=\"test\""])
+        }
+        let fm = FileManager.default
+        let path = request.path.removingPercentEncoding ?? request.path
+        let url = URL(fileURLWithPath: root.path + path)
+        var isDirectory: ObjCBool = false
+        let exists = fm.fileExists(atPath: url.path, isDirectory: &isDirectory)
+        switch request.method {
+        case "PROPFIND":
+            guard exists else { return send(connection, 404, "Not Found") }
+            var parts = [response(href: request.path, url: url)]
+            if isDirectory.boolValue, request.headers["depth"] != "0" {
+                let base = request.path.hasSuffix("/") ? request.path : request.path + "/"
+                for name in (try? fm.contentsOfDirectory(atPath: url.path)) ?? [] {
+                    let child = url.appendingPathComponent(name)
+                    let encoded = name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? name
+                    let childIsDirectory = (try? child.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+                    parts.append(response(href: base + encoded + (childIsDirectory ? "/" : ""), url: child))
+                }
+            }
+            let body = "<?xml version=\"1.0\" encoding=\"utf-8\"?><D:multistatus xmlns:D=\"DAV:\">" + parts.joined() + "</D:multistatus>"
+            send(connection, 207, "Multi-Status", headers: ["Content-Type": "application/xml"], body: Data(body.utf8))
+        case "GET":
+            guard exists, !isDirectory.boolValue, let data = fm.contents(atPath: url.path) else {
+                return send(connection, exists ? 405 : 404, exists ? "Method Not Allowed" : "Not Found")
+            }
+            send(connection, 200, "OK", body: data)
+        case "PUT":
+            guard fm.fileExists(atPath: url.deletingLastPathComponent().path) else { return send(connection, 409, "Conflict") }
+            fm.createFile(atPath: url.path, contents: request.body)
+            send(connection, exists ? 204 : 201, exists ? "No Content" : "Created")
+        default:
+            send(connection, 501, "Not Implemented")
+        }
+    }
+}
+
+do {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent("dav-\(UUID().uuidString)")
+    try? fm.createDirectory(at: root.appendingPathComponent("my docs/sub"), withIntermediateDirectories: true)
+    try? Data("hello".utf8).write(to: root.appendingPathComponent("a.txt"))
+    try? Data("notes".utf8).write(to: root.appendingPathComponent("my docs/read me.txt"))
+    let server = TestDAVServer(root: root)
+    let endpoint = RemoteEndpoint(scheme: .dav, user: nil, host: "127.0.0.1", port: server.port)
+    let client = WebDAVClient(endpoint: endpoint, credentials: RemoteCredentials(auth: .password))
+
+    let top = (try? client.list("/")) ?? []
+    checkEqual(top.map(\.name).sorted(), ["a.txt", "my docs"], "webdav: the server's top folder lists")
+    check(top.first { $0.name == "my docs" }?.isDirectory == true && top.first { $0.name == "a.txt" }?.size == 5,
+          "webdav: listed types and sizes")
+    check(top.first { $0.name == "a.txt" }?.modified.map { abs($0.timeIntervalSinceNow) < 60 } == true, "webdav: listed times")
+    checkEqual(((try? client.list("/my docs")) ?? []).map(\.name).sorted(), ["read me.txt", "sub"], "webdav: a folder with a space lists")
+    check((try? client.stat("/a.txt"))??.size == 5, "webdav: stat gives the size")
+    check((try? client.stat("/my docs"))??.isDirectory == true, "webdav: stat knows a folder")
+    check((try? client.stat("/nope")) == .some(nil), "webdav: stat of a missing item is nil")
+    do { _ = try client.list("/nope"); check(false, "webdav: listing a missing folder fails") } catch {
+        checkEqual(error as? RemoteError, .noSuchFile("/nope"), "webdav: listing a missing folder says so")
+    }
+
+    // The point of the client: a big folder costs one request, however many files it holds.
+    let big = root.appendingPathComponent("big")
+    try? fm.createDirectory(at: big, withIntermediateDirectories: true)
+    for index in 0..<2000 { fm.createFile(atPath: big.appendingPathComponent("file \(index).dat").path, contents: Data([1])) }
+    let before = server.count("PROPFIND")
+    checkEqual(((try? client.list("/big")) ?? []).count, 2000, "webdav: a folder of 2000 files lists")
+    checkEqual(server.count("PROPFIND") - before, 1, "webdav: listing 2000 files takes one request")
+
+    let payload = Data((0..<300_000).map { UInt8(truncatingIfNeeded: $0 &* 31) })
+    let source = fm.temporaryDirectory.appendingPathComponent("dav-src-\(UUID().uuidString).bin")
+    try? payload.write(to: source)
+    var sent: Int64 = 0
+    do { try client.upload(source, to: "/up.bin") { sent += $0; return true } } catch { check(false, "webdav: upload failed: \(error)") }
+    checkEqual(fm.contents(atPath: root.path + "/up.bin"), payload, "webdav: an upload arrives intact")
+    checkEqual(sent, Int64(payload.count), "webdav: upload reports every byte")
+    do { try client.upload(source, to: "/up.bin") { _ in true } } catch { check(false, "webdav: overwriting failed: \(error)") }
+    do { try client.upload(source, to: "/missing/up.bin") { _ in true }; check(false, "webdav: upload into a missing folder fails") } catch {
+        checkEqual(error as? RemoteError, .noSuchFile("/missing"), "webdav: upload into a missing folder names the folder")
+    }
+    do { try client.upload(source, to: "/stopped.bin") { _ in false }; check(false, "webdav: a stopped upload fails") } catch {
+        checkEqual(error as? RemoteError, .cancelled, "webdav: a stopped upload is cancelled")
+    }
+
+    let back = fm.temporaryDirectory.appendingPathComponent("dav-back-\(UUID().uuidString).bin")
+    var received: Int64 = 0
+    do { try client.download("/up.bin", to: back) { received += $0; return true } } catch { check(false, "webdav: download failed: \(error)") }
+    checkEqual(fm.contents(atPath: back.path), payload, "webdav: a download arrives intact")
+    checkEqual(received, Int64(payload.count), "webdav: download reports every byte")
+    let stopped = fm.temporaryDirectory.appendingPathComponent("dav-stop-\(UUID().uuidString).bin")
+    do { try client.download("/up.bin", to: stopped) { _ in false }; check(false, "webdav: a stopped download fails") } catch {
+        checkEqual(error as? RemoteError, .cancelled, "webdav: a stopped download is cancelled")
+    }
+    check(!fm.fileExists(atPath: stopped.path), "webdav: a stopped download leaves nothing behind")
+    let absent = fm.temporaryDirectory.appendingPathComponent("dav-absent-\(UUID().uuidString).bin")
+    do { try client.download("/nope.bin", to: absent) { _ in true }; check(false, "webdav: downloading a missing file fails") } catch {
+        checkEqual(error as? RemoteError, .noSuchFile("/nope.bin"), "webdav: downloading a missing file says so")
+    }
+    check(!fm.fileExists(atPath: absent.path), "webdav: a failed download leaves nothing behind")
+    client.close()
+
+    // Sign-in: Basic, answered on challenge, never retried with the same wrong password.
+    server.requiredLogin = "me:secret"
+    func open(user: String?, password: String?) -> WebDAVClient {
+        WebDAVClient(endpoint: RemoteEndpoint(scheme: .dav, user: user, host: "127.0.0.1", port: server.port),
+                     credentials: RemoteCredentials(auth: .password, password: password))
+    }
+    let good = open(user: "me", password: "secret")
+    checkEqual(((try? good.list("/")) ?? []).count, 5, "webdav: the right password signs in")
+    good.close()
+    let wrong = open(user: "me", password: "wrong")
+    do { _ = try wrong.list("/"); check(false, "webdav: a wrong password fails") } catch {
+        checkEqual(error as? RemoteError, .permissionDenied("/"), "webdav: a wrong password is refused")
+    }
+    wrong.close()
+    let anonymous = open(user: nil, password: nil)
+    do { _ = try anonymous.list("/"); check(false, "webdav: no password fails") } catch {
+        checkEqual(error as? RemoteError, .permissionDenied("/"), "webdav: no password is refused")
+    }
+    anonymous.close()
+
+    server.stop()
+    try? fm.removeItem(at: root)
+    for file in [source, back] { try? fm.removeItem(at: file) }
+}
+
 // MARK: - SFTP against a private sshd
 
 do {
