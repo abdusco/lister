@@ -738,15 +738,6 @@ final class PaneView: NSViewController {
             return
         }
         collection = nil
-        // The path changes before the background read finishes. Do not leave
-        // the previous folder's rows under the new path in the meantime.
-        if let listing, listing.url != currentURL {
-            self.listing = nil
-            groups = []
-            displayItems = []
-            displayDetailItems = []
-            updateCurrentFileView()
-        }
         // An explicit reload (Refresh, or toggling sizes) recalculates totals.
         // A walk still running would refill the cache behind the fresh listing,
         // which arrives sorted without totals and would then never be re-sorted.
@@ -765,6 +756,18 @@ final class PaneView: NSViewController {
         loadGeneration += 1
         let generation = loadGeneration
         reloadInFlight = true
+        // The previous folder's rows stay up while a quick read finishes, but
+        // not under the new path for long.
+        if let listing, listing.url != url {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+                guard let self, self.loadGeneration == generation, let stale = self.listing, stale.url != url else { return }
+                self.listing = nil
+                self.groups = []
+                self.displayItems = []
+                self.displayDetailItems = []
+                self.updateCurrentFileView()
+            }
+        }
         model.load(url: url, order: order, filter: filter, flat: flat, reusing: sorted, invalidating: metadataPaths) { [weak self] result in
             guard let self, self.currentURL == result.url, self.loadGeneration == generation else { return }
             self.reloadInFlight = false
