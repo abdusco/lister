@@ -1385,7 +1385,7 @@ final class FileNameCell: NSTableCellView {
         disclosure.action = #selector(disclosureClicked(_:))
         disclosure.translatesAutoresizingMaskIntoConstraints = false
         disclosure.isHidden = true
-        NotificationCenter.default.addObserver(forName: .jobsChanged, object: nil, queue: .main) { [weak self] _ in
+        jobsObserver = NotificationCenter.default.addObserver(forName: .jobsChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.applyGhost() }
         }
         addSubview(disclosure)
@@ -1425,6 +1425,12 @@ final class FileNameCell: NSTableCellView {
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
+
+    private var jobsObserver: NSObjectProtocol?
+
+    deinit {
+        if let jobsObserver { NotificationCenter.default.removeObserver(jobsObserver) }
+    }
 
     private let disclosure = NSButton()
     private let checkButton = NSButton(checkboxWithTitle: "", target: nil, action: nil)
