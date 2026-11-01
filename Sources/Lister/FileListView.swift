@@ -988,7 +988,7 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         }
         if row < 0 { tableView.deselectAll(nil) }
         return ContextMenuBuilder.build(hasSelection: tableView.selectedRowIndexes.count > 0,
-                                        items: selectedItems) { [weak self] action in
+                                        items: selectedItems, folder: baseURL) { [weak self] action in
             guard let self else { return }
             if action == .newFolder || action == .paste || action == .selectAll || action == .refresh {
                 self.onContextAction?(action, FileItem(url: self.baseURL, values: URLResourceValues()))

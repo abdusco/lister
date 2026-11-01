@@ -60,6 +60,16 @@ extension SelfTest {
         check(!NetworkMounts.isMountable(URL(string: "dav://h/")!) && !NetworkMounts.isMountable(URL(string: "davs://h/")!)
               && NetworkMounts.isMountable(URL(string: "https://h/")!),
               "only https:// and http:// WebDAV addresses are mounted")
+        let serverFile = FileItem(remote: RemoteEntry(name: "a.txt", isDirectory: false, size: 1),
+                                  url: URL(string: "davs://h/files/a.txt")!)
+        let serverTitles = ContextMenuBuilder.build(hasSelection: true, items: [serverFile], folder: serverFile.url.deletingLastPathComponent(),
+                                                    handler: { _ in }).items.map(\.title)
+        let emptyTitles = ContextMenuBuilder.build(hasSelection: false, folder: URL(string: "davs://h/files/")!, handler: { _ in }).items.map(\.title)
+        let hidden = ["Open With", "Get Info", "Change Attributes…", "Tags", "Make Link", "Reveal in Finder",
+                      "Open in Terminal", "Add to Archive", "Move to Trash", "Delete Immediately…"]
+        check(hidden.allSatisfy { !serverTitles.contains($0) && !emptyTitles.contains($0) }
+              && serverTitles.contains("Delete…") && serverTitles.contains("Rename…") && serverTitles.contains("Copy"),
+              "a server's context menu leaves out what cannot work there")
         check(NetworkMounts.mountRequest(for: URL(string: "smb://nas/share/a/b")!).below == ["a", "b"],
               "SMB opens the share, then the folder inside it")
         Preferences.shared.recordRecentServer(RecentServer(address: "sftp://one.example"))

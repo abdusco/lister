@@ -115,7 +115,7 @@ final class FileColumnsView: NSView, PaneActivating {
             }
             if row < 0 { tableView.deselectAll(nil) }
             return ContextMenuBuilder.build(hasSelection: !tableView.selectedRowIndexes.isEmpty,
-                                            items: selectedItems) { [weak self] action in
+                                            items: selectedItems, folder: url) { [weak self] action in
                 guard let self else { return }
                 if action == .newFolder || action == .paste || action == .selectAll || action == .refresh {
                     self.owner.onContextAction?(action, FileItem(url: self.url, values: URLResourceValues()))

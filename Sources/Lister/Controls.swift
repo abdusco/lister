@@ -69,7 +69,8 @@ class ActivatingView: NSView, PaneActivating {
         if let controller = window?.windowController as? MainWindowController {
             controller.activePaneRef.selectRows([])
         }
-        return ContextMenuBuilder.build(hasSelection: false) { [weak self] action in
+        let folder = (window?.windowController as? MainWindowController)?.activePaneRef.currentURL
+        return ContextMenuBuilder.build(hasSelection: false, folder: folder) { [weak self] action in
             guard let self else { return }
             self.onContextAction?(action)
         }

@@ -50,7 +50,13 @@ import ListerCore
 /// Builds the item context menu. Kept in one place so details, list, icon and
 /// empty-area menus all offer the same verbs.
 enum ContextMenuBuilder {
-    static func build(hasSelection: Bool, items: [FileItem] = [], handler: @escaping (PaneAction) -> Void) -> NSMenu {
+    /// - Parameter folder: the folder shown, which tells a menu with nothing
+    ///   selected whether it is on a server. With a selection the items tell.
+    static func build(hasSelection: Bool, items: [FileItem] = [], folder: URL? = nil,
+                      handler: @escaping (PaneAction) -> Void) -> NSMenu {
+        // A server folder offers only what works there: no Finder, Terminal,
+        // tags, attributes, links, archives, Open With or Trash.
+        let onServer = items.contains { RemotePath.isRemote($0.url) } || folder.map(RemotePath.isRemote) == true
         let canEject = items.contains { VolumeEjector.ejectableVolume($0.url) != nil }
         let canExtract = !items.isEmpty && items.allSatisfy { !$0.isDirectory && ArchiveSupport.isArchive($0.url) }
         let menu = NSMenu()
@@ -77,6 +83,7 @@ enum ContextMenuBuilder {
             destination = parent
         }
         let canPaste = NSPasteboard.general.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
+            || NSPasteboard.general.data(forType: FileClipboard.remoteItemsType) != nil
 
         func appItem(_ title: String, _ app: URL?, _ action: PaneAction) -> NSMenuItem {
             let item = NSMenuItem(title: title, action: #selector(MenuTarget.fire(_:)), keyEquivalent: "")
@@ -124,15 +131,7 @@ enum ContextMenuBuilder {
             destination.addItem(alwaysItem)
         }
 
-        if hasSelection {
-            add("Open", .open)
-            if !items.isEmpty && items.allSatisfy(\.isDirectory) {
-                add("Open in New Tab", .openInNewTab)
-            }
-            if items.contains(where: { !$0.isDirectory }) { addOpenWith(items.map(\.url)) }
-            menu.addItem(.separator())
-            add("Get Info", .getInfo)
-            add("Change Attributes…", .attributes)
+        func addTags() {
             let sets = items.map { Set($0.tags.map { $0.lowercased() }) }
             let names = FinderTags.standard.map(\.name)
             let states: [TagPillsView.State] = names.map { name in
@@ -146,9 +145,9 @@ enum ContextMenuBuilder {
             let tagItem = NSMenuItem(title: "Tags", action: nil, keyEquivalent: "")
             tagItem.view = pills
             menu.addItem(tagItem)
-            add(items.count > 1 ? "Batch Rename…" : "Rename…", .rename, key: "")
-            if items.count > 1 { add("Batch Inline Rename…", .renameInline) }
-            add("Duplicate", .duplicate)
+        }
+
+        func addLinks() {
             submenu("Make Link") {
                 add("Make Alias", .makeLink(symbolic: false, inOtherPane: false))
                 add("Make Symbolic Link", .makeLink(symbolic: true, inOtherPane: false))
@@ -156,12 +155,47 @@ enum ContextMenuBuilder {
                 add("Make Alias in Other Pane", .makeLink(symbolic: false, inOtherPane: true))
                 add("Make Symbolic Link in Other Pane", .makeLink(symbolic: true, inOtherPane: true))
             }
-            if items.count == 1, items[0].isSymlink || items[0].isAlias {
-                add("Show Original", .showOriginal)
+        }
+
+        func addArchive() {
+            let archive = NSMenuItem(title: "Add to Archive", action: nil, keyEquivalent: "")
+            let archiveMenu = NSMenu()
+            for format in ArchiveSupport.Format.allCases {
+                let entry = NSMenuItem(title: format.displayName, action: #selector(MenuTarget.fire(_:)), keyEquivalent: "")
+                entry.target = MenuTarget.shared
+                entry.representedObject = ActionBox(action: .archive(format), handler: handler)
+                archiveMenu.addItem(entry)
+            }
+            archive.submenu = archiveMenu
+            menu.addItem(archive)
+        }
+
+        if hasSelection {
+            add("Open", .open)
+            if !items.isEmpty && items.allSatisfy(\.isDirectory) {
+                add("Open in New Tab", .openInNewTab)
+            }
+            if !onServer, items.contains(where: { !$0.isDirectory }) { addOpenWith(items.map(\.url)) }
+            menu.addItem(.separator())
+            if !onServer {
+                add("Get Info", .getInfo)
+                add("Change Attributes…", .attributes)
+                addTags()
+            }
+            add(items.count > 1 ? "Batch Rename…" : "Rename…", .rename, key: "")
+            if items.count > 1 { add("Batch Inline Rename…", .renameInline) }
+            add("Duplicate", .duplicate)
+            if !onServer {
+                addLinks()
+                if items.count == 1, items[0].isSymlink || items[0].isAlias {
+                    add("Show Original", .showOriginal)
+                }
             }
             add("Copy Path", .copyPath)
-            add("Reveal in Finder", .revealInFinder)
-            add("Open in Terminal", .openInTerminal)
+            if !onServer {
+                add("Reveal in Finder", .revealInFinder)
+                add("Open in Terminal", .openInTerminal)
+            }
             menu.addItem(.separator())
             add("Copy", .copy, key: "c")
             add("Cut", .cut, key: "x")
@@ -173,27 +207,23 @@ enum ContextMenuBuilder {
             add("Copy to Other Pane", .copyToOtherPane)
             add("Move to Other Pane", .moveToOtherPane)
             menu.addItem(.separator())
-            if canExtract {
-                add("Extract Here", .extractHere)
-                add("Extract to Other Pane", .extractToOtherPane)
-            }
-            let archive = NSMenuItem(title: "Add to Archive", action: nil, keyEquivalent: "")
-            let archiveMenu = NSMenu()
-            for format in ArchiveSupport.Format.allCases {
-                let entry = NSMenuItem(title: format.displayName, action: #selector(MenuTarget.fire(_:)), keyEquivalent: "")
-                entry.target = MenuTarget.shared
-                entry.representedObject = ActionBox(action: .archive(format), handler: handler)
-                archiveMenu.addItem(entry)
-            }
-            archive.submenu = archiveMenu
-            menu.addItem(archive)
-            menu.addItem(.separator())
-            if canEject {
-                add("Eject", .eject)
+            if !onServer {
+                if canExtract {
+                    add("Extract Here", .extractHere)
+                    add("Extract to Other Pane", .extractToOtherPane)
+                }
+                addArchive()
                 menu.addItem(.separator())
+                if canEject {
+                    add("Eject", .eject)
+                    menu.addItem(.separator())
+                }
+                add("Move to Trash", .trash)
+                add("Delete Immediately…", .delete)
+            } else {
+                // The server has no Trash: this deletes for good, after asking.
+                add("Delete…", .delete)
             }
-            add("Move to Trash", .trash)
-            add("Delete Immediately…", .delete)
         } else {
             add("New Folder", .newFolder)
             add("Paste", .paste)
@@ -212,13 +242,16 @@ enum ContextMenuBuilder {
             add("Refresh", .refresh)
             menu.addItem(.separator())
             add("Copy Folder Path", .copyPath)
-            add("Reveal in Finder", .revealInFinder)
-            add("Open in Terminal", .openInTerminal)
+            if !onServer {
+                add("Reveal in Finder", .revealInFinder)
+                add("Open in Terminal", .openInTerminal)
+            }
         }
 
         MenuIcons.apply(to: menu)
         return menu
     }
+
 }
 
 /// Small box that carries a closure through `representedObject`.

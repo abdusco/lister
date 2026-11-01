@@ -184,6 +184,10 @@ Sort By submenus, Paste, New Folder, selection commands, Refresh, Copy Path,
 Reveal in Finder and Open in Terminal. Right-clicking an item already in a
 multiple selection keeps the whole selection.
 
+In a folder on an SFTP, FTP or WebDAV (in pane) server the menu only lists
+what works there: no Open With, Get Info, attributes, tags, links, archives,
+Reveal in Finder, Open in Terminal or Trash. Deleting is **Delete…**.
+
 ### Open With
 Right-click a file and choose **Open With** to pick from the apps that can open
 it. The default app is listed first, and **Other…** lets you choose any app.
@@ -556,7 +560,9 @@ home folder on the server when you don't give one (the top folder for WebDAV). T
 You can browse, copy and move files to and from the server (with progress,
 pause and cancel in the jobs bar), rename, make folders and delete. Deleting
 on a server removes items outright, because servers have no Trash, and these
-changes can't be undone. Double-clicking a file downloads a copy and opens
+changes can't be undone. Lister always asks first (even when **Ask before
+deleting** is off), whether you use Delete, Delete Immediately or the
+Backspace key. Double-clicking a file downloads a copy and opens
 it; changes to that copy stay on your Mac. Server folders don't update on
 their own, so use Refresh (**Cmd-R**) to see changes made elsewhere.
 
