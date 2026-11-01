@@ -2369,6 +2369,8 @@ final class TestDAVServer {
     private(set) var port = 0
     /// "user:password" required as Basic credentials, or nil for an open server.
     var requiredLogin: String?
+    /// Whether COPY is understood; some servers answer 501.
+    var allowsCopy = true
     private var listener: Int32 = -1
     private let lock = NSLock()
     private var log: [String] = []
@@ -2531,6 +2533,28 @@ final class TestDAVServer {
             guard fm.fileExists(atPath: url.deletingLastPathComponent().path) else { return send(connection, 409, "Conflict") }
             fm.createFile(atPath: url.path, contents: request.body)
             send(connection, exists ? 204 : 201, exists ? "No Content" : "Created")
+        case "MKCOL":
+            guard !exists else { return send(connection, 405, "Method Not Allowed") }
+            guard fm.fileExists(atPath: url.deletingLastPathComponent().path) else { return send(connection, 409, "Conflict") }
+            try? fm.createDirectory(at: url, withIntermediateDirectories: false)
+            send(connection, 201, "Created")
+        case "DELETE":
+            guard exists else { return send(connection, 404, "Not Found") }
+            try? fm.removeItem(at: url)
+            send(connection, 204, "No Content")
+        case "MOVE", "COPY":
+            guard request.method == "MOVE" || allowsCopy else { return send(connection, 501, "Not Implemented") }
+            guard exists else { return send(connection, 404, "Not Found") }
+            guard let header = request.headers["destination"], let target = URL(string: header) else {
+                return send(connection, 400, "Bad Request")
+            }
+            let to = URL(fileURLWithPath: root.path + target.path)
+            let toExists = fm.fileExists(atPath: to.path)
+            if toExists, request.headers["overwrite"] == "F" { return send(connection, 412, "Precondition Failed") }
+            guard fm.fileExists(atPath: to.deletingLastPathComponent().path) else { return send(connection, 409, "Conflict") }
+            if toExists { try? fm.removeItem(at: to) }
+            if request.method == "MOVE" { try? fm.moveItem(at: url, to: to) } else { try? fm.copyItem(at: url, to: to) }
+            send(connection, toExists ? 204 : 201, toExists ? "No Content" : "Created")
         default:
             send(connection, 501, "Not Implemented")
         }
@@ -2598,6 +2622,72 @@ do {
         checkEqual(error as? RemoteError, .noSuchFile("/nope.bin"), "webdav: downloading a missing file says so")
     }
     check(!fm.fileExists(atPath: absent.path), "webdav: a failed download leaves nothing behind")
+
+    // Changing things on the server.
+    do {
+        try client.makeDirectory("/new dir")
+        var made: ObjCBool = false
+        check(fm.fileExists(atPath: root.path + "/new dir", isDirectory: &made) && made.boolValue, "webdav: a folder is created")
+        do { try client.makeDirectory("/new dir"); check(false, "webdav: creating a folder that exists fails") } catch {
+            check(error as? RemoteError != .noSuchFile("/new dir") && error is RemoteError, "webdav: creating a folder that exists fails")
+        }
+        do { try client.makeDirectory("/missing/inner"); check(false, "webdav: a folder in a missing folder fails") } catch {
+            checkEqual(error as? RemoteError, .noSuchFile("/missing"), "webdav: a folder in a missing folder names the parent")
+        }
+
+        try client.rename("/up.bin", to: "/renamed.bin")
+        check(!fm.fileExists(atPath: root.path + "/up.bin") && fm.contents(atPath: root.path + "/renamed.bin") == payload,
+              "webdav: a rename moves the file")
+        try client.rename("/my docs/read me.txt", to: "/my docs/read renamed.txt")
+        check(fm.fileExists(atPath: root.path + "/my docs/read renamed.txt"), "webdav: names with spaces rename")
+        do { try client.rename("/renamed.bin", to: "/a.txt"); check(false, "webdav: a rename never replaces a file") } catch {
+            check(error is RemoteError, "webdav: a rename never replaces a file")
+        }
+        check(fm.contents(atPath: root.path + "/a.txt") == Data("hello".utf8), "webdav: the refused rename left the target alone")
+
+        check(try client.copyOnServer("/renamed.bin", to: "/copy.bin"), "webdav: a file is copied on the server")
+        check(fm.contents(atPath: root.path + "/copy.bin") == payload && fm.fileExists(atPath: root.path + "/renamed.bin"),
+              "webdav: a server-side copy keeps the original")
+        check(try client.copyOnServer("/my docs", to: "/docs copy"), "webdav: a folder is copied on the server")
+        check(fm.fileExists(atPath: root.path + "/docs copy/read renamed.txt"), "webdav: a server-side folder copy has everything")
+        do { _ = try client.copyOnServer("/copy.bin", to: "/a.txt"); check(false, "webdav: a copy never replaces a file") } catch {
+            check(error is RemoteError, "webdav: a copy never replaces a file")
+        }
+        server.allowsCopy = false
+        check(try !client.copyOnServer("/copy.bin", to: "/copy 2.bin"), "webdav: a server without COPY says so")
+        check(!fm.fileExists(atPath: root.path + "/copy 2.bin"), "webdav: nothing was copied without COPY")
+        server.allowsCopy = true
+
+        try client.removeFile("/copy.bin")
+        check(!fm.fileExists(atPath: root.path + "/copy.bin"), "webdav: a file is deleted")
+        do { try client.removeFile("/copy.bin"); check(false, "webdav: deleting a missing file fails") } catch {
+            checkEqual(error as? RemoteError, .noSuchFile("/copy.bin"), "webdav: deleting a missing file says so")
+        }
+        let deletes = server.count("DELETE")
+        try client.removeItem("/docs copy")
+        check(!fm.fileExists(atPath: root.path + "/docs copy"), "webdav: a folder is deleted with its contents")
+        checkEqual(server.count("DELETE") - deletes, 1, "webdav: a folder is deleted in one request")
+
+        // Through the pane model and the file operations, the way the app uses it.
+        let names = DirectoryModel.read(url: endpoint.url(path: "/my docs"), order: .default,
+                                        filter: FileFilter(pattern: "", showHidden: true)).allItems.map(\.name).sorted()
+        checkEqual(names, ["read renamed.txt", "sub"], "webdav: a remote folder lists in the pane model")
+        let ops = FileOperations()
+        let toServer = ops.perform(FileOperationRequest(kind: .copy, sources: [source], destination: endpoint.url(path: "/new dir")))
+        check(toServer.failures.isEmpty && fm.contents(atPath: root.path + "/new dir/" + source.lastPathComponent) == payload,
+              "webdav: copying to the server")
+        let downloads = fm.temporaryDirectory.appendingPathComponent("dav-down-\(UUID().uuidString)")
+        try fm.createDirectory(at: downloads, withIntermediateDirectories: true)
+        let fromServer = ops.perform(FileOperationRequest(kind: .copy, sources: [endpoint.url(path: "/my docs")], destination: downloads))
+        check(fromServer.failures.isEmpty && fm.fileExists(atPath: downloads.path + "/my docs/read renamed.txt"), "webdav: copying a folder from the server")
+        let renamed = ops.perform(FileOperationRequest(kind: .rename, sources: [endpoint.url(path: "/new dir")], newName: "newer dir"))
+        check(renamed.failures.isEmpty && fm.fileExists(atPath: root.path + "/newer dir"), "webdav: rename on the server")
+        let trashed = ops.perform(FileOperationRequest(kind: .trash, sources: [endpoint.url(path: "/newer dir")]))
+        check(trashed.failures.isEmpty && !fm.fileExists(atPath: root.path + "/newer dir"), "webdav: deleting on the server")
+        try? fm.removeItem(at: downloads)
+    } catch {
+        check(false, "webdav: \(error.localizedDescription)")
+    }
     client.close()
 
     // Sign-in: Basic, answered on challenge, never retried with the same wrong password.

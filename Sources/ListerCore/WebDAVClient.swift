@@ -230,10 +230,61 @@ final class WebDAVClient: NSObject, RemoteFileSystem, URLSessionDataDelegate {
         }
     }
 
-    func makeDirectory(_ path: String) throws { throw RemoteError.unsupported("Creating a folder over WebDAV") }
-    func removeFile(_ path: String) throws { throw RemoteError.unsupported("Deleting over WebDAV") }
-    func removeDirectory(_ path: String) throws { throw RemoteError.unsupported("Deleting over WebDAV") }
-    func rename(_ path: String, to newPath: String) throws { throw RemoteError.unsupported("Renaming over WebDAV") }
+    /// Sends a request that has no interesting body and checks the status.
+    private func perform(_ request: URLRequest, path: String) throws {
+        try check(try send(request, path: path).response, path: path)
+    }
+
+    private func check(_ response: HTTPURLResponse, path: String) throws {
+        // 207 on a DELETE or COPY means the server did some of it and listed what failed.
+        if response.statusCode == 207 { throw RemoteError.failure("The server could not finish the operation on every item.") }
+        guard (200..<300).contains(response.statusCode) else { throw failure(response.statusCode, path: path) }
+    }
+
+    /// The `Destination` header for a MOVE or COPY: an absolute URL.
+    private func destination(_ path: String) -> String {
+        request("MOVE", path).url?.absoluteString ?? path
+    }
+
+    func makeDirectory(_ path: String) throws {
+        try perform(request("MKCOL", path, directory: true), path: path)
+    }
+
+    func removeFile(_ path: String) throws {
+        try perform(request("DELETE", path), path: path)
+    }
+
+    func removeDirectory(_ path: String) throws {
+        try perform(request("DELETE", path, directory: true), path: path)
+    }
+
+    /// A collection is deleted with everything in it by one DELETE.
+    func removeTreeOnServer(_ path: String) throws -> Bool {
+        try removeDirectory(path)
+        return true
+    }
+
+    func rename(_ path: String, to newPath: String) throws {
+        try perform(movingOrCopying("MOVE", path, to: newPath), path: newPath)
+    }
+
+    func copyOnServer(_ path: String, to newPath: String) throws -> Bool {
+        let (response, _) = try send(movingOrCopying("COPY", path, to: newPath), path: newPath)
+        // A server without COPY answers 501 or 405 (a name clash is 412); the
+        // caller downloads and uploads instead.
+        if response.statusCode == 501 || response.statusCode == 405 { return false }
+        try check(response, path: newPath)
+        return true
+    }
+
+    /// `Overwrite: F` makes the server refuse to replace something, the way
+    /// Lister's other remote renames and copies do; a clash is settled before.
+    private func movingOrCopying(_ method: String, _ path: String, to newPath: String) -> URLRequest {
+        var request = request(method, path)
+        request.setValue(destination(newPath), forHTTPHeaderField: "Destination")
+        request.setValue("F", forHTTPHeaderField: "Overwrite")
+        return request
+    }
 
     private static func entry(_ resource: Resource, name: String) -> RemoteEntry {
         RemoteEntry(name: name, isDirectory: resource.isDirectory, size: resource.isDirectory ? 0 : resource.size,
