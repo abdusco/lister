@@ -399,6 +399,12 @@ check "viewer pane txt" $'ok\ta .txt file still uses Quick Look'
 check "viewer pane info" $'ok\tthe info strip shows the file name and size'
 check "viewer pane info pixels" $'ok\tthe info strip shows an image\'s pixel size'
 check "viewer pane info hidden" $'ok\tthe info strip is hidden when nothing is selected'
+check "viewer setting size" $'ok\tthe text size setting resizes the text at once'
+check "viewer setting info off" $'ok\tturning the info strip off hides it'
+check "viewer setting info on" $'ok\tturning the info strip on shows it again'
+check "viewer setting plain default" $'ok\tplain text uses Quick Look by default'
+check "viewer setting plain on" $'ok\tthe plain text setting switches .txt to the text view'
+check "viewer setting plain off" $'ok\tand switching it off goes back to Quick Look'
 check "viewer pane hides" $'ok\ttoggling again hides the viewer pane and saves it'
 
 # Start in a temp folder: a debug build has no access to the home folder's

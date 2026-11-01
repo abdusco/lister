@@ -121,6 +121,11 @@ the `file` command gives.
 A strip above the preview names the selected file and shows its kind, size and
 modified date, plus the pixel size for images.
 
+**Settings → Viewer** has the text size (10 to 18 pt), a switch for the info
+strip, and a switch that shows plain text files (`.txt`, `.log`, `.md`) in the
+text view instead of Quick Look, which makes them selectable and applies the
+1 MB limit to big logs. Changes apply to every open window at once.
+
 Source code, YAML, JSON, XML, and other text files with no registered type
 (such as `.go`) are shown as text in a monospaced font. Files whose extension
 the system types as audio or video (`go.mod`, `app.ts`) are checked by their

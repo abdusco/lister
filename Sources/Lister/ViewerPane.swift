@@ -109,8 +109,30 @@ final class ViewerPaneController: NSViewController {
         }
     }
 
+    /// Picks up changed Settings. The caller refreshes the pane afterwards, which
+    /// re-reads the strip and the route; forgetting the file makes it reload.
+    /// Returns false when no viewer setting changed, so the caller can skip it.
+    func applyPreferences() -> Bool {
+        let preferences = Preferences.shared
+        let signature = [preferences.viewerTextSize, preferences.viewerShowInfo ? 1 : 0,
+                         preferences.viewerPlainTextAsText ? 1 : 0]
+        guard signature != appliedSettings else { return false }
+        appliedSettings = signature
+        textView?.font = Self.textFont
+        previewedURL = nil
+        return true
+    }
+
+    /// The viewer settings last applied, to tell a real change from a click
+    /// elsewhere in Settings. Nil until the first call, which then counts as a change.
+    private var appliedSettings: [Double]?
+
+    private static var textFont: NSFont {
+        .monospacedSystemFont(ofSize: CGFloat(Preferences.shared.viewerTextSize), weight: .regular)
+    }
+
     private func showInfo(_ item: FileItem?, generation current: Int) {
-        guard let item else {
+        guard let item, Preferences.shared.viewerShowInfo else {
             infoStrip.isHidden = true
             separator.isHidden = true
             return
@@ -279,7 +301,7 @@ final class ViewerPaneController: NSViewController {
         text.isEditable = false
         text.isSelectable = true
         text.isRichText = false
-        text.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+        text.font = Self.textFont
         text.textContainerInset = NSSize(width: 8, height: 8)
         scroll.hasVerticalScroller = true
         pin(scroll)

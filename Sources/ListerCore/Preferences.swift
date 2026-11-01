@@ -71,6 +71,9 @@ public final class Preferences {
         static let sidebarWidth = "lister.sidebarWidth"
         static let viewerPaneVisible = "lister.viewerPaneVisible"
         static let viewerPaneWidth = "lister.viewerPaneWidth"
+        static let viewerTextSize = "lister.viewerTextSize"
+        static let viewerShowInfo = "lister.viewerShowInfo"
+        static let viewerPlainTextAsText = "lister.viewerPlainTextAsText"
         static let splitFraction = "lister.splitFraction"
         static let calculateFolderSizes = "lister.calculateFolderSizes"
         static let friendlyDates = "lister.friendlyDates"
@@ -111,6 +114,9 @@ public final class Preferences {
             Key.sidebarWidth: 120.0,
             Key.viewerPaneVisible: false,
             Key.viewerPaneWidth: 320.0,
+            Key.viewerTextSize: 12.0,
+            Key.viewerShowInfo: true,
+            Key.viewerPlainTextAsText: false,
             Key.splitFraction: 0.5,
             Key.calculateFolderSizes: false,
             Key.confirmDelete: true,
@@ -411,6 +417,27 @@ public final class Preferences {
     public var viewerPaneWidth: Double {
         get { defaults.double(forKey: Key.viewerPaneWidth) }
         set { defaults.set(newValue, forKey: Key.viewerPaneWidth) }
+    }
+
+    /// Point sizes the Settings popup offers for the viewer pane's text.
+    public static let viewerTextSizes: [Double] = [10, 11, 12, 13, 14, 16, 18]
+
+    /// Font size of text in the viewer pane.
+    public var viewerTextSize: Double {
+        get { defaults.double(forKey: Key.viewerTextSize) }
+        set { defaults.set(newValue, forKey: Key.viewerTextSize) }
+    }
+
+    /// The name, kind, size and date strip above the preview.
+    public var viewerShowInfo: Bool {
+        get { defaults.bool(forKey: Key.viewerShowInfo) }
+        set { defaults.set(newValue, forKey: Key.viewerShowInfo) }
+    }
+
+    /// Show `.txt`, `.log` and `.md` in the text view rather than Quick Look.
+    public var viewerPlainTextAsText: Bool {
+        get { defaults.bool(forKey: Key.viewerPlainTextAsText) }
+        set { defaults.set(newValue, forKey: Key.viewerPlainTextAsText) }
     }
 
     public var splitFraction: Double {

@@ -902,13 +902,19 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
             } else if RemotePath.isRemote(item.url) || ArchiveSupport.owner(of: item.url) != nil {
                 target = .message("Can't preview this file here")
             } else {
-                target = FileTypes.previewRoute(of: item) == .quickLook
+                target = FileTypes.previewRoute(of: item, plainTextAsText: Preferences.shared.viewerPlainTextAsText) == .quickLook
                     ? .quickLook(item.url) : .textOrQuickLook(item.url)
             }
         } else {
             target = .message("No file selected")
         }
         viewerPaneController.show(target, info: info, immediately: immediately)
+    }
+
+    /// After a change in Settings.
+    func viewerPreferencesChanged() {
+        guard viewerPaneController.applyPreferences() else { return }
+        refreshViewerPane(immediately: true)
     }
 
     func toggleViewerPane() {

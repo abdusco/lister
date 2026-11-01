@@ -61,10 +61,13 @@ public enum FileTypes {
         case quickLook
     }
 
-    public static func previewRoute(of item: FileItem) -> PreviewRoute {
+    /// `plainTextAsText` sends plain text (`.txt`, `.log`, `.md`) to the text view
+    /// instead of Quick Look.
+    public static func previewRoute(of item: FileItem, plainTextAsText: Bool = false) -> PreviewRoute {
         guard let type = type(of: item), !type.isDynamic, type != .data else { return .sniff }
         if type.conforms(to: .image) { return .quickLook }  // SVG is text too, but is drawn
         if type.conforms(to: .sourceCode) { return .text }
+        if plainTextAsText, type.conforms(to: .plainText) { return .text }
         // Extensions get reused: `.mod` is tracker music and `.ts` is video, but
         // `go.mod` and `app.ts` are text. Real media is binary, so the sniff
         // sends it on to Quick Look.

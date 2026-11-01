@@ -30,6 +30,7 @@ final class PreferencesWindow: NSWindowController {
 
     static let tabs: [(id: String, title: String, symbol: String)] = [
         ("general", "General", "gearshape"),
+        ("viewer", "Viewer", "sidebar.right"),
         ("system", "System", "macwindow"),
         ("favourites", "Favourites", "star"),
         ("saved", "Saved", "tray.full"),
@@ -86,6 +87,7 @@ final class PreferencesWindow: NSWindowController {
             let controller: NSViewController
             switch tab.id {
             case "general": controller = GeneralSettingsViewController()
+            case "viewer": controller = ViewerSettingsViewController()
             case "system": controller = SystemSettingsViewController()
             case "favourites": controller = FavouritesSettingsViewController()
             case "saved": controller = SavedSettingsViewController()
@@ -190,6 +192,7 @@ final class PreferencesWindow: NSWindowController {
         for window in NSApp.windows {
             guard let controller = window.windowController as? MainWindowController else { continue }
             controller.toggleSidebarIfNeeded(preferences)
+            controller.viewerPreferencesChanged()
             for pane in controller.allPanes() { pane.syncPreferences() }
         }
     }
@@ -483,6 +486,73 @@ final class GeneralSettingsViewController: NSViewController {
         guard let box else { return }
         _ = view
         box.state = box.state == .on ? .off : .on
+        apply()
+    }
+}
+
+// MARK: - Viewer
+
+/// The viewer pane: how large its text is, whether the info strip shows, and
+/// whether plain text uses the text view.
+final class ViewerSettingsViewController: NSViewController {
+    private let textSize = NSPopUpButton()
+    private let textSizeLabel = NSTextField(labelWithString: "Text size:")
+    private let showInfo = NSButton(checkboxWithTitle: "Show the file info strip", target: nil, action: nil)
+    private let plainText = NSButton(checkboxWithTitle: "Show plain text files as text", target: nil, action: nil)
+
+    override func loadView() {
+        textSize.addItems(withTitles: Preferences.viewerTextSizes.map { "\(Int($0)) pt" })
+        for control in [textSize, showInfo, plainText] as [NSControl] {
+            control.target = self
+            control.action = #selector(apply)
+        }
+        let sizeRow = NSStackView(views: [textSizeLabel, textSize])
+        sizeRow.orientation = .horizontal
+        sizeRow.alignment = .firstBaseline
+        sizeRow.spacing = 8
+        let infoNote = SettingsLayout.note("The strip above the preview names the file and shows its kind, size and date.")
+        infoNote.preferredMaxLayoutWidth = 460
+        let plainNote = SettingsLayout.note("Plain text (.txt, .log, .md) is otherwise previewed by Quick Look. The text view is monospaced, selectable, and shows the first 1 MB of a large file. Source code and other text files always use the text view.")
+        plainNote.preferredMaxLayoutWidth = 460
+        let size = NSSize(width: 520, height: 330)
+        view = SettingsLayout.page([SettingsLayout.header("Text"), sizeRow, plainText, plainNote,
+                                    SettingsLayout.header("File Info"), showInfo, infoNote,
+                                    SettingsLayout.note("Changes apply to every open window straight away.")],
+                                   size: size)
+        preferredContentSize = size
+        reload()
+    }
+
+    override func viewWillAppear() { reload() }
+
+    private func reload() {
+        let preferences = Preferences.shared
+        textSize.selectItem(at: Preferences.viewerTextSizes.firstIndex(of: preferences.viewerTextSize) ?? 2)
+        showInfo.state = preferences.viewerShowInfo ? .on : .off
+        plainText.state = preferences.viewerPlainTextAsText ? .on : .off
+    }
+
+    @objc private func apply() {
+        let preferences = Preferences.shared
+        preferences.viewerTextSize = Preferences.viewerTextSizes[max(0, textSize.indexOfSelectedItem)]
+        preferences.viewerShowInfo = showInfo.state == .on
+        preferences.viewerPlainTextAsText = plainText.state == .on
+        PreferencesWindow.pushToWindows()
+    }
+
+    /// Test hook: flips a checkbox as a click would.
+    func click(_ name: String) {
+        _ = view
+        guard let box = ["info": showInfo, "plainText": plainText][name] else { return }
+        box.state = box.state == .on ? .off : .on
+        apply()
+    }
+
+    /// Test hook: picks a text size in the popup as a click would.
+    func chooseTextSize(_ points: Double) {
+        _ = view
+        guard let index = Preferences.viewerTextSizes.firstIndex(of: points) else { return }
+        textSize.selectItem(at: index)
         apply()
     }
 }

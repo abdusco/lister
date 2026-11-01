@@ -112,6 +112,34 @@ extension SelfTest {
         settle()
         check(!viewer.isShowingInfo, "the info strip is hidden when nothing is selected")
 
+        // Settings: text size, the info strip, and plain text in the text view.
+        PreferencesWindow.present(page: "viewer")
+        guard let settings = PreferencesWindow.current?.viewController(for: "viewer") as? ViewerSettingsViewController else {
+            exit(1)
+        }
+        select("main.go")
+        settings.chooseTextSize(16)
+        settle()
+        check(Preferences.shared.viewerTextSize == 16 && viewer.textView?.font?.pointSize == 16,
+              "the text size setting resizes the text at once")
+        settings.chooseTextSize(12)
+        settings.click("info")
+        settle()
+        check(!Preferences.shared.viewerShowInfo && !viewer.isShowingInfo, "turning the info strip off hides it")
+        settings.click("info")
+        settle()
+        check(Preferences.shared.viewerShowInfo && viewer.isShowingInfo && viewer.infoName == "main.go",
+              "turning the info strip on shows it again")
+        select("fresh.txt")
+        check(!viewer.isShowingText && viewer.isShowingPreview, "plain text uses Quick Look by default")
+        settings.click("plainText")
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.6))
+        check(viewer.isShowingText && viewer.textView?.string == "x\n", "the plain text setting switches .txt to the text view")
+        settings.click("plainText")
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.6))
+        check(!viewer.isShowingText && viewer.isShowingPreview, "and switching it off goes back to Quick Look")
+        PreferencesWindow.current?.window?.close()
+
         controller.toggleViewerPane(nil)
         settle()
         check(!controller.isViewerPaneVisible && !Preferences.shared.viewerPaneVisible,

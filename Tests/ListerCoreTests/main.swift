@@ -2562,6 +2562,14 @@ do {
     checkEqual(route("clip.mp4"), .sniff, "route: video is sniffed, then goes to Quick Look")
     checkEqual(route("logo.svg"), .quickLook, "route: SVG is drawn by Quick Look")
     checkEqual(route("notes.txt"), .quickLook, "route: plain text stays with Quick Look")
+    func textRoute(_ name: String) -> FileTypes.PreviewRoute {
+        FileTypes.previewRoute(of: FileItem(url: URL(fileURLWithPath: "/r/\(name)"), name: name, isDirectory: false, kind: "File"),
+                               plainTextAsText: true)
+    }
+    checkEqual(textRoute("notes.txt"), .text, "route: plain text goes to the text view when asked")
+    checkEqual(textRoute("server.log"), .text, "route: a log goes to the text view when asked")
+    checkEqual(textRoute("doc.rtf"), .quickLook, "route: RTF still goes to Quick Look when plain text is asked for")
+    checkEqual(textRoute("photo.png"), .quickLook, "route: images are unaffected by the plain text option")
     checkEqual(route("doc.rtf"), .quickLook, "route: RTF stays with Quick Look")
     checkEqual(route("page.html"), .quickLook, "route: HTML stays with Quick Look")
     checkEqual(route("Makefile"), .sniff, "route: a file with no extension is sniffed")
