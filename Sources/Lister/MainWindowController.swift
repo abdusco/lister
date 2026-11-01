@@ -159,10 +159,17 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
 
         let savedLeft = restoringSavedPaths ? Preferences.shared.lastLeftPath : nil
         let savedRight = restoringSavedPaths ? Preferences.shared.lastRightPath : nil
-        let startLeft = savedLeft.map { PathUtil.normalize(path: $0) }
-            ?? PathUtil.normalize(URL(fileURLWithPath: NSHomeDirectory()))
-        let startRight = savedRight.map { PathUtil.normalize(path: $0) }
-            ?? URL(fileURLWithPath: "/Applications")
+        // A saved local folder can be gone (an unmounted share, a removed
+        // disk). Servers aren't checked: that would wait on the network.
+        func restored(_ saved: String?) -> URL? {
+            guard let saved else { return nil }
+            let url = PathUtil.normalize(path: saved)
+            guard url.isFileURL else { return url }
+            var isDirectory: ObjCBool = false
+            return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue ? url : nil
+        }
+        let startLeft = restored(savedLeft) ?? PathUtil.normalize(URL(fileURLWithPath: NSHomeDirectory()))
+        let startRight = restored(savedRight) ?? URL(fileURLWithPath: "/Applications")
 
         leftPane = PaneView(startURL: startLeft)
         rightPane = PaneView(startURL: startRight)
@@ -762,8 +769,10 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
     }
 
     func windowWillClose(_ notification: Notification) {
-        Preferences.shared.lastLeftPath = leftPane.directoryURL.path
-        Preferences.shared.lastRightPath = rightPane.directoryURL.path
+        // A server folder needs its whole address; its path alone would
+        // come back as a local folder that doesn't exist.
+        Preferences.shared.lastLeftPath = PathUtil.identity(leftPane.directoryURL)
+        Preferences.shared.lastRightPath = PathUtil.identity(rightPane.directoryURL)
     }
 
     // MARK: - Split view

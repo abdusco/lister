@@ -147,7 +147,9 @@ sideways; Lister remembers the choice.
 ### Location bar and history
 The breadcrumb bar shows where you are; click any part to jump there or type a
 path. Back, Forward and Up work as in Finder, and **Go → Recent Folders**
-remembers where you have been between launches.
+remembers where you have been between launches. Lister also reopens the folders
+each pane showed when you last closed it, including server folders. A folder
+that is gone (a share that is no longer mounted) opens your home folder instead.
 
 ### Status bar
 The bottom of each pane shows the number of files and folders, what is

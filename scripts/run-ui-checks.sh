@@ -1014,6 +1014,7 @@ check "connect davs in pane" $'ok\tdavs:// is WebDAV browsed in the pane, not mo
 check "connect dav plain" $'ok\tdav:// is plain HTTP, and its password can be remembered'
 check "mount schemes" $'ok\tonly https:// and http:// WebDAV addresses are mounted'
 check "server context menu" $'ok\ta server\'s context menu leaves out what cannot work there'
+check "restore saved folders" $'ok\ta vanished saved folder opens home, a saved server folder keeps its address'
 check "smb subfolder" $'ok\tSMB opens the share, then the folder inside it'
 check "recent server removed" $'ok\ta recent server can be removed'
 check "recent servers cleared" $'ok\trecent servers can be cleared'

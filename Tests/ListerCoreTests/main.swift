@@ -2287,6 +2287,8 @@ do {
     checkEqual(PathUtil.breadcrumbs(for: PathUtil.normalize(url)).map(\.title), ["me@example.com", "home", "me", "docs"],
                "remote: breadcrumbs start at the server")
     checkEqual(PathUtil.normalize(path: "ftp://h/pub/").absoluteString, "ftp://h/pub", "remote: typed server URLs are kept")
+    let savedDav = URL(string: "davs://ann@dav.example.com/files/_raw/prt")!
+    checkEqual(PathUtil.normalize(path: PathUtil.identity(savedDav)), savedDav, "remote: a saved server folder restores to the same address")
     check(!RemotePath.isRemote(URL(fileURLWithPath: "/tmp")), "remote: local paths are not remote")
     let item = FileItem(remote: RemoteEntry(name: ".notes.txt", isDirectory: false, size: 12, permissions: 0o100444),
                         url: URL(string: "sftp://h/.notes.txt")!)

@@ -70,6 +70,15 @@ extension SelfTest {
         check(hidden.allSatisfy { !serverTitles.contains($0) && !emptyTitles.contains($0) }
               && serverTitles.contains("Delete…") && serverTitles.contains("Rename…") && serverTitles.contains("Copy"),
               "a server's context menu leaves out what cannot work there")
+        let savedPaths = (Preferences.shared.lastLeftPath, Preferences.shared.lastRightPath)
+        Preferences.shared.lastLeftPath = "/Volumes/no-such-share/folder"
+        Preferences.shared.lastRightPath = "davs://dav.example.com/files/_raw"
+        let restoredWindow = MainWindowController(restoringSavedPaths: true)
+        check(restoredWindow.leftPane.currentURL == PathUtil.normalize(URL(fileURLWithPath: NSHomeDirectory()))
+              && restoredWindow.rightPane.currentURL.absoluteString == "davs://dav.example.com/files/_raw",
+              "a vanished saved folder opens home, a saved server folder keeps its address")
+        Preferences.shared.lastLeftPath = savedPaths.0
+        Preferences.shared.lastRightPath = savedPaths.1
         check(NetworkMounts.mountRequest(for: URL(string: "smb://nas/share/a/b")!).below == ["a", "b"],
               "SMB opens the share, then the folder inside it")
         Preferences.shared.recordRecentServer(RecentServer(address: "sftp://one.example"))
