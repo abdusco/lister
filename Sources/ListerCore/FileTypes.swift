@@ -63,6 +63,16 @@ public enum FileTypes {
 
     public static func previewRoute(of item: FileItem) -> PreviewRoute {
         guard let type = type(of: item), !type.isDynamic, type != .data else { return .sniff }
-        return type.conforms(to: .sourceCode) ? .text : .quickLook
+        if type.conforms(to: .image) { return .quickLook }  // SVG is text too, but is drawn
+        if type.conforms(to: .sourceCode) { return .text }
+        // Extensions get reused: `.mod` is tracker music and `.ts` is video, but
+        // `go.mod` and `app.ts` are text. Real media is binary, so the sniff
+        // sends it on to Quick Look.
+        if type.conforms(to: .audiovisualContent) { return .sniff }
+        // Structured text (YAML, JSON, XML) reads better as text than in Quick Look.
+        // Plain text, RTF and HTML stay with Quick Look, which renders them well.
+        if type.conforms(to: .text), !type.conforms(to: .plainText),
+           !type.conforms(to: .rtf), !type.conforms(to: .html) { return .text }
+        return .quickLook
     }
 }

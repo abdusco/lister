@@ -121,8 +121,10 @@ the `file` command gives.
 A strip above the preview names the selected file and shows its kind, size and
 modified date, plus the pixel size for images.
 
-Source code and other text files with no registered type (such as `.go`) are
-recognised by their contents and shown as text in a monospaced font. Click the
+Source code, YAML, JSON, XML, and other text files with no registered type
+(such as `.go`) are shown as text in a monospaced font. Files whose extension
+the system types as audio or video (`go.mod`, `app.ts`) are checked by their
+contents too: text is shown as text, real media goes to Quick Look. Click the
 text to select it; **Cmd-A** then selects all of the text rather than the
 files, and **Cmd-C** copies it. Only the first 1 MB is shown.
 

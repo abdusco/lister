@@ -59,6 +59,9 @@ make_viewer_fixture() {
     printf 'a\0b\0c' > "$viewerfix/blob.dat"
     # Quick Look has no renderer for these bytes, as for any real MKV.
     printf '\x1a\x45\xdf\xa3junk' > "$viewerfix/clip.mkv"
+    # Extensions the system types as music (.mod) and structured text.
+    printf 'module example.com/x\n\ngo 1.22\n' > "$viewerfix/go.mod"
+    printf 'name: lister\nitems:\n  - one\n' > "$viewerfix/app.yaml"
     # A database under a name with no hint of its type: only the header gives it away.
     /usr/bin/sqlite3 "$viewerfix/store.bin" 'create table people(id integer primary key autoincrement, name text); create index people_name on people(name); create view names as select name from people;'
     # A 1x1 PNG, for the info strip's pixel size.
@@ -385,6 +388,8 @@ check "viewer pane text selectable" $'ok\tthe text is selectable and read-only'
 check "viewer pane select all" $'ok\tCmd-A in the viewer pane selects all the text, not the files'
 check "viewer pane select all files" $'ok\tCmd-A in the viewer pane leaves the file selection alone'
 check "viewer pane binary" $'ok\ta binary file is not shown as text'
+check "viewer pane go.mod" $'ok\tgo.mod is shown as text although .mod is an audio type'
+check "viewer pane yaml" $'ok\ta YAML file is shown as text'
 check "viewer pane sqlite" $'ok\ta SQLite file is shown as its schema'
 check "viewer pane sqlite own tables" $'ok\tthe schema leaves out SQLite\'s own tables'
 check "viewer pane unsupported" $'ok\ta file Quick Look can\'t render says so'

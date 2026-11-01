@@ -74,6 +74,13 @@ extension SelfTest {
         check(pane.selectedItems.map(\.name) == ["main.go"], "Cmd-A in the viewer pane leaves the file selection alone")
         select("blob.dat")
         check(!viewer.isShowingText, "a binary file is not shown as text")
+        // `.mod` is typed as audio, `.yaml` as structured text; neither is Quick Look material.
+        select("go.mod")
+        check(viewer.isShowingText && viewer.textView?.string.contains("module example.com/x") == true,
+              "go.mod is shown as text although .mod is an audio type")
+        select("app.yaml")
+        check(viewer.isShowingText && viewer.textView?.string.contains("items:") == true,
+              "a YAML file is shown as text")
         // A SQLite file is recognised by its header and shown as its schema.
         select("store.bin")
         let schema = viewer.textView?.string ?? ""

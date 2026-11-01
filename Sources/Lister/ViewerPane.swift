@@ -177,10 +177,16 @@ final class ViewerPaneController: NSViewController {
     private static func loadText(_ url: URL) -> (text: String, truncated: Bool)? {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
-        guard var data = try? handle.read(upToCount: textLimit + 1) else { return nil }
+        // Sniff the first 8 KB before reading more, so a large video that gets
+        // here by its extension costs one small read.
+        guard var data = try? handle.read(upToCount: TextSniffer.prefixLength),
+              TextSniffer.isText(prefix: data) else { return nil }
+        if data.count == TextSniffer.prefixLength,
+           let rest = try? handle.read(upToCount: textLimit + 1 - data.count) {
+            data.append(rest)
+        }
         let truncated = data.count > textLimit
         if truncated { data = data.prefix(textLimit) }
-        guard TextSniffer.isText(prefix: data.prefix(TextSniffer.prefixLength)) else { return nil }
         // The prefix passed, so a bad byte further in is shown rather than refused.
         let text = TextSniffer.decode(prefix: data) ?? String(decoding: data, as: UTF8.self)
         return (text, truncated)
