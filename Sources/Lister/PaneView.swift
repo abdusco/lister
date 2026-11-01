@@ -627,9 +627,11 @@ final class PaneView: NSViewController {
                          _ work: (@escaping @MainActor (Result<URL, Error>) -> Void) -> Void,
                          then proceed: @escaping (URL) -> Void) {
         statusBar.update(message: statusText)
+        statusBar.beginBusy()
         connectionFailure = nil
         work { [weak self] result in
             guard let self else { return }
+            self.statusBar.endBusy()
             switch result {
             case .success(let url):
                 proceed(url)
@@ -767,7 +769,11 @@ final class PaneView: NSViewController {
         loadGeneration += 1
         let generation = loadGeneration
         reloadInFlight = true
+        // Every load ends its own busy mark, even one a newer load has replaced,
+        // so the spinner can't be left running.
+        statusBar.beginBusy()
         model.load(url: url, order: order, filter: filter, flat: flat, reusing: sorted, invalidating: metadataPaths) { [weak self] result in
+            self?.statusBar.endBusy()
             guard let self, self.currentURL == result.url, self.loadGeneration == generation else { return }
             self.reloadInFlight = false
             guard self.filter == filter, self.sortOrder == order, self.flatView == flat else {
@@ -1536,6 +1542,7 @@ final class PaneView: NSViewController {
         let remote = items.filter { !$0.url.isFileURL && !$0.isDirectory }
         guard !remote.isEmpty else { return }
         statusBar.update(message: "Downloading \(remote.count == 1 ? remote[0].name : "\(remote.count) items")…")
+        statusBar.beginBusy()
         let cache = FileManager.default.temporaryDirectory.appendingPathComponent("lister-remote-open")
             .appendingPathComponent(UUID().uuidString)
         let request = FileOperationRequest(kind: .copy, sources: remote.map(\.url), destination: cache, policy: .keepBoth)
@@ -1544,6 +1551,7 @@ final class PaneView: NSViewController {
             let report = FileOperations().perform(request)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
+                    self?.statusBar.endBusy()
                     self?.refreshStatusBar()
                     report.succeeded.forEach { NSWorkspace.shared.open($0) }
                     if !report.failures.isEmpty { self?.presentReport(report) }
@@ -2452,6 +2460,9 @@ final class PaneView: NSViewController {
 
     /// Test access: clicks the status bar's hidden count.
     func clickStatusBarHiddenCount() -> Bool { statusBar.clickHiddenCount() }
+
+    /// Test access: the status bar's busy spinner.
+    var isShowingSpinner: Bool { statusBar.isShowingSpinner }
 
     var showsHidden: Bool { filter.showHidden }
 

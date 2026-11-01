@@ -59,6 +59,7 @@ enum SelfTest {
         case verifyCloseTab
         case verifyWorkspaces
         case verifyHiddenCount
+        case verifySpinner
         case verifyTrashUndo
         case verifyLockedTabs
         case verifyContextMenus
@@ -233,6 +234,9 @@ enum SelfTest {
                 requested = true
             case "--verify-hidden-count":
                 options.steps.append(.verifyHiddenCount)
+                requested = true
+            case "--verify-spinner":
+                options.steps.append(.verifySpinner)
                 requested = true
             case "--verify-trash-undo":
                 options.steps.append(.verifyTrashUndo)
@@ -465,6 +469,8 @@ enum SelfTest {
                 verifyWorkspaces(controller)
             case .verifyHiddenCount:
                 verifyHiddenCount(controller)
+            case .verifySpinner:
+                verifySpinner(controller)
             case .verifyTrashUndo:
                 verifyTrashUndo(controller)
             case .verifyLockedTabs:
@@ -2305,6 +2311,40 @@ enum SelfTest {
               "clicking the hidden count shows hidden files in this tab only")
         pane.toggleHiddenInTab()
         check(!pane.showsHidden, "toggling again hides them")
+    }
+
+    /// The status bar's spinner shows for slow work only, counts overlapping
+    /// work, and is never left running by loads that finish or are replaced.
+    private static func verifySpinner(_ controller: MainWindowController) {
+        func check(_ condition: Bool, _ message: String) {
+            print("\(condition ? "ok" : "FAIL")\t\(message)")
+        }
+        func wait(_ seconds: Double) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)) }
+        let pane = controller.activePaneRef
+        wait(0.5)
+        check(!pane.isShowingSpinner, "no spinner while idle")
+        // Three reloads at once: the first two are replaced before they land.
+        pane.reload()
+        pane.reload()
+        pane.reload()
+        wait(0.6)
+        check(!pane.isShowingSpinner, "quick or replaced reloads leave no spinner")
+        // A bar of its own: the pane's can have a real live-update reload in
+        // flight, which rightly keeps its spinner up.
+        let bar = StatusBarView()
+        bar.beginBusy()
+        check(!bar.isShowingSpinner, "the spinner waits before it shows")
+        wait(0.5)
+        check(bar.isShowingSpinner, "slow work shows the spinner")
+        bar.beginBusy()
+        bar.endBusy()
+        check(bar.isShowingSpinner, "overlapping work keeps the spinner showing")
+        bar.endBusy()
+        check(!bar.isShowingSpinner, "the spinner hides when the work ends")
+        bar.beginBusy()
+        bar.endBusy()
+        wait(0.5)
+        check(!bar.isShowingSpinner, "work that ends within the delay never shows it")
     }
 
     private static func verifyWorkspaces(_ controller: MainWindowController) {

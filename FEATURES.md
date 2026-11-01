@@ -151,7 +151,11 @@ remembers where you have been between launches.
 
 ### Status bar
 The bottom of each pane shows the number of files and folders, what is
-selected, total sizes and free disk space.
+selected, total sizes and free disk space. When a folder takes more than a
+moment to open (a network drive, a server with thousands of files), or Lister
+is connecting to a server or downloading a file to open it, a small spinner
+appears at the right end of the bar until it's done. A folder that opens
+quickly never shows it.
 
 ### Live updates
 Each pane watches its folder. Files that other apps create, rename, change or

@@ -342,6 +342,16 @@ echo "$output"
 check "hidden count clickable" $'ok\tthe hidden count can be clicked'
 check "hidden count toggles per tab" $'ok\tclicking the hidden count shows hidden files in this tab only'
 
+output="$("$BIN" --verify-spinner --settle 0.6 2>/dev/null)"
+echo "$output"
+check "spinner idle" $'ok\tno spinner while idle'
+check "spinner replaced reloads" $'ok\tquick or replaced reloads leave no spinner'
+check "spinner delay" $'ok\tthe spinner waits before it shows'
+check "spinner shows" $'ok\tslow work shows the spinner'
+check "spinner overlap" $'ok\toverlapping work keeps the spinner showing'
+check "spinner hides" $'ok\tthe spinner hides when the work ends'
+check "spinner never flashes" $'ok\twork that ends within the delay never shows it'
+
 # Its own tree, so the folders with contents here do not disturb the counts the
 # earlier checks assert on.
 sized="$(mktemp -d)"

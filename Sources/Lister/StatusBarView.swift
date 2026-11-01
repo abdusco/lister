@@ -35,10 +35,28 @@ final class StatusBarView: NSView {
     /// Icons are a fixed size rather than measured.
     private let iconWidth: CGFloat = 15
 
+    /// Shown at the trailing edge while something slow is going on: a folder
+    /// being read, a server being connected to, a file being fetched.
+    private let spinner = NSProgressIndicator()
+    private let spinnerSize: CGFloat = 12
+    /// Slow work that has begun and not yet ended. A count rather than a flag,
+    /// because a folder read and a download can overlap.
+    private var busyCount = 0
+    private var spinnerReveal: DispatchWorkItem?
+    /// How long work runs before the spinner shows, so that a folder that
+    /// opens at once never makes it flash.
+    static let spinnerDelay: TimeInterval = 0.25
+
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true
         setAccessibilityRole(.staticText)
+        spinner.style = .spinning
+        spinner.controlSize = .small
+        spinner.isIndeterminate = true
+        spinner.isHidden = true
+        spinner.setAccessibilityLabel("Working")
+        addSubview(spinner)
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -64,6 +82,40 @@ final class StatusBarView: NSView {
         toolTip = message
         build([StatusBarElement(kind: .text(message), style: .error)],
               context: StatusBarContext())
+    }
+
+    // MARK: - Busy indicator
+
+    /// Whether the spinner is on screen. Used by the UI checks.
+    var isShowingSpinner: Bool { !spinner.isHidden }
+
+    /// Slow work starts. The spinner shows if it is still going after
+    /// `spinnerDelay`. Every call needs a matching `endBusy`.
+    func beginBusy() {
+        busyCount += 1
+        guard busyCount == 1, spinner.isHidden else { return }
+        let reveal = DispatchWorkItem { [weak self] in self?.revealSpinner() }
+        spinnerReveal = reveal
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.spinnerDelay, execute: reveal)
+    }
+
+    func endBusy() {
+        busyCount = max(0, busyCount - 1)
+        guard busyCount == 0 else { return }
+        spinnerReveal?.cancel()
+        spinnerReveal = nil
+        guard !spinner.isHidden else { return }
+        spinner.stopAnimation(nil)
+        spinner.isHidden = true
+        needsLayout = true
+    }
+
+    private func revealSpinner() {
+        spinnerReveal = nil
+        guard busyCount > 0 else { return }
+        spinner.isHidden = false
+        spinner.startAnimation(nil)
+        needsLayout = true
     }
 
     private func build(_ elements: [StatusBarElement], context: StatusBarContext) {
@@ -155,9 +207,13 @@ final class StatusBarView: NSView {
 
     override func layout() {
         super.layout()
+        spinner.frame = NSRect(x: bounds.width - inset - spinnerSize, y: (bounds.height - spinnerSize) / 2,
+                               width: spinnerSize, height: spinnerSize)
         guard !slots.isEmpty else { return }
 
-        let available = bounds.width - inset * 2
+        // The spinner takes the trailing edge, so the content stops short of it.
+        let reserved = spinner.isHidden ? 0 : spinnerSize + 6
+        let available = bounds.width - inset * 2 - reserved
         guard available > 0 else { return }
 
         for index in slots.indices where slots[index].width == 0 {
