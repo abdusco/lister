@@ -473,12 +473,11 @@ enum ScriptPrelude {
     log,
     on,
     off,
-    toast: (text, timeout) => lister.ui.toast(text, timeout),
     // What the console shows for `lister`: a summary, not every file and setting.
     toJSON() {
       return { version: 1, isDual: native.isDual(), activePane: panes[native.activeIndex()],
                otherPane: panes[1 - native.activeIndex()],
-               api: ["panes", "activePane", "otherPane", "fs", "ui", "text", "path", "commands", "columns", "opus", "wait", "http", "exec", "execSync", "env", "log", "toast", "on", "off"] };
+               api: ["panes", "activePane", "otherPane", "fs", "ui", "text", "path", "commands", "columns", "opus", "wait", "http", "exec", "execSync", "env", "log", "on", "off"] };
     },
   });
 

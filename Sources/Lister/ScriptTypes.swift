@@ -78,7 +78,7 @@ enum ScriptTypes {
       `writeBytes`, `list`, `stat`, `exists` and `mkdir` are synchronous; the
       writers won't replace a file without `{ overwrite: true }`.
     - Ask before destructive or bulk changes with `lister.ui.confirm(...)`.
-      Report results with `lister.toast(...)` rather than alerts.
+      Report results with `lister.ui.toast(...)` rather than alerts.
     - Lister asks the user to allow each new or changed script before it runs.
       After editing a script, tell the user to reload scripts and allow it.
 
@@ -596,7 +596,6 @@ declare namespace Lister {
     execSync(args: readonly string[], options?: ExecOptions): ExecResult;
     readonly env: Readonly<Record<string, string>>;
     log(...values: unknown[]): void;
-    toast(text: unknown, timeout?: number): void;
     /** Returns a function that removes the listener. */
     on<E extends keyof Events>(event: E, listener: (event: Events[E]) => unknown): () => void;
     off<E extends keyof Events>(event: E, listener: (event: Events[E]) => unknown): void;

@@ -717,7 +717,7 @@ lister.opus("Set VIEW=Thumbnails")
     }
   })
   ```
-- `lister.toast("Done", 3000)` shows a short message at the bottom of the
+- `lister.ui.toast("Done", 3000)` shows a short message at the bottom of the
   window that fades away by itself, like a phone notification. The time is in
   milliseconds; it defaults to 2 seconds and is kept between half a second and
   10 seconds.
@@ -835,7 +835,7 @@ Scripts can run other programs and read their output:
 
 ```js
 const result = await lister.exec(["git", "status", "--short"], { timeout: 5000 })
-lister.toast(result.ok ? result.stdout : result.stderr)
+lister.ui.toast(result.ok ? result.stdout : result.stderr)
 ```
 
 Arguments are given as a list, so names with spaces need no quoting; there

@@ -6,7 +6,7 @@ lister.commands.register({
   title: "Select Large Images",
   run: () => {
     const picked = lister.activePane.selectWhere(f => ["jpg", "png", "heic"].includes(f.ext) && f.size > 5_000_000);
-    lister.toast(`${picked.length} large image${picked.length === 1 ? "" : "s"}`);
+    lister.ui.toast(`${picked.length} large image${picked.length === 1 ? "" : "s"}`);
   },
 });
 
@@ -23,5 +23,5 @@ lister.on("navigate", event => {
 });
 
 lister.on("fileOperation", event => {
-  if (event.failed.length > 0) lister.toast(`${event.kind}: ${event.failed.length} failed`, 4000);
+  if (event.failed.length > 0) lister.ui.toast(`${event.kind}: ${event.failed.length} failed`, 4000);
 });

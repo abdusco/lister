@@ -137,7 +137,7 @@ lister.ui.progress(title | { title?, status?, value?, total?, cancellable? = tru
   //           awaiting; the Stop button is only noticed while the script awaits.
 lister.ui.withProgress(options, async progress => …): Promise   // closes the panel afterwards
 lister.ui.clipboard: string         // read/write
-lister.ui.toast(text, timeout = 2000)  // also lister.toast; fades after timeout ms,
+lister.ui.toast(text, timeout = 2000)  // fades after timeout ms,
                                     // kept within 500–10000; a new toast replaces the old
 
 lister.opus(text): string           // runs Opus commands, returns the report summary

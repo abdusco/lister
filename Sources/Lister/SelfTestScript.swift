@@ -58,12 +58,12 @@ extension SelfTest {
         check(located.error?.contains("line 3") == true, "errors give the line in the script (\(located.error ?? ""))")
 
         Preferences.shared.runFunctionUsesOpus = false
-        _ = sheet.run("lister.toast('Copied 3 files', 600)")
+        _ = sheet.run("lister.ui.toast('Copied 3 files', 600)")
         check(Toast.current(in: controller.window)?.text == "Copied 3 files", "a toast shows its text")
         let faded = Date(timeIntervalSinceNow: 1.2)
         while Date() < faded { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
         check(Toast.current(in: controller.window) == nil, "a toast disappears after its timeout")
-        _ = sheet.run("lister.toast('long', 60000)")
+        _ = sheet.run("lister.ui.toast('long', 60000)")
         let capped = Date(timeIntervalSinceNow: 10.8)
         while Date() < capped { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
         check(Toast.current(in: controller.window) == nil, "a toast's timeout is capped")
@@ -141,7 +141,7 @@ extension SelfTest {
         lister.commands.register({ id: "select-text", title: "Select Text Files",
           run: () => lister.activePane.selectWhere(f => f.ext === "txt") })
         lister.commands.register({ id: "fails", title: "Always Fails", run: async () => { await lister.wait(10); throw new Error("on purpose") } })
-        lister.toolbar.on("backup", () => lister.toast("backup clicked"))
+        lister.toolbar.on("backup", () => lister.ui.toast("backup clicked"))
         lister.columns.add({ id: "shout", title: "Shout", value: f => f.name.toUpperCase() })
         lister.columns.add({ id: "later", title: "Later", align: "right", value: async f => { await lister.wait(20); return f.size + 1 } })
         lister.columns.add({ id: "boom", title: "Boom", value: f => { throw new Error("column on purpose") } })
