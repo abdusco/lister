@@ -111,6 +111,9 @@ public final class DirectoryModel {
     /// they are inserted in place rather than sorting the folder again.
     static func refresh(url: URL, order: ListingSort, filter: FileFilter,
                         previous: [FileItem], invalidating paths: Set<String> = []) -> DirectoryListing {
+        // Stat'ing entries one by one is a local file system idea. A server
+        // folder is one request either way, so list it again.
+        if RemoteEndpoint(url: url) != nil { return read(url: url, order: order, filter: filter) }
         let started = Date()
         let fileManager = FileManager()
         let keys = FileItem.fastKeys

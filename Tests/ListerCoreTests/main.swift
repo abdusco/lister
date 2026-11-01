@@ -2679,6 +2679,14 @@ do {
         let names = DirectoryModel.read(url: endpoint.url(path: "/my docs"), order: .default,
                                         filter: FileFilter(pattern: "", showHidden: true)).allItems.map(\.name).sorted()
         checkEqual(names, ["read renamed.txt", "sub"], "webdav: a remote folder lists in the pane model")
+        // A live update of a server folder (a file changed elsewhere reloads the pane
+        // in place) must list it again, not fail on the local file APIs.
+        let docs = endpoint.url(path: "/my docs")
+        let anyFile = FileFilter(pattern: "", showHidden: true)
+        let shown = DirectoryModel.read(url: docs, order: .default, filter: anyFile)
+        let refreshed = DirectoryModel.refresh(url: docs, order: .default, filter: anyFile, previous: shown.allItems)
+        checkEqual(refreshed.error, nil, "webdav: refreshing a server folder in place does not fail")
+        checkEqual(refreshed.allItems.map(\.name), shown.allItems.map(\.name), "webdav: refreshing a server folder in place lists it")
         let ops = FileOperations()
         let toServer = ops.perform(FileOperationRequest(kind: .copy, sources: [source], destination: endpoint.url(path: "/new dir")))
         check(toServer.failures.isEmpty && fm.contents(atPath: root.path + "/new dir/" + source.lastPathComponent) == payload,

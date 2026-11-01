@@ -1096,6 +1096,10 @@ final class PaneView: NSViewController {
     }
 
     private func directoryDidChange(paths: Set<String>, rescan: Bool) {
+        // The watcher keeps watching the previous folder until a listing of the
+        // new one arrives, so a change on the Mac can land while the pane is
+        // already showing a server. It says nothing about that folder.
+        guard currentURL.isFileURL else { return }
         pendingMetadataPaths.formUnion(paths)
         pendingFullRescan = pendingFullRescan || rescan
         externalRefreshPending = true
@@ -1119,7 +1123,7 @@ final class PaneView: NSViewController {
     /// separate processes rather than from Lister.
     private func refreshFromDisk() {
         guard externalRefreshPending, !reloadInFlight else { return }
-        guard !isShowingCollection else {
+        guard !isShowingCollection, currentURL.isFileURL else {
             externalRefreshPending = false
             return
         }
