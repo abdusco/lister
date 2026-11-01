@@ -1684,6 +1684,17 @@ enum SelfTest {
         let marked = pane.allItems.first.map { FileClipboard.isCut($0.url) } ?? false
         FileClipboard.copy([home.appendingPathComponent("one.txt")], asCut: false)
         check(marked && !FileClipboard.pending().move, "copying something else cancels a pending cut")
+
+        // A WebDAV file goes out as its web address, and Lister still takes it back as itself.
+        let remote = URL(string: "davs://me:secret@example.com/files/a%20b.mp4")!
+        FileClipboard.copy([remote], asCut: false)
+        let board = NSPasteboard.general
+        check(board.string(forType: .string) == "https://me@example.com/files/a%20b.mp4"
+              && (board.readObjects(forClasses: [NSURL.self]) as? [URL])?.first?.absoluteString == "https://me@example.com/files/a%20b.mp4",
+              "copying a WebDAV file puts its https address on the pasteboard, without the password")
+        check(FileClipboard.pending().urls == [remote], "Lister pastes a server item from its own copy as the server item")
+        FileClipboard.copy([home.appendingPathComponent("one.txt")], asCut: false)
+        check(FileClipboard.pending().urls.allSatisfy(\.isFileURL), "copying local files after a server item replaces it")
         if failed { exit(1) }
     }
 

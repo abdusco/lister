@@ -460,6 +460,13 @@ Cut files with **Cmd-X** (they dim until pasted) and paste them elsewhere to
 move them. The pasted files are selected once they arrive. Right-click a
 folder and choose **Paste Into Folder** to paste into it without opening it.
 
+Copying files from a WebDAV server (a `dav://` or `davs://` connection) puts
+their `https://` or `http://` address on the clipboard, as a link and as text,
+so you can paste it into a player or a browser. **Copy Path**
+(**Option-Cmd-C**) copies the same address. It includes your user name but never
+your password. Pasting those files into another folder in Lister still copies
+the files themselves, from the server.
+
 ### Aliases and symbolic links
 Choose **File → Make Alias** (Control-Cmd-A) to make a Finder alias next to
 the selected files, or **Make Symbolic Link** to make a symbolic link instead.

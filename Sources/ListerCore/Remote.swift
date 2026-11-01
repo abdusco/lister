@@ -109,6 +109,18 @@ public enum RemotePath {
         return endpoint.url(path: normalize(url.path))
     }
 
+    /// The `http(s)://` address of an item on a WebDAV server (`dav(s)://`), for
+    /// apps that take a URL, such as a player or a browser. Nil for anything
+    /// else. The password is never part of it: it would end up in clipboards,
+    /// shell history and logs.
+    public static func webURL(for url: URL) -> URL? {
+        guard let endpoint = RemoteEndpoint(url: url), endpoint.scheme == .dav || endpoint.scheme == .davs,
+              var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        components.scheme = endpoint.scheme == .davs ? "https" : "http"
+        components.password = nil
+        return components.url
+    }
+
     public static func join(_ folder: String, _ name: String) -> String {
         folder.hasSuffix("/") ? folder + name : folder + "/" + name
     }

@@ -1077,6 +1077,9 @@ check "cut leaves" $'ok\tcut leaves the file where it is'
 check "paste moves" $'ok\tpaste moves the cut file'
 check "cut clears" $'ok\tthe cut mark clears after the move'
 check "copy cancels cut" $'ok\tcopying something else cancels a pending cut'
+check "copy webdav https" $'ok\tcopying a WebDAV file puts its https address on the pasteboard, without the password'
+check "paste webdav item" $'ok\tLister pastes a server item from its own copy as the server item'
+check "copy replaces webdav" $'ok\tcopying local files after a server item replaces it'
 
 output="$("$BIN" --js "await lister.activePane.go('$fixture')" --verify-columns --settle 0.6 2>/dev/null)"
 echo "$output"

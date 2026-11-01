@@ -2660,7 +2660,7 @@ final class PaneView: NSViewController {
             if let first = targets.first { promptMoveToFolder(first) }
         case .copyPath:
             let paths = (targets.isEmpty ? [currentURL] : targets.map(\.url))
-                .map(\.path)
+                .map(FileClipboard.text)
                 .joined(separator: "\n")
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(paths, forType: .string)
@@ -2690,7 +2690,11 @@ final class PaneView: NSViewController {
         if folder != nil {
             // A folder cannot be pasted into itself or one of its own subfolders.
             let target = destination.resolvingSymlinksInPath().standardizedFileURL.pathComponents
-            urls = urls.filter { !target.starts(with: $0.resolvingSymlinksInPath().standardizedFileURL.pathComponents) }
+            // Only within one place: a server's /files is not the Mac's /files.
+            urls = urls.filter {
+                RemoteEndpoint(url: $0) != RemoteEndpoint(url: destination)
+                    || !target.starts(with: $0.resolvingSymlinksInPath().standardizedFileURL.pathComponents)
+            }
         }
         guard !urls.isEmpty else { return }
         runOperation(FileOperationRequest(kind: move ? .move : .copy, sources: urls, destination: destination,

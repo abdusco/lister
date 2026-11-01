@@ -2318,6 +2318,13 @@ do {
     checkEqual(RemoteEndpoint(url: URL(string: "dav://example.com:8080/")!)?.port, 8080, "webdav: another port is kept")
     check(RemoteEndpoint(url: URL(string: "https://example.com/")!) == nil, "webdav: https:// is left to the system mount")
 
+    checkEqual(RemotePath.webURL(for: URL(string: "davs://me:secret@example.com:8443/my%20files/a%20b.mp4")!)?.absoluteString,
+               "https://me@example.com:8443/my%20files/a%20b.mp4", "webdav: the web address is https, keeps the user and drops the password")
+    checkEqual(RemotePath.webURL(for: URL(string: "dav://example.com/a.mp4")!)?.absoluteString, "http://example.com/a.mp4",
+               "webdav: dav:// gives an http address")
+    check(RemotePath.webURL(for: URL(string: "sftp://example.com/a.mp4")!) == nil
+          && RemotePath.webURL(for: URL(fileURLWithPath: "/tmp/a.mp4")) == nil, "webdav: only WebDAV items have a web address")
+
     // Prefixes differ between servers; one 404 propstat must not leak its values.
     let body = """
     <?xml version="1.0" encoding="utf-8"?>
