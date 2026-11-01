@@ -302,6 +302,10 @@ final class ViewerPaneController: NSViewController {
         text.isSelectable = true
         text.isRichText = false
         text.font = Self.textFont
+        // Touching `layoutManager` switches the view to TextKit 1. TextKit 2
+        // resolves attributes for a whole paragraph on every visual line it
+        // draws, so one 1 MB line (minified JSON) hung the app for a minute.
+        _ = text.layoutManager
         text.textContainerInset = NSSize(width: 8, height: 8)
         scroll.hasVerticalScroller = true
         pin(scroll)

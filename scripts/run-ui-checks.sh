@@ -62,6 +62,8 @@ make_viewer_fixture() {
     # Extensions the system types as music (.mod) and structured text.
     printf 'module example.com/x\n\ngo 1.22\n' > "$viewerfix/go.mod"
     printf 'name: lister\nitems:\n  - one\n' > "$viewerfix/app.yaml"
+    # 1 MB on a single line (minified JSON), which once hung the text view.
+    awk 'BEGIN { printf "["; for (i = 0; i < 90000; i++) printf "{\"a\":%d},", i; print "0]" }' > "$viewerfix/oneline.xyz"
     # A database under a name with no hint of its type: only the header gives it away.
     /usr/bin/sqlite3 "$viewerfix/store.bin" 'create table people(id integer primary key autoincrement, name text); create index people_name on people(name); create view names as select name from people;'
     # A 1x1 PNG, for the info strip's pixel size.
@@ -383,6 +385,7 @@ check "viewer pane width" $'ok\tthe viewer pane opens at its saved width'
 check "viewer pane empty" $'ok\twith nothing selected the viewer pane says so'
 check "viewer pane previews" $'ok\tselecting a file previews it'
 check "viewer pane clears" $'ok\tclearing the selection clears the preview'
+check "viewer pane one line" $'ok\ta 1 MB single line does not freeze the viewer pane'
 check "viewer pane go text" $'ok\ta .go file is shown as text'
 check "viewer pane text selectable" $'ok\tthe text is selectable and read-only'
 check "viewer pane select all" $'ok\tCmd-A in the viewer pane selects all the text, not the files'

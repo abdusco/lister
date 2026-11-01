@@ -60,6 +60,18 @@ extension SelfTest {
             pane.selectMatching(name, action: .select)
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.6))
         }
+        // First text the pane ever shows is a 1 MB single line: TextKit 2 took
+        // about a minute to draw it, so the view must stay responsive.
+        pane.selectMatching("*", action: .remove)
+        pane.selectMatching("oneline.xyz", action: .select)
+        var worstStall = 0.0
+        let lineStart = Date()
+        while Date().timeIntervalSince(lineStart) < 2 {
+            let step = Date()
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
+            worstStall = max(worstStall, Date().timeIntervalSince(step))
+        }
+        check(viewer.isShowingText && worstStall < 5, "a 1 MB single line does not freeze the viewer pane")
         select("main.go")
         check(viewer.isShowingText && viewer.textView?.string.contains("package main") == true
               && !viewer.isShowingPreview,
