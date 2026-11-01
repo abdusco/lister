@@ -137,6 +137,8 @@ declare namespace Lister {
     readonly tags: readonly string[];
     readonly modified?: Date;
     readonly created?: Date;
+    /** The http(s):// address of a file on a WebDAV server, for a player or browser; no password. Absent elsewhere. */
+    readonly webUrl?: string;
   }
 
   /** Files given to an API: items, paths (absolute, ~ or relative to the active pane), or one of them. */

@@ -92,7 +92,8 @@ Pane.selectAll() / selectNone() / invertSelection()
 Pane.activate(): Pane
 
 FileItem: { name, path, ext, isDir, isPackage, isLink, isHidden,
-            size, kind, tags, modified?: Date, created?: Date }
+            size, kind, tags, modified?: Date, created?: Date,
+            webUrl?: string }   // webUrl: http(s):// address on a WebDAV server
 
 lister.fs.copy(files, to, { onConflict? }): Promise<Report>
 lister.fs.move(files, to, { onConflict? }): Promise<Report>

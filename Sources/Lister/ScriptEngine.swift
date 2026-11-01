@@ -1161,6 +1161,7 @@ final class ScriptEngine {
         ]
         if let modified = item.modified { info["modified"] = modified }
         if let created = item.created { info["created"] = created }
+        if let web = RemotePath.webURL(for: item.url) { info["webUrl"] = web.absoluteString }
         return info
     }
 

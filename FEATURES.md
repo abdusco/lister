@@ -465,7 +465,10 @@ their `https://` or `http://` address on the clipboard, as a link and as text,
 so you can paste it into a player or a browser. **Copy Path**
 (**Option-Cmd-C**) copies the same address. It includes your user name but never
 your password. Pasting those files into another folder in Lister still copies
-the files themselves, from the server.
+the files themselves, from the server. Quick Look (**Space**) on such a file
+uses the same address and shows the file's name as its title. Quick Look can't
+sign in, so it can only preview files the server lets anyone read. Scripts get
+the address as `webUrl` on the file.
 
 ### Aliases and symbolic links
 Choose **File → Make Alias** (Control-Cmd-A) to make a Finder alias next to
