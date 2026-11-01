@@ -40,6 +40,20 @@ struct ListerActions {
         }
     }
 
+    // MARK: - Tabs
+
+    func tabs(_ pane: PaneView) -> (urls: [URL], selected: Int) { controller.tabList(of: pane) }
+
+    /// Shows a tab and makes its pane the source; false when there is no such tab.
+    func activateTab(_ pane: PaneView, index: Int) -> Bool {
+        guard controller.tabList(of: pane).urls.indices.contains(index) else { return false }
+        controller.selectTab(in: pane, index: index)
+        return true
+    }
+
+    /// False for a missing or locked tab, and for the only tab of the only pane.
+    func closeTab(_ pane: PaneView, index: Int) -> Bool { controller.closeTab(in: pane, index: index) }
+
     enum Step: String { case up, back, forward, refresh }
 
     func step(_ pane: PaneView, _ step: Step) {

@@ -128,6 +128,26 @@ enum ScriptPrelude {
       native.go(this.index, String(path), placement);
       return options.newWindow ? Promise.resolve(this) : this.loaded();
     }
+    // The folder tabs in strip order. A pane that is hidden (single-pane mode) has none.
+    get tabs() {
+      const { paths, selected } = native.tabs(this.index);
+      return Object.freeze(paths.map((path, index) => Object.freeze({ index, path, isActive: index === selected })));
+    }
+    // Opens a tab on `path` (the current folder by default), shows it and makes this pane the source.
+    openTab(path) { return this.go(path == null ? this.path : path, { newTab: true }); }
+    // Shows a tab and makes this pane the source. Throws a RangeError for a tab that doesn't exist.
+    activateTab(index) {
+      if (!native.activateTab(this.index, Number(index))) throw new RangeError(`no tab ${index} in the ${this.side} pane`);
+      return this.loaded();
+    }
+    // Closes a tab (the shown one by default); false for a locked tab and for the only tab of the
+    // only pane. Closing a pane's last tab closes the pane, as the tab's close button does.
+    closeTab(index) {
+      const { paths, selected } = native.tabs(this.index);
+      const tab = index == null ? selected : Number(index);
+      if (!Number.isInteger(tab) || tab < 0 || tab >= paths.length) throw new RangeError(`no tab ${index} in the ${this.side} pane`);
+      return native.closeTab(this.index, tab);
+    }
     up() { native.step(this.index, "up"); return this.loaded(); }
     back() { native.step(this.index, "back"); return this.loaded(); }
     forward() { native.step(this.index, "forward"); return this.loaded(); }

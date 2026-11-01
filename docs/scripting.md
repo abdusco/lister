@@ -80,6 +80,11 @@ Pane.grouping: { key, ascending, foldersOwnGroup } | null  // assignable: object
 Pane.collapseGroups(collapse = true)
 Pane.selectPattern(pattern, { regexp?, caseSensitive?, deselect?, only?: "files" | "folders" }): FileItem[]
 Pane.go(path, { newTab?, newWindow? }): Promise<Pane>   // ~ and relative paths allowed
+Pane.tabs: { index, path, isActive }[]   // strip order; empty for a hidden pane
+Pane.openTab(path = Pane.path): Promise<Pane>      // shows it and makes the pane the source
+Pane.activateTab(index): Promise<Pane>   // RangeError for a missing tab; makes the pane the source
+Pane.closeTab(index = shown tab): boolean   // false for a locked tab and for the only tab of the
+                                    // only pane; a pane's last tab closes the pane; RangeError if missing
 Pane.up() / back() / forward() / refresh(): Promise<Pane>
 Pane.loaded(): Promise<Pane>
 Pane.select(files): FileItem[]

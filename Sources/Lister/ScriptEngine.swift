@@ -376,6 +376,22 @@ final class ScriptEngine {
             actions.go(pane, to: Self.resolve(path, relativeTo: pane.directoryURL), placement: where_)
         } as @convention(block) (Int, String, String) -> Void)
 
+        define("tabs", { [weak self] (index: Int) -> [String: Any] in
+            guard let actions = self?.actions, let pane = actions.pane(index) else { return ["paths": [String](), "selected": 0] }
+            let tabs = actions.tabs(pane)
+            return ["paths": tabs.urls.map { Self.text(of: $0) }, "selected": tabs.selected]
+        } as @convention(block) (Int) -> [String: Any])
+
+        define("activateTab", { [weak self] (index: Int, tab: Int) -> Bool in
+            guard let actions = self?.actions, let pane = actions.pane(index) else { return false }
+            return actions.activateTab(pane, index: tab)
+        } as @convention(block) (Int, Int) -> Bool)
+
+        define("closeTab", { [weak self] (index: Int, tab: Int) -> Bool in
+            guard let actions = self?.actions, let pane = actions.pane(index) else { return false }
+            return actions.closeTab(pane, index: tab)
+        } as @convention(block) (Int, Int) -> Bool)
+
         define("step", { [weak self] (index: Int, action: String) in
             guard let actions = self?.actions, let pane = actions.pane(index) else { return }
             if action == "activate" {

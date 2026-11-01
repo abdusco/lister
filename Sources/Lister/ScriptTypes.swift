@@ -176,6 +176,13 @@ declare namespace Lister {
     only?: "files" | "folders";
   }
 
+  interface Tab {
+    readonly index: number;
+    readonly path: string;
+    /** The tab the pane is showing. */
+    readonly isActive: boolean;
+  }
+
   interface Pane {
     readonly side: "left" | "right";
     readonly path: string;
@@ -210,6 +217,16 @@ declare namespace Lister {
 
     /** Resolves once the folder is shown. ~ and relative paths are allowed. */
     go(path: string, options?: { newTab?: boolean; newWindow?: boolean }): Promise<this>;
+    /** The folder tabs in strip order; empty for a hidden pane (single-pane mode). */
+    readonly tabs: readonly Tab[];
+    /** Opens a tab on `path` (the current folder by default), shows it and makes this pane the source. */
+    openTab(path?: string): Promise<this>;
+    /** Shows a tab and makes this pane the source. Throws a RangeError if there is no such tab. */
+    activateTab(index: number): Promise<this>;
+    /** Closes a tab (the shown one by default). Returns false for a locked tab and for the only tab
+     *  of the only pane. Closing a pane's last tab closes the pane, like the tab's close button.
+     *  Throws a RangeError if there is no such tab. */
+    closeTab(index?: number): boolean;
     up(): Promise<this>;
     back(): Promise<this>;
     forward(): Promise<this>;

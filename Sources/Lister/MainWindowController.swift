@@ -651,7 +651,18 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         refreshTabs()
     }
 
-    private func selectTab(in pane: PaneView, index: Int) {
+    /// The folders of `pane`'s tabs in strip order, and the shown tab's index.
+    /// The shown tab's saved state can lag behind the pane, so its folder is
+    /// read from the pane. A hidden pane has no tabs.
+    func tabList(of pane: PaneView) -> (urls: [URL], selected: Int) {
+        let left = pane === leftPane
+        var urls = (left ? leftTabs : rightTabs).map(\.url)
+        let selected = left ? leftTabIndex : rightTabIndex
+        if urls.indices.contains(selected) { urls[selected] = pane.directoryURL }
+        return (urls, selected)
+    }
+
+    func selectTab(in pane: PaneView, index: Int) {
         let left = pane === leftPane
         let tabs = left ? leftTabs : rightTabs
         guard tabs.indices.contains(index) else { return }
@@ -669,19 +680,22 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         resetNavigationLockSync()
     }
 
-    private func closeTab(in pane: PaneView, index: Int) {
+    /// Closes a tab; false when it doesn't exist, is locked, or is the only
+    /// tab of the only pane.
+    @discardableResult
+    func closeTab(in pane: PaneView, index: Int) -> Bool {
         let left = pane === leftPane
         saveTab(in: pane)
         var tabs = left ? leftTabs : rightTabs
-        guard tabs.indices.contains(index) else { return }
-        guard tabs[index].lock == .unlocked else { return }
+        guard tabs.indices.contains(index) else { return false }
+        guard tabs[index].lock == .unlocked else { return false }
         let closing = tabs[index].url
         if tabs.count > 1 || isDualPane {
             closedTabs.append((left, index, tabs[index]))
             if closedTabs.count > 20 { closedTabs.removeFirst() }
         }
         if tabs.count == 1 {
-            guard isDualPane else { return }
+            guard isDualPane else { return false }
             setDualPane(false, closing: left ? "left" : "right")
             if left {
                 leftTabs = []
@@ -692,7 +706,7 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
             }
             refreshTabs()
             postTabChange(.paneTabClosed, pane: pane, index: index, url: closing)
-            return
+            return true
         }
         let oldIndex = left ? leftTabIndex : rightTabIndex
         tabs.remove(at: index)
@@ -709,6 +723,7 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         refreshTabs()
         resetNavigationLockSync()
         postTabChange(.paneTabClosed, pane: pane, index: index, url: closing)
+        return true
     }
 
     private func postTabChange(_ name: Notification.Name, pane: PaneView, index: Int, url: URL) {

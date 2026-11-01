@@ -218,6 +218,31 @@ check(tabs.includes(`close ${pane.side} ${fixture}/Alpha`), "tabClose fires when
 stopOpen(); stopClose();
 await pane.go(fixture);
 
+const tabCount = pane.tabs.length;
+check(tabCount >= 1 && pane.tabs.filter(t => t.isActive).length === 1 && pane.tabs.every((t, i) => t.index === i),
+      "tabs lists the strip with one active tab");
+check(pane.tabs.find(t => t.isActive).path === fixture, "the active tab shows the pane's folder");
+await pane.openTab(`${fixture}/Alpha`);
+check(pane.tabs.length === tabCount + 1 && pane.tabs[tabCount].isActive && pane.tabs[tabCount].path === `${fixture}/Alpha`,
+      "openTab opens and shows a tab on a folder");
+await pane.openTab();
+check(pane.tabs.length === tabCount + 2 && pane.tabs[tabCount + 1].path === `${fixture}/Alpha`,
+      "openTab without a path duplicates the folder");
+await pane.activateTab(0);
+check(pane.tabs[0].isActive && pane.path === fixture, "activateTab shows that tab's folder");
+let activateMissing = false;
+try { await pane.activateTab(99); } catch (e) { activateMissing = e instanceof RangeError; }
+check(activateMissing, "activateTab throws a RangeError for a missing tab");
+let closeMissing = false;
+try { pane.closeTab(99); } catch (e) { closeMissing = e instanceof RangeError; }
+check(closeMissing, "closeTab throws a RangeError for a missing tab");
+check(pane.closeTab(tabCount + 1) === true && pane.tabs.length === tabCount + 1, "closeTab closes a tab by index");
+check(pane.tabs[0].isActive, "closing another tab keeps the shown tab");
+check(pane.closeTab(tabCount) === true && pane.tabs.length === tabCount, "closeTab closes the last tab");
+await pane.openTab(`${fixture}/Beta`);
+check(pane.closeTab() === true && pane.tabs.length === tabCount && pane.path === fixture, "closeTab without an index closes the shown tab");
+await pane.go(fixture);
+
 const asked = [];
 const stopBefore = lister.on("beforeFileOperation", e => {
   asked.push(`${e.kind} ${e.sources.length} ${e.onConflict}`);

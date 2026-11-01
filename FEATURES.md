@@ -667,6 +667,12 @@ lister.opus("Set VIEW=Thumbnails")
   `forward`, `refresh`, `select`, `selectPattern` (wildcards
   such as `*.jpg`, or a regular expression), `selectAll`, `selectNone`,
   `invertSelection` and `collapseGroups`.
+- A pane's `tabs` lists its folder tabs (`index`, `path`, `isActive`).
+  `openTab(path)` opens a tab (on the current folder if you give no path),
+  `activateTab(index)` shows one and `closeTab(index)` closes one (the shown tab
+  if you give no index). `closeTab` returns `false` for a locked tab and for the
+  only tab of the only pane; closing a pane's last tab closes the pane, as the
+  tab's close button does. Opening or showing a tab makes its pane the source.
 - `lister.isDual`, `lister.showsTree` and `lister.showsHidden` read or switch
   the dual display, the folder tree and hidden files.
 - `lister.fs.copy`, `move`, `link` and `trash` run as normal file jobs, with
