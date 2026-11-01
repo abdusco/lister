@@ -30,6 +30,16 @@ final class FolderTabBar: NSView {
     private var springIndex: Int?
     private var springWork: DispatchWorkItem?
 
+    private struct Shown: Equatable {
+        let urls: [URL]
+        let selected: Int
+        let source: Bool
+        let side: String
+        let canCloseLast: Bool
+        let locks: [PaneView.TabLock]
+    }
+    private var shown: Shown?
+
     override init(frame: NSRect) {
         super.init(frame: frame)
         translatesAutoresizingMaskIntoConstraints = false
@@ -94,6 +104,10 @@ final class FolderTabBar: NSView {
 
     func update(urls: [URL], selected: Int, source: Bool, side: String, canCloseLast: Bool = false,
                 locks: [PaneView.TabLock] = []) {
+        let next = Shown(urls: urls, selected: selected, source: source, side: side,
+                         canCloseLast: canCloseLast, locks: locks)
+        if next == shown { return }
+        shown = next
         self.locks = locks
         tabURLs = urls
         selectedIndex = selected
