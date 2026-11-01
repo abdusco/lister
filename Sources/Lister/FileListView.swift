@@ -287,6 +287,9 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         tableView.reloadData()
     }
 
+    /// Rows show a picture of the file in place of its icon.
+    var showsThumbnails = false
+
     /// Redraws the rows, keeping the selection.
     func refreshAppearance() {
         let selection = tableView.selectedRowIndexes
@@ -1162,7 +1165,7 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
             } else {
                 cell = FileNameCell(identifier: identifier)
             }
-            cell.configure(item: item, folderSize: { [weak self] in self?.folderSizes[$0] },
+            cell.configure(item: item, thumbnails: showsThumbnails, folderSize: { [weak self] in self?.folderSizes[$0] },
                            requestSize: { [weak self] in self?.onFolderSizeRequested?($0) })
             cell.setCheckbox(visible: showsCheckboxes, checked: checkedURLs.contains(item.url)) { [weak self] in
                 self?.onToggleCheck?(item)
@@ -1540,7 +1543,7 @@ final class FileNameCell: NSTableCellView {
         return "\(item.name)\nSize: \(Format.bytes(bytes))"
     }
 
-    func configure(item: FileItem, folderSize: @escaping (URL) -> Int64? = { _ in nil }, requestSize: @escaping (URL) -> Void = { _ in }) {
+    func configure(item: FileItem, thumbnails: Bool = false, folderSize: @escaping (URL) -> Int64? = { _ in nil }, requestSize: @escaping (URL) -> Void = { _ in }) {
         self.item = item
         self.folderSize = folderSize
         self.requestSize = requestSize
@@ -1557,6 +1560,13 @@ final class FileNameCell: NSTableCellView {
         iconHeight.constant = iconSize
         icon.image = FileIconProvider.icon(for: item, size: iconSize)
         icon.alphaValue = item.isHidden ? 0.5 : 1.0
+        if thumbnails, FileIconProvider.wantsRowThumbnail(item) {
+            // Twice the row icon's size, so the picture stays sharp.
+            FileIconProvider.thumbnail(for: item.url, size: iconSize * 2) { [weak self] image in
+                guard let self, let image, self.item?.url == item.url else { return }
+                self.icon.image = image
+            }
+        }
         // Files waiting to be moved (cut) are dimmed.
         alphaValue = FileClipboard.isCut(item.url) ? 0.4 : 1.0
         dots.tags = item.tags

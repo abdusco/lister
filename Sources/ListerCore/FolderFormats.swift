@@ -20,12 +20,18 @@ public struct FolderFormat: Codable, Equatable, Sendable {
     /// Visible Details columns in order. `nil` leaves the columns as they are,
     /// which is what formats remembered before columns were kept decode to.
     public var columns: [FormatColumn]?
+    /// Thumbnails in the Details and List rows. `nil` follows the Settings
+    /// default, which is also what formats remembered before this existed
+    /// decode to.
+    public var thumbnails: Bool?
 
-    public init(viewMode: ViewMode, sort: ListingSort, grouping: Grouping? = nil, columns: [FormatColumn]? = nil) {
+    public init(viewMode: ViewMode, sort: ListingSort, grouping: Grouping? = nil, columns: [FormatColumn]? = nil,
+                thumbnails: Bool? = nil) {
         self.viewMode = viewMode
         self.sort = sort
         self.grouping = grouping
         self.columns = columns
+        self.thumbnails = thumbnails
     }
 }
 

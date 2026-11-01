@@ -380,10 +380,11 @@ final class GeneralSettingsViewController: NSViewController {
     private let graphsSeparate = NSButton(checkboxWithTitle: "Scale relative size graphs separately for files and folders", target: nil, action: nil)
     private let graphsBehindSize = NSButton(checkboxWithTitle: "Show graphs behind the Size column", target: nil, action: nil)
     private let arrowsWrap = NSButton(checkboxWithTitle: "Arrow keys wrap between rows", target: nil, action: nil)
+    private let listThumbnails = NSButton(checkboxWithTitle: "Show thumbnails in Details and List", target: nil, action: nil)
 
     override func loadView() {
         let controls = [showHidden, foldersFirst, caseSensitive, folderSizes, expandable, confirmDelete, serverCommands, renameRetain,
-                        graphsSeparate, graphsBehindSize, arrowsWrap]
+                        graphsSeparate, graphsBehindSize, arrowsWrap, listThumbnails]
         for control in controls {
             control.target = self
             control.action = #selector(apply)
@@ -422,11 +423,13 @@ final class GeneralSettingsViewController: NSViewController {
         servers.spacing = 4
         let arrowsNote = SettingsLayout.note("In the Icons and Thumbnails views, Left and Right go on to the previous or next row instead of stopping at its edge.")
         arrowsNote.preferredMaxLayoutWidth = 460
-        let grid = NSStackView(views: [arrowsWrap, arrowsNote])
+        let thumbnailsNote = SettingsLayout.note("Replaces the small icon of photos, videos, PDFs and similar files with a picture of their contents. Files on network volumes and servers keep their icon.")
+        thumbnailsNote.preferredMaxLayoutWidth = 460
+        let grid = NSStackView(views: [arrowsWrap, arrowsNote, listThumbnails, thumbnailsNote])
         grid.orientation = .vertical
         grid.alignment = .leading
         grid.spacing = 4
-        let size = NSSize(width: 520, height: 560)
+        let size = NSSize(width: 520, height: 620)
         let page = SettingsLayout.page([SettingsLayout.header("File Displays"), listing,
                                         SettingsLayout.header("Icons and Thumbnails"), grid,
                                         SettingsLayout.header("Checkbox Mode"), checkboxRow,
@@ -457,6 +460,7 @@ final class GeneralSettingsViewController: NSViewController {
         graphsSeparate.state = preferences.graphsSeparateFilesFolders ? .on : .off
         graphsBehindSize.state = preferences.sizeGraphsBehindSize ? .on : .off
         arrowsWrap.state = preferences.iconArrowsWrap ? .on : .off
+        listThumbnails.state = preferences.listThumbnails ? .on : .off
     }
 
     @objc private func apply() {
@@ -474,6 +478,7 @@ final class GeneralSettingsViewController: NSViewController {
         preferences.graphsSeparateFilesFolders = graphsSeparate.state == .on
         preferences.sizeGraphsBehindSize = graphsBehindSize.state == .on
         preferences.iconArrowsWrap = arrowsWrap.state == .on
+        preferences.listThumbnails = listThumbnails.state == .on
         PreferencesWindow.pushToWindows()
     }
 

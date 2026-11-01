@@ -101,6 +101,7 @@ public final class Preferences {
         static let graphsSeparateFilesFolders = "lister.graphsSeparateFilesFolders"
         static let sizeGraphsBehindSize = "lister.sizeGraphsBehindSize"
         static let iconArrowsWrap = "lister.iconArrowsWrap"
+        static let listThumbnails = "lister.listThumbnails"
         static let toolbarButtons = "lister.toolbarButtons"
     }
 
@@ -126,6 +127,7 @@ public final class Preferences {
             Key.graphsSeparateFilesFolders: true,
             Key.sizeGraphsBehindSize: false,
             Key.iconArrowsWrap: true,
+            Key.listThumbnails: true,
         ])
     }
 
@@ -143,6 +145,13 @@ public final class Preferences {
     public var iconArrowsWrap: Bool {
         get { defaults.bool(forKey: Key.iconArrowsWrap) }
         set { defaults.set(newValue, forKey: Key.iconArrowsWrap) }
+    }
+
+    /// Details and List rows show a picture of the file's contents in place
+    /// of its small icon. Never applied to files on a network volume.
+    public var listThumbnails: Bool {
+        get { defaults.bool(forKey: Key.listThumbnails) }
+        set { defaults.set(newValue, forKey: Key.listThumbnails) }
     }
 
     public var sizeGraphsBehindSize: Bool {

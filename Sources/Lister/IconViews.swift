@@ -65,6 +65,26 @@ enum FileIconProvider {
         Symbol.image("folder", size: size)
     }
 
+    /// Whether a Details or List row may show a picture of the file. Folders
+    /// keep their icon, and nothing is read from a server or a network volume
+    /// just to draw a 16 pt row.
+    static func wantsRowThumbnail(_ item: FileItem) -> Bool {
+        guard item.url.isFileURL, !item.isDirectory, !item.isPackage else { return false }
+        return !isOnNetworkVolume(item.url.deletingLastPathComponent())
+    }
+
+    /// Looked up once per folder: a listing's files share one volume.
+    private static var networkFolders: [String: Bool] = [:]
+
+    private static func isOnNetworkVolume(_ folder: URL) -> Bool {
+        if let known = networkFolders[folder.path] { return known }
+        let local = (try? folder.resourceValues(forKeys: [.volumeIsLocalKey]))?.volumeIsLocal
+        let network = local == false
+        if networkFolders.count > 500 { networkFolders.removeAll() }
+        networkFolders[folder.path] = network
+        return network
+    }
+
     private static let thumbnails = NSCache<NSString, NSImage>()
 
     /// A picture of the file's contents (a photo, a video frame, a PDF page),
@@ -172,6 +192,9 @@ final class FileListView: NSView, NSTableViewDataSource, NSTableViewDelegate, Pa
         self.baseURL = baseURL
         tableView.reloadData()
     }
+
+    /// Rows show a picture of the file in place of its icon.
+    var showsThumbnails = false
 
     func refreshAppearance() {
         let selection = tableView.selectedRowIndexes
@@ -326,7 +349,7 @@ final class FileListView: NSView, NSTableViewDataSource, NSTableViewDelegate, Pa
             cell = FileNameCell(identifier: identifier)
         }
         let item = items[row]
-        cell.configure(item: item)
+        cell.configure(item: item, thumbnails: showsThumbnails)
         cell.setCheckbox(visible: showsCheckboxes, checked: checkedURLs.contains(item.url)) { [weak self] in
             self?.onToggleCheck?(item)
         }

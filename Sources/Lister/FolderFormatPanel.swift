@@ -29,6 +29,7 @@ final class FolderFormatPanel: NSWindowController {
     let groupPopup = NSPopUpButton()
     let foldersGroup = NSButton(checkboxWithTitle: "Folders in their own group", target: nil, action: nil)
     private(set) var columnBoxes: [DetailsColumn: NSButton] = [:]
+    let thumbnails = NSButton(checkboxWithTitle: "Show thumbnails", target: nil, action: nil)
     let includeSubfolders = NSButton(checkboxWithTitle: "Include sub-folders", target: nil, action: nil)
     let saveButton = NSButton(title: "Save for This Folder", target: nil, action: nil)
     let defaultButton = NSButton(title: "Use as Default…", target: nil, action: nil)
@@ -98,6 +99,7 @@ final class FolderFormatPanel: NSWindowController {
         }
         foldersGroup.state = format.grouping?.foldersOwnGroup == true ? .on : .off
         foldersGroup.isEnabled = format.grouping != nil
+        thumbnails.state = pane.showsRowThumbnails ? .on : .off
         let visible = Set((format.columns ?? []).map(\.id))
         for (column, box) in columnBoxes { box.state = visible.contains(column.rawValue) ? .on : .off }
         var source = pane.formatSource?.summary ?? "Carried over from the previous folder"
@@ -134,6 +136,10 @@ final class FolderFormatPanel: NSWindowController {
             let ascending = pane.grouping?.key == key ? pane.grouping!.ascending : true
             pane.setGrouping(Grouping(key: key, ascending: ascending, foldersOwnGroup: own))
         }
+    }
+
+    @objc func thumbnailsChanged(_ sender: Any?) {
+        activePane()?.setRowThumbnails(thumbnails.state == .on)
     }
 
     @objc func columnToggled(_ sender: NSButton) {
@@ -196,7 +202,8 @@ final class FolderFormatPanel: NSWindowController {
         groupPopup.addItems(withTitles: ["None"] + GroupKey.allCases.map(\.displayName))
         for (control, action) in [(viewPopup, #selector(viewChanged(_:))), (sortPopup, #selector(sortChanged(_:))),
                                   (orderPopup, #selector(sortChanged(_:))), (groupPopup, #selector(groupChanged(_:))),
-                                  (foldersGroup, #selector(groupChanged(_:))), (saveButton, #selector(saveForFolder(_:))),
+                                  (foldersGroup, #selector(groupChanged(_:))), (thumbnails, #selector(thumbnailsChanged(_:))),
+                                  (saveButton, #selector(saveForFolder(_:))),
                                   (defaultButton, #selector(useAsDefault(_:))), (resetButton, #selector(resetToDefault(_:)))] as [(NSControl, Selector)] {
             control.target = self
             control.action = action
@@ -219,11 +226,18 @@ final class FolderFormatPanel: NSWindowController {
         checkRow.orientation = .horizontal
         checkRow.spacing = 8
         rows.append(checkRow)
+        let thumbnailsTitle = label("Rows:")
+        let thumbnailsRow = NSStackView(views: [thumbnailsTitle, thumbnails])
+        thumbnailsRow.orientation = .horizontal
+        thumbnailsRow.alignment = .centerY
+        thumbnailsRow.spacing = 8
+        thumbnails.toolTip = "Pictures of file contents in the Details and List views"
+        rows.append(thumbnailsRow)
         let grid = NSStackView(views: rows)
         grid.orientation = .vertical
         grid.alignment = .leading
         grid.spacing = 10
-        for title in titles.dropFirst().map({ $0 as NSView }) + [indent] {
+        for title in titles.dropFirst().map({ $0 as NSView }) + [indent, thumbnailsTitle] {
             title.widthAnchor.constraint(equalTo: titles[0].widthAnchor).isActive = true
         }
 
@@ -281,7 +295,7 @@ final class FolderFormatPanel: NSWindowController {
             otherRow.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -16),
         ])
         window?.autorecalculatesKeyViewLoop = false
-        FormKeyLoop.install(in: content, order: [viewPopup, sortPopup, orderPopup, groupPopup, foldersGroup]
+        FormKeyLoop.install(in: content, order: [viewPopup, sortPopup, orderPopup, groupPopup, foldersGroup, thumbnails]
                             + Self.columnChoices.compactMap { columnBoxes[$0] }
                             + [saveButton, includeSubfolders, defaultButton, resetButton])
     }

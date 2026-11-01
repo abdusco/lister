@@ -486,6 +486,7 @@ final class PaneView: NSViewController {
         NotificationCenter.default.addObserver(forName: .thumbnailSizeChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.iconsView.refreshAppearance() }
         }
+        syncRowThumbnails()
     }
 
     /// The selection changed in one of the file displays, which the status bar
@@ -2298,7 +2299,31 @@ final class PaneView: NSViewController {
     private(set) var formatSource: FolderFormatSource?
 
     var currentFormat: FolderFormat {
-        FolderFormat(viewMode: viewMode, sort: sortOrder, grouping: grouping, columns: detailsView.columnLayout)
+        FolderFormat(viewMode: viewMode, sort: sortOrder, grouping: grouping, columns: detailsView.columnLayout,
+                     thumbnails: thumbnailsOverride)
+    }
+
+    /// This folder's own choice of row thumbnails; `nil` follows Settings.
+    private(set) var thumbnailsOverride: Bool?
+
+    var showsRowThumbnails: Bool { thumbnailsOverride ?? Preferences.shared.listThumbnails }
+
+    func setRowThumbnails(_ on: Bool?) {
+        guard on != thumbnailsOverride else { return }
+        thumbnailsOverride = on
+        syncRowThumbnails()
+        rememberFormat()
+    }
+
+    /// Hands the effective choice to the Details and List rows and redraws
+    /// them when it changed.
+    private func syncRowThumbnails() {
+        let on = showsRowThumbnails
+        guard detailsView.showsThumbnails != on || listView.showsThumbnails != on else { return }
+        detailsView.showsThumbnails = on
+        listView.showsThumbnails = on
+        detailsView.refreshAppearance()
+        listView.refreshAppearance()
     }
 
     static var factoryFormat: FolderFormat {
@@ -2412,6 +2437,8 @@ final class PaneView: NSViewController {
         sortOrder.foldersFirst = Preferences.shared.foldersFirst
         sortOrder.caseSensitive = Preferences.shared.caseSensitiveSort
         if let columns = format.columns { detailsView.applyColumnLayout(columns) }
+        thumbnailsOverride = format.thumbnails
+        syncRowThumbnails()
         if viewMode != format.viewMode {
             viewMode = format.viewMode
             applyViewMode()
@@ -2492,6 +2519,7 @@ final class PaneView: NSViewController {
     func syncPreferences() {
         let preferences = Preferences.shared
         detailsView.syncGraphPreferences()
+        syncRowThumbnails()
         // Most Settings toggles do not concern the listing at all; rebuilding
         // every pane for them is what made a checkbox click feel slow.
         let hiddenChanged = syncedShowHidden != preferences.showHidden

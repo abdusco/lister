@@ -71,6 +71,13 @@ extension SelfTest {
             panel.columnToggled(tags)
         }
         check(pane.detailsView.isColumnVisible(.tags), "ticking a column shows it")
+        let thumbnailDefault = Preferences.shared.listThumbnails
+        check(panel.thumbnails.state == (thumbnailDefault ? .on : .off), "the thumbnails box starts at the Settings default")
+        panel.thumbnails.state = thumbnailDefault ? .off : .on
+        panel.thumbnailsChanged(nil)
+        check(pane.showsRowThumbnails == !thumbnailDefault && pane.detailsView.showsThumbnails == !thumbnailDefault
+              && pane.listView.showsThumbnails == !thumbnailDefault, "ticking thumbnails changes this folder's rows")
+        check(pane.currentFormat.thumbnails == !thumbnailDefault, "the thumbnails choice is part of the format")
         panel.includeSubfolders.state = .on
         panel.saveForFolder(nil)
         check(Preferences.shared.savedFormats.match(for: deep)?.path == saved.standardizedFileURL.path, "Save for This Folder keeps the format")

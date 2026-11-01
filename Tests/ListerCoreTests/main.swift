@@ -1395,6 +1395,10 @@ do {
     checkEqual(decoded == formats, true, "formats survive being saved")
     let legacy = Data(#"{"viewMode":"list","sort":{"key":"name","ascending":true,"foldersFirst":true,"caseSensitive":false}}"#.utf8)
     checkEqual((try? JSONDecoder().decode(FolderFormat.self, from: legacy))?.columns == nil, true, "formats saved before columns still load")
+    let withThumbnails = FolderFormat(viewMode: .list, sort: .default, thumbnails: false)
+    let roundTrip = try? JSONDecoder().decode(FolderFormat.self, from: JSONEncoder().encode(withThumbnails))
+    checkEqual(roundTrip?.thumbnails, false, "a thumbnails choice survives being saved")
+    checkEqual((try? JSONDecoder().decode(FolderFormat.self, from: legacy))?.thumbnails == nil, true, "formats saved before thumbnails follow Settings")
 }
 
 // MARK: - Saved folder formats

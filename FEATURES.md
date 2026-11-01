@@ -228,10 +228,22 @@ to extend the selection. Turn this off with **Settings → General → Icons and
 Thumbnails → Arrow keys wrap between rows** to have the arrows stop at the end
 of each row.
 
+### Thumbnails in Details and List
+Details and List can show a picture of each file's contents (photos, video
+frames, PDF pages) in place of its small icon, as ForkLift does. Files with no
+preview, and folders, keep their icon. Files on a network volume or a server
+never get thumbnails, so a slow share is not read just to draw a row.
+
+Tick **Show thumbnails** in **Cmd-J** (Folder Format) to turn
+them on or off for one folder; it is remembered and saved with the rest of the
+folder's format. Folders with no choice of their own follow **Settings →
+General → Icons and Thumbnails → Show thumbnails in Details and List**, which
+is on by default.
+
 ### Folder Format
 Press **Cmd-J** (or **View → Folder Format…**) to open a small panel for the
-active pane. Changing the view, sort, grouping or the ticked Details columns
-updates the pane straight away. The panel also says where the current look
+active pane. Changing the view, sort, grouping, the ticked Details columns or
+the thumbnails box updates the pane straight away. The panel also says where the current look
 came from: a remembered change, a saved format or the default.
 
 - **Save for This Folder** keeps the look for this folder. Tick *Include
@@ -1024,7 +1036,7 @@ like “Copied 3 items to the other pane” when that key's operation finishes.
 | **Control-Cmd-3** | Thumbnails |
 | **Control-Cmd-=** / **Control-Cmd-Minus** | Larger or smaller thumbnails |
 | **Option-Cmd-1** to **Option-Cmd-5** | Sort by name, extension, size, date modified, kind |
-| **Cmd-J** | Folder Format: view, sort, grouping and columns, and save them |
+| **Cmd-J** | Folder Format: view, sort, grouping, columns and thumbnails, and save them |
 | **Cmd-=** / **Cmd-Minus** / **Cmd-0** | Zoom in, zoom out, actual size |
 | **Shift-Cmd-H** | Show or hide hidden files |
 | **Option-Cmd-E** | Show Everything |
