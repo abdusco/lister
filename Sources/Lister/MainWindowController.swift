@@ -326,8 +326,6 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         // minimum-sized.
         sidebarContainer.widthAnchor.constraint(greaterThanOrEqualToConstant: Self.sidebarWidthRange.lowerBound).isActive = true
         sidebarContainer.widthAnchor.constraint(lessThanOrEqualToConstant: Self.sidebarWidthRange.upperBound).isActive = true
-        viewerContainer.widthAnchor.constraint(greaterThanOrEqualToConstant: Self.viewerPaneWidthRange.lowerBound).isActive = true
-        viewerContainer.widthAnchor.constraint(lessThanOrEqualToConstant: Self.viewerPaneWidthRange.upperBound).isActive = true
 
         // Apply the saved geometry only once the window is actually on screen:
         // before that NSSplitView sizes its subviews to fill the window, and any
@@ -358,6 +356,14 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
                 Preferences.shared.recordRecentFolder(pane.directoryURL)
             }
             self.applyNavigationLock(from: pane)
+        }
+
+        // Selection changes reach the viewer pane from `PaneView.selectionChanged`.
+        for name in [Notification.Name.paneDidNavigate, .paneDidActivate] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                guard let self, let pane = note.object as? PaneView, pane === self.activePaneRef else { return }
+                self.refreshViewerPane()
+            }
         }
     }
 
@@ -873,7 +879,34 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         viewer.isHidden = !visible
         Preferences.shared.viewerPaneVisible = visible
         horizontal.adjustSubviews()
-        if visible { positionViewerPane() }
+        if visible {
+            positionViewerPane()
+            refreshViewerPane(immediately: true)
+        } else {
+            viewerPaneController.clear()
+        }
+    }
+
+    /// Points the viewer pane at the active pane's selected file.
+    func refreshViewerPane(immediately: Bool = false) {
+        guard isViewerPaneVisible else { return }
+        let selected = activePaneRef.selectedItems
+        let target: ViewerTarget
+        if selected.count > 1 {
+            target = .message("\(selected.count) items selected")
+        } else if let item = selected.first {
+            if item.isBrowsable {
+                target = .message("Folder")
+            } else if RemotePath.isRemote(item.url) || ArchiveSupport.owner(of: item.url) != nil {
+                target = .message("Can't preview this file here")
+            } else {
+                target = FileTypes.previewRoute(of: item) == .quickLook
+                    ? .quickLook(item.url) : .textOrQuickLook(item.url)
+            }
+        } else {
+            target = .message("No file selected")
+        }
+        viewerPaneController.show(target, immediately: immediately)
     }
 
     func toggleViewerPane() {

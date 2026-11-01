@@ -100,8 +100,17 @@ add more. Favourites whose folder no longer exists are shown in red.
 ### Viewer pane
 The viewer pane is a panel to the right of the file displays. Show or hide it
 with **Option-Cmd-V** or **View → Show Viewer Pane**. Drag the divider to
-resize it; Lister remembers whether it is shown and how wide it is. For now it
-only shows a placeholder; file previews are coming.
+resize it; Lister remembers whether it is shown and how wide it is.
+
+Select a file in the active pane and the viewer pane previews it: images, PDFs,
+audio and video, documents and text, anything Quick Look can show. It follows
+the selection as you arrow through the list. Folders, several selected items,
+and files on servers or inside archives show a short note instead.
+
+Source code and other text files with no registered type (such as `.go`) are
+recognised by their contents and shown as text in a monospaced font. Click the
+text to select it; **Cmd-A** then selects all of the text rather than the
+files, and **Cmd-C** copies it. Only the first 1 MB is shown.
 
 ### Location bar and history
 The breadcrumb bar shows where you are; click any part to jump there or type a

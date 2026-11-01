@@ -39,6 +39,47 @@ extension SelfTest {
         check(abs(width - Preferences.shared.viewerPaneWidth) < 2,
               "the viewer pane opens at its saved width")
 
+        // Previews follow the selection. Run in a folder with only `fresh.txt`.
+        let pane = controller.activePaneRef
+        let viewer = controller.viewerPaneController
+        check(viewer.previewedURL == nil && viewer.placeholderText == "No file selected",
+              "with nothing selected the viewer pane says so")
+        pane.selectMatching("fresh.txt", action: .select)
+        settle()
+        check(viewer.previewedURL?.lastPathComponent == "fresh.txt" && viewer.isShowingPreview,
+              "selecting a file previews it")
+        pane.selectMatching("fresh.txt", action: .remove)
+        settle()
+        check(viewer.previewedURL == nil && !viewer.isShowingPreview,
+              "clearing the selection clears the preview")
+
+        // Text files with no registered type are read as text. The fixture also
+        // holds `main.go`, `blob.dat` (NUL bytes) and `big.xyz` (over 1 MB).
+        func select(_ name: String) {
+            pane.selectMatching("*", action: .remove)
+            pane.selectMatching(name, action: .select)
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.6))
+        }
+        select("main.go")
+        check(viewer.isShowingText && viewer.textView?.string.contains("package main") == true
+              && !viewer.isShowingPreview,
+              "a .go file is shown as text")
+        check(viewer.textView?.isSelectable == true && viewer.textView?.isEditable == false,
+              "the text is selectable and read-only")
+        controller.window?.makeFirstResponder(viewer.textView)
+        controller.selectAll(nil)
+        let length = (viewer.textView?.string as NSString?)?.length ?? -1
+        check(length > 0 && viewer.textView?.selectedRange() == NSRange(location: 0, length: length),
+              "Cmd-A in the viewer pane selects all the text, not the files")
+        check(pane.selectedItems.map(\.name) == ["main.go"], "Cmd-A in the viewer pane leaves the file selection alone")
+        select("blob.dat")
+        check(!viewer.isShowingText && viewer.isShowingPreview, "a binary file goes to Quick Look")
+        select("big.xyz")
+        check(viewer.isShowingText && viewer.textView?.string.hasSuffix("MB —\n") == true,
+              "a file over 1 MB is cut with a note")
+        select("fresh.txt")
+        check(!viewer.isShowingText && viewer.isShowingPreview, "a .txt file still uses Quick Look")
+
         controller.toggleViewerPane(nil)
         settle()
         check(!controller.isViewerPaneVisible && !Preferences.shared.viewerPaneVisible,

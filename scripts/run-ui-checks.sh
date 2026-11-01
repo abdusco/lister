@@ -345,6 +345,9 @@ check "headless Rename renames nothing" $'ok\ta headless Rename of several items
 # Fresh preferences (the harness uses a scratch suite), so this is the default.
 viewerfix="$(mktemp -d)"
 echo x > "$viewerfix/fresh.txt"
+printf 'package main\n\nfunc main() {}\n' > "$viewerfix/main.go"
+printf 'a\0b\0c' > "$viewerfix/blob.dat"
+awk 'BEGIN { for (i = 0; i < 110000; i++) print "a line of text" }' > "$viewerfix/big.xyz"
 output="$("$BIN" --js "await lister.activePane.go('$viewerfix')" --verify-viewer-pane --settle 0.6 2>/dev/null)"
 echo "$output"
 check "viewer pane menu" $'ok\tviewer pane is in the View menu'
@@ -352,9 +355,22 @@ check "viewer pane hidden" $'ok\tthe viewer pane starts hidden'
 check "viewer pane shows" $'ok\ttoggling shows the viewer pane and saves it'
 check "viewer pane range" $'ok\tthe viewer pane\'s width is within its range'
 check "viewer pane width" $'ok\tthe viewer pane opens at its saved width'
+check "viewer pane empty" $'ok\twith nothing selected the viewer pane says so'
+check "viewer pane previews" $'ok\tselecting a file previews it'
+check "viewer pane clears" $'ok\tclearing the selection clears the preview'
+check "viewer pane go text" $'ok\ta .go file is shown as text'
+check "viewer pane text selectable" $'ok\tthe text is selectable and read-only'
+check "viewer pane select all" $'ok\tCmd-A in the viewer pane selects all the text, not the files'
+check "viewer pane select all files" $'ok\tCmd-A in the viewer pane leaves the file selection alone'
+check "viewer pane binary" $'ok\ta binary file goes to Quick Look'
+check "viewer pane big text" $'ok\ta file over 1 MB is cut with a note'
+check "viewer pane txt" $'ok\ta .txt file still uses Quick Look'
 check "viewer pane hides" $'ok\ttoggling again hides the viewer pane and saves it'
 
-output="$("$BIN" --verify-sidebar --settle 1.2 2>/dev/null)"
+# Start in a temp folder: a debug build has no access to the home folder's
+# protected children, and the read waits on a permission dialog.
+sidebarfix="$(mktemp -d)"
+output="$("$BIN" --js "await lister.activePane.go('$sidebarfix')" --verify-sidebar --settle 1.2 2>/dev/null)"
 echo "$output"
 check "the sidebar starts narrow" $'ok\tthe sidebar starts at its narrow width'
 check "the sidebar stays narrow as the window grows" $'ok\tthe sidebar stays narrow when the window grows'

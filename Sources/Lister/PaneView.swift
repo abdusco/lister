@@ -494,7 +494,9 @@ final class PaneView: NSViewController {
     @objc private func selectionChanged(_ note: Notification) {
         guard let view = note.object as? NSView, view.isDescendant(of: self.view) else { return }
         refreshStatusBar()
-        (view.window?.windowController as? MainWindowController)?.refreshQuickLook()
+        let controller = view.window?.windowController as? MainWindowController
+        controller?.refreshQuickLook()
+        if controller?.activePaneRef === self { controller?.refreshViewerPane() }
     }
 
     private func wire(view: FileDetailsView) {
