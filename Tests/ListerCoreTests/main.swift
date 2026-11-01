@@ -2559,6 +2559,21 @@ do {
     checkEqual(route("file.lister-no-such-type"), .sniff, "route: an unknown extension is sniffed")
 }
 
+// MARK: - File info line
+do {
+    func item(kind: String, size: Int64, modified: Date?) -> FileItem {
+        FileItem(url: URL(fileURLWithPath: "/r/a.png"), name: "a.png", isDirectory: false,
+                 size: size, modified: modified, kind: kind)
+    }
+    let when = Date(timeIntervalSince1970: 1_700_000_000)
+    let full = FileInfoLine.details(for: item(kind: "PNG image", size: 2048, modified: when), pixels: (640, 480))
+    check(full.hasPrefix("PNG image · "), "info line: starts with the kind")
+    check(full.contains("640 × 480"), "info line: shows the pixel size")
+    check(full.hasSuffix(Format.date(when)), "info line: ends with the modified date")
+    let bare = FileInfoLine.details(for: item(kind: "", size: 0, modified: nil))
+    checkEqual(bare, "0 bytes", "info line: leaves out an empty kind, pixels and date")
+}
+
 // MARK: - Summary
 print("\(checks - failures)/\(checks) checks passed")
 if failures > 0 {

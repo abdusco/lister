@@ -1,6 +1,7 @@
 import AppKit
 import ListerCore
 import Quartz
+import UniformTypeIdentifiers
 
 /// What the viewer pane should show.
 enum ViewerTarget: Equatable {
@@ -20,6 +21,12 @@ final class ViewerPaneController: NSViewController {
     static let textLimit = 1 << 20
 
     private let placeholder = NSTextField(labelWithString: "No file selected")
+    private let nameLabel = NSTextField(labelWithString: "")
+    private let detailLabel = NSTextField(labelWithString: "")
+    private let infoStrip = NSStackView()
+    private let separator = NSBox()
+    /// Holds the placeholder and whichever preview is showing, under the strip.
+    private let content = NSView()
     private var previewView: QLPreviewView?
     private var textScroll: NSScrollView?
     private var pending: DispatchWorkItem?
@@ -33,33 +40,91 @@ final class ViewerPaneController: NSViewController {
     var isShowingPreview: Bool { previewView?.isHidden == false }
     var isShowingText: Bool { textScroll?.isHidden == false }
     var textView: NSTextView? { textScroll?.documentView as? NSTextView }
+    /// The strip above the preview, for the UI checks.
+    var isShowingInfo: Bool { !infoStrip.isHidden }
+    var infoName: String { nameLabel.stringValue }
+    var infoDetails: String { detailLabel.stringValue }
 
     override func loadView() {
-        let root = NSView()
+        nameLabel.font = .systemFont(ofSize: 12, weight: .semibold)
+        nameLabel.lineBreakMode = .byTruncatingMiddle
+        detailLabel.font = .systemFont(ofSize: 11)
+        detailLabel.textColor = .secondaryLabelColor
+        detailLabel.lineBreakMode = .byTruncatingTail
+        for label in [nameLabel, detailLabel] {
+            label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        }
+        infoStrip.orientation = .vertical
+        infoStrip.alignment = .leading
+        infoStrip.spacing = 2
+        infoStrip.edgeInsets = NSEdgeInsets(top: 8, left: 10, bottom: 8, right: 10)
+        infoStrip.setViews([nameLabel, detailLabel], in: .top)
+        infoStrip.isHidden = true
+        separator.boxType = .separator
+        separator.isHidden = true
+
         placeholder.textColor = .secondaryLabelColor
         placeholder.alignment = .center
         placeholder.translatesAutoresizingMaskIntoConstraints = false
-        root.addSubview(placeholder)
+        content.addSubview(placeholder)
         NSLayoutConstraint.activate([
-            placeholder.centerXAnchor.constraint(equalTo: root.centerXAnchor),
-            placeholder.centerYAnchor.constraint(equalTo: root.centerYAnchor),
-            placeholder.leadingAnchor.constraint(greaterThanOrEqualTo: root.leadingAnchor, constant: 12),
+            placeholder.centerXAnchor.constraint(equalTo: content.centerXAnchor),
+            placeholder.centerYAnchor.constraint(equalTo: content.centerYAnchor),
+            placeholder.leadingAnchor.constraint(greaterThanOrEqualTo: content.leadingAnchor, constant: 12),
         ])
+
+        // A hidden arranged view takes no room, so the strip simply disappears.
+        let root = NSStackView(views: [infoStrip, separator, content])
+        root.orientation = .vertical
+        root.alignment = .leading
+        root.spacing = 0
+        content.setContentHuggingPriority(.defaultLow, for: .vertical)
+        for row in [infoStrip, separator, content] {
+            row.widthAnchor.constraint(equalTo: root.widthAnchor).isActive = true
+        }
         view = root
     }
 
     /// Arrowing through a list changes the selection faster than Quick Look can
     /// render, so a change waits a moment and only the last one is loaded.
-    func show(_ target: ViewerTarget, immediately: Bool = false) {
+    /// `info` is the selected file, summarised in the strip above the preview.
+    func show(_ target: ViewerTarget, info: FileItem? = nil, immediately: Bool = false) {
         pending?.cancel()
         generation += 1
         let current = generation
-        let apply = DispatchWorkItem { [weak self] in self?.apply(target, generation: current) }
+        let apply = DispatchWorkItem { [weak self] in
+            self?.showInfo(info, generation: current)
+            self?.apply(target, generation: current)
+        }
         pending = apply
         if immediately {
             apply.perform()
         } else {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: apply)
+        }
+    }
+
+    private func showInfo(_ item: FileItem?, generation current: Int) {
+        guard let item else {
+            infoStrip.isHidden = true
+            separator.isHidden = true
+            return
+        }
+        nameLabel.stringValue = item.name
+        detailLabel.stringValue = FileInfoLine.details(for: item)
+        infoStrip.isHidden = false
+        separator.isHidden = false
+        // Image sizes come from the file header, read off the main thread.
+        guard UTType(filenameExtension: item.extensionName)?.conforms(to: .image) == true else { return }
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let source = CGImageSourceCreateWithURL(item.url as CFURL, nil),
+                  let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+                  let width = props[kCGImagePropertyPixelWidth] as? Int,
+                  let height = props[kCGImagePropertyPixelHeight] as? Int else { return }
+            DispatchQueue.main.async {
+                guard let self, self.generation == current else { return }
+                self.detailLabel.stringValue = FileInfoLine.details(for: item, pixels: (width, height))
+            }
         }
     }
 
@@ -160,12 +225,12 @@ final class ViewerPaneController: NSViewController {
 
     private func pin(_ child: NSView) {
         child.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(child)
+        content.addSubview(child)
         NSLayoutConstraint.activate([
-            child.topAnchor.constraint(equalTo: view.topAnchor),
-            child.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            child.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            child.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            child.topAnchor.constraint(equalTo: content.topAnchor),
+            child.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+            child.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            child.trailingAnchor.constraint(equalTo: content.trailingAnchor),
         ])
     }
 
@@ -180,5 +245,7 @@ final class ViewerPaneController: NSViewController {
         textScroll?.removeFromSuperview()
         textScroll = nil
         placeholder.isHidden = false
+        infoStrip.isHidden = true
+        separator.isHidden = true
     }
 }

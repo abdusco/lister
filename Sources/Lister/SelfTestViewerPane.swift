@@ -80,6 +80,17 @@ extension SelfTest {
         select("fresh.txt")
         check(!viewer.isShowingText && viewer.isShowingPreview, "a .txt file still uses Quick Look")
 
+        // The strip above the preview. `fresh.txt` holds "x\n"; `dot.png` is 1x1.
+        select("fresh.txt")
+        check(viewer.isShowingInfo && viewer.infoName == "fresh.txt"
+              && viewer.infoDetails.contains(Format.bytes(2)),
+              "the info strip shows the file name and size")
+        select("dot.png")
+        check(viewer.infoDetails.contains("1 × 1"), "the info strip shows an image's pixel size")
+        pane.selectMatching("*", action: .remove)
+        settle()
+        check(!viewer.isShowingInfo, "the info strip is hidden when nothing is selected")
+
         controller.toggleViewerPane(nil)
         settle()
         check(!controller.isViewerPaneVisible && !Preferences.shared.viewerPaneVisible,

@@ -107,6 +107,9 @@ audio and video, documents and text, anything Quick Look can show. It follows
 the selection as you arrow through the list. Folders, several selected items,
 and files on servers or inside archives show a short note instead.
 
+A strip above the preview names the selected file and shows its kind, size and
+modified date, plus the pixel size for images.
+
 Source code and other text files with no registered type (such as `.go`) are
 recognised by their contents and shown as text in a monospaced font. Click the
 text to select it; **Cmd-A** then selects all of the text rather than the

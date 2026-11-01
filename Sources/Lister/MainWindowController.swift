@@ -892,9 +892,11 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         guard isViewerPaneVisible else { return }
         let selected = activePaneRef.selectedItems
         let target: ViewerTarget
+        var info: FileItem?
         if selected.count > 1 {
             target = .message("\(selected.count) items selected")
         } else if let item = selected.first {
+            info = item
             if item.isBrowsable {
                 target = .message("Folder")
             } else if RemotePath.isRemote(item.url) || ArchiveSupport.owner(of: item.url) != nil {
@@ -906,7 +908,7 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         } else {
             target = .message("No file selected")
         }
-        viewerPaneController.show(target, immediately: immediately)
+        viewerPaneController.show(target, info: info, immediately: immediately)
     }
 
     func toggleViewerPane() {

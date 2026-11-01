@@ -347,6 +347,8 @@ viewerfix="$(mktemp -d)"
 echo x > "$viewerfix/fresh.txt"
 printf 'package main\n\nfunc main() {}\n' > "$viewerfix/main.go"
 printf 'a\0b\0c' > "$viewerfix/blob.dat"
+# A 1x1 PNG, for the info strip's pixel size.
+base64 -d > "$viewerfix/dot.png" <<< 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg=='
 awk 'BEGIN { for (i = 0; i < 110000; i++) print "a line of text" }' > "$viewerfix/big.xyz"
 output="$("$BIN" --js "await lister.activePane.go('$viewerfix')" --verify-viewer-pane --settle 0.6 2>/dev/null)"
 echo "$output"
@@ -365,6 +367,9 @@ check "viewer pane select all files" $'ok\tCmd-A in the viewer pane leaves the f
 check "viewer pane binary" $'ok\ta binary file goes to Quick Look'
 check "viewer pane big text" $'ok\ta file over 1 MB is cut with a note'
 check "viewer pane txt" $'ok\ta .txt file still uses Quick Look'
+check "viewer pane info" $'ok\tthe info strip shows the file name and size'
+check "viewer pane info pixels" $'ok\tthe info strip shows an image\'s pixel size'
+check "viewer pane info hidden" $'ok\tthe info strip is hidden when nothing is selected'
 check "viewer pane hides" $'ok\ttoggling again hides the viewer pane and saves it'
 
 # Start in a temp folder: a debug build has no access to the home folder's
