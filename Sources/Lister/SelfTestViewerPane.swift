@@ -77,6 +77,9 @@ extension SelfTest {
         select("clip.mkv")
         check(!viewer.isShowingPreview && viewer.placeholderText.hasPrefix("No preview available"),
               "a file Quick Look can't render says so")
+        // `file` (or `ffprobe`, when installed) describes it under the message.
+        check(viewer.placeholderText.components(separatedBy: "\n").count > 2,
+              "an unsupported file is described under the message")
         select("big.xyz")
         check(viewer.isShowingText && viewer.textView?.string.hasSuffix("MB —\n") == true,
               "a file over 1 MB is cut with a note")

@@ -384,6 +384,7 @@ check "viewer pane select all" $'ok\tCmd-A in the viewer pane selects all the te
 check "viewer pane select all files" $'ok\tCmd-A in the viewer pane leaves the file selection alone'
 check "viewer pane binary" $'ok\ta binary file is not shown as text'
 check "viewer pane unsupported" $'ok\ta file Quick Look can\'t render says so'
+check "viewer pane summary" $'ok\tan unsupported file is described under the message'
 check "viewer pane big text" $'ok\ta file over 1 MB is cut with a note'
 check "viewer pane txt" $'ok\ta .txt file still uses Quick Look'
 check "viewer pane info" $'ok\tthe info strip shows the file name and size'

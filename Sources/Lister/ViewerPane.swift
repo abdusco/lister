@@ -66,9 +66,13 @@ final class ViewerPaneController: NSViewController {
 
         placeholder.textColor = .secondaryLabelColor
         placeholder.alignment = .center
+        // The summary under "No preview available" can run to several lines.
+        placeholder.maximumNumberOfLines = 0
+        placeholder.lineBreakMode = .byWordWrapping
         placeholder.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(placeholder)
         NSLayoutConstraint.activate([
+            placeholder.trailingAnchor.constraint(lessThanOrEqualTo: content.trailingAnchor, constant: -12),
             placeholder.centerXAnchor.constraint(equalTo: content.centerXAnchor),
             placeholder.centerYAnchor.constraint(equalTo: content.centerYAnchor),
             placeholder.leadingAnchor.constraint(greaterThanOrEqualTo: content.leadingAnchor, constant: 12),
@@ -207,10 +211,22 @@ final class ViewerPaneController: NSViewController {
         }
     }
 
+    private static let unsupportedMessage = "No preview available for this type"
+
+    /// Says there is no preview, then adds what `ffprobe` or `file` can tell.
     private func showUnsupported(_ url: URL) {
         previewedURL = url
-        placeholder.stringValue = "No preview available for this type"
+        placeholder.stringValue = Self.unsupportedMessage
         showOnly(.placeholder)
+        let current = generation
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let lines = FileSummary.lines(for: url)
+            guard !lines.isEmpty else { return }
+            DispatchQueue.main.async {
+                guard let self, self.generation == current else { return }
+                self.placeholder.stringValue = ([Self.unsupportedMessage, ""] + lines).joined(separator: "\n")
+            }
+        }
     }
 
     private func showText(_ text: String, truncated: Bool, url: URL) {

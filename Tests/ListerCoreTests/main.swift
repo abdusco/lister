@@ -2574,6 +2574,36 @@ do {
     checkEqual(bare, "0 bytes", "info line: leaves out an empty kind, pixels and date")
 }
 
+// MARK: - Media summary
+do {
+    let json = """
+    {"streams": [
+      {"codec_type": "video", "codec_name": "h264", "width": 1920, "height": 1080, "avg_frame_rate": "24000/1001"},
+      {"codec_type": "audio", "codec_name": "aac", "channels": 2, "sample_rate": "48000", "tags": {"language": "eng"}},
+      {"codec_type": "audio", "codec_name": "ac3", "channels": 6, "sample_rate": "44100", "tags": {"language": "und"}},
+      {"codec_type": "subtitle", "codec_name": "subrip", "tags": {"language": "ger"}},
+      {"codec_type": "attachment", "codec_name": "ttf"}
+    ],
+    "format": {"format_long_name": "Matroska / WebM", "duration": "3723.4", "bit_rate": "4200000"}}
+    """
+    let lines = MediaSummary.lines(fromFFProbe: Data(json.utf8))
+    checkEqual(lines, [
+        "Matroska / WebM · 1:02:03 · 4.2 Mb/s",
+        "Video: h264, 1920 × 1080, 23.98 fps",
+        "Audio: aac, stereo, 48 kHz, eng",
+        "Audio: ac3, 6 channels, 44.1 kHz",
+        "Subtitles: subrip, ger",
+    ], "media summary: container, video, audio and subtitle lines")
+    checkEqual(MediaSummary.lines(fromFFProbe: Data("not json".utf8)), [], "media summary: garbage gives no lines")
+    let still = #"{"streams": [{"codec_type": "video", "codec_name": "mjpeg", "width": 8, "height": 8, "avg_frame_rate": "0/0"}]}"#
+    checkEqual(MediaSummary.lines(fromFFProbe: Data(still.utf8)), ["Video: mjpeg, 8 × 8"],
+               "media summary: a still has no frame rate")
+    let many = #"{"streams": ["# + Array(repeating: #"{"codec_type": "subtitle", "codec_name": "srt"}"#, count: 12)
+        .joined(separator: ",") + "]}"
+    let capped = MediaSummary.lines(fromFFProbe: Data(many.utf8))
+    check(capped.count == 11 && capped.last == "… and 2 more streams", "media summary: long stream lists are cut")
+}
+
 // MARK: - Summary
 print("\(checks - failures)/\(checks) checks passed")
 if failures > 0 {
