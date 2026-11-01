@@ -107,6 +107,9 @@ audio and video, documents and text, anything Quick Look can show. It follows
 the selection as you arrow through the list. Folders, several selected items,
 and files on servers or inside archives show a short note instead.
 
+When Quick Look has no preview for a file type (MKV video, for example), the
+pane says so instead of showing a blank icon.
+
 A strip above the preview names the selected file and shows its kind, size and
 modified date, plus the pixel size for images.
 

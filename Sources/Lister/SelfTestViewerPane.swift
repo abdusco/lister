@@ -73,7 +73,10 @@ extension SelfTest {
               "Cmd-A in the viewer pane selects all the text, not the files")
         check(pane.selectedItems.map(\.name) == ["main.go"], "Cmd-A in the viewer pane leaves the file selection alone")
         select("blob.dat")
-        check(!viewer.isShowingText && viewer.isShowingPreview, "a binary file goes to Quick Look")
+        check(!viewer.isShowingText, "a binary file is not shown as text")
+        select("clip.mkv")
+        check(!viewer.isShowingPreview && viewer.placeholderText.hasPrefix("No preview available"),
+              "a file Quick Look can't render says so")
         select("big.xyz")
         check(viewer.isShowingText && viewer.textView?.string.hasSuffix("MB —\n") == true,
               "a file over 1 MB is cut with a note")

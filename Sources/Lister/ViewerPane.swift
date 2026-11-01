@@ -1,6 +1,7 @@
 import AppKit
 import ListerCore
 import Quartz
+import QuickLookThumbnailing
 import UniformTypeIdentifiers
 
 /// What the viewer pane should show.
@@ -180,10 +181,36 @@ final class ViewerPaneController: NSViewController {
 
     private func showQuickLook(_ url: URL) {
         guard url != previewedURL || !isShowingPreview else { return }
+        // An unsupported file already says so; don't flash its icon again.
+        guard url != previewedURL || placeholder.isHidden else { return }
         previewedURL = url
         let preview = ensurePreviewView()
         showOnly(.quickLook)
         preview.previewItem = url as NSURL
+        checkPreviewable(url)
+    }
+
+    /// Quick Look draws a generic icon for a type it has no renderer for (MKV,
+    /// for one). Asking for a real thumbnail finds that out; it errors when
+    /// there is none. The preview shows meanwhile, so normal files don't wait.
+    private func checkPreviewable(_ url: URL) {
+        let current = generation
+        let request = QLThumbnailGenerator.Request(
+            fileAt: url, size: CGSize(width: 128, height: 128), scale: 1,
+            representationTypes: .thumbnail)
+        QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { [weak self] _, error in
+            guard error != nil else { return }
+            DispatchQueue.main.async {
+                guard let self, self.generation == current else { return }
+                self.showUnsupported(url)
+            }
+        }
+    }
+
+    private func showUnsupported(_ url: URL) {
+        previewedURL = url
+        placeholder.stringValue = "No preview available for this type"
+        showOnly(.placeholder)
     }
 
     private func showText(_ text: String, truncated: Bool, url: URL) {

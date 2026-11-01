@@ -57,6 +57,8 @@ make_viewer_fixture() {
     echo x > "$viewerfix/fresh.txt"
     printf 'package main\n\nfunc main() {}\n' > "$viewerfix/main.go"
     printf 'a\0b\0c' > "$viewerfix/blob.dat"
+    # Quick Look has no renderer for these bytes, as for any real MKV.
+    printf '\x1a\x45\xdf\xa3junk' > "$viewerfix/clip.mkv"
     # A 1x1 PNG, for the info strip's pixel size.
     base64 -d > "$viewerfix/dot.png" <<< 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg=='
     awk 'BEGIN { for (i = 0; i < 110000; i++) print "a line of text" }' > "$viewerfix/big.xyz"
@@ -380,7 +382,8 @@ check "viewer pane go text" $'ok\ta .go file is shown as text'
 check "viewer pane text selectable" $'ok\tthe text is selectable and read-only'
 check "viewer pane select all" $'ok\tCmd-A in the viewer pane selects all the text, not the files'
 check "viewer pane select all files" $'ok\tCmd-A in the viewer pane leaves the file selection alone'
-check "viewer pane binary" $'ok\ta binary file goes to Quick Look'
+check "viewer pane binary" $'ok\ta binary file is not shown as text'
+check "viewer pane unsupported" $'ok\ta file Quick Look can\'t render says so'
 check "viewer pane big text" $'ok\ta file over 1 MB is cut with a note'
 check "viewer pane txt" $'ok\ta .txt file still uses Quick Look'
 check "viewer pane info" $'ok\tthe info strip shows the file name and size'
