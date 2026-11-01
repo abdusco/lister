@@ -277,6 +277,11 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         // Same rule as the sidebar: the container keeps its autoresizing mask.
         let viewerContainer = NSView()
         addChild(viewerPaneController, to: viewerContainer)
+        viewerPaneController.onFocusChange = { [weak self] focused in
+            self?.leftPane.outlineDimmed = focused
+            self?.rightPane.outlineDimmed = focused
+        }
+        viewerPaneController.onEscape = { [weak self] in self?.activePaneRef.focusContent() }
         viewerContainer.isHidden = !Preferences.shared.viewerPaneVisible
         horizontal.addArrangedSubview(viewerContainer)
         self.horizontalSplit = horizontal

@@ -2016,13 +2016,25 @@ final class PaneView: NSViewController {
         NotificationCenter.default.post(name: .paneDidActivate, object: self)
     }
 
+    /// True while the viewer pane has the keyboard: the pane is still the
+    /// source, but its outline turns grey so only one panel looks focused.
+    var outlineDimmed = false {
+        didSet { applyOutline() }
+    }
+
+    private func applyOutline() {
+        let active = isActivePane
+        view.layer?.borderWidth = active ? 2 : 0
+        view.layer?.cornerRadius = active ? 6 : 0
+        let color = outlineDimmed ? NSColor.tertiaryLabelColor : NSColor.controlAccentColor
+        view.layer?.borderColor = active ? color.cgColor : nil
+    }
+
     func setActive(_ active: Bool) {
         // No early exit on "unchanged": `activate()` flips the flag first, so the
         // outline must be applied here regardless.
         isActivePane = active
-        view.layer?.borderWidth = active ? 2 : 0
-        view.layer?.cornerRadius = active ? 6 : 0
-        view.layer?.borderColor = active ? NSColor.controlAccentColor.cgColor : nil
+        applyOutline()
         // {ls} reports which pane is the source, so the bar follows focus.
         refreshStatusBar()
     }

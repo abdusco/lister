@@ -14,6 +14,34 @@ enum ViewerTarget: Equatable {
     case textOrQuickLook(URL)
 }
 
+/// Quick Look's view never takes the keyboard: clicking a preview must not
+/// pull keys away from the active pane's file list.
+private final class PreviewHost: QLPreviewView {
+    override var acceptsFirstResponder: Bool { false }
+}
+
+/// The viewer's text. Clicking it focuses it (selecting, Cmd-A and copy need
+/// that); the viewer then wears the active outline and Esc gives the keys back
+/// to the file list.
+final class ViewerTextView: NSTextView {
+    var onFocusChange: ((Bool) -> Void)?
+    var onEscape: (() -> Void)?
+
+    override func becomeFirstResponder() -> Bool {
+        let accepted = super.becomeFirstResponder()
+        if accepted { onFocusChange?(true) }
+        return accepted
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        if resigned { onFocusChange?(false) }
+        return resigned
+    }
+
+    override func cancelOperation(_ sender: Any?) { onEscape?() }
+}
+
 /// The viewer pane: a panel to the right of the file displays that previews
 /// the active pane's selected file, with Quick Look or as selectable text.
 final class ViewerPaneController: NSViewController {
@@ -52,6 +80,21 @@ final class ViewerPaneController: NSViewController {
     var isWrapping: Bool { textView?.textContainer?.widthTracksTextView == true }
     /// The text size now in use, for the UI checks.
     var textSize: CGFloat { textView?.font?.pointSize ?? currentTextSize }
+
+    /// Called when the viewer gains or loses the keyboard.
+    var onFocusChange: ((Bool) -> Void)?
+    /// Called on Esc in the viewer text: the window gives the keys back to the list.
+    var onEscape: (() -> Void)?
+    private(set) var hasFocus = false
+
+    /// Outlines the viewer like the active file pane while it has the keyboard.
+    private func setFocused(_ focused: Bool) {
+        hasFocus = focused
+        view.layer?.borderWidth = focused ? 2 : 0
+        view.layer?.cornerRadius = focused ? 6 : 0
+        view.layer?.borderColor = focused ? NSColor.controlAccentColor.cgColor : nil
+        onFocusChange?(focused)
+    }
 
     override func loadView() {
         nameLabel.font = .systemFont(ofSize: 12, weight: .semibold)
@@ -100,6 +143,7 @@ final class ViewerPaneController: NSViewController {
         root.orientation = .vertical
         root.alignment = .leading
         root.spacing = 0
+        root.wantsLayer = true
         content.setContentHuggingPriority(.defaultLow, for: .vertical)
         for row in [infoStrip, separator, content, footer] {
             row.widthAnchor.constraint(equalTo: root.widthAnchor).isActive = true
@@ -368,7 +412,7 @@ final class ViewerPaneController: NSViewController {
     /// Quick Look's view is created on first use; it costs a render process.
     private func ensurePreviewView() -> QLPreviewView {
         if let previewView { return previewView }
-        let preview = QLPreviewView(frame: view.bounds, style: .normal)!
+        let preview = PreviewHost(frame: view.bounds, style: .normal)!
         preview.autostarts = true
         pin(preview)
         previewView = preview
@@ -378,8 +422,14 @@ final class ViewerPaneController: NSViewController {
     @discardableResult
     private func ensureTextView() -> NSScrollView {
         if let textScroll { return textScroll }
-        let scroll = NSTextView.scrollableTextView()
-        guard let text = scroll.documentView as? NSTextView else { return scroll }
+        let scroll = NSScrollView()
+        let text = ViewerTextView()
+        scroll.documentView = text
+        text.onFocusChange = { [weak self] focused in self?.setFocused(focused) }
+        text.onEscape = { [weak self] in self?.onEscape?() }
+        text.autoresizingMask = .width
+        text.isVerticallyResizable = true
+        text.isHorizontallyResizable = false
         // Read-only but selectable, so Cmd-A and copy work once it is clicked.
         text.isEditable = false
         text.isSelectable = true

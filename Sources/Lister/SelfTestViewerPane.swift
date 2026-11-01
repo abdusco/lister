@@ -84,6 +84,18 @@ extension SelfTest {
         check(length > 0 && viewer.textView?.selectedRange() == NSRange(location: 0, length: length),
               "Cmd-A in the viewer pane selects all the text, not the files")
         check(pane.selectedItems.map(\.name) == ["main.go"], "Cmd-A in the viewer pane leaves the file selection alone")
+        // The panel with the keyboard wears the outline; Esc hands the keys back to the list.
+        select("main.go")
+        pane.focusContent()
+        check(pane.showsActiveOutline && !viewer.hasFocus && !pane.outlineDimmed,
+              "the file pane is outlined while it has the keys")
+        controller.window?.makeFirstResponder(viewer.textView)
+        check(viewer.hasFocus && viewer.view.layer?.borderWidth == 2 && pane.outlineDimmed,
+              "focusing the viewer text outlines the viewer and greys the pane's outline")
+        viewer.textView?.cancelOperation(nil)
+        check(!viewer.hasFocus && viewer.view.layer?.borderWidth == 0 && !pane.outlineDimmed
+              && !(controller.window?.firstResponder === viewer.textView),
+              "Esc in the viewer text returns the keys and the outline to the file list")
         select("blob.dat")
         check(!viewer.isShowingText, "a binary file is not shown as text")
         // `.mod` is typed as audio, `.yaml` as structured text; neither is Quick Look material.

@@ -133,6 +133,11 @@ contents too: text is shown as text, real media goes to Quick Look. Click the
 text to select it; **Cmd-A** then selects all of the text rather than the
 files, and **Cmd-C** copies it. Only the first 1 MB is shown.
 
+Whichever panel has the keyboard wears the accent outline. Clicking the text
+moves the keys into the viewer, and the file pane's outline turns grey. Press
+**Esc** to hand the keys back to the file list (then the arrow keys move through
+the files again).
+
 With the text focused, **Cmd-=** and **Cmd-Minus** make it larger or smaller for
 this session and **Cmd-0** goes back to the size from Settings. Without focus in
 the text, the same keys still zoom the file displays (see Zoom). Under the text,
