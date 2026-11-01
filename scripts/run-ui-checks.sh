@@ -13,6 +13,7 @@
 #   scripts/run-ui-checks.sh --shots  also render screenshots into .shots/
 #   scripts/run-ui-checks.sh --group workspaces --debug
 #   scripts/run-ui-checks.sh --group navlock --no-build
+#   scripts/run-ui-checks.sh --group viewer --debug
 #
 set -euo pipefail
 
@@ -29,12 +30,12 @@ while [[ $# -gt 0 ]]; do
         --debug) [[ "$build_mode" != reuse ]] || { echo "--debug and --no-build cannot be combined" >&2; exit 2; }; build_mode=debug ;;
         --no-build) [[ "$build_mode" != debug ]] || { echo "--debug and --no-build cannot be combined" >&2; exit 2; }; build_mode=reuse ;;
         --group) [[ $# -gt 1 ]] || { echo "--group requires a name" >&2; exit 2; }; group="$2"; shift ;;
-        --list-groups) printf '%s\n' all workspaces tabs navlock; exit 0 ;;
-        *) echo "usage: $0 [--shots] [--debug | --no-build] [--group all|workspaces|tabs|navlock] [--list-groups]" >&2; exit 2 ;;
+        --list-groups) printf '%s\n' all workspaces tabs navlock viewer; exit 0 ;;
+        *) echo "usage: $0 [--shots] [--debug | --no-build] [--group all|workspaces|tabs|navlock|viewer] [--list-groups]" >&2; exit 2 ;;
     esac
     shift
 done
-case "$group" in all|workspaces|tabs|navlock) ;; *) echo "unknown UI group: $group" >&2; exit 2 ;; esac
+case "$group" in all|workspaces|tabs|navlock|viewer) ;; *) echo "unknown UI group: $group" >&2; exit 2 ;; esac
 if [[ "$shots" == yes && "$group" != all ]]; then
     echo "--shots requires the full UI suite" >&2
     exit 2
@@ -48,16 +49,37 @@ esac
 echo "UI build: ${SECONDS}s ($build_mode)"
 SECONDS=0
 
+# A folder for the viewer pane checks, shared by the full run and the `viewer`
+# group. It sets `viewerfix`; the folder is a temp dir because a debug build has
+# no access to the home folder's protected children.
+make_viewer_fixture() {
+    viewerfix="$(mktemp -d)"
+    echo x > "$viewerfix/fresh.txt"
+    printf 'package main\n\nfunc main() {}\n' > "$viewerfix/main.go"
+    printf 'a\0b\0c' > "$viewerfix/blob.dat"
+    # A 1x1 PNG, for the info strip's pixel size.
+    base64 -d > "$viewerfix/dot.png" <<< 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg=='
+    awk 'BEGIN { for (i = 0; i < 110000; i++) print "a line of text" }' > "$viewerfix/big.xyz"
+}
+
 # These self-contained groups use the same verification steps as the full run.
 # The fixture-dependent checks remain in the full suite until grouped with their
 # setup and shell assertions, rather than silently running a weaker version.
 if [[ "$group" != all ]]; then
+    extra=()
+    settle=0.3
     case "$group" in
         workspaces) flag=--verify-workspaces; expected=$'ok\tworkspace restores tabs, selection, locks and panes' ;;
         tabs) flag=--verify-close-tab; expected=$'ok\tthe reopened tab clones the current tab state' ;;
         navlock) flag=--verify-navlock; expected=$'ok\tnavlock: single display cannot enable it' ;;
+        viewer)
+            make_viewer_fixture
+            trap 'rm -rf "$viewerfix"' EXIT
+            extra=(--js "await lister.activePane.go('$viewerfix')")
+            flag=--verify-viewer-pane; settle=0.6
+            expected=$'ok\tviewer pane checks passed' ;;
     esac
-    output="$("$BIN" "$flag" --settle 0.3 2>/dev/null)"
+    output="$("$BIN" ${extra[@]+"${extra[@]}"} "$flag" --settle "$settle" 2>/dev/null)"
     printf '%s\n' "$output"
     if grep -qF $'FAIL\t' <<<"$output" || ! grep -qF "$expected" <<<"$output"; then
         echo "UI group $group failed" >&2
@@ -343,13 +365,7 @@ check "no change disables Rename" $'ok\ta pattern that changes nothing disables 
 check "headless Rename renames nothing" $'ok\ta headless Rename of several items renames nothing'
 
 # Fresh preferences (the harness uses a scratch suite), so this is the default.
-viewerfix="$(mktemp -d)"
-echo x > "$viewerfix/fresh.txt"
-printf 'package main\n\nfunc main() {}\n' > "$viewerfix/main.go"
-printf 'a\0b\0c' > "$viewerfix/blob.dat"
-# A 1x1 PNG, for the info strip's pixel size.
-base64 -d > "$viewerfix/dot.png" <<< 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg=='
-awk 'BEGIN { for (i = 0; i < 110000; i++) print "a line of text" }' > "$viewerfix/big.xyz"
+make_viewer_fixture
 output="$("$BIN" --js "await lister.activePane.go('$viewerfix')" --verify-viewer-pane --settle 0.6 2>/dev/null)"
 echo "$output"
 check "viewer pane menu" $'ok\tviewer pane is in the View menu'

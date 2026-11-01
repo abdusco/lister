@@ -44,7 +44,12 @@ For a quicker development loop, `./scripts/run-ui-checks.sh --list-groups`
 lists focused groups; for example, use `--group workspaces --debug` to build
 without optimization and run only workspace checks. Use `--no-build` instead
 of `--debug` to explicitly reuse the current app build (which may be stale).
-Focused groups do not replace the full UI suite. The UI runner reports build
+When a feature has its own `--verify-*` self-test, give it a group: add the name
+to `--list-groups`, the usage line and the `case` lists in `run-ui-checks.sh`,
+and a `case` arm with the self-test flag and its final `ok` line (see `viewer`,
+which also builds a fixture folder). Develop against that group; run the full
+suite once at the end of a larger change, not after every edit. Focused groups
+do not replace the full UI suite. The UI runner reports build
 and test time. `run-tests.sh` caches its executable when its sources and compiler
 inputs are unchanged; use `--rebuild` to force a fresh compilation. Do not run
 builds concurrently against the same `build/` directory.
@@ -176,7 +181,10 @@ state, add it to `Preferences` rather than writing ad-hoc defaults elsewhere.
    (`Shift-Cmd-P`, `Option-Down Arrow`), not ⌘/⌥/⇧/⌃ or arrow symbols, and
    mention any related Settings options. Change it in the same commit as the
    feature.
-7. Run `./build.sh`, `./scripts/run-tests.sh`, and `./scripts/run-ui-checks.sh`.
+7. Run `./build.sh`, `./scripts/run-tests.sh`, and the feature's UI group
+   (`./scripts/run-ui-checks.sh --group <name> --debug`). Add a group if the
+   feature has none. Run the full `./scripts/run-ui-checks.sh` before finishing
+   a larger change.
 
 ### UI conventions
 
