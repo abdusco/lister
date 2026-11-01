@@ -75,8 +75,10 @@ enum ScriptTypes {
     - Scripts run with the user's permissions. Prefer `lister.fs.trash` (undoable)
       and never delete permanently; there is no permanent delete API on purpose.
     - `lister.fs.readText`, `writeText`, `readJSON`, `writeJSON`, `readBytes`,
-      `writeBytes`, `list`, `stat`, `exists` and `mkdir` are synchronous; the
-      writers won't replace a file without `{ overwrite: true }`.
+      `writeBytes`, `list`, `stat`, `exists` and `mkdir` are synchronous and
+      block Lister while they run; use the same names under `lister.fs.promises`
+      for big files, big folders or network volumes. The writers won't replace
+      a file without `{ overwrite: true }`.
     - Ask before destructive or bulk changes with `lister.ui.confirm(...)`.
       Report results with `lister.ui.toast(...)` rather than alerts.
     - Lister asks the user to allow each new or changed script before it runs.
@@ -287,6 +289,20 @@ declare namespace Lister {
     readBytes(path: string, options?: { offset?: number; length?: number }): Uint8Array;
     /** Same overwrite rule as writeText. */
     writeBytes(path: string, bytes: ArrayBufferView | ArrayBuffer, options?: { overwrite?: boolean; append?: boolean }): string;
+    /** The same calls as above, run in the background; they return promises
+     *  and reject with an Error. Use them for big files, big folders and slow disks. */
+    readonly promises: {
+      exists(path: string): Promise<boolean>;
+      stat(path: string): Promise<FileItem>;
+      list(path?: string, options?: { hidden?: boolean }): Promise<FileItem[]>;
+      readText(path: string): Promise<string>;
+      writeText(path: string, text: string, options?: { overwrite?: boolean; append?: boolean }): Promise<string>;
+      mkdir(path: string, options?: { recursive?: boolean }): Promise<string>;
+      readJSON(path: string): Promise<any>;
+      writeJSON(path: string, value: unknown, options?: { overwrite?: boolean; indent?: number }): Promise<string>;
+      readBytes(path: string, options?: { offset?: number; length?: number }): Promise<Uint8Array>;
+      writeBytes(path: string, bytes: ArrayBufferView | ArrayBuffer, options?: { overwrite?: boolean; append?: boolean }): Promise<string>;
+    };
     /** Lower-case hex digest, computed in the background, of a file's contents
      *  or of bytes already in memory. */
     hash(value: string | ArrayBufferView | ArrayBuffer, algorithm?: "sha256" | "sha1" | "md5" | "sha384" | "sha512"): Promise<string>;

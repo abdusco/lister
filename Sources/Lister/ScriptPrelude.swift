@@ -11,6 +11,8 @@ enum ScriptPrelude {
     .map(f => typeof f === "string" ? f : String(f.path));
   const pathOf = target => target && typeof target === "object" ? String(target.path) : String(target);
   const item = info => Object.freeze(info);
+  // A native promise rejects with a message; scripts get an Error.
+  const later = promise => promise.then(null, message => { throw new Error(message); });
 
   // Lexical POSIX path helpers. They never touch the disk; `resolve` is the
   // exception and uses Lister's own ~ and relative-path rules.
@@ -291,6 +293,28 @@ enum ScriptPrelude {
         native.readBytes(String(path), Number(options.offset) || 0, options.length == null ? -1 : Math.max(0, Number(options.length) || 0)),
       writeBytes: (path, bytes, options = {}) =>
         native.writeBytes(String(path), bytes, !!options.overwrite, !!options.append),
+      // The same calls as above, run in the background and returning promises, so a big
+      // file, a big folder or a slow disk doesn't freeze Lister.
+      promises: Object.freeze({
+        exists: path => later(native.fileAsync("exists", String(path), {})),
+        stat: path => later(native.fileAsync("stat", String(path), {})),
+        list: (path = ".", options = {}) => later(native.fileAsync("list", String(path), { hidden: !!options.hidden })),
+        readText: path => later(native.fileAsync("readText", String(path), {})),
+        writeText: (path, text, options = {}) =>
+          later(native.fileAsync("writeText", String(path),
+                                 { text: String(text), overwrite: !!options.overwrite, append: !!options.append })),
+        mkdir: (path, options = {}) => later(native.fileAsync("mkdir", String(path), { recursive: options.recursive !== false })),
+        readJSON: path => later(native.fileAsync("readText", String(path), {})).then(text => JSON.parse(text)),
+        writeJSON: (path, value, options = {}) =>
+          later(native.fileAsync("writeText", String(path),
+                                 { text: JSON.stringify(value, null, options.indent ?? 2) + "\n",
+                                   overwrite: !!options.overwrite, append: false })),
+        readBytes: (path, options = {}) =>
+          later(native.readBytesAsync(String(path), Number(options.offset) || 0,
+                                      options.length == null ? -1 : Math.max(0, Number(options.length) || 0))),
+        writeBytes: (path, bytes, options = {}) =>
+          later(native.writeBytesAsync(String(path), bytes, !!options.overwrite, !!options.append)),
+      }),
       // Runs in the background: "sha256" (default), "sha1", "md5", "sha384", "sha512".
       // `value` is a path, or bytes as a typed array or ArrayBuffer.
       hash: (value, algorithm = "sha256") =>

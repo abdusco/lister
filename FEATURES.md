@@ -681,7 +681,10 @@ lister.opus("Set VIEW=Thumbnails")
   file unless you pass `{ overwrite: true }` (or `{ append: true }` to add to it).
   `readJSON` and `writeJSON` do the same for JSON, and `readBytes` and
   `writeBytes` work with raw bytes (a `Uint8Array`), for example to read just a
-  file's first few bytes with `{ length: 16 }`.
+  file's first few bytes with `{ length: 16 }`. These block Lister while they
+  run. For big files, big folders or network volumes use the same names under
+  `lister.fs.promises` (`await lister.fs.promises.readText(path)`), which work
+  in the background.
 - `await lister.fs.hash(fileOrBytes)` gives a file's SHA-256 (or `"md5"`,
   `"sha1"`, `"sha384"`, `"sha512"`); pass a path or bytes you already have as a
   `Uint8Array` or `ArrayBuffer`. `await lister.fs.walk(folder, { maxDepth,

@@ -757,15 +757,41 @@ final class ScriptEngine {
             }
         } as @convention(block) (String, String, [String: Any]) -> JSValue?)
 
+        // The same operations as `file`, on a background queue, for slow disks and big folders.
+        define("fileAsync", { [weak self] (op: String, path: String, options: [String: Any]) -> JSValue? in
+            guard let self else { return nil }
+            let url = Self.resolve(path, relativeTo: self.localBase)
+            guard url.isFileURL else {
+                return self.promise { _, reject in reject("\(op) works only with files on this Mac: \(path)") }
+            }
+            return self.background(op, url) { try Self.fileOperation(op, url, options) }
+        } as @convention(block) (String, String, [String: Any]) -> JSValue?)
+
+        define("readBytesAsync", { [weak self] (path: String, offset: Double, length: Double) -> JSValue? in
+            guard let self else { return nil }
+            let url = Self.resolve(path, relativeTo: self.localBase)
+            return self.background("readBytes", url) { try Self.read(url, offset: offset, length: length) }
+        } as @convention(block) (String, Double, Double) -> JSValue?)
+
+        define("writeBytesAsync", { [weak self] (path: String, bytes: JSValue, overwrite: Bool, append: Bool) -> JSValue? in
+            guard let self else { return nil }
+            let url = Self.resolve(path, relativeTo: self.localBase)
+            // Copied now, so the script can reuse its array while the write runs.
+            guard let data = self.data(of: bytes) else {
+                return self.promise { _, reject in
+                    reject("writeBytes needs a Uint8Array, another typed array or an ArrayBuffer")
+                }
+            }
+            return self.background("writeBytes", url) {
+                try Self.write(data, to: url, overwrite: overwrite, append: append)
+            }
+        } as @convention(block) (String, JSValue, Bool, Bool) -> JSValue?)
+
         define("readBytes", { [weak self] (path: String, offset: Double, length: Double) -> JSValue? in
             guard let self else { return nil }
             let url = Self.resolve(path, relativeTo: self.localBase)
             do {
-                let handle = try FileHandle(forReadingFrom: url)
-                defer { try? handle.close() }
-                try handle.seek(toOffset: UInt64(max(0, offset)))
-                let data = (length >= 0 ? try handle.read(upToCount: Int(length)) : try handle.readToEnd()) ?? Data()
-                return self.makeBytes(data)
+                return self.makeBytes(try Self.read(url, offset: offset, length: length))
             } catch {
                 self.throwError("readBytes \(url.path): \(Self.reason(error))")
                 return nil
@@ -964,6 +990,24 @@ final class ScriptEngine {
         context.exception = JSValue(newErrorFromMessage: message, in: context)
     }
 
+    /// Runs `work` on a background queue and settles a promise on the main
+    /// thread. `work` must not touch the JavaScript context; `Data` comes back
+    /// as a Uint8Array and anything else is converted as it is.
+    private func background(_ op: String, _ url: URL, _ work: @escaping () throws -> Any) -> JSValue? {
+        promise { [weak self] resolve, reject in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let result = Result { try work() }
+                DispatchQueue.main.async {
+                    switch result {
+                    case .success(let value as Data): resolve(self?.makeBytes(value))
+                    case .success(let value): resolve(value)
+                    case .failure(let error): reject("\(op) \(url.path): \(Self.reason(error))")
+                    }
+                }
+            }
+        }
+    }
+
     /// Makes a promise whose executor gets Swift closures for its outcome.
     private func promise(_ body: @escaping (_ resolve: @escaping (Any?) -> Void,
                                             _ reject: @escaping (String) -> Void) -> Void) -> JSValue? {
@@ -1009,6 +1053,14 @@ final class ScriptEngine {
         default:
             throw CocoaError(.featureUnsupported)
         }
+    }
+
+    /// Reads a whole file, or `length` bytes from `offset` (a negative length means to the end).
+    private static func read(_ url: URL, offset: Double, length: Double) throws -> Data {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        try handle.seek(toOffset: UInt64(max(0, offset)))
+        return (length >= 0 ? try handle.read(upToCount: Int(length)) : try handle.readToEnd()) ?? Data()
     }
 
     /// Writes a file for `lister.fs`, refusing to replace one unless asked.

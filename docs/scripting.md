@@ -111,7 +111,10 @@ lister.fs.readJSON(path): any
 lister.fs.writeJSON(path, value, { overwrite?, indent = 2 }): string
 lister.fs.readBytes(path, { offset?, length? }): Uint8Array
 lister.fs.writeBytes(path, bytes, { overwrite?, append? }): string   // typed array or ArrayBuffer
-// Background, promise-returning:
+// Background, promise-returning: the calls above under lister.fs.promises (exists, stat, list,
+// readText, writeText, mkdir, readJSON, writeJSON, readBytes, writeBytes), same arguments and
+// results, rejecting with an Error. They run on a background queue, so big files, big folders
+// and network volumes don't freeze Lister.
 lister.fs.hash(value, "sha256" | "sha1" | "md5" | "sha384" | "sha512"): Promise<string>   // hex;
                                     // value is a path, a typed array or an ArrayBuffer
 lister.fs.walk(path = ".", { filter?, maxDepth?, hidden?, limit = 100000 })

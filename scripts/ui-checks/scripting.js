@@ -251,6 +251,29 @@ try {
   await lister.fs.hash(42);
 } catch (e) { badHashValue = /path, a Uint8Array/.test(e.message); }
 check(badHashValue, "fs.hash rejects other values");
+const fsp = lister.fs.promises;
+check(await fsp.exists("Alpha/fs/hello.txt") && !(await fsp.exists("Alpha/fs/none.txt")), "fs.promises.exists answers later");
+check(await fsp.readText("Alpha/fs/hello.txt") === "hello", "fs.promises.readText reads a file");
+check((await fsp.stat("Alpha/fs/hello.txt")).size === 5, "fs.promises.stat describes a file");
+check((await fsp.list("Alpha/fs")).some(f => f.name === "hello.txt"), "fs.promises.list lists a folder");
+await fsp.writeText("Alpha/fs/later.txt", "a");
+await fsp.writeText("Alpha/fs/later.txt", "b", { append: true });
+check(lister.fs.readText("Alpha/fs/later.txt") === "ab", "fs.promises.writeText appends");
+let laterRefused = false;
+try { await fsp.writeText("Alpha/fs/later.txt", "c"); } catch (e) { laterRefused = e instanceof Error && /later\.txt/.test(e.message); }
+check(laterRefused, "fs.promises.writeText rejects with an Error instead of replacing a file");
+await fsp.writeJSON("Alpha/fs/later.json", { n: 1 });
+check((await fsp.readJSON("Alpha/fs/later.json")).n === 1, "fs.promises.writeJSON and readJSON round-trip");
+await fsp.mkdir("Alpha/fs/later/a/b");
+check(lister.fs.exists("Alpha/fs/later/a/b"), "fs.promises.mkdir creates parents");
+const laterBytes = new Uint8Array([1, 2, 3, 4]);
+await fsp.writeBytes("Alpha/fs/later.bin", laterBytes);
+laterBytes.fill(0);
+check(Array.from(await fsp.readBytes("Alpha/fs/later.bin")).join() === "1,2,3,4", "fs.promises.writeBytes copies its bytes");
+check(Array.from(await fsp.readBytes("Alpha/fs/later.bin", { offset: 1, length: 2 })).join() === "2,3", "fs.promises.readBytes reads part of a file");
+let missingLater = false;
+try { await fsp.readText("Alpha/fs/none.txt"); } catch (e) { missingLater = e instanceof Error && /none\.txt/.test(e.message); }
+check(missingLater, "fs.promises.readText rejects for a missing file");
 const walked = await lister.fs.walk("Alpha");
 check(walked.some(f => f.relativePath === "fs/deep" && f.depth === 2) && walked.some(f => f.relativePath === "fs/hello.txt"),
       "fs.walk lists a tree with relative paths");
