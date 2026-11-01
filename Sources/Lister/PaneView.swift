@@ -668,9 +668,9 @@ final class PaneView: NSViewController {
         expandedFolders = []
         pendingSelection = []
         applyRememberedFormat()
+        reload()
         updatePathBar()
         NotificationCenter.default.post(name: .paneDidNavigate, object: self)
-        reload()
     }
 
     /// Shows `folder` with `selection` selected, as revealing files does.
