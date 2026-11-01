@@ -1392,20 +1392,7 @@ final class FileNameCell: NSTableCellView {
         disclosureLeading = disclosure.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2)
         iconLeading = icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 3)
 
-        checkButton.controlSize = .small
-        checkButton.target = self
-        checkButton.action = #selector(checkClicked)
-        checkButton.translatesAutoresizingMaskIntoConstraints = false
-        checkButton.isHidden = true
-        addSubview(checkButton)
-        checkboxLeading = checkButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2)
-
         NSLayoutConstraint.activate([
-            checkboxLeading,
-            checkButton.centerYAnchor.constraint(equalTo: centerYAnchor),
-            checkButton.widthAnchor.constraint(equalToConstant: 14),
-            checkButton.heightAnchor.constraint(equalToConstant: 14),
-
             disclosureLeading,
             disclosure.centerYAnchor.constraint(equalTo: centerYAnchor),
             disclosure.widthAnchor.constraint(equalToConstant: 14),
@@ -1433,13 +1420,14 @@ final class FileNameCell: NSTableCellView {
     }
 
     private let disclosure = NSButton()
-    private let checkButton = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+    /// Built on first use: a checkbox is slow to create and most panes never show one.
+    private var checkButton: NSButton?
     private let dots = TagDotsView()
     private lazy var iconWidth = icon.widthAnchor.constraint(equalToConstant: 16)
     private lazy var iconHeight = icon.heightAnchor.constraint(equalToConstant: 16)
     private var iconLeading: NSLayoutConstraint!
     private var disclosureLeading: NSLayoutConstraint!
-    private var checkboxLeading: NSLayoutConstraint!
+    private var checkboxLeading: NSLayoutConstraint?
     private var onToggleExpansion: (() -> Void)?
     private var onToggleCheck: (() -> Void)?
     private var showsCheckbox = false
@@ -1457,7 +1445,7 @@ final class FileNameCell: NSTableCellView {
     private func applyIndent() {
         let base = 2 + CGFloat(expansionDepth) * 16
         let checkboxShift: CGFloat = showsCheckbox ? 18 : 0
-        checkboxLeading.constant = base
+        checkboxLeading?.constant = base
         disclosureLeading.constant = base + checkboxShift
         iconLeading.constant = 3 + checkboxShift + (expansionReserve ? 16 : 0) + CGFloat(expansionDepth) * 16
     }
@@ -1466,14 +1454,36 @@ final class FileNameCell: NSTableCellView {
     func setCheckbox(visible: Bool, checked: Bool, toggle: (() -> Void)?) {
         showsCheckbox = visible
         onToggleCheck = toggle
-        checkButton.isHidden = !visible
-        checkButton.state = checked ? .on : .off
+        if visible {
+            let button = checkButton ?? makeCheckButton()
+            button.isHidden = false
+            button.state = checked ? .on : .off
+        } else {
+            checkButton?.isHidden = true
+        }
         applyIndent()
     }
 
+    private func makeCheckButton() -> NSButton {
+        let button = NSButton(checkboxWithTitle: "", target: self, action: #selector(checkClicked))
+        button.controlSize = .small
+        button.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(button)
+        let leading = button.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2)
+        NSLayoutConstraint.activate([
+            leading,
+            button.centerYAnchor.constraint(equalTo: centerYAnchor),
+            button.widthAnchor.constraint(equalToConstant: 14),
+            button.heightAnchor.constraint(equalToConstant: 14),
+        ])
+        checkButton = button
+        checkboxLeading = leading
+        return button
+    }
+
     /// Test access: the checkbox state drawn in this row.
-    var checkboxVisibleForTesting: Bool { !checkButton.isHidden }
-    var checkboxCheckedForTesting: Bool { checkButton.state == .on }
+    var checkboxVisibleForTesting: Bool { checkButton.map { !$0.isHidden } ?? false }
+    var checkboxCheckedForTesting: Bool { checkButton?.state == .on }
 
     /// What the glyph in front of a folder shows when expandable folders are on.
     enum Expansion { case none, collapsed, expanded }
