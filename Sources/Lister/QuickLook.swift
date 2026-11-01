@@ -61,7 +61,9 @@ extension MainWindowController: QLPreviewPanelDataSource, QLPreviewPanelDelegate
     func previewPanel(_ panel: QLPreviewPanel!, previewItemAt index: Int) -> QLPreviewItem! {
         let items = activePaneRef.selectedItems
         guard items.indices.contains(index) else { return nil }
-        return items[index].url as NSURL
+        let item = items[index]
+        if let web = RemotePath.webURL(for: item.url) { return WebPreviewItem(url: web, title: item.name) }
+        return item.url as NSURL
     }
 
     /// Arrow keys pressed in the panel move the selection in the list behind it.
@@ -75,4 +77,23 @@ extension MainWindowController: QLPreviewPanelDataSource, QLPreviewPanelDelegate
             return false
         }
     }
+}
+
+/// A file on a WebDAV server, previewed by its `http(s)://` address and titled
+/// with its name rather than the address. Equal by address, because the panel
+/// asks for its items often and reloads the preview when it gets a different one.
+private final class WebPreviewItem: NSObject, QLPreviewItem {
+    let url: URL
+    let title: String
+
+    init(url: URL, title: String) {
+        self.url = url
+        self.title = title
+    }
+
+    var previewItemURL: URL? { url }
+    var previewItemTitle: String? { title }
+
+    override func isEqual(_ object: Any?) -> Bool { (object as? WebPreviewItem)?.url == url }
+    override var hash: Int { url.hashValue }
 }
