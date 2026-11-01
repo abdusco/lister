@@ -1493,8 +1493,10 @@ final class FileNameCell: NSTableCellView {
     func setExpansion(_ state: Expansion, depth: Int, reserve: Bool, toggle: (() -> Void)?) {
         onToggleExpansion = toggle
         disclosure.isHidden = state == .none
-        disclosure.image = Symbol.image(state == .expanded ? "chevron.down" : "chevron.right", size: 9)
-        disclosure.setAccessibilityLabel(state == .expanded ? "Collapse folder" : "Expand folder")
+        if state != .none {
+            disclosure.image = Symbol.image(state == .expanded ? "chevron.down" : "chevron.right", size: 9)
+            disclosure.setAccessibilityLabel(state == .expanded ? "Collapse folder" : "Expand folder")
+        }
         expansionDepth = depth
         expansionReserve = reserve
         applyIndent()
