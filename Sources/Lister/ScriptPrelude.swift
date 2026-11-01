@@ -295,46 +295,44 @@ enum ScriptPrelude {
       // mode: "replace" (default) | "add" | "toggle"; returns paths that failed.
       tag: (files, names, mode = "replace") =>
         native.tag(paths(files), (Array.isArray(names) ? names : [names]).map(String), String(mode)),
-      // Synchronous; relative paths start at the active pane's folder.
-      exists: path => native.file("exists", String(path), {}),
-      stat: path => native.file("stat", String(path), {}),
-      list: (path = ".", options = {}) => native.file("list", String(path), { hidden: !!options.hidden }),
-      readText: path => native.file("readText", String(path), {}),
+      // Background, returning promises; relative paths start at the active pane's folder.
+      exists: path => later(native.fileAsync("exists", String(path), {})),
+      stat: path => later(native.fileAsync("stat", String(path), {})),
+      list: (path = ".", options = {}) => later(native.fileAsync("list", String(path), { hidden: !!options.hidden })),
+      readText: path => later(native.fileAsync("readText", String(path), {})),
       // Refuses to replace an existing file unless `overwrite` or `append` is set.
       writeText: (path, text, options = {}) =>
-        native.file("writeText", String(path), { text: String(text), overwrite: !!options.overwrite, append: !!options.append }),
-      mkdir: (path, options = {}) => native.file("mkdir", String(path), { recursive: options.recursive !== false }),
-      readJSON: path => JSON.parse(native.file("readText", String(path), {})),
+        later(native.fileAsync("writeText", String(path),
+                               { text: String(text), overwrite: !!options.overwrite, append: !!options.append })),
+      mkdir: (path, options = {}) => later(native.fileAsync("mkdir", String(path), { recursive: options.recursive !== false })),
+      readJSON: path => later(native.fileAsync("readText", String(path), {})).then(text => JSON.parse(text)),
       writeJSON: (path, value, options = {}) =>
-        native.file("writeText", String(path), { text: JSON.stringify(value, null, options.indent ?? 2) + "\n",
-                                                 overwrite: !!options.overwrite, append: false }),
+        later(native.fileAsync("writeText", String(path),
+                               { text: JSON.stringify(value, null, options.indent ?? 2) + "\n",
+                                 overwrite: !!options.overwrite, append: false })),
       // { offset, length } read part of a file, such as a header.
       readBytes: (path, options = {}) =>
-        native.readBytes(String(path), Number(options.offset) || 0, options.length == null ? -1 : Math.max(0, Number(options.length) || 0)),
+        later(native.readBytesAsync(String(path), Number(options.offset) || 0,
+                                    options.length == null ? -1 : Math.max(0, Number(options.length) || 0))),
       writeBytes: (path, bytes, options = {}) =>
+        later(native.writeBytesAsync(String(path), bytes, !!options.overwrite, !!options.append)),
+      // The same calls, blocking: Lister waits (and the watchdog applies) until they return,
+      // and failures throw. For small local files only.
+      existsSync: path => native.file("exists", String(path), {}),
+      statSync: path => native.file("stat", String(path), {}),
+      listSync: (path = ".", options = {}) => native.file("list", String(path), { hidden: !!options.hidden }),
+      readTextSync: path => native.file("readText", String(path), {}),
+      writeTextSync: (path, text, options = {}) =>
+        native.file("writeText", String(path), { text: String(text), overwrite: !!options.overwrite, append: !!options.append }),
+      mkdirSync: (path, options = {}) => native.file("mkdir", String(path), { recursive: options.recursive !== false }),
+      readJSONSync: path => JSON.parse(native.file("readText", String(path), {})),
+      writeJSONSync: (path, value, options = {}) =>
+        native.file("writeText", String(path), { text: JSON.stringify(value, null, options.indent ?? 2) + "\n",
+                                                 overwrite: !!options.overwrite, append: false }),
+      readBytesSync: (path, options = {}) =>
+        native.readBytes(String(path), Number(options.offset) || 0, options.length == null ? -1 : Math.max(0, Number(options.length) || 0)),
+      writeBytesSync: (path, bytes, options = {}) =>
         native.writeBytes(String(path), bytes, !!options.overwrite, !!options.append),
-      // The same calls as above, run in the background and returning promises, so a big
-      // file, a big folder or a slow disk doesn't freeze Lister.
-      promises: Object.freeze({
-        exists: path => later(native.fileAsync("exists", String(path), {})),
-        stat: path => later(native.fileAsync("stat", String(path), {})),
-        list: (path = ".", options = {}) => later(native.fileAsync("list", String(path), { hidden: !!options.hidden })),
-        readText: path => later(native.fileAsync("readText", String(path), {})),
-        writeText: (path, text, options = {}) =>
-          later(native.fileAsync("writeText", String(path),
-                                 { text: String(text), overwrite: !!options.overwrite, append: !!options.append })),
-        mkdir: (path, options = {}) => later(native.fileAsync("mkdir", String(path), { recursive: options.recursive !== false })),
-        readJSON: path => later(native.fileAsync("readText", String(path), {})).then(text => JSON.parse(text)),
-        writeJSON: (path, value, options = {}) =>
-          later(native.fileAsync("writeText", String(path),
-                                 { text: JSON.stringify(value, null, options.indent ?? 2) + "\n",
-                                   overwrite: !!options.overwrite, append: false })),
-        readBytes: (path, options = {}) =>
-          later(native.readBytesAsync(String(path), Number(options.offset) || 0,
-                                      options.length == null ? -1 : Math.max(0, Number(options.length) || 0))),
-        writeBytes: (path, bytes, options = {}) =>
-          later(native.writeBytesAsync(String(path), bytes, !!options.overwrite, !!options.append)),
-      }),
       // Runs in the background: "sha256" (default), "sha1", "md5", "sha384", "sha512".
       // `value` is a path, or bytes as a typed array or ArrayBuffer.
       hash: (value, algorithm = "sha256") =>

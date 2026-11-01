@@ -67,7 +67,7 @@ enum ScriptTypes {
     - Event listeners must not trigger the same event in a loop.
     - `beforeFileOperation` listeners must answer synchronously: return `false`
       to cancel, or `{ destination, sources, onConflict }` to change the operation.
-    - Prefer `lister.fs.walk` (background) over repeated `list` calls for trees,
+    - Prefer `lister.fs.walk` over repeated `list` calls for trees,
       and `lister.ui.choose` / `lister.ui.form` over several prompts.
 
     ## Safety
@@ -75,10 +75,11 @@ enum ScriptTypes {
     - Scripts run with the user's permissions. Prefer `lister.fs.trash` (undoable)
       and never delete permanently; there is no permanent delete API on purpose.
     - `lister.fs.readText`, `writeText`, `readJSON`, `writeJSON`, `readBytes`,
-      `writeBytes`, `list`, `stat`, `exists` and `mkdir` are synchronous and
-      block Lister while they run; use the same names under `lister.fs.promises`
-      for big files, big folders or network volumes. The writers won't replace
-      a file without `{ overwrite: true }`.
+      `writeBytes`, `list`, `stat`, `exists` and `mkdir` run in the background
+      and return promises: always `await` them. The `Sync` versions
+      (`readTextSync`, ...) block Lister while they run; use them only for
+      small local files. The writers won't replace a file without
+      `{ overwrite: true }`.
     - Ask before destructive or bulk changes with `lister.ui.confirm(...)`.
       Report results with `lister.ui.toast(...)` rather than alerts.
     - Lister asks the user to allow each new or changed script before it runs.
@@ -284,42 +285,41 @@ declare namespace Lister {
     /** Returns the paths that could not be tagged. */
     tag(files: Files, names: string | readonly string[], mode?: "replace" | "add" | "toggle"): string[];
 
-    // Synchronous, local files only. Relative paths start at the active pane's
-    // folder (home if it isn't on this Mac). Failures throw an Error.
-    exists(path: string): boolean;
-    stat(path: string): FileItem;
+    // Local files only, run in the background. Relative paths start at the active
+    // pane's folder (home if it isn't on this Mac). Failures reject with an Error.
+    // Await them: a write you don't await may not have finished when the script ends.
+    exists(path: string): Promise<boolean>;
+    stat(path: string): Promise<FileItem>;
     /** A folder's contents sorted by name; hidden files only with `hidden: true`. */
-    list(path?: string, options?: { hidden?: boolean }): FileItem[];
+    list(path?: string, options?: { hidden?: boolean }): Promise<FileItem[]>;
     /** Reads a UTF-8 text file. */
-    readText(path: string): string;
-    /** Writes UTF-8 text and returns the full path. Throws if the file exists
+    readText(path: string): Promise<string>;
+    /** Writes UTF-8 text and resolves to the full path. Rejects if the file exists
      *  unless `overwrite` (replace) or `append` is set. */
-    writeText(path: string, text: string, options?: { overwrite?: boolean; append?: boolean }): string;
+    writeText(path: string, text: string, options?: { overwrite?: boolean; append?: boolean }): Promise<string>;
     /** Creates a folder, with missing parents unless `recursive: false`.
-     *  Returns the full path; an existing folder is fine. */
-    mkdir(path: string, options?: { recursive?: boolean }): string;
+     *  Resolves to the full path; an existing folder is fine. */
+    mkdir(path: string, options?: { recursive?: boolean }): Promise<string>;
     /** Parses a JSON file. */
-    readJSON(path: string): any;
+    readJSON(path: string): Promise<any>;
     /** Writes `value` as indented JSON; same overwrite rule as writeText. */
-    writeJSON(path: string, value: unknown, options?: { overwrite?: boolean; indent?: number }): string;
+    writeJSON(path: string, value: unknown, options?: { overwrite?: boolean; indent?: number }): Promise<string>;
     /** The file's bytes, or `length` bytes from `offset` (a header, say). */
-    readBytes(path: string, options?: { offset?: number; length?: number }): Uint8Array;
+    readBytes(path: string, options?: { offset?: number; length?: number }): Promise<Uint8Array>;
     /** Same overwrite rule as writeText. */
-    writeBytes(path: string, bytes: ArrayBufferView | ArrayBuffer, options?: { overwrite?: boolean; append?: boolean }): string;
-    /** The same calls as above, run in the background; they return promises
-     *  and reject with an Error. Use them for big files, big folders and slow disks. */
-    readonly promises: {
-      exists(path: string): Promise<boolean>;
-      stat(path: string): Promise<FileItem>;
-      list(path?: string, options?: { hidden?: boolean }): Promise<FileItem[]>;
-      readText(path: string): Promise<string>;
-      writeText(path: string, text: string, options?: { overwrite?: boolean; append?: boolean }): Promise<string>;
-      mkdir(path: string, options?: { recursive?: boolean }): Promise<string>;
-      readJSON(path: string): Promise<any>;
-      writeJSON(path: string, value: unknown, options?: { overwrite?: boolean; indent?: number }): Promise<string>;
-      readBytes(path: string, options?: { offset?: number; length?: number }): Promise<Uint8Array>;
-      writeBytes(path: string, bytes: ArrayBufferView | ArrayBuffer, options?: { overwrite?: boolean; append?: boolean }): Promise<string>;
-    };
+    writeBytes(path: string, bytes: ArrayBufferView | ArrayBuffer, options?: { overwrite?: boolean; append?: boolean }): Promise<string>;
+    // The same calls, blocking: Lister waits until they return (the 10 s watchdog applies)
+    // and failures throw an Error. For small local files only.
+    existsSync(path: string): boolean;
+    statSync(path: string): FileItem;
+    listSync(path?: string, options?: { hidden?: boolean }): FileItem[];
+    readTextSync(path: string): string;
+    writeTextSync(path: string, text: string, options?: { overwrite?: boolean; append?: boolean }): string;
+    mkdirSync(path: string, options?: { recursive?: boolean }): string;
+    readJSONSync(path: string): any;
+    writeJSONSync(path: string, value: unknown, options?: { overwrite?: boolean; indent?: number }): string;
+    readBytesSync(path: string, options?: { offset?: number; length?: number }): Uint8Array;
+    writeBytesSync(path: string, bytes: ArrayBufferView | ArrayBuffer, options?: { overwrite?: boolean; append?: boolean }): string;
     /** Lower-case hex digest, computed in the background, of a file's contents
      *  or of bytes already in memory. */
     hash(value: string | ArrayBufferView | ArrayBuffer, algorithm?: "sha256" | "sha1" | "md5" | "sha384" | "sha512"): Promise<string>;

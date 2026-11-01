@@ -105,21 +105,22 @@ lister.fs.rename(files, { from?, to?, mode?: "wildcard" | "replace" | "regex",
 lister.fs.setAttributes(files, { hidden?, locked?, modified?: Date, created?: Date, comment? })
   : Promise<{ failed: string[] }>
 lister.fs.tag(files, names, mode = "replace" | "add" | "toggle"): string[]   // paths that failed
-// Synchronous, local files only, relative to the active pane; failures throw.
-lister.fs.exists(path): boolean
-lister.fs.stat(path): FileItem
-lister.fs.list(path = ".", { hidden? }): FileItem[]   // sorted by name
-lister.fs.readText(path): string                     // UTF-8
-lister.fs.writeText(path, text, { overwrite?, append? }): string   // throws if it exists
-lister.fs.mkdir(path, { recursive = true }): string
-lister.fs.readJSON(path): any
-lister.fs.writeJSON(path, value, { overwrite?, indent = 2 }): string
-lister.fs.readBytes(path, { offset?, length? }): Uint8Array
-lister.fs.writeBytes(path, bytes, { overwrite?, append? }): string   // typed array or ArrayBuffer
-// Background, promise-returning: the calls above under lister.fs.promises (exists, stat, list,
-// readText, writeText, mkdir, readJSON, writeJSON, readBytes, writeBytes), same arguments and
-// results, rejecting with an Error. They run on a background queue, so big files, big folders
-// and network volumes don't freeze Lister.
+// Local files only, relative to the active pane; background, promise-returning, rejecting
+// with an Error. Big files, big folders and network volumes don't freeze Lister.
+lister.fs.exists(path): Promise<boolean>
+lister.fs.stat(path): Promise<FileItem>
+lister.fs.list(path = ".", { hidden? }): Promise<FileItem[]>   // sorted by name
+lister.fs.readText(path): Promise<string>                     // UTF-8
+lister.fs.writeText(path, text, { overwrite?, append? }): Promise<string>   // rejects if it exists
+lister.fs.mkdir(path, { recursive = true }): Promise<string>
+lister.fs.readJSON(path): Promise<any>
+lister.fs.writeJSON(path, value, { overwrite?, indent = 2 }): Promise<string>
+lister.fs.readBytes(path, { offset?, length? }): Promise<Uint8Array>
+lister.fs.writeBytes(path, bytes, { overwrite?, append? }): Promise<string>   // typed array or ArrayBuffer
+// The same calls blocking, with a Sync suffix (existsSync, statSync, listSync, readTextSync,
+// writeTextSync, mkdirSync, readJSONSync, writeJSONSync, readBytesSync, writeBytesSync): same
+// arguments, results returned directly, failures throw. Lister waits (and the 10 s watchdog
+// applies) until they return; use them for small local files only.
 lister.fs.hash(value, "sha256" | "sha1" | "md5" | "sha384" | "sha512"): Promise<string>   // hex;
                                     // value is a path, a typed array or an ArrayBuffer
 lister.fs.walk(path = ".", { filter?, maxDepth?, hidden?, limit = 100000 })

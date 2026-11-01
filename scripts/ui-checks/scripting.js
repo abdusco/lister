@@ -63,23 +63,23 @@ check(JSON.stringify(names) === JSON.stringify(["Alpha", "Beta", "one.txt", "two
 check(pane.items.find(f => f.name === "Alpha").isDir === true, "items know folders");
 check(pane.items.find(f => f.name === "one.txt").size === 1 && pane.items[0].modified instanceof Date, "items carry size and dates");
 
-check(lister.fs.exists("one.txt") && !lister.fs.exists("missing.txt"), "fs.exists resolves against the pane");
-check(lister.fs.stat("Alpha").isDir === true, "fs.stat describes a file");
-const made = lister.fs.mkdir("Alpha/fs/deep");
-check(made === `${fixture}/Alpha/fs/deep` && lister.fs.stat(made).isDir, "fs.mkdir creates missing parents");
-check(lister.fs.mkdir("Alpha/fs/deep") === made, "fs.mkdir accepts an existing folder");
-lister.fs.writeText("Alpha/fs/note.txt", "héllo\n");
+check(lister.fs.existsSync("one.txt") && !lister.fs.existsSync("missing.txt"), "fs.existsSync resolves against the pane");
+check(lister.fs.statSync("Alpha").isDir === true, "fs.statSync describes a file");
+const made = lister.fs.mkdirSync("Alpha/fs/deep");
+check(made === `${fixture}/Alpha/fs/deep` && lister.fs.statSync(made).isDir, "fs.mkdirSync creates missing parents");
+check(lister.fs.mkdirSync("Alpha/fs/deep") === made, "fs.mkdirSync accepts an existing folder");
+lister.fs.writeTextSync("Alpha/fs/note.txt", "héllo\n");
 let refused = false;
-try { lister.fs.writeText("Alpha/fs/note.txt", "x"); } catch { refused = true; }
-check(refused && lister.fs.readText("Alpha/fs/note.txt") === "héllo\n", "fs.writeText won't replace a file by default");
-lister.fs.writeText("Alpha/fs/note.txt", "more", { append: true });
-check(lister.fs.readText("Alpha/fs/note.txt") === "héllo\nmore", "fs.writeText appends");
-lister.fs.writeText("Alpha/fs/note.txt", "new", { overwrite: true });
-check(lister.fs.readText("Alpha/fs/note.txt") === "new", "fs.writeText overwrites when asked");
-check(lister.fs.list("Alpha/fs").map(f => f.name).join() === "deep,note.txt", "fs.list lists a folder");
+try { lister.fs.writeTextSync("Alpha/fs/note.txt", "x"); } catch { refused = true; }
+check(refused && lister.fs.readTextSync("Alpha/fs/note.txt") === "héllo\n", "fs.writeTextSync won't replace a file by default");
+lister.fs.writeTextSync("Alpha/fs/note.txt", "more", { append: true });
+check(lister.fs.readTextSync("Alpha/fs/note.txt") === "héllo\nmore", "fs.writeTextSync appends");
+lister.fs.writeTextSync("Alpha/fs/note.txt", "new", { overwrite: true });
+check(lister.fs.readTextSync("Alpha/fs/note.txt") === "new", "fs.writeTextSync overwrites when asked");
+check(lister.fs.listSync("Alpha/fs").map(f => f.name).join() === "deep,note.txt", "fs.listSync lists a folder");
 let unreadable = false;
-try { lister.fs.readText("missing.txt"); } catch (e) { unreadable = /missing\.txt/.test(e.message); }
-check(unreadable, "fs.readText throws with the path");
+try { lister.fs.readTextSync("missing.txt"); } catch (e) { unreadable = /missing\.txt/.test(e.message); }
+check(unreadable, "fs.readTextSync throws with the path");
 
 pane.select(pane.items.filter(f => f.ext === "txt"));
 check(pane.selection.map(f => f.name).sort().join() === "one.txt,two.txt", "select takes filtered items");
@@ -250,19 +250,19 @@ const stopBefore = lister.on("beforeFileOperation", e => {
   if (e.destination && e.destination.endsWith("/Alpha")) return { destination: `${fixture}/Beta`, onConflict: "replace" };
 });
 const blocked = await lister.fs.copy(`${fixture}/two.txt`, `${fixture}/Alpha`);
-check(blocked.cancelled === true && !lister.fs.exists("Alpha/two.txt"), "beforeFileOperation can cancel an operation");
+check(blocked.cancelled === true && !lister.fs.existsSync("Alpha/two.txt"), "beforeFileOperation can cancel an operation");
 const redirected = await lister.fs.copy(`${fixture}/one.txt`, `${fixture}/Alpha`, { onConflict: "skip" });
-check(redirected.succeeded.length === 1 && lister.fs.exists("Beta/one.txt") && asked.includes("copy 1 skip"),
+check(redirected.succeeded.length === 1 && lister.fs.existsSync("Beta/one.txt") && asked.includes("copy 1 skip"),
       "beforeFileOperation can change the destination");
 stopBefore();
 
 const bin = new Uint8Array([9, 8, 7, 6, 5]);
-check(lister.fs.writeBytes("Alpha/fs/data.bin", bin.subarray(1)).endsWith("data.bin"), "fs.writeBytes writes a typed array");
-check(Array.from(lister.fs.readBytes("Alpha/fs/data.bin")).join() === "8,7,6,5", "fs.readBytes honours a subarray's offset");
-check(Array.from(lister.fs.readBytes("Alpha/fs/data.bin", { offset: 1, length: 2 })).join() === "7,6", "fs.readBytes reads part of a file");
-lister.fs.writeJSON("Alpha/fs/data.json", { list: [1, "two"] });
-check(lister.fs.readJSON("Alpha/fs/data.json").list[1] === "two", "fs.writeJSON and readJSON round-trip");
-lister.fs.writeText("Alpha/fs/hello.txt", "hello");
+check(lister.fs.writeBytesSync("Alpha/fs/data.bin", bin.subarray(1)).endsWith("data.bin"), "fs.writeBytesSync writes a typed array");
+check(Array.from(lister.fs.readBytesSync("Alpha/fs/data.bin")).join() === "8,7,6,5", "fs.readBytesSync honours a subarray's offset");
+check(Array.from(lister.fs.readBytesSync("Alpha/fs/data.bin", { offset: 1, length: 2 })).join() === "7,6", "fs.readBytesSync reads part of a file");
+lister.fs.writeJSONSync("Alpha/fs/data.json", { list: [1, "two"] });
+check(lister.fs.readJSONSync("Alpha/fs/data.json").list[1] === "two", "fs.writeJSONSync and readJSONSync round-trip");
+lister.fs.writeTextSync("Alpha/fs/hello.txt", "hello");
 check(await lister.fs.hash("Alpha/fs/hello.txt") === "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824", "fs.hash gives SHA-256");
 check(await lister.fs.hash("Alpha/fs/hello.txt", "md5") === "5d41402abc4b2a76b9719d911017c592", "fs.hash gives MD5");
 const helloBytes = new Uint8Array([0, 104, 101, 108, 108, 111]).subarray(1);
@@ -276,29 +276,29 @@ try {
   await lister.fs.hash(42);
 } catch (e) { badHashValue = /path, a Uint8Array/.test(e.message); }
 check(badHashValue, "fs.hash rejects other values");
-const fsp = lister.fs.promises;
-check(await fsp.exists("Alpha/fs/hello.txt") && !(await fsp.exists("Alpha/fs/none.txt")), "fs.promises.exists answers later");
-check(await fsp.readText("Alpha/fs/hello.txt") === "hello", "fs.promises.readText reads a file");
-check((await fsp.stat("Alpha/fs/hello.txt")).size === 5, "fs.promises.stat describes a file");
-check((await fsp.list("Alpha/fs")).some(f => f.name === "hello.txt"), "fs.promises.list lists a folder");
-await fsp.writeText("Alpha/fs/later.txt", "a");
-await fsp.writeText("Alpha/fs/later.txt", "b", { append: true });
-check(lister.fs.readText("Alpha/fs/later.txt") === "ab", "fs.promises.writeText appends");
+const fs = lister.fs;
+check(await fs.exists("Alpha/fs/hello.txt") && !(await fs.exists("Alpha/fs/none.txt")), "fs.exists answers later");
+check(await fs.readText("Alpha/fs/hello.txt") === "hello", "fs.readText reads a file");
+check((await fs.stat("Alpha/fs/hello.txt")).size === 5, "fs.stat describes a file");
+check((await fs.list("Alpha/fs")).some(f => f.name === "hello.txt"), "fs.list lists a folder");
+await fs.writeText("Alpha/fs/later.txt", "a");
+await fs.writeText("Alpha/fs/later.txt", "b", { append: true });
+check(fs.readTextSync("Alpha/fs/later.txt") === "ab", "fs.writeText appends");
 let laterRefused = false;
-try { await fsp.writeText("Alpha/fs/later.txt", "c"); } catch (e) { laterRefused = e instanceof Error && /later\.txt/.test(e.message); }
-check(laterRefused, "fs.promises.writeText rejects with an Error instead of replacing a file");
-await fsp.writeJSON("Alpha/fs/later.json", { n: 1 });
-check((await fsp.readJSON("Alpha/fs/later.json")).n === 1, "fs.promises.writeJSON and readJSON round-trip");
-await fsp.mkdir("Alpha/fs/later/a/b");
-check(lister.fs.exists("Alpha/fs/later/a/b"), "fs.promises.mkdir creates parents");
+try { await fs.writeText("Alpha/fs/later.txt", "c"); } catch (e) { laterRefused = e instanceof Error && /later\.txt/.test(e.message); }
+check(laterRefused, "fs.writeText rejects with an Error instead of replacing a file");
+await fs.writeJSON("Alpha/fs/later.json", { n: 1 });
+check((await fs.readJSON("Alpha/fs/later.json")).n === 1, "fs.writeJSON and readJSON round-trip");
+await fs.mkdir("Alpha/fs/later/a/b");
+check(fs.existsSync("Alpha/fs/later/a/b"), "fs.mkdir creates parents");
 const laterBytes = new Uint8Array([1, 2, 3, 4]);
-await fsp.writeBytes("Alpha/fs/later.bin", laterBytes);
+await fs.writeBytes("Alpha/fs/later.bin", laterBytes);
 laterBytes.fill(0);
-check(Array.from(await fsp.readBytes("Alpha/fs/later.bin")).join() === "1,2,3,4", "fs.promises.writeBytes copies its bytes");
-check(Array.from(await fsp.readBytes("Alpha/fs/later.bin", { offset: 1, length: 2 })).join() === "2,3", "fs.promises.readBytes reads part of a file");
+check(Array.from(await fs.readBytes("Alpha/fs/later.bin")).join() === "1,2,3,4", "fs.writeBytes copies its bytes");
+check(Array.from(await fs.readBytes("Alpha/fs/later.bin", { offset: 1, length: 2 })).join() === "2,3", "fs.readBytes reads part of a file");
 let missingLater = false;
-try { await fsp.readText("Alpha/fs/none.txt"); } catch (e) { missingLater = e instanceof Error && /none\.txt/.test(e.message); }
-check(missingLater, "fs.promises.readText rejects for a missing file");
+try { await fs.readText("Alpha/fs/none.txt"); } catch (e) { missingLater = e instanceof Error && /none\.txt/.test(e.message); }
+check(missingLater, "fs.readText rejects for a missing file");
 const walked = await lister.fs.walk("Alpha");
 check(walked.some(f => f.relativePath === "fs/deep" && f.depth === 2) && walked.some(f => f.relativePath === "fs/hello.txt"),
       "fs.walk lists a tree with relative paths");
