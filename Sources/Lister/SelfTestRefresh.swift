@@ -185,7 +185,7 @@ extension SelfTest {
         let nested = root.appendingPathComponent("Nested")
         try? fm.createDirectory(at: nested, withIntermediateDirectories: true)
         pane.navigate(to: nested)
-        check(wait(pane.detailsDisplayedNames.isEmpty),
+        check(pane.detailsDisplayedNames.isEmpty,
               "refresh: navigation clears the old folder before the new read finishes")
         settle(0.6)
         external("/usr/bin/touch", [root.appendingPathComponent("parent-only.txt").path])
@@ -210,10 +210,9 @@ extension SelfTest {
                   "navigation: switching from \(mode.rawValue) preserves selection")
             pane.setViewMode(mode)
             pane.navigate(to: nested)
-            check(wait(!pane.allItems.contains { $0.name == "existing.txt" }),
-                  "navigation: \(mode.rawValue) clears stale rows immediately")
+            check(pane.allItems.isEmpty, "navigation: \(mode.rawValue) clears stale rows immediately")
             pane.setViewMode(.details)
-            check(wait(!pane.detailsDisplayedNames.contains("existing.txt")),
+            check(pane.detailsDisplayedNames.isEmpty,
                   "navigation: switching views during \(mode.rawValue) navigation cannot revive old rows")
             check(wait(pane.isLoaded), "navigation: destination loads for \(mode.rawValue)")
             pane.setViewMode(mode)
