@@ -73,6 +73,7 @@ public final class Preferences {
         static let viewerPaneWidth = "lister.viewerPaneWidth"
         static let viewerTextSize = "lister.viewerTextSize"
         static let viewerShowInfo = "lister.viewerShowInfo"
+        static let viewerWrap = "lister.viewerWrap"
         static let viewerPlainTextAsText = "lister.viewerPlainTextAsText"
         static let splitFraction = "lister.splitFraction"
         static let calculateFolderSizes = "lister.calculateFolderSizes"
@@ -116,6 +117,7 @@ public final class Preferences {
             Key.viewerPaneWidth: 320.0,
             Key.viewerTextSize: 12.0,
             Key.viewerShowInfo: true,
+            Key.viewerWrap: true,
             Key.viewerPlainTextAsText: false,
             Key.splitFraction: 0.5,
             Key.calculateFolderSizes: false,
@@ -432,6 +434,13 @@ public final class Preferences {
     public var viewerShowInfo: Bool {
         get { defaults.bool(forKey: Key.viewerShowInfo) }
         set { defaults.set(newValue, forKey: Key.viewerShowInfo) }
+    }
+
+    /// Whether the viewer pane's text wraps at the pane's edge. Set by the
+    /// checkbox in the pane itself.
+    public var viewerWrap: Bool {
+        get { defaults.bool(forKey: Key.viewerWrap) }
+        set { defaults.set(newValue, forKey: Key.viewerWrap) }
     }
 
     /// Show `.txt`, `.log` and `.md` in the text view rather than Quick Look.

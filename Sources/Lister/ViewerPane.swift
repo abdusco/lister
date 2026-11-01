@@ -28,6 +28,9 @@ final class ViewerPaneController: NSViewController {
     private let separator = NSBox()
     /// Holds the placeholder and whichever preview is showing, under the strip.
     private let content = NSView()
+    /// Under the text: the wrap checkbox, shown only while text is.
+    private let footer = NSStackView()
+    private let wrapBox = NSButton(checkboxWithTitle: "Wrap lines", target: nil, action: nil)
     private var previewView: QLPreviewView?
     private var textScroll: NSScrollView?
     private var pending: DispatchWorkItem?
@@ -45,6 +48,10 @@ final class ViewerPaneController: NSViewController {
     var isShowingInfo: Bool { !infoStrip.isHidden }
     var infoName: String { nameLabel.stringValue }
     var infoDetails: String { detailLabel.stringValue }
+    var isShowingWrapBox: Bool { !footer.isHidden }
+    var isWrapping: Bool { textView?.textContainer?.widthTracksTextView == true }
+    /// The text size now in use, for the UI checks.
+    var textSize: CGFloat { textView?.font?.pointSize ?? currentTextSize }
 
     override func loadView() {
         nameLabel.font = .systemFont(ofSize: 12, weight: .semibold)
@@ -78,13 +85,23 @@ final class ViewerPaneController: NSViewController {
             placeholder.leadingAnchor.constraint(greaterThanOrEqualTo: content.leadingAnchor, constant: 12),
         ])
 
+        wrapBox.target = self
+        wrapBox.action = #selector(wrapToggled)
+        wrapBox.controlSize = .small
+        wrapBox.font = .systemFont(ofSize: 11)
+        wrapBox.state = Preferences.shared.viewerWrap ? .on : .off
+        footer.orientation = .horizontal
+        footer.edgeInsets = NSEdgeInsets(top: 4, left: 10, bottom: 4, right: 10)
+        footer.setViews([wrapBox], in: .leading)
+        footer.isHidden = true
+
         // A hidden arranged view takes no room, so the strip simply disappears.
-        let root = NSStackView(views: [infoStrip, separator, content])
+        let root = NSStackView(views: [infoStrip, separator, content, footer])
         root.orientation = .vertical
         root.alignment = .leading
         root.spacing = 0
         content.setContentHuggingPriority(.defaultLow, for: .vertical)
-        for row in [infoStrip, separator, content] {
+        for row in [infoStrip, separator, content, footer] {
             row.widthAnchor.constraint(equalTo: root.widthAnchor).isActive = true
         }
         view = root
@@ -117,8 +134,10 @@ final class ViewerPaneController: NSViewController {
         let signature = [preferences.viewerTextSize, preferences.viewerShowInfo ? 1 : 0,
                          preferences.viewerPlainTextAsText ? 1 : 0]
         guard signature != appliedSettings else { return false }
+        // Choosing a size in Settings replaces any zoom made with the keys.
+        if signature[0] != appliedSettings?[0] { sessionTextSize = nil }
         appliedSettings = signature
-        textView?.font = Self.textFont
+        textView?.font = textFont
         previewedURL = nil
         return true
     }
@@ -127,8 +146,70 @@ final class ViewerPaneController: NSViewController {
     /// elsewhere in Settings. Nil until the first call, which then counts as a change.
     private var appliedSettings: [Double]?
 
-    private static var textFont: NSFont {
-        .monospacedSystemFont(ofSize: CGFloat(Preferences.shared.viewerTextSize), weight: .regular)
+    /// Set by Cmd-Plus and Cmd-Minus; lasts until Settings changes the size or
+    /// the app quits, and is never saved.
+    private var sessionTextSize: CGFloat?
+    private static let textSizeRange: ClosedRange<CGFloat> = 8...36
+
+    private var currentTextSize: CGFloat { sessionTextSize ?? CGFloat(Preferences.shared.viewerTextSize) }
+
+    private var textFont: NSFont { .monospacedSystemFont(ofSize: currentTextSize, weight: .regular) }
+
+    /// True when `responder` is inside the pane, so the zoom keys mean its text.
+    func contains(_ responder: NSResponder?) -> Bool {
+        guard let view = responder as? NSView else { return false }
+        return view.isDescendant(of: self.view)
+    }
+
+    /// Whether the zoom keys can still go this way, for the menu items.
+    func canChangeTextSize(by step: CGFloat) -> Bool {
+        step > 0 ? currentTextSize < Self.textSizeRange.upperBound : currentTextSize > Self.textSizeRange.lowerBound
+    }
+
+    var canResetTextSize: Bool { sessionTextSize != nil }
+
+    /// A step of 0 goes back to the size chosen in Settings.
+    func changeTextSize(by step: CGFloat) {
+        if step == 0 {
+            sessionTextSize = nil
+        } else {
+            sessionTextSize = min(max(currentTextSize + step, Self.textSizeRange.lowerBound), Self.textSizeRange.upperBound)
+        }
+        textView?.font = textFont
+    }
+
+    @objc private func wrapToggled() {
+        Preferences.shared.viewerWrap = wrapBox.state == .on
+        applyWrap()
+    }
+
+    /// Wrapped text follows the pane's width; unwrapped text scrolls sideways.
+    private func applyWrap() {
+        guard let scroll = textScroll, let text = textView, let container = text.textContainer else { return }
+        let wrap = Preferences.shared.viewerWrap
+        wrapBox.state = wrap ? .on : .off
+        scroll.hasHorizontalScroller = !wrap
+        text.isHorizontallyResizable = !wrap
+        container.widthTracksTextView = wrap
+        let unbounded = CGFloat.greatestFiniteMagnitude
+        text.maxSize = NSSize(width: unbounded, height: unbounded)
+        // Before the first layout the width is 0, and wrapping at 0 lays a long
+        // line out one character per row (a 1 MB line took over a minute), so
+        // only size the container once there is a real width.
+        let width = scroll.contentSize.width
+        if !wrap {
+            container.containerSize = NSSize(width: unbounded, height: unbounded)
+        } else if width > 0 {
+            container.containerSize = NSSize(width: width, height: unbounded)
+            text.frame.size.width = width
+        }
+        text.needsDisplay = true
+    }
+
+    /// Test hook: clicks the checkbox.
+    func clickWrapBox() {
+        wrapBox.state = wrapBox.state == .on ? .off : .on
+        wrapToggled()
     }
 
     private func showInfo(_ item: FileItem?, generation current: Int) {
@@ -222,6 +303,7 @@ final class ViewerPaneController: NSViewController {
         placeholder.isHidden = surface != .placeholder
         previewView?.isHidden = surface != .quickLook
         textScroll?.isHidden = surface != .text
+        footer.isHidden = surface != .text
         if surface != .quickLook { previewView?.previewItem = nil }
         if surface != .text { textView?.string = "" }
     }
@@ -276,6 +358,7 @@ final class ViewerPaneController: NSViewController {
         previewedURL = url
         ensureTextView()
         showOnly(.text)
+        applyWrap()
         var shown = text
         if truncated { shown += "\n\n— Showing the first \(Self.textLimit >> 20) MB —\n" }
         textView?.string = shown
@@ -301,7 +384,7 @@ final class ViewerPaneController: NSViewController {
         text.isEditable = false
         text.isSelectable = true
         text.isRichText = false
-        text.font = Self.textFont
+        text.font = textFont
         // Touching `layoutManager` switches the view to TextKit 1. TextKit 2
         // resolves attributes for a whole paragraph on every visual line it
         // draws, so one 1 MB line (minified JSON) hung the app for a minute.
@@ -310,6 +393,7 @@ final class ViewerPaneController: NSViewController {
         scroll.hasVerticalScroller = true
         pin(scroll)
         textScroll = scroll
+        applyWrap()
         return scroll
     }
 
@@ -337,5 +421,6 @@ final class ViewerPaneController: NSViewController {
         placeholder.isHidden = false
         infoStrip.isHidden = true
         separator.isHidden = true
+        footer.isHidden = true
     }
 }

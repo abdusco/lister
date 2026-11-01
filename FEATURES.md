@@ -133,6 +133,12 @@ contents too: text is shown as text, real media goes to Quick Look. Click the
 text to select it; **Cmd-A** then selects all of the text rather than the
 files, and **Cmd-C** copies it. Only the first 1 MB is shown.
 
+With the text focused, **Cmd-=** and **Cmd-Minus** make it larger or smaller for
+this session and **Cmd-0** goes back to the size from Settings. Without focus in
+the text, the same keys still zoom the file displays (see Zoom). Under the text,
+**Wrap lines** switches between wrapping at the pane's edge and scrolling
+sideways; Lister remembers the choice.
+
 ### Location bar and history
 The breadcrumb bar shows where you are; click any part to jump there or type a
 path. Back, Forward and Up work as in Finder, and **Go → Recent Folders**

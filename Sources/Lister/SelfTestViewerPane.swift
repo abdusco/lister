@@ -150,6 +150,40 @@ extension SelfTest {
         settings.click("plainText")
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.6))
         check(!viewer.isShowingText && viewer.isShowingPreview, "and switching it off goes back to Quick Look")
+
+        // Wrap lines: a checkbox under the text, remembered.
+        select("main.go")
+        check(viewer.isShowingWrapBox && viewer.isWrapping && Preferences.shared.viewerWrap,
+              "text wraps by default, with a checkbox under it")
+        viewer.clickWrapBox()
+        check(!viewer.isWrapping && !Preferences.shared.viewerWrap, "unchecking Wrap lines stops the wrapping and saves it")
+        select("fresh.txt")
+        check(!viewer.isShowingWrapBox, "the checkbox is hidden when no text is shown")
+        select("main.go")
+        check(!viewer.isWrapping, "the choice holds for the next file")
+        viewer.clickWrapBox()
+        check(viewer.isWrapping, "checking it again wraps again")
+
+        // Cmd-Plus, Cmd-Minus and Cmd-0 size the text while it has focus, for this session.
+        let displayZoom = Preferences.shared.displayZoom
+        controller.window?.makeFirstResponder(viewer.textView)
+        controller.zoomIn(nil)
+        check(viewer.textSize == 13 && Preferences.shared.viewerTextSize == 12 && Preferences.shared.displayZoom == displayZoom,
+              "zoom in with the text focused enlarges it for the session only")
+        controller.zoomOut(nil)
+        controller.zoomOut(nil)
+        check(viewer.textSize == 11, "zoom out makes it smaller")
+        controller.zoomReset(nil)
+        check(viewer.textSize == 12, "actual size goes back to the size from Settings")
+        controller.zoomIn(nil)
+        settings.chooseTextSize(14)
+        check(viewer.textSize == 14, "choosing a size in Settings replaces the session zoom")
+        settings.chooseTextSize(12)
+        controller.window?.makeFirstResponder(nil)
+        controller.zoomIn(nil)
+        check(viewer.textSize == 12 && Preferences.shared.displayZoom != displayZoom,
+              "with the file list focused the same keys still zoom the display")
+        controller.zoomReset(nil)
         PreferencesWindow.current?.window?.close()
 
         controller.toggleViewerPane(nil)

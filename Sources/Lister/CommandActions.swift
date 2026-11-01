@@ -149,6 +149,11 @@ extension MainWindowController: NSMenuItemValidation {
             let selected = activePaneRef.selectedItems
             return selected.count == 1 && (selected[0].isSymlink || selected[0].isAlias)
         }
+        if viewerTextHasFocus {
+            if item.action == #selector(FileCommandActions.zoomIn(_:)) { return viewerPaneController.canChangeTextSize(by: 1) }
+            if item.action == #selector(FileCommandActions.zoomOut(_:)) { return viewerPaneController.canChangeTextSize(by: -1) }
+            if item.action == #selector(FileCommandActions.zoomReset(_:)) { return viewerPaneController.canResetTextSize }
+        }
         let zoom = Preferences.shared.displayZoom
         if item.action == #selector(FileCommandActions.zoomIn(_:)) { return zoom < DisplayZoom.steps.last! }
         if item.action == #selector(FileCommandActions.zoomOut(_:)) { return zoom > DisplayZoom.steps.first! }
@@ -285,9 +290,24 @@ extension MainWindowController: FileCommandActions {
     @objc func invertSelection(_ sender: Any?) { activePaneRef.invertSelection() }
     @objc func selectByPattern(_ sender: Any?) { activePaneRef.promptSelectPattern(.add) }
     @objc func deselectByPattern(_ sender: Any?) { activePaneRef.promptSelectPattern(.remove) }
-    @objc func zoomIn(_ sender: Any?) { Zoom.set(DisplayZoom.larger(than: Preferences.shared.displayZoom)) }
-    @objc func zoomOut(_ sender: Any?) { Zoom.set(DisplayZoom.smaller(than: Preferences.shared.displayZoom)) }
-    @objc func zoomReset(_ sender: Any?) { Zoom.set(DisplayZoom.standard) }
+    /// With the viewer pane's text focused, the zoom keys size that text for the
+    /// session instead of the whole display (same idea as Cmd-A above).
+    private var viewerTextHasFocus: Bool {
+        isViewerPaneVisible && viewerPaneController.contains(window?.firstResponder)
+    }
+
+    @objc func zoomIn(_ sender: Any?) {
+        if viewerTextHasFocus { viewerPaneController.changeTextSize(by: 1); return }
+        Zoom.set(DisplayZoom.larger(than: Preferences.shared.displayZoom))
+    }
+    @objc func zoomOut(_ sender: Any?) {
+        if viewerTextHasFocus { viewerPaneController.changeTextSize(by: -1); return }
+        Zoom.set(DisplayZoom.smaller(than: Preferences.shared.displayZoom))
+    }
+    @objc func zoomReset(_ sender: Any?) {
+        if viewerTextHasFocus { viewerPaneController.changeTextSize(by: 0); return }
+        Zoom.set(DisplayZoom.standard)
+    }
     @objc func selectUnmatched(_ sender: Any?) { activePaneRef.selectComparing(.unmatched) }
     @objc func selectNewer(_ sender: Any?) { activePaneRef.selectComparing(.newer) }
     @objc func selectDuplicates(_ sender: Any?) { activePaneRef.selectDuplicates() }
