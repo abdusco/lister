@@ -211,7 +211,7 @@ await pane.go(fixture);
 const tabs = [];
 const stopOpen = lister.on("tabOpen", e => tabs.push(`open ${e.pane.side} ${e.path}`));
 const stopClose = lister.on("tabClose", e => tabs.push(`close ${e.pane.side} ${e.path}`));
-await pane.go(`${fixture}/Alpha`, { newTab: true });
+await pane.openTab(`${fixture}/Alpha`);
 check(tabs.includes(`open ${pane.side} ${fixture}/Alpha`), "tabOpen fires for a new tab");
 lister.opus("Close TAB");
 check(tabs.includes(`close ${pane.side} ${fixture}/Alpha`), "tabClose fires when a tab closes");

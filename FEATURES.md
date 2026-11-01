@@ -663,7 +663,7 @@ lister.opus("Set VIEW=Thumbnails")
 
 - `lister.activePane` and `lister.otherPane` give you the panes: their `path`,
   `items`, `selection`, `view`, `filter`, `sort`, `grouping` and `statusBar`, and `go`
-  (also with `newTab` or `newWindow`), `up`, `back`,
+  (also with `newWindow`), `up`, `back`,
   `forward`, `refresh`, `select`, `selectPattern` (wildcards
   such as `*.jpg`, or a regular expression), `selectAll`, `selectNone`,
   `invertSelection` and `collapseGroups`.

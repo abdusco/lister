@@ -79,7 +79,7 @@ Pane.grouping: { key, ascending, foldersOwnGroup } | null  // assignable: object
                                     // keys: name ext size modified created kind
 Pane.collapseGroups(collapse = true)
 Pane.selectPattern(pattern, { regexp?, caseSensitive?, deselect?, only?: "files" | "folders" }): FileItem[]
-Pane.go(path, { newTab?, newWindow? }): Promise<Pane>   // ~ and relative paths allowed
+Pane.go(path, { newWindow? }): Promise<Pane>   // ~ and relative paths allowed
 Pane.tabs: { index, path, isActive }[]   // strip order; empty for a hidden pane
 Pane.openTab(path = Pane.path): Promise<Pane>      // shows it and makes the pane the source
 Pane.activateTab(index): Promise<Pane>   // RangeError for a missing tab; makes the pane the source

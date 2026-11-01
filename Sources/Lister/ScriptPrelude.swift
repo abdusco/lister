@@ -124,8 +124,7 @@ enum ScriptPrelude {
     activate() { native.step(this.index, "activate"); return this; }
 
     go(path, options = {}) {
-      const placement = options.newWindow ? "window" : options.newTab ? "tab" : "pane";
-      native.go(this.index, String(path), placement);
+      native.go(this.index, String(path), options.newWindow ? "window" : "pane");
       return options.newWindow ? Promise.resolve(this) : this.loaded();
     }
     // The folder tabs in strip order. A pane that is hidden (single-pane mode) has none.
@@ -134,7 +133,10 @@ enum ScriptPrelude {
       return Object.freeze(paths.map((path, index) => Object.freeze({ index, path, isActive: index === selected })));
     }
     // Opens a tab on `path` (the current folder by default), shows it and makes this pane the source.
-    openTab(path) { return this.go(path == null ? this.path : path, { newTab: true }); }
+    openTab(path) {
+      native.go(this.index, String(path == null ? this.path : path), "tab");
+      return this.loaded();
+    }
     // Shows a tab and makes this pane the source. Throws a RangeError for a tab that doesn't exist.
     activateTab(index) {
       if (!native.activateTab(this.index, Number(index))) throw new RangeError(`no tab ${index} in the ${this.side} pane`);

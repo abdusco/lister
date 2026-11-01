@@ -217,7 +217,7 @@ declare namespace Lister {
     activate(): this;
 
     /** Resolves once the folder is shown. ~ and relative paths are allowed. */
-    go(path: string, options?: { newTab?: boolean; newWindow?: boolean }): Promise<this>;
+    go(path: string, options?: { newWindow?: boolean }): Promise<this>;
     /** The folder tabs in strip order; empty for a hidden pane (single-pane mode). */
     readonly tabs: readonly Tab[];
     /** Opens a tab on `path` (the current folder by default), shows it and makes this pane the source. */
