@@ -393,7 +393,7 @@ check "viewer pane select all files" $'ok\tCmd-A in the viewer pane leaves the f
 check "viewer pane file outline" $'ok\tthe file pane is outlined while it has the keys'
 check "viewer pane focus outline" $'ok\tfocusing the viewer text outlines the viewer and greys the pane\'s outline'
 check "viewer pane esc" $'ok\tEsc in the viewer text returns the keys and the outline to the file list'
-check "viewer pane binary"$'ok\ta binary file is not shown as text'
+check "viewer pane binary" $'ok\ta binary file is not shown as text'
 check "viewer pane go.mod" $'ok\tgo.mod is shown as text although .mod is an audio type'
 check "viewer pane yaml" $'ok\ta YAML file is shown as text'
 check "viewer pane sqlite" $'ok\ta SQLite file is shown as its schema'
