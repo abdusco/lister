@@ -3012,17 +3012,20 @@ final class PaneView: NSViewController {
         guard !targets.isEmpty else { return }
         // Self-test runs must still opt in before touching files.
         guard Interaction.automaticAnswer != false else { return }
-        let verb = kind == .trash ? "Move to Trash" : "Delete Immediately"
+        // Servers have no Trash, so there a trash is a delete. It is always
+        // confirmed: the "ask before deleting" setting is for local files.
+        let onServer = targets.contains { RemotePath.isRemote($0.url) }
+        let kind: FileOperationKind = onServer ? .delete : kind
+        let verb = kind == .trash ? "Move to Trash" : (onServer ? "Delete" : "Delete Immediately")
 
-        if kind == .delete, Preferences.shared.confirmDelete {
+        if kind == .delete, onServer || Preferences.shared.confirmDelete {
             let alert = NSAlert()
-            alert.alertStyle = kind == .delete ? .critical : .warning
+            alert.alertStyle = .critical
             alert.messageText = "\(verb) \(targets.count) item\(targets.count == 1 ? "" : "s")?"
-            if kind == .delete {
-                alert.informativeText = "This cannot be undone."
-            } else {
-                alert.informativeText = targets.prefix(5).map(\.name).joined(separator: ", ")
-            }
+            let names = targets.prefix(5).map(\.name).joined(separator: ", ")
+            alert.informativeText = onServer
+                ? "\(names)\(targets.count > 5 ? ", …" : "")\n\nThe server has no Trash. This cannot be undone."
+                : "This cannot be undone."
             alert.addButton(withTitle: verb)
             alert.addButton(withTitle: "Cancel")
             guard Interaction.confirm(alert) else { return }
