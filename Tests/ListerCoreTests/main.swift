@@ -2698,8 +2698,13 @@ do {
     }
     let good = open(user: "me", password: "secret")
     checkEqual(((try? good.list("/")) ?? []).count, 5, "webdav: the right password signs in")
+    checkEqual(try? good.home(), "/", "webdav: a server opens at its root")
     good.close()
     let wrong = open(user: "me", password: "wrong")
+    do { _ = try wrong.home(); check(false, "webdav: connecting with a wrong password fails") } catch {
+        checkEqual(error as? RemoteError, .connection("The server did not accept the user name and password."),
+                   "webdav: connecting with a wrong password says so")
+    }
     do { _ = try wrong.list("/"); check(false, "webdav: a wrong password fails") } catch {
         checkEqual(error as? RemoteError, .permissionDenied("/"), "webdav: a wrong password is refused")
     }

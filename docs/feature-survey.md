@@ -108,7 +108,8 @@ compare-with-other-pane commands are menu-only; Opus's equivalents are
 ## Virtual file system (`basic_concepts__virtual_file_system__*`)
 
 Archives are done ([Archives](../FEATURES.md#archives)). FTP and SFTP
-(`ftp`) are browsed in the pane; SMB and WebDAV are mounted by macOS
+(`ftp`) and WebDAV over `dav(s)://` are browsed in the pane; SMB and
+`http(s)://` WebDAV are mounted by macOS
 ([Servers](../FEATURES.md#servers-sftp-ftp-smb-and-webdav)). MTP, libraries,
 collections (`file_collections`) and system virtual folders are todo; MTP,
 libraries and system folders have no counterpart on a Mac.
@@ -116,7 +117,8 @@ libraries and system folders have no counterpart on a Mac.
 | Feature | Status | Notes | User docs |
 | ------- | ------ | ----- | --------- |
 | FTP / SFTP | done | SFTP over the system `ssh` (password, key, SSH config/agent); FTP/FTPS over `curl`. No server-side symlink creation, no live updates, no undo, no Opus FTP address book | [Servers](../FEATURES.md#servers-sftp-ftp-smb-and-webdav) |
-| SMB / WebDAV | done | Mounted with NetFS, then ordinary folders | [Servers](../FEATURES.md#servers-sftp-ftp-smb-and-webdav) |
+| WebDAV (in pane) | done | Own client over `URLSession` (`dav://`, `davs://`): one `PROPFIND` per folder, GET/PUT with progress, MKCOL, DELETE, MOVE, COPY on the server. Basic/Digest sign-in. No locking, no live updates, no undo; opening a file edits a downloaded copy | [Servers](../FEATURES.md#servers-sftp-ftp-smb-and-webdav) |
+| SMB / WebDAV (mounted) | done | Mounted with NetFS, then ordinary folders. A mounted WebDAV folder is read a file at a time by macOS, so huge folders are slow; `dav(s)://` avoids that | [Servers](../FEATURES.md#servers-sftp-ftp-smb-and-webdav) |
 
 ## Additional functionality (`additional_functionality__*`)
 

@@ -439,7 +439,7 @@ extension MainWindowController: FileCommandActions {
     func makeGoToFolderAlert() -> (alert: NSAlert, field: NSTextField) {
         let alert = NSAlert()
         alert.messageText = "Go to Folder"
-        alert.informativeText = "Enter a path or a server address (sftp://, ftp://, smb:// or https:// for WebDAV). `~` expands to your home folder."
+        alert.informativeText = "Enter a path or a server address (sftp://, ftp://, dav:// or davs:// for WebDAV, smb:// or https:// for mounted shares). `~` expands to your home folder."
         alert.addButton(withTitle: "Go")
         alert.addButton(withTitle: "Cancel")
 

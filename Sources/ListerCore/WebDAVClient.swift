@@ -185,8 +185,20 @@ final class WebDAVClient: NSObject, RemoteFileSystem, URLSessionDataDelegate {
 
     // MARK: - RemoteFileSystem
 
-    /// WebDAV has no home folder; a server opens at its root.
-    func home() throws -> String { "/" }
+    /// WebDAV has no home folder; a server opens at its root. Asking for it
+    /// makes a request, so a wrong password shows when connecting rather than
+    /// as an empty folder. Other answers are left for the listing to report: a
+    /// share often forbids its root while the folder below it is fine.
+    func home() throws -> String {
+        var request = request("PROPFIND", "/", directory: true)
+        request.setValue("0", forHTTPHeaderField: "Depth")
+        request.setValue("application/xml; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        request.httpBody = Self.propfindBody
+        if try send(request, path: "/").response.statusCode == 401 {
+            throw RemoteError.connection("The server did not accept the user name and password.")
+        }
+        return "/"
+    }
 
     func list(_ path: String) throws -> [RemoteEntry] {
         let folder = RemotePath.normalize(path.isEmpty ? "/" : path)

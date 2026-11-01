@@ -528,12 +528,21 @@ to a file, such as `…/team/report.pdf`, opens the folder it's in.
     their users, ports, keys and jump hosts.
 - **FTP** and **FTP with TLS** sign in with a user name and password, or
   anonymously when you leave the user name empty.
-- **SMB** and **WebDAV** shares are mounted by macOS, the same way Finder's
-  Connect to Server does it, and open as ordinary folders. macOS asks for a
-  password if it needs one. WebDAV uses HTTPS unless you untick **Use HTTPS**.
+- **WebDAV (in pane)** talks to the server itself, with a user name and
+  password (Basic or Digest sign-in; **Remember password in the keychain**
+  works). It uses HTTPS unless you untick **Use HTTPS**. Typed addresses use
+  `davs://server/path`, or `dav://server/path` for plain HTTP. A folder is
+  listed in one request, so folders with thousands of files open quickly.
+- **SMB** and **WebDAV (mounted)** shares are mounted by macOS, the same way
+  Finder's Connect to Server does it, and open as ordinary folders, so other
+  apps can open and save files on them directly. macOS asks for a password if
+  it needs one. WebDAV (mounted) uses HTTPS unless you untick **Use HTTPS**,
+  and an `https://` or `http://` address always means this kind. macOS reads
+  such a folder one file at a time, so a folder with thousands of files can
+  take minutes to open; use WebDAV (in pane) for those.
 
-SFTP and FTP folders open inside Lister, starting in your home folder on the
-server when you don't give one. The path bar starts with the server's name.
+SFTP, FTP and WebDAV (in pane) folders open inside Lister, starting in your
+home folder on the server when you don't give one (the top folder for WebDAV). The path bar starts with the server's name.
 You can browse, copy and move files to and from the server (with progress,
 pause and cancel in the jobs bar), rename, make folders and delete. Deleting
 on a server removes items outright, because servers have no Trash, and these
@@ -541,7 +550,9 @@ changes can't be undone. Double-clicking a file downloads a copy and opens
 it; changes to that copy stay on your Mac. Server folders don't update on
 their own, so use Refresh (**Cmd-R**) to see changes made elsewhere.
 
-Renaming and moving within a server happen on the server. SFTP and FTP can
+Renaming and moving within a server happen on the server. WebDAV also deletes
+a whole folder and copies within the server on the server (a server that
+doesn't support copying has it go through your Mac). SFTP and FTP can
 only delete a folder's contents one item at a time, and copying within a
 server goes through your Mac. For SFTP servers you can turn on **Settings →
 General → Servers → Use server commands for SFTP folders**: Lister then
@@ -551,12 +562,13 @@ don't have a Unix shell, keep working item by item.
 **Go → Disconnect from Server** closes the connection and goes back to your
 home folder.
 
-SFTP and FTP servers aren't mounted, so they don't appear under Volumes.
-While you're connected, each one is listed in the sidebar's **Servers**
-section: click it to go back to the server, or click its eject button (or
-right-click → Disconnect) to disconnect. Any pane showing that server goes to
-your home folder. SMB and WebDAV shares are mounted by macOS and appear under
-**Volumes**; ejecting one also sends panes showing it home.
+SFTP, FTP and WebDAV (in pane) servers aren't mounted, so they don't appear
+under Volumes. While you're connected, each one is listed in the sidebar's
+**Servers** section: click it to go back to the server, or click its eject
+button (or right-click → Disconnect) to disconnect. Any pane showing that
+server goes to your home folder. SMB and WebDAV (mounted) shares are mounted by
+macOS and appear under **Volumes**; ejecting one also sends panes showing it
+home.
 
 If a server won't connect or something fails on it, open the
 [Debug Log](#debug-log): it records each connection attempt and the full

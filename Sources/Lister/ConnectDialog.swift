@@ -4,7 +4,9 @@ import ListerCore
 /// What Connect to Server asks for.
 struct ConnectRequest {
     enum Kind: Int, CaseIterable {
-        case sftp, ftp, ftps, smb, webdav
+        /// `webdav` is mounted by macOS (`http(s)://`); `dav` is Lister's own
+        /// client (`dav(s)://`), which lists a big folder far faster.
+        case sftp, ftp, ftps, smb, webdav, dav
 
         var title: String {
             switch self {
@@ -12,7 +14,8 @@ struct ConnectRequest {
             case .ftp: return "FTP"
             case .ftps: return "FTP with TLS"
             case .smb: return "SMB"
-            case .webdav: return "WebDAV"
+            case .webdav: return "WebDAV (mounted)"
+            case .dav: return "WebDAV (in pane)"
             }
         }
 
@@ -23,6 +26,7 @@ struct ConnectRequest {
             case .ftps: return "ftps"
             case .smb: return "smb"
             case .webdav: return secure ? "https" : "http"
+            case .dav: return secure ? "davs" : "dav"
             }
         }
 
@@ -31,12 +35,15 @@ struct ConnectRequest {
             case .sftp: return 22
             case .ftp, .ftps: return 21
             case .smb: return 445
-            case .webdav: return secure ? 443 : 80
+            case .webdav, .dav: return secure ? 443 : 80
             }
         }
 
         /// Mounted by macOS rather than browsed inside Lister.
         var isMounted: Bool { self == .smb || self == .webdav }
+
+        /// Offers HTTP or HTTPS.
+        var hasSecureOption: Bool { self == .webdav || self == .dav }
 
         init?(scheme: String) {
             switch scheme.lowercased() {
@@ -44,7 +51,8 @@ struct ConnectRequest {
             case "ftp": self = .ftp
             case "ftps": self = .ftps
             case "smb": self = .smb
-            case "http", "https", "webdav", "davs": self = .webdav
+            case "http", "https", "webdav": self = .webdav
+            case "dav", "davs": self = .dav
             default: return nil
             }
         }
@@ -78,8 +86,8 @@ struct ConnectRequest {
     }
 }
 
-/// Connect to Server: SFTP and FTP are browsed in the pane; SMB and WebDAV
-/// shares are mounted by macOS and opened as folders.
+/// Connect to Server: SFTP, FTP and WebDAV (in pane) are browsed in the pane;
+/// SMB and mounted WebDAV shares are mounted by macOS and opened as folders.
 final class ConnectDialog: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     let recentPopup = NSPopUpButton()
     let kindPopup = NSPopUpButton()
@@ -199,7 +207,7 @@ final class ConnectDialog: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     /// Shows only what the chosen protocol and sign-in method use.
     @objc func updateFields() {
         let sftp = kind == .sftp
-        secureRow?.isHidden = kind != .webdav
+        secureRow?.isHidden = !kind.hasSecureOption
         authRow?.isHidden = !sftp
         keyRow?.isHidden = !(sftp && auth == .publicKey)
         portField.placeholderString = String(kind.defaultPort(secure: secure))
@@ -288,7 +296,7 @@ final class ConnectDialog: NSObject, NSWindowDelegate, NSTextFieldDelegate {
               let kind = components.scheme.flatMap(ConnectRequest.Kind.init(scheme:)),
               let host = components.host, !host.isEmpty else { return false }
         kindPopup.selectItem(at: kind.rawValue)
-        if kind == .webdav { secureCheck.state = ConnectRequest.Kind.isSecure(scheme: components.scheme ?? "") ? .on : .off }
+        if kind.hasSecureOption { secureCheck.state = ConnectRequest.Kind.isSecure(scheme: components.scheme ?? "") ? .on : .off }
         hostField.stringValue = host
         portField.stringValue = components.port.map(String.init) ?? ""
         userField.stringValue = components.user ?? ""

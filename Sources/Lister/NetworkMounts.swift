@@ -6,9 +6,9 @@ import ListerCore
 /// does it. Once mounted they are ordinary folders under /Volumes, so every
 /// command works on them.
 enum NetworkMounts {
-    /// Schemes the system mounts. `webdav`/`davs` are accepted as spellings
-    /// of `http`/`https`.
-    static let schemes: Set<String> = ["smb", "afp", "nfs", "http", "https", "webdav", "davs"]
+    /// Schemes the system mounts. `webdav` is accepted as a spelling of `http`.
+    /// `dav` and `davs` are Lister's own WebDAV client, browsed in the pane.
+    static let schemes: Set<String> = ["smb", "afp", "nfs", "http", "https", "webdav"]
 
     static func isMountable(_ url: URL) -> Bool {
         url.scheme.map { schemes.contains($0.lowercased()) } == true
@@ -19,7 +19,6 @@ enum NetworkMounts {
         guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return (url, []) }
         switch components.scheme?.lowercased() {
         case "webdav": components.scheme = "http"
-        case "davs": components.scheme = "https"
         default: break
         }
         let scheme = components.scheme?.lowercased()

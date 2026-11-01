@@ -49,6 +49,17 @@ extension SelfTest {
         dialog.fillFromAddress("http://dav.example.com/files")
         check(dialog.kind == .webdav && !dialog.secure && dialog.request()?.url?.scheme == "http",
               "one WebDAV option covers HTTP and HTTPS")
+        dialog.fillFromAddress("davs://ann@dav.example.com:8443/files/team")
+        check(dialog.kind == .dav && dialog.secure && dialog.showsHTTPS && !dialog.kind.isMounted
+              && dialog.request()?.url?.absoluteString == "davs://ann@dav.example.com:8443/files/team",
+              "davs:// is WebDAV browsed in the pane, not mounted")
+        dialog.fillFromAddress("dav://dav.example.com/files")
+        check(dialog.kind == .dav && !dialog.secure && dialog.request()?.url?.scheme == "dav"
+              && dialog.rememberCheck.isEnabled && dialog.portField.placeholderString == "80",
+              "dav:// is plain HTTP, and its password can be remembered")
+        check(!NetworkMounts.isMountable(URL(string: "dav://h/")!) && !NetworkMounts.isMountable(URL(string: "davs://h/")!)
+              && NetworkMounts.isMountable(URL(string: "https://h/")!),
+              "only https:// and http:// WebDAV addresses are mounted")
         check(NetworkMounts.mountRequest(for: URL(string: "smb://nas/share/a/b")!).below == ["a", "b"],
               "SMB opens the share, then the folder inside it")
         Preferences.shared.recordRecentServer(RecentServer(address: "sftp://one.example"))
