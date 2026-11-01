@@ -87,9 +87,11 @@ final class PathBar: ActivatingView {
 
     /// Rebuilds the breadcrumbs for a new location.
     func update(url: URL) {
+        let standardized = url.standardizedFileURL
+        if shownCollection == nil, standardized == currentURL, !crumbStack.arrangedSubviews.isEmpty { return }
         shownCollection = nil
         crumbStack.spacing = 0
-        currentURL = url.standardizedFileURL
+        currentURL = standardized
 
         for view in crumbStack.arrangedSubviews {
             crumbStack.removeArrangedSubview(view)
