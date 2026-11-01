@@ -216,6 +216,7 @@ enum AppMenu {
         menu.addItem(.separator())
 
         menu.addItem(entry("Show Sidebar", #selector(FileCommandActions.toggleSidebar(_:)), "s", [.command, .option]))
+        menu.addItem(entry("Show Viewer Pane", #selector(FileCommandActions.toggleViewerPane(_:)), "v", [.command, .option]))
         menu.addItem(entry("Customize Toolbar…", #selector(FileCommandActions.customizeToolbar(_:)), ""))
         menu.addItem(entry("Dual Pane", #selector(MainWindowController.toggleDualPane(_:)), ""))
         menu.addItem(entry("Navigation Lock", #selector(MainWindowController.toggleNavigationLock(_:)), ""))

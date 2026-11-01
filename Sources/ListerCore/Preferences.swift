@@ -69,6 +69,8 @@ public final class Preferences {
         static let sortAscending = "lister.sortAscending"
         static let viewMode = "lister.viewMode"
         static let sidebarWidth = "lister.sidebarWidth"
+        static let viewerPaneVisible = "lister.viewerPaneVisible"
+        static let viewerPaneWidth = "lister.viewerPaneWidth"
         static let splitFraction = "lister.splitFraction"
         static let calculateFolderSizes = "lister.calculateFolderSizes"
         static let friendlyDates = "lister.friendlyDates"
@@ -107,6 +109,8 @@ public final class Preferences {
             Key.sortAscending: true,
             Key.viewMode: ViewMode.details.rawValue,
             Key.sidebarWidth: 120.0,
+            Key.viewerPaneVisible: false,
+            Key.viewerPaneWidth: 320.0,
             Key.splitFraction: 0.5,
             Key.calculateFolderSizes: false,
             Key.confirmDelete: true,
@@ -397,6 +401,16 @@ public final class Preferences {
     public var sidebarWidth: Double {
         get { defaults.double(forKey: Key.sidebarWidth) }
         set { defaults.set(newValue, forKey: Key.sidebarWidth) }
+    }
+
+    public var viewerPaneVisible: Bool {
+        get { defaults.bool(forKey: Key.viewerPaneVisible) }
+        set { defaults.set(newValue, forKey: Key.viewerPaneVisible) }
+    }
+
+    public var viewerPaneWidth: Double {
+        get { defaults.double(forKey: Key.viewerPaneWidth) }
+        set { defaults.set(newValue, forKey: Key.viewerPaneWidth) }
     }
 
     public var splitFraction: Double {

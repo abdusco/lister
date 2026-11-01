@@ -43,7 +43,7 @@ not started, **n/a** = no Mac equivalent worth building.
 | View modes | part | Thumbnails done (64–256 pt, pinch to resize). Missing: tiles, power mode, thumbnail borders/folder contents | [View modes](../FEATURES.md#view-modes), [Thumbnails](../FEATURES.md#thumbnails), [Zoom](../FEATURES.md#zoom) |
 | Filter bar | part | A full filter builder | [Quick filter](../FEATURES.md#quick-filter) |
 | Find-as-you-type | done | | [Find as you type](../FEATURES.md#find-as-you-type) |
-| Viewer pane | todo | Quick Look stands in; no in-window pane | |
+| Viewer pane | part | Toggleable, resizable panel right of the panes with a saved state. Missing: file previews, hex/text fallbacks, placement at the bottom | [Viewer pane](../FEATURES.md#viewer-pane) |
 | Metadata pane | todo | `metadata_pane` | |
 | Utility panel | part | Find, Synchronize and Jobs exist; Opus's shared utility tabs and other tools | [Find Files](../FEATURES.md#find-files) |
 | Layouts, styles, themes | part | Named workspaces save pane and tab arrangements; Settings shows the selected snapshot's layout, tab paths, active tabs, locks and homes; no full Opus layouts, styles or themes | [Workspaces](../FEATURES.md#workspaces) |

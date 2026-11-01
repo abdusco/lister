@@ -111,6 +111,7 @@ enum SelfTest {
         case verifyArchives
         case verifySwap
         case verifySidebar
+        case verifyViewerPane
         case verifyBatchRename
         case cycleTab
     }
@@ -360,6 +361,8 @@ enum SelfTest {
                 requested = true
             case "--verify-sidebar":
                 options.steps.append(.verifySidebar)
+            case "--verify-viewer-pane":
+                options.steps.append(.verifyViewerPane)
                 requested = true
             case "--verify-batch-rename":
                 options.steps.append(.verifyBatchRename)
@@ -566,6 +569,8 @@ enum SelfTest {
                 verifySwap(controller)
             case .verifySidebar:
                 verifySidebar(controller)
+            case .verifyViewerPane:
+                verifyViewerPane(controller)
             case .verifyBatchRename:
                 verifyBatchRename(controller)
             case .cycleTab:

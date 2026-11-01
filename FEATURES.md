@@ -97,6 +97,12 @@ below the list (or dragging) rearrange it.
 Turn on **Automatically sort newly added favourites** to keep it sorted as you
 add more. Favourites whose folder no longer exists are shown in red.
 
+### Viewer pane
+The viewer pane is a panel to the right of the file displays. Show or hide it
+with **Option-Cmd-V** or **View → Show Viewer Pane**. Drag the divider to
+resize it; Lister remembers whether it is shown and how wide it is. For now it
+only shows a placeholder; file previews are coming.
+
 ### Location bar and history
 The breadcrumb bar shows where you are; click any part to jump there or type a
 path. Back, Forward and Up work as in Finder, and **Go → Recent Folders**

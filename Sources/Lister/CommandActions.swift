@@ -79,6 +79,7 @@ import ListerCore
     func expandGroups(_ sender: Any?)
     func refresh(_ sender: Any?)
     func toggleSidebar(_ sender: Any?)
+    func toggleViewerPane(_ sender: Any?)
     func focusFilter(_ sender: Any?)
     func filterSelection(_ sender: Any?)
     func findFiles(_ sender: Any?)
@@ -175,6 +176,9 @@ extension MainWindowController: NSMenuItemValidation {
         }
         if item.action == #selector(MainWindowController.toggleDualPane(_:)) {
             item.state = isDualPane ? .on : .off
+        }
+        if item.action == #selector(FileCommandActions.toggleViewerPane(_:)) {
+            item.state = isViewerPaneVisible ? .on : .off
         }
         if item.action == #selector(FileCommandActions.toggleCheckboxMode(_:)) {
             item.state = activePaneRef.checkboxMode ? .on : .off
@@ -358,6 +362,7 @@ extension MainWindowController: FileCommandActions {
 
     @objc func refresh(_ sender: Any?) { activePaneRef.reload() }
     @objc func toggleSidebar(_ sender: Any?) { toggleSidebar() }
+    @objc func toggleViewerPane(_ sender: Any?) { toggleViewerPane() }
     @objc func focusFilter(_ sender: Any?) { activePaneRef.focusFilter() }
     @objc func filterSelection(_ sender: Any?) { activePaneRef.toggleFilterSelection() }
     @objc func findFiles(_ sender: Any?) {
@@ -560,6 +565,7 @@ final class CommandFallback: NSResponder, FileCommandActions {
     @objc func expandGroups(_ sender: Any?) {}
     @objc func refresh(_ sender: Any?) {}
     @objc func toggleSidebar(_ sender: Any?) {}
+    @objc func toggleViewerPane(_ sender: Any?) {}
     @objc func focusFilter(_ sender: Any?) {}
     @objc func filterSelection(_ sender: Any?) {}
     @objc func findFiles(_ sender: Any?) {}

@@ -8,6 +8,7 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
     /// Narrowest to widest the sidebar may be. It starts at the narrow end:
     /// it is a list of places, and the panes are what the window is for.
     static let sidebarWidthRange: ClosedRange<CGFloat> = 120...320
+    static let viewerPaneWidthRange: ClosedRange<CGFloat> = 200...640
 
     private let splitView = NSSplitView()
     private var leftPaneContainer: NSView!
@@ -18,9 +19,10 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
     var findPanel: FindPanelController?
     var syncPanel: SyncPanelController?
     let jobsBar = JobsBar()
-    /// Outermost split: sidebar | panes.
+    /// Outermost split: sidebar | panes | viewer pane.
     private var horizontalSplit: NSSplitView?
     let sidebarController = SidebarController()
+    let viewerPaneController = ViewerPaneController()
     private(set) var leftPane: PaneView!
     private(set) var rightPane: PaneView!
     /// The pane that receives commands. Opus calls this the *source* pane; the
@@ -271,6 +273,12 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
 
         horizontal.addArrangedSubview(sidebarContainer)
         horizontal.addArrangedSubview(splitView)
+
+        // Same rule as the sidebar: the container keeps its autoresizing mask.
+        let viewerContainer = NSView()
+        addChild(viewerPaneController, to: viewerContainer)
+        viewerContainer.isHidden = !Preferences.shared.viewerPaneVisible
+        horizontal.addArrangedSubview(viewerContainer)
         self.horizontalSplit = horizontal
 
         let content = NSView()
@@ -318,6 +326,8 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         // minimum-sized.
         sidebarContainer.widthAnchor.constraint(greaterThanOrEqualToConstant: Self.sidebarWidthRange.lowerBound).isActive = true
         sidebarContainer.widthAnchor.constraint(lessThanOrEqualToConstant: Self.sidebarWidthRange.upperBound).isActive = true
+        viewerContainer.widthAnchor.constraint(greaterThanOrEqualToConstant: Self.viewerPaneWidthRange.lowerBound).isActive = true
+        viewerContainer.widthAnchor.constraint(lessThanOrEqualToConstant: Self.viewerPaneWidthRange.upperBound).isActive = true
 
         // Apply the saved geometry only once the window is actually on screen:
         // before that NSSplitView sizes its subviews to fill the window, and any
@@ -737,16 +747,26 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
     /// the window and ended up a third of it. Only a drag of the divider (or
     /// `setPosition`) changes the sidebar's width.
     func splitView(_ splitView: NSSplitView, shouldAdjustSizeOfSubview view: NSView) -> Bool {
-        !(splitView === horizontalSplit && view === splitView.arrangedSubviews.first)
+        guard splitView === horizontalSplit else { return true }
+        return view !== splitView.arrangedSubviews.first && view !== splitView.arrangedSubviews.last
     }
 
     func splitView(_ splitView: NSSplitView, constrainMinCoordinate proposedMinimumPosition: CGFloat, ofSubviewAt dividerIndex: Int) -> CGFloat {
-        if splitView === horizontalSplit { return max(proposedMinimumPosition, Self.sidebarWidthRange.lowerBound) }
+        if splitView === horizontalSplit {
+            if dividerIndex == 1 {
+                let sidebarWidth = splitView.arrangedSubviews.first.map { $0.isHidden ? 0 : $0.frame.width } ?? 0
+                return max(proposedMinimumPosition, splitView.bounds.width - Self.viewerPaneWidthRange.upperBound, sidebarWidth + 420)
+            }
+            return max(proposedMinimumPosition, Self.sidebarWidthRange.lowerBound)
+        }
         return max(proposedMinimumPosition, 260)
     }
 
     func splitView(_ splitView: NSSplitView, constrainMaxCoordinate proposedMaximumPosition: CGFloat, ofSubviewAt dividerIndex: Int) -> CGFloat {
         if splitView === horizontalSplit {
+            if dividerIndex == 1 {
+                return min(proposedMaximumPosition, splitView.bounds.width - Self.viewerPaneWidthRange.lowerBound)
+            }
             return min(proposedMaximumPosition, Self.sidebarWidthRange.upperBound, splitView.bounds.width - 420)
         }
         return min(proposedMaximumPosition, splitView.bounds.width - 260)
@@ -754,9 +774,10 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
 
     func splitView(_ splitView: NSSplitView, shouldHideDividerAt dividerIndex: Int) -> Bool {
         if splitView === self.splitView { return !isDualPane }
-        return splitView === horizontalSplit && dividerIndex == 0
+        guard splitView === horizontalSplit else { return false }
+        return dividerIndex == 0
             ? (horizontalSplit?.arrangedSubviews.first?.isHidden ?? false)
-            : false
+            : !isViewerPaneVisible
     }
 
     func splitViewDidResizeSubviews(_ notification: Notification) {
@@ -768,6 +789,11 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
             let width = view.arrangedSubviews.first?.frame.width ?? 0
             if NSApp.currentEvent?.type == .leftMouseDragged, Self.sidebarWidthRange.contains(width) {
                 Preferences.shared.sidebarWidth = Double(width)
+            }
+            let viewerWidth = viewerPaneWidth
+            if NSApp.currentEvent?.type == .leftMouseDragged, isViewerPaneVisible,
+               Self.viewerPaneWidthRange.contains(viewerWidth) {
+                Preferences.shared.viewerPaneWidth = Double(viewerWidth)
             }
             return
         }
@@ -831,6 +857,34 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
 
     func toggleSidebar() {
         setSidebar(visible: !isSidebarVisible)
+    }
+
+    /// The viewer pane's current width, for the UI checks.
+    var viewerPaneWidth: CGFloat { horizontalSplit?.arrangedSubviews.last?.frame.width ?? 0 }
+
+    var isViewerPaneVisible: Bool {
+        guard let viewer = horizontalSplit?.arrangedSubviews.last else { return false }
+        return !viewer.isHidden
+    }
+
+    func setViewerPane(visible: Bool) {
+        guard let horizontal = horizontalSplit, let viewer = horizontal.arrangedSubviews.last else { return }
+        guard viewer.isHidden == visible else { return }
+        viewer.isHidden = !visible
+        Preferences.shared.viewerPaneVisible = visible
+        horizontal.adjustSubviews()
+        if visible { positionViewerPane() }
+    }
+
+    func toggleViewerPane() {
+        setViewerPane(visible: !isViewerPaneVisible)
+    }
+
+    private func positionViewerPane() {
+        guard let horizontal = horizontalSplit, horizontal.bounds.width > 0 else { return }
+        let range = Self.viewerPaneWidthRange
+        let width = min(max(Preferences.shared.viewerPaneWidth, range.lowerBound), range.upperBound)
+        horizontal.setPosition(horizontal.bounds.width - width, ofDividerAt: 1)
     }
 
     /// Single display keeps the source unless an explicit closing side is given.
@@ -1020,6 +1074,7 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         if let sidebar = horizontal.arrangedSubviews.first, !sidebar.isHidden {
             horizontal.setPosition(sidebarWidth, ofDividerAt: 0)
         }
+        if isViewerPaneVisible { positionViewerPane() }
 
         if isDualPane, splitView.bounds.width > 600 {
             splitView.setPosition(splitView.bounds.width * Preferences.shared.splitFraction, ofDividerAt: 0)

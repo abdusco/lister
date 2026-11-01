@@ -343,6 +343,17 @@ check "no change disables Rename" $'ok\ta pattern that changes nothing disables 
 check "headless Rename renames nothing" $'ok\ta headless Rename of several items renames nothing'
 
 # Fresh preferences (the harness uses a scratch suite), so this is the default.
+viewerfix="$(mktemp -d)"
+echo x > "$viewerfix/fresh.txt"
+output="$("$BIN" --js "await lister.activePane.go('$viewerfix')" --verify-viewer-pane --settle 0.6 2>/dev/null)"
+echo "$output"
+check "viewer pane menu" $'ok\tviewer pane is in the View menu'
+check "viewer pane hidden" $'ok\tthe viewer pane starts hidden'
+check "viewer pane shows" $'ok\ttoggling shows the viewer pane and saves it'
+check "viewer pane range" $'ok\tthe viewer pane\'s width is within its range'
+check "viewer pane width" $'ok\tthe viewer pane opens at its saved width'
+check "viewer pane hides" $'ok\ttoggling again hides the viewer pane and saves it'
+
 output="$("$BIN" --verify-sidebar --settle 1.2 2>/dev/null)"
 echo "$output"
 check "the sidebar starts narrow" $'ok\tthe sidebar starts at its narrow width'
