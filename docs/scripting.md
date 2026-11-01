@@ -83,7 +83,6 @@ Pane.go(path, { newTab?, newWindow? }): Promise<Pane>   // ~ and relative paths 
 Pane.up() / back() / forward() / refresh(): Promise<Pane>
 Pane.loaded(): Promise<Pane>
 Pane.select(files): FileItem[]
-Pane.selectWhere(item => boolean): FileItem[]
 Pane.selectAll() / selectNone() / invertSelection()
 Pane.activate(): Pane
 

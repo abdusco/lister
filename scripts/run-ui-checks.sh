@@ -513,7 +513,7 @@ check "event off" $'ok\tscripting: the function returned by on() removes the lis
 check "pane columns" $'ok\tscripting: pane.columns sets the Details columns'
 check "script navigation" $'ok\tscripting: go() resolves once the folder is shown'
 check "script items" $'ok\tscripting: items lists the folder'
-check "script selection" $'ok\tscripting: selectWhere selects by a predicate'
+check "script selection" $'ok\tscripting: select takes filtered items'
 check "script copy" $'ok\tscripting: fs.copy resolves with the job\'s report'
 check "script opus" $'ok\tscripting: lister.opus runs Opus commands'
 check "script prompts" $'ok\tscripting: prompts are answered no in a self-test'

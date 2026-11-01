@@ -5,7 +5,8 @@ lister.commands.register({
   id: "select-large-images",
   title: "Select Large Images",
   run: () => {
-    const picked = lister.activePane.selectWhere(f => ["jpg", "png", "heic"].includes(f.ext) && f.size > 5_000_000);
+    const picked = lister.activePane.select(
+      lister.activePane.items.filter(f => ["jpg", "png", "heic"].includes(f.ext) && f.size > 5_000_000));
     lister.ui.toast(`${picked.length} large image${picked.length === 1 ? "" : "s"}`);
   },
 });

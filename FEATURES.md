@@ -656,7 +656,7 @@ you can use `await` directly. Lister remembers which language you used last.
 
 ```js
 await lister.activePane.go("~/Downloads")
-lister.activePane.selectWhere(f => f.ext === "jpg" && f.size > 5_000_000)
+lister.activePane.select(lister.activePane.items.filter(f => f.ext === "jpg" && f.size > 5_000_000))
 await lister.fs.copy(lister.activePane.selection, lister.otherPane)
 lister.opus("Set VIEW=Thumbnails")
 ```
@@ -664,7 +664,7 @@ lister.opus("Set VIEW=Thumbnails")
 - `lister.activePane` and `lister.otherPane` give you the panes: their `path`,
   `items`, `selection`, `view`, `filter`, `sort`, `grouping` and `statusBar`, and `go`
   (also with `newTab` or `newWindow`), `up`, `back`,
-  `forward`, `refresh`, `select`, `selectWhere`, `selectPattern` (wildcards
+  `forward`, `refresh`, `select`, `selectPattern` (wildcards
   such as `*.jpg`, or a regular expression), `selectAll`, `selectNone`,
   `invertSelection` and `collapseGroups`.
 - `lister.isDual`, `lister.showsTree` and `lister.showsHidden` read or switch
@@ -768,7 +768,7 @@ add your own commands:
 lister.commands.register({
   id: "select-large-images",
   title: "Select Large Images",
-  run: () => lister.activePane.selectWhere(f => f.ext === "jpg" && f.size > 5_000_000),
+  run: () => lister.activePane.select(lister.activePane.items.filter(f => f.ext === "jpg" && f.size > 5_000_000)),
 })
 ```
 

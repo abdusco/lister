@@ -81,8 +81,8 @@ let unreadable = false;
 try { lister.fs.readText("missing.txt"); } catch (e) { unreadable = /missing\.txt/.test(e.message); }
 check(unreadable, "fs.readText throws with the path");
 
-pane.selectWhere(f => f.ext === "txt");
-check(pane.selection.map(f => f.name).sort().join() === "one.txt,two.txt", "selectWhere selects by a predicate");
+pane.select(pane.items.filter(f => f.ext === "txt"));
+check(pane.selection.map(f => f.name).sort().join() === "one.txt,two.txt", "select takes filtered items");
 pane.invertSelection();
 check(pane.selection.map(f => f.name).sort().join() === "Alpha,Beta", "invertSelection");
 pane.selectNone();

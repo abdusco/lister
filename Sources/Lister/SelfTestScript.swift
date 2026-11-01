@@ -139,7 +139,7 @@ extension SelfTest {
         let good = folder.appendingPathComponent("text.js")
         let source = """
         lister.commands.register({ id: "select-text", title: "Select Text Files",
-          run: () => lister.activePane.selectWhere(f => f.ext === "txt") })
+          run: () => lister.activePane.select(lister.activePane.items.filter(f => f.ext === "txt")) })
         lister.commands.register({ id: "fails", title: "Always Fails", run: async () => { await lister.wait(10); throw new Error("on purpose") } })
         lister.toolbar.on("backup", () => lister.ui.toast("backup clicked"))
         lister.columns.add({ id: "shout", title: "Shout", value: f => f.name.toUpperCase() })

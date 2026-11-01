@@ -201,7 +201,7 @@ final class RunFunctionSheet: NSViewController {
             caption.stringValue = "JavaScript — Cmd-Return to run"
             hint.stringValue = """
             Examples:  await lister.activePane.go("~/Downloads")
-                       lister.activePane.selectWhere(f => f.ext === "jpg")
+                       lister.activePane.select(lister.activePane.items.filter(f => f.ext === "jpg"))
                        await lister.fs.copy(lister.activePane.selection, lister.otherPane)
             """
         }

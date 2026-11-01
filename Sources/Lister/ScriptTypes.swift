@@ -197,7 +197,6 @@ declare namespace Lister {
     set columns(ids: string | readonly string[]);
 
     select(files: Files): FileItem[];
-    selectWhere(test: (item: FileItem) => boolean): FileItem[];
     /** Wildcards such as "*.jpg"; adds to the selection. */
     selectPattern(pattern: string, options?: SelectPatternOptions): FileItem[];
     selectAll(): void;

@@ -101,7 +101,6 @@ enum ScriptPrelude {
     set columns(ids) { native.columns(this.index, (Array.isArray(ids) ? ids : [ids]).map(String)); }
 
     select(files) { this.selection = files; return this.selection; }
-    selectWhere(test) { return this.select(this.items.filter(test)); }
     selectAll() { native.selection(this.index, "all"); }
     selectNone() { native.selection(this.index, "none"); }
     invertSelection() { native.selection(this.index, "invert"); }
