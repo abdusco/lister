@@ -46,8 +46,23 @@ public enum FileTypes {
         return (groupEntries, extensionEntries)
     }
 
-    private static func type(of item: FileItem) -> UTType? {
+    static func type(of item: FileItem) -> UTType? {
         if let identifier = item.contentType, let type = UTType(identifier) { return type }
         return item.extensionName.isEmpty ? nil : UTType(filenameExtension: item.extensionName)
+    }
+
+    /// How the viewer pane should show a file.
+    public enum PreviewRoute: Equatable, Sendable {
+        /// Source code: always shown as text.
+        case text
+        /// No useful type (`.go`, no extension): look at the bytes to decide.
+        case sniff
+        /// Anything with a type Quick Look already renders.
+        case quickLook
+    }
+
+    public static func previewRoute(of item: FileItem) -> PreviewRoute {
+        guard let type = type(of: item), !type.isDynamic, type != .data else { return .sniff }
+        return type.conforms(to: .sourceCode) ? .text : .quickLook
     }
 }

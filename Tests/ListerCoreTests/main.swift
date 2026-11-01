@@ -2529,6 +2529,36 @@ do {
     check((try? ScriptFiles.Walk(limit: 3).run(root)) == nil, "script files: walk throws past its limit")
 }
 
+// MARK: - Text sniffing
+do {
+    func sniff(_ bytes: [UInt8]) -> String? { TextSniffer.decode(prefix: Data(bytes)) }
+    func sniff(_ text: String) -> String? { sniff(Array(text.utf8)) }
+
+    checkEqual(sniff([]), "", "sniff: an empty file is text")
+    checkEqual(sniff("package main\n\nfunc main() {}\n"), "package main\n\nfunc main() {}\n", "sniff: source code is text")
+    checkEqual(sniff("naïve – 日本語 🙂\n"), "naïve – 日本語 🙂\n", "sniff: multi-byte UTF-8 is text")
+    checkEqual(sniff("tab\tand\u{1B}[0m escape\r\n"), "tab\tand\u{1B}[0m escape\r\n", "sniff: tabs, CRLF and escapes are allowed")
+    // A prefix cuts a file anywhere, including inside a character.
+    let cut = Array("日本".utf8).dropLast(1)
+    checkEqual(sniff(Array("ok ".utf8) + cut), "ok 日", "sniff: a character cut at the end is forgiven")
+    check(sniff([0x6F, 0x6B, 0x80, 0x6F]) == nil, "sniff: invalid UTF-8 in the middle is binary")
+    check(sniff([0x61, 0x00, 0x62]) == nil, "sniff: a NUL byte is binary")
+    check(sniff([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) == nil, "sniff: a PNG header is binary")
+    check(sniff(Array(repeating: 0x01, count: 20) + Array("text".utf8)) == nil, "sniff: mostly control bytes are binary")
+    checkEqual(sniff([0xEF, 0xBB, 0xBF] + Array("hi".utf8)), "hi", "sniff: a UTF-8 BOM is dropped")
+    checkEqual(sniff([0xFF, 0xFE, 0x68, 0x00, 0x69, 0x00]), "hi", "sniff: UTF-16 with a BOM is text")
+    checkEqual(sniff([0xFF, 0xFE, 0x68, 0x00, 0x69]), "h", "sniff: a UTF-16 prefix cut mid-unit is text")
+
+    func route(_ name: String) -> FileTypes.PreviewRoute {
+        FileTypes.previewRoute(of: FileItem(url: URL(fileURLWithPath: "/r/\(name)"), name: name, isDirectory: false, kind: "File"))
+    }
+    checkEqual(route("main.swift"), .text, "route: Swift source is shown as text")
+    checkEqual(route("photo.png"), .quickLook, "route: images go to Quick Look")
+    checkEqual(route("doc.pdf"), .quickLook, "route: PDFs go to Quick Look")
+    checkEqual(route("Makefile"), .sniff, "route: a file with no extension is sniffed")
+    checkEqual(route("file.lister-no-such-type"), .sniff, "route: an unknown extension is sniffed")
+}
+
 // MARK: - Summary
 print("\(checks - failures)/\(checks) checks passed")
 if failures > 0 {
