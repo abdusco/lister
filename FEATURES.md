@@ -107,6 +107,10 @@ audio and video, documents and text, anything Quick Look can show. It follows
 the selection as you arrow through the list. Folders, several selected items,
 and files on servers or inside archives show a short note instead.
 
+SQLite databases are recognised by their contents, whatever the file is called,
+and shown as their schema: the `CREATE` statements for tables, indexes, views
+and triggers. The file is opened read-only and is never changed.
+
 When Quick Look has no preview for a file type (MKV video, for example), the
 pane says so instead of showing a blank icon, and describes the file under that
 message. Audio and video get their container, duration, bit rate and each

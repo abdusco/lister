@@ -59,6 +59,8 @@ make_viewer_fixture() {
     printf 'a\0b\0c' > "$viewerfix/blob.dat"
     # Quick Look has no renderer for these bytes, as for any real MKV.
     printf '\x1a\x45\xdf\xa3junk' > "$viewerfix/clip.mkv"
+    # A database under a name with no hint of its type: only the header gives it away.
+    /usr/bin/sqlite3 "$viewerfix/store.bin" 'create table people(id integer primary key autoincrement, name text); create index people_name on people(name); create view names as select name from people;'
     # A 1x1 PNG, for the info strip's pixel size.
     base64 -d > "$viewerfix/dot.png" <<< 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg=='
     awk 'BEGIN { for (i = 0; i < 110000; i++) print "a line of text" }' > "$viewerfix/big.xyz"
@@ -383,6 +385,8 @@ check "viewer pane text selectable" $'ok\tthe text is selectable and read-only'
 check "viewer pane select all" $'ok\tCmd-A in the viewer pane selects all the text, not the files'
 check "viewer pane select all files" $'ok\tCmd-A in the viewer pane leaves the file selection alone'
 check "viewer pane binary" $'ok\ta binary file is not shown as text'
+check "viewer pane sqlite" $'ok\ta SQLite file is shown as its schema'
+check "viewer pane sqlite own tables" $'ok\tthe schema leaves out SQLite\'s own tables'
 check "viewer pane unsupported" $'ok\ta file Quick Look can\'t render says so'
 check "viewer pane summary" $'ok\tan unsupported file is described under the message'
 check "viewer pane big text" $'ok\ta file over 1 MB is cut with a note'

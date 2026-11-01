@@ -140,22 +140,37 @@ final class ViewerPaneController: NSViewController {
             placeholder.stringValue = text
             showOnly(.placeholder)
         case .quickLook(let url):
-            showQuickLook(url)
+            load(url, sniffText: false, generation: current)
         case .textOrQuickLook(let url):
-            guard url != previewedURL else { return }
-            // The read happens off the main thread; the sniff decides what it is.
-            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                let loaded = Self.loadText(url)
-                DispatchQueue.main.async {
-                    guard let self, self.generation == current else { return }
-                    if let loaded {
-                        self.showText(loaded.text, truncated: loaded.truncated, url: url)
-                    } else {
-                        self.showQuickLook(url)
-                    }
+            load(url, sniffText: true, generation: current)
+        }
+    }
+
+    /// The read happens off the main thread; what the bytes are decides the view.
+    private func load(_ url: URL, sniffText: Bool, generation current: Int) {
+        guard url != previewedURL else { return }
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            // A database is recognised by its header, whatever its type says.
+            let loaded = Self.loadSchema(url) ?? (sniffText ? Self.loadText(url) : nil)
+            DispatchQueue.main.async {
+                guard let self, self.generation == current else { return }
+                if let loaded {
+                    self.showText(loaded.text, truncated: loaded.truncated, url: url)
+                } else {
+                    self.showQuickLook(url)
                 }
             }
         }
+    }
+
+    /// A SQLite file's schema, or nil for any other file.
+    private static func loadSchema(_ url: URL) -> (text: String, truncated: Bool)? {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        let head = try? handle.read(upToCount: SQLiteSignature.header.count)
+        try? handle.close()
+        guard let head, SQLiteSignature.matches(prefix: head),
+              let schema = SQLiteSchema.text(of: url) else { return nil }
+        return schema.count > textLimit ? (String(schema.prefix(textLimit)), true) : (schema, false)
     }
 
     /// The start of the file as text, or nil when it is binary or unreadable.

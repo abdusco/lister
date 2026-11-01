@@ -74,6 +74,14 @@ extension SelfTest {
         check(pane.selectedItems.map(\.name) == ["main.go"], "Cmd-A in the viewer pane leaves the file selection alone")
         select("blob.dat")
         check(!viewer.isShowingText, "a binary file is not shown as text")
+        // A SQLite file is recognised by its header and shown as its schema.
+        select("store.bin")
+        let schema = viewer.textView?.string ?? ""
+        check(viewer.isShowingText && !viewer.isShowingPreview && schema.hasPrefix("-- SQLite database schema")
+              && schema.contains("CREATE TABLE people") && schema.contains("CREATE INDEX people_name")
+              && schema.contains("CREATE VIEW names"),
+              "a SQLite file is shown as its schema")
+        check(!schema.contains("sqlite_sequence"), "the schema leaves out SQLite's own tables")
         select("clip.mkv")
         check(!viewer.isShowingPreview && viewer.placeholderText.hasPrefix("No preview available"),
               "a file Quick Look can't render says so")

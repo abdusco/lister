@@ -2574,6 +2574,18 @@ do {
     checkEqual(bare, "0 bytes", "info line: leaves out an empty kind, pixels and date")
 }
 
+// MARK: - SQLite signature
+do {
+    let header = Array("SQLite format 3\0".utf8)
+    check(SQLiteSignature.matches(prefix: Data(header + [0x10, 0x00, 0x01])), "sqlite: the header is recognised")
+    check(!SQLiteSignature.matches(prefix: Data(header.dropLast())), "sqlite: a cut header is not")
+    check(!SQLiteSignature.matches(prefix: Data("SQLite format 4\0".utf8)), "sqlite: another version is not")
+    check(!SQLiteSignature.matches(prefix: Data()), "sqlite: empty data is not")
+    // Data slices keep their original indices; the check must not depend on them.
+    let slice = Data([0xFF] + header + [0x01]).dropFirst()
+    check(SQLiteSignature.matches(prefix: slice), "sqlite: a slice is recognised")
+}
+
 // MARK: - Media summary
 do {
     let json = """
