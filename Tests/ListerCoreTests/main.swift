@@ -2310,6 +2310,56 @@ do {
     checkEqual(rows[1].modified.map { Calendar(identifier: .gregorian).component(.year, from: $0) }, 2024, "ftp: LIST times get this year")
 }
 
+// MARK: - WebDAV listings
+
+do {
+    checkEqual(RemoteEndpoint(url: URL(string: "davs://me@example.com/files/")!)?.scheme, .davs, "webdav: davs:// is a remote server")
+    checkEqual(RemoteEndpoint(url: URL(string: "davs://example.com:443/")!)?.port, nil, "webdav: the https port is the default")
+    checkEqual(RemoteEndpoint(url: URL(string: "dav://example.com:8080/")!)?.port, 8080, "webdav: another port is kept")
+    check(RemoteEndpoint(url: URL(string: "https://example.com/")!) == nil, "webdav: https:// is left to the system mount")
+
+    // Prefixes differ between servers; one 404 propstat must not leak its values.
+    let body = """
+    <?xml version="1.0" encoding="utf-8"?>
+    <D:multistatus xmlns:D="DAV:">
+      <D:response>
+        <D:href>/files/my%20docs/</D:href>
+        <D:propstat><D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat>
+      </D:response>
+      <D:response>
+        <D:href>https://example.com/files/my%20docs/read%20me.txt</D:href>
+        <D:propstat>
+          <D:prop><D:resourcetype/><D:getcontentlength>42</D:getcontentlength>
+            <D:getlastmodified>Sun, 06 Nov 1994 08:49:37 GMT</D:getlastmodified></D:prop>
+          <D:status>HTTP/1.1 200 OK</D:status>
+        </D:propstat>
+        <D:propstat><D:prop><D:creationdate/></D:prop><D:status>HTTP/1.1 404 Not Found</D:status></D:propstat>
+      </D:response>
+      <D:response>
+        <D:href>/files/my%20docs/sub/</D:href>
+        <D:propstat>
+          <D:prop><D:resourcetype><D:collection/></D:resourcetype><D:getlastmodified>2024-03-05T10:20:30Z</D:getlastmodified></D:prop>
+          <D:status>HTTP/1.1 200 OK</D:status>
+        </D:propstat>
+      </D:response>
+    </D:multistatus>
+    """
+    let resources = WebDAVClient.parseMultiStatus(Data(body.utf8))
+    checkEqual(resources?.map(\.path), ["/files/my docs/", "/files/my docs/read me.txt", "/files/my docs/sub/"],
+               "webdav: hrefs are decoded, absolute URLs reduced to paths")
+    check(resources?[0].isDirectory == true && resources?[1].isDirectory == false && resources?[2].isDirectory == true,
+          "webdav: collections are folders")
+    checkEqual(resources?[1].size, 42, "webdav: the content length is the size")
+    checkEqual(resources?[1].modified, Date(timeIntervalSince1970: 784111777), "webdav: HTTP dates are read")
+    checkEqual(resources?[2].modified, ISO8601DateFormatter().date(from: "2024-03-05T10:20:30Z"), "webdav: ISO dates are read too")
+
+    // A different prefix and no namespace declaration on the root.
+    let other = "<multistatus xmlns=\"DAV:\"><response><href>/a</href><propstat><prop><getcontentlength>7</getcontentlength></prop><status>HTTP/1.1 200 OK</status></propstat></response></multistatus>"
+    checkEqual(WebDAVClient.parseMultiStatus(Data(other.utf8))?.first?.size, 7, "webdav: a default namespace reads the same")
+    check(WebDAVClient.parseMultiStatus(Data("<html><body>nope".utf8)) == nil, "webdav: a non-XML answer is rejected")
+    checkEqual(WebDAVClient.parseMultiStatus(Data("<multistatus xmlns=\"DAV:\"/>".utf8))?.count, 0, "webdav: an empty answer lists nothing")
+}
+
 // MARK: - SFTP against a private sshd
 
 do {

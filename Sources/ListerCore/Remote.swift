@@ -3,18 +3,29 @@ import Security
 import UniformTypeIdentifiers
 
 /// Servers browsed inside Lister itself, rather than mounted by macOS.
-/// SMB and WebDAV are mounted by the system (see the app's `NetworkMounts`),
-/// so they are plain folders by the time the core sees them.
+/// SMB and WebDAV over `http(s)://` are mounted by the system (see the app's
+/// `NetworkMounts`), so they are plain folders by the time the core sees them.
+/// `dav://` and `davs://` are WebDAV spoken by Lister's own client, which
+/// lists a folder in one request instead of one per file.
 public enum RemoteProtocol: String, CaseIterable, Sendable {
-    case sftp, ftp, ftps
+    case sftp, ftp, ftps, dav, davs
 
-    public var defaultPort: Int { self == .sftp ? 22 : 21 }
+    public var defaultPort: Int {
+        switch self {
+        case .sftp: return 22
+        case .ftp, .ftps: return 21
+        case .dav: return 80
+        case .davs: return 443
+        }
+    }
 
     public var title: String {
         switch self {
         case .sftp: return "SFTP"
         case .ftp: return "FTP"
         case .ftps: return "FTP with TLS"
+        case .dav: return "WebDAV"
+        case .davs: return "WebDAV with TLS"
         }
     }
 }
@@ -256,6 +267,8 @@ public enum RemoteKeychain {
         case .sftp: proto = kSecAttrProtocolSSH
         case .ftp: proto = kSecAttrProtocolFTP
         case .ftps: proto = kSecAttrProtocolFTPS
+        case .dav: proto = kSecAttrProtocolHTTP
+        case .davs: proto = kSecAttrProtocolHTTPS
         }
         return [kSecClass as String: kSecClassInternetPassword,
                 kSecAttrServer as String: endpoint.host,
@@ -306,6 +319,7 @@ public final class RemoteSessions: @unchecked Sendable {
         switch endpoint.scheme {
         case .sftp: return try SFTPClient(endpoint: endpoint, credentials: credentials, extraOptions: self.sshOptions)
         case .ftp, .ftps: return FTPClient(endpoint: endpoint, credentials: credentials)
+        case .dav, .davs: return WebDAVClient(endpoint: endpoint, credentials: credentials)
         }
     }
 
