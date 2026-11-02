@@ -138,7 +138,7 @@ final class PathBar: ActivatingView, NSTextFieldDelegate {
             suggestionStack.removeArrangedSubview(view)
             view.removeFromSuperview()
         }
-        let width = min(max(bounds.width, 320), 560)
+        let width = min(max(editor.bounds.width, 1), 560)
         let rowWidth = width - 12
         if let problem {
             let label = NSTextField(labelWithString: problem)
@@ -193,7 +193,9 @@ final class PathBar: ActivatingView, NSTextFieldDelegate {
         let height = count > 0 ? CGFloat(count * 37 + 12) : 34
         suggestions.contentSize = NSSize(width: width, height: height)
         if !suggestions.isShown {
-            suggestions.show(relativeTo: NSRect(x: 12, y: editor.bounds.minY, width: 1, height: editor.bounds.height), of: editor, preferredEdge: .maxY)
+            // NSPopover centers its body on the anchor; anchor at half the
+            // body's width to align its left edge with the path field.
+            suggestions.show(relativeTo: NSRect(x: width / 2, y: editor.bounds.minY, width: 1, height: editor.bounds.height), of: editor, preferredEdge: .maxY)
         }
     }
 

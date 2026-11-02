@@ -37,6 +37,24 @@ extension SelfTest {
         check(bar.quickGoChoicesForTesting.contains(folder.path) && bar.quickGoChoicesForTesting.contains(root.path), "saved locations and favourites are suggested")
         check(bar.quickGoPopoverVisibleForTesting, "suggestions appear in a popover")
         if let path = ProcessInfo.processInfo.environment["LISTER_QUICKGO_SNAPSHOT"] { bar.quickGoSnapshotForTesting(to: path) }
+        if let path = ProcessInfo.processInfo.environment["LISTER_QUICKGO_SCREENSHOT"],
+           let window = controller.window {
+            bar.quickGoCommandForTesting(#selector(NSResponder.cancelOperation(_:)))
+            controller.goToOtherPane(nil)
+            let rightBar = controller.activePaneRef.pathBar
+            rightBar.beginEditing(initial: "@")
+            RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+            check(rightBar.quickGoPopoverVisibleForTesting, "right pane shows its popover off-screen")
+            if let view = window.contentView?.superview,
+               let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                view.cacheDisplay(in: view.bounds, to: rep)
+                if let data = rep.representation(using: .png, properties: [:]) { try? data.write(to: URL(fileURLWithPath: path)) }
+            }
+            rightBar.quickGoSnapshotForTesting(to: path + ".popover.png")
+            rightBar.quickGoCommandForTesting(#selector(NSResponder.cancelOperation(_:)))
+            controller.goToOtherPane(nil)
+            bar.beginEditing(initial: "@")
+        }
         prefs.quickGoShowsFavourites = false
         bar.quickGoSetTextForTesting("@")
         check(!bar.quickGoChoicesForTesting.contains(root.path), "favourites can be hidden")
