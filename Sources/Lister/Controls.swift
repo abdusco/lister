@@ -247,6 +247,8 @@ enum PaneKeys {
               !(0xF700...0xF8FF).contains(scalar.value) else { return false }
         if text == "*" {
             controller.focusFilter(nil)
+        } else if text == "/" || text == "~" {
+            pane.pathBar.beginEditing(initial: text)
         } else {
             pane.beginFind(initial: text)
         }

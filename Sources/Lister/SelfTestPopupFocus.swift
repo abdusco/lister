@@ -35,9 +35,6 @@ extension SelfTest {
                        alert: prompt.alert, input: prompt.field)
         }
 
-        let go = controller.makeGoToFolderAlert()
-        checkFocus("Go to Folder", alert: go.alert, input: go.field)
-
         // Save Filter and Save Rename Preset both go through
         // Interaction.confirm, so this is that shared path.
         let alert = NSAlert()

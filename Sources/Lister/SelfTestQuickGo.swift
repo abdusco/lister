@@ -1,0 +1,77 @@
+import AppKit
+import ListerCore
+
+extension SelfTest {
+    static func verifyQuickGo(_ controller: MainWindowController) {
+        var failed = false
+        func check(_ value: Bool, _ message: String) {
+            print("\(value ? "ok" : "FAIL")\tquick go: \(message)")
+            if !value { failed = true }
+        }
+        func wait(_ condition: () -> Bool) {
+            let deadline = Date().addingTimeInterval(3)
+            while !condition() && Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.02)) }
+        }
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("lister-quickgo-\(UUID().uuidString)")
+        let folder = root.appendingPathComponent("Project")
+        try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        let prefs = Preferences.shared
+        let saved = prefs.quickGoLocations
+        let favourites = prefs.favourites
+        let show = prefs.quickGoShowsFavourites
+        defer { prefs.quickGoLocations = saved; prefs.favourites = favourites; prefs.quickGoShowsFavourites = show }
+        prefs.quickGoLocations = [QuickGoLocation(name: "Project", path: folder.path, alias: "work")]
+        prefs.favourites = [root.path]
+        prefs.quickGoShowsFavourites = true
+        let pane = controller.activePaneRef
+        let bar = pane.pathBar
+        controller.focusLocation(nil)
+        check(bar.quickGoEditingForTesting, "Cmd-L action opens editor")
+        check(bar.quickGoFocusedForTesting, "editor receives keyboard focus")
+        if NSApp.mainMenu == nil { AppMenu.install() }
+        let key = HotkeyRegistry.shared.commands.first { $0.id == "focusLocation:" }
+        check(key?.defaults.contains(KeyChord("l", command: true)) == true, "Cmd-L is bound to Edit Location")
+        bar.quickGoSetTextForTesting("@")
+        check(bar.quickGoChoicesForTesting.contains(folder.path) && bar.quickGoChoicesForTesting.contains(root.path), "saved locations and favourites are suggested")
+        prefs.quickGoShowsFavourites = false
+        bar.quickGoSetTextForTesting("@")
+        check(!bar.quickGoChoicesForTesting.contains(root.path), "favourites can be hidden")
+        bar.quickGoSetTextForTesting("@project")
+        check(bar.quickGoChoicesForTesting.contains(folder.path), "saved location names are searchable")
+        bar.quickGoCommandForTesting(#selector(NSResponder.moveDown(_:)))
+        bar.quickGoCommandForTesting(#selector(NSResponder.insertTab(_:)))
+        check(bar.quickGoTextForTesting == folder.path, "arrow and Tab insert the selected suggestion")
+        bar.quickGoSetTextForTesting(root.path + "/Pro")
+        wait { bar.quickGoChoicesForTesting.contains(folder.path + "/") }
+        check(bar.quickGoChoicesForTesting.contains(folder.path + "/"), "local completion finds folders")
+        bar.quickGoCommandForTesting(#selector(NSResponder.insertTab(_:)))
+        check(bar.quickGoTextForTesting == folder.path + "/", "Tab completes one match")
+        bar.quickGoSetTextForTesting("@missing")
+        bar.quickGoCommandForTesting(#selector(NSResponder.insertNewline(_:)))
+        check(bar.quickGoEditingForTesting && bar.quickGoProblemForTesting == "Unknown alias", "unknown alias leaves editor open")
+        bar.quickGoSetTextForTesting("@work")
+        bar.quickGoCommandForTesting(#selector(NSResponder.insertNewline(_:)))
+        wait { !bar.quickGoEditingForTesting }
+        check(!bar.quickGoEditingForTesting && pane.directoryURL.path == folder.path, "Return navigates to alias")
+        bar.beginEditing(initial: "/")
+        bar.quickGoCommandForTesting(#selector(NSResponder.cancelOperation(_:)))
+        check(!bar.quickGoEditingForTesting && pane.directoryURL.path == folder.path, "Escape cancels without navigation")
+        controller.goToFolder(nil)
+        check(bar.quickGoEditingForTesting && bar.quickGoFocusedForTesting, "Shift-Cmd-G action focuses the same editor")
+        bar.quickGoCommandForTesting(#selector(NSResponder.cancelOperation(_:)))
+        if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                        windowNumber: pane.view.window?.windowNumber ?? 0, context: nil,
+                                        characters: "/", charactersIgnoringModifiers: "/", isARepeat: false, keyCode: 44) {
+            check(PaneKeys.handle(event) && bar.quickGoTextForTesting == "/", "slash opens the path editor")
+            bar.quickGoCommandForTesting(#selector(NSResponder.cancelOperation(_:)))
+        } else { check(false, "slash key event can be created") }
+        let beforeSave = prefs.quickGoLocations.count
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { NSApp.stopModal(withCode: .alertFirstButtonReturn) }
+        QuickGoSettingsViewController.editLocation(QuickGoLocation(name: "Saved folder", path: root.path, alias: "saved"), index: nil)
+        check(prefs.quickGoLocations.count == beforeSave + 1 && prefs.quickGoLocations.last?.alias == "saved", "save dialog persists a local alias")
+        if failed { exit(1) }
+        print("ok\tquick go checks passed")
+    }
+}

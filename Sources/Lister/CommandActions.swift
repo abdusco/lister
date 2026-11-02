@@ -93,6 +93,8 @@ import ListerCore
     func goDownloads(_ sender: Any?)
     func goApplications(_ sender: Any?)
     func goToFolder(_ sender: Any?)
+    func focusLocation(_ sender: Any?)
+    func saveQuickGoLocation(_ sender: Any?)
     func connectToServer(_ sender: Any?)
     func disconnectFromServer(_ sender: Any?)
     func openRecentFolder(_ sender: Any?)
@@ -438,43 +440,16 @@ extension MainWindowController: FileCommandActions {
         Preferences.shared.clearRecentFolders()
     }
 
-    /// Builds the Go to Folder prompt so its first-input focus can be checked.
-    func makeGoToFolderAlert() -> (alert: NSAlert, field: NSTextField) {
-        let alert = NSAlert()
-        alert.messageText = "Go to Folder"
-        alert.informativeText = "Enter a path or a server address (sftp://, ftp://, dav:// or davs:// for WebDAV, smb:// or https:// for mounted shares). `~` expands to your home folder."
-        alert.addButton(withTitle: "Go")
-        alert.addButton(withTitle: "Cancel")
-
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 380, height: 24))
-        field.stringValue = PathUtil.identity(activePaneRef.directoryURL)
-        alert.accessoryView = field
-        FormKeyLoop.prepare(alert)
-        return (alert, field)
+    @objc func goToFolder(_ sender: Any?) {
+        activePaneRef.pathBar.beginEditing()
     }
 
-    @objc func goToFolder(_ sender: Any?) {
-        let prompt = makeGoToFolderAlert()
-        let field = prompt.field
-        guard prompt.alert.runModal() == .alertFirstButtonReturn else { return }
-        let raw = field.stringValue.trimmingCharacters(in: .whitespaces)
-        guard !raw.isEmpty else { return }
-        if raw.contains("://") {
-            activePaneRef.navigate(to: PathUtil.normalize(path: raw))
-            return
-        }
+    @objc func focusLocation(_ sender: Any?) { goToFolder(sender) }
 
-        let url = PathUtil.normalize(path: raw)
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) else {
-            let error = NSAlert()
-            error.messageText = "Folder not found"
-            error.informativeText = "“\(url.path)” does not exist."
-            error.addButton(withTitle: "OK")
-            error.runModal()
-            return
-        }
-        activePaneRef.navigate(to: isDirectory.boolValue ? url : url.deletingLastPathComponent())
+    @objc func saveQuickGoLocation(_ sender: Any?) {
+        let url = activePaneRef.directoryURL
+        guard url.isFileURL, RemoteEndpoint(url: url) == nil else { NSSound.beep(); return }
+        QuickGoSettingsViewController.editLocation(QuickGoLocation(name: url.lastPathComponent, path: url.path), index: nil)
     }
 
     @objc func swapPanes(_ sender: Any?) { swapPanes() }
@@ -601,6 +576,8 @@ final class CommandFallback: NSResponder, FileCommandActions {
     @objc func goDownloads(_ sender: Any?) {}
     @objc func goApplications(_ sender: Any?) {}
     @objc func goToFolder(_ sender: Any?) {}
+    @objc func focusLocation(_ sender: Any?) {}
+    @objc func saveQuickGoLocation(_ sender: Any?) {}
     @objc func connectToServer(_ sender: Any?) {}
     @objc func disconnectFromServer(_ sender: Any?) {}
     @objc func openRecentFolder(_ sender: Any?) {}

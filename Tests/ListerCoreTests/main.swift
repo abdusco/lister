@@ -32,6 +32,25 @@ func checkEqual<T: Equatable>(_ actual: T, _ expected: T, _ message: String) {
 
 typealias Opus = OpusCommandLanguage
 
+// MARK: - Quick Go locations
+do {
+    let locations = [QuickGoLocation(name: "Work", path: "/Users/example/Work", alias: "work")]
+    check(QuickGo.validAlias("work-2"), "quick go accepts a simple alias")
+    check(!QuickGo.validAlias("work/design"), "quick go rejects path separators in aliases")
+    checkEqual(QuickGo.resolveAlias("@WORK/design", locations: locations), "/Users/example/Work/design", "quick go resolves aliases case insensitively")
+    checkEqual(QuickGo.resolveAlias("@missing", locations: locations), nil, "quick go rejects unknown aliases")
+    let suite = "lister.quickgo.test.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let prefs = Preferences(defaults: defaults)
+    check(prefs.quickGoShowsFavourites, "quick go shows favourites by default")
+    prefs.quickGoLocations = locations
+    prefs.quickGoShowsFavourites = false
+    let reloaded = Preferences(defaults: defaults)
+    checkEqual(reloaded.quickGoLocations, locations, "quick go locations persist")
+    check(!reloaded.quickGoShowsFavourites, "quick go favourites setting persists")
+}
+
 // MARK: - Commands from the reference toolbars
 
 // Buttons/Drives.dop

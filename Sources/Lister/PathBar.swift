@@ -5,14 +5,33 @@ import ListerCore
 ///
 /// This is Opus's "Path Bar" toolbar mode — always visible, click any segment to
 /// jump, and the trailing empty area doubles as the place to drop a folder.
-final class PathBar: ActivatingView {
+final class PathBar: ActivatingView, NSTextFieldDelegate {
     private let crumbStack = NSStackView()
+    private let editor = NSTextField()
+    private let suggestions = NSPopover()
+    private var choices: [(title: String, path: String)] = []
+    private var selectedChoice: Int?
+    private var generation = 0
+    private var editingPath = false
+    private var problem: String?
+    var onFinishEditing: (() -> Void)?
+    var onSaveLocation: (() -> Void)?
 
     var onNavigate: ((URL) -> Void)?
     /// The `coll://` path being shown in place of a folder path, if any.
     private(set) var shownCollection: String?
 
     private var currentURL: URL = PathUtil.normalize(URL(fileURLWithPath: NSHomeDirectory()))
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let menu = NSMenu()
+        let item = NSMenuItem(title: "Save Location…", action: #selector(saveLocationFromMenu), keyEquivalent: "")
+        item.target = self
+        menu.addItem(item)
+        return menu
+    }
+
+    @objc private func saveLocationFromMenu() { onSaveLocation?() }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -48,6 +67,12 @@ final class PathBar: ActivatingView {
         scroll.documentView = clipContent
 
         addSubview(scroll)
+        editor.translatesAutoresizingMaskIntoConstraints = false
+        editor.delegate = self
+        editor.isHidden = true
+        editor.placeholderString = "Go to folder"
+        editor.setAccessibilityLabel("Go to folder")
+        addSubview(editor)
 
         NSLayoutConstraint.activate([
             scroll.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
@@ -61,7 +86,180 @@ final class PathBar: ActivatingView {
             crumbStack.leadingAnchor.constraint(equalTo: clipContent.leadingAnchor),
             crumbStack.trailingAnchor.constraint(equalTo: clipContent.trailingAnchor),
             crumbStack.centerYAnchor.constraint(equalTo: clipContent.centerYAnchor),
+            editor.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
+            editor.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
+            editor.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
+    }
+
+    func beginEditing(initial: String? = nil) {
+        editingPath = true
+        editor.isHidden = false
+        editor.stringValue = initial ?? PathUtil.identity(currentURL)
+        window?.makeFirstResponder(editor)
+        if let fieldEditor = editor.currentEditor() {
+            let length = (editor.stringValue as NSString).length
+            fieldEditor.selectedRange = initial == nil ? NSRange(location: 0, length: length) : NSRange(location: length, length: 0)
+        }
+        updateSuggestions()
+    }
+
+    private func finishEditing(restoreFocus: Bool = true) {
+        generation += 1
+        editingPath = false
+        editor.isHidden = true
+        editor.toolTip = nil
+        problem = nil
+        suggestions.close()
+        if restoreFocus { onFinishEditing?() }
+    }
+
+    func controlTextDidEndEditing(_ notification: Notification) {
+        if editingPath { finishEditing(restoreFocus: false) }
+    }
+
+    func controlTextDidChange(_ notification: Notification) { updateSuggestions() }
+
+    private func displayChoices() {
+        guard editingPath, (!choices.isEmpty || problem != nil), window != nil else { suggestions.close(); return }
+        let stack = NSStackView()
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 1
+        if let problem {
+            let label = NSTextField(labelWithString: problem)
+            label.textColor = .systemRed
+            stack.addArrangedSubview(label)
+        }
+        for (index, choice) in choices.prefix(12).enumerated() {
+            let button = NSButton(title: "\(selectedChoice == index ? "▸ " : "   ")\(choice.title)   —   \(choice.path)", target: self, action: #selector(choiceClicked(_:)))
+            button.tag = index
+            button.isBordered = false
+            button.refusesFirstResponder = true
+            button.alignment = .left
+            button.lineBreakMode = .byTruncatingMiddle
+            stack.addArrangedSubview(button)
+        }
+        let controller = NSViewController()
+        controller.view = stack
+        suggestions.contentViewController = controller
+        suggestions.contentSize = NSSize(width: max(360, bounds.width), height: CGFloat((min(choices.count, 12) + (problem == nil ? 0 : 1)) * 23 + 8))
+        suggestions.behavior = .applicationDefined
+        if !suggestions.isShown { suggestions.show(relativeTo: editor.bounds, of: editor, preferredEdge: .maxY) }
+    }
+
+    @objc private func choiceClicked(_ sender: NSButton) {
+        guard choices.indices.contains(sender.tag) else { return }
+        replaceEditorText(choices[sender.tag].path)
+        commitPath()
+    }
+
+    private func replaceEditorText(_ text: String) {
+        editor.stringValue = text
+        if let fieldEditor = editor.currentEditor() {
+            fieldEditor.string = text
+            fieldEditor.selectedRange = NSRange(location: (text as NSString).length, length: 0)
+        }
+    }
+
+    private func updateSuggestions() {
+        generation += 1
+        let request = generation
+        let text = editor.stringValue
+        selectedChoice = nil
+        editor.toolTip = nil
+        problem = nil
+        choices = []
+        suggestions.close()
+        if text.hasPrefix("@"), !text.dropFirst().contains("/") {
+            let query = String(text.dropFirst())
+            let saved = Preferences.shared.quickGoLocations.filter {
+                query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) || ($0.alias?.localizedCaseInsensitiveContains(query) ?? false)
+            }.map { (title: "Saved: \($0.name)" + ($0.alias.map { " (@\($0))" } ?? ""), path: $0.path) }
+            let favourites: [(title: String, path: String)] = Preferences.shared.quickGoShowsFavourites ? Preferences.shared.favourites.filter { $0.hasPrefix("/") }.compactMap { path in
+                let name = Preferences.shared.favouriteNames[path] ?? (path as NSString).lastPathComponent
+                return query.isEmpty || name.localizedCaseInsensitiveContains(query) ? (title: "Favourite: \(name)", path: path) : nil
+            } : []
+            choices = saved + favourites
+            displayChoices()
+            return
+        }
+        guard !text.contains("://"), !text.isEmpty else { choices = []; displayChoices(); return }
+        let resolved = QuickGo.resolveAlias(text, locations: Preferences.shared.quickGoLocations) ?? text
+        guard !resolved.hasPrefix("@") else { choices = []; displayChoices(); return }
+        let expanded = (resolved as NSString).expandingTildeInPath
+        let base = currentURL.isFileURL ? currentURL.path : NSHomeDirectory()
+        let absolute = expanded.hasPrefix("/") ? expanded : (base as NSString).appendingPathComponent(expanded)
+        let parent = text.hasSuffix("/") ? absolute : (absolute as NSString).deletingLastPathComponent
+        let prefix = text.hasSuffix("/") ? "" : (absolute as NSString).lastPathComponent
+        let showHidden = Preferences.shared.showHidden || prefix.hasPrefix(".")
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let urls = (try? FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: parent), includingPropertiesForKeys: [.isDirectoryKey], options: [])) ?? []
+            let matches: [(title: String, path: String)] = urls.filter { url in
+                (showHidden || !url.lastPathComponent.hasPrefix(".")) && (prefix.isEmpty || url.lastPathComponent.range(of: prefix, options: [.anchored, .caseInsensitive]) != nil) && ((try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true)
+            }.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }.prefix(50).map { (title: $0.lastPathComponent, path: (parent as NSString).appendingPathComponent($0.lastPathComponent) + "/") }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.editingPath, self.generation == request else { return }
+                self.choices = matches
+                self.displayChoices()
+            }
+        }
+    }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        switch selector {
+        case #selector(NSResponder.cancelOperation(_:)):
+            finishEditing(); return true
+        case #selector(NSResponder.moveDown(_:)), #selector(NSResponder.moveUp(_:)):
+            guard !choices.isEmpty else { return true }
+            let delta = selector == #selector(NSResponder.moveDown(_:)) ? 1 : -1
+            selectedChoice = min(max((selectedChoice ?? (delta > 0 ? -1 : choices.count)) + delta, 0), min(choices.count, 12) - 1)
+            displayChoices(); return true
+        case #selector(NSResponder.insertTab(_:)):
+            if let index = selectedChoice, choices.indices.contains(index) { replaceEditorText(choices[index].path) }
+            else if choices.count == 1 { replaceEditorText(choices[0].path) }
+            updateSuggestions(); return true
+        case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)):
+            if let index = selectedChoice, choices.indices.contains(index) { replaceEditorText(choices[index].path) }
+            commitPath(); return true
+        default: return false
+        }
+    }
+
+    private func commitPath() {
+        let raw = editor.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty else { return }
+        if raw.contains("://") {
+            finishEditing(); onNavigate?(PathUtil.normalize(path: raw)); return
+        }
+        guard let resolved = raw.hasPrefix("@") ? QuickGo.resolveAlias(raw, locations: Preferences.shared.quickGoLocations) : raw else {
+            problem = "Unknown alias"; choices = []; displayChoices(); NSSound.beep(); return
+        }
+        let expanded = (resolved as NSString).expandingTildeInPath
+        let base = currentURL.isFileURL ? currentURL.path : NSHomeDirectory()
+        let path = expanded.hasPrefix("/") ? expanded : (base as NSString).appendingPathComponent(expanded)
+        let request = generation
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            var isDirectory: ObjCBool = false
+            let exists = FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory)
+            let destination = isDirectory.boolValue ? path : (path as NSString).deletingLastPathComponent
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.editingPath, self.generation == request else { return }
+                guard exists else { self.problem = "Folder not found: \(path)"; self.choices = []; self.displayChoices(); NSSound.beep(); return }
+                self.finishEditing(); self.onNavigate?(URL(fileURLWithPath: destination))
+            }
+        }
+    }
+
+    var quickGoEditingForTesting: Bool { editingPath }
+    var quickGoFocusedForTesting: Bool { window?.firstResponder === editor.currentEditor() }
+    var quickGoTextForTesting: String { editor.stringValue }
+    var quickGoChoicesForTesting: [String] { choices.map(\.path) }
+    var quickGoProblemForTesting: String? { problem }
+    func quickGoSetTextForTesting(_ text: String) { replaceEditorText(text); updateSuggestions() }
+    func quickGoCommandForTesting(_ selector: Selector) {
+        guard let textView = editor.currentEditor() as? NSTextView else { return }
+        _ = control(editor, textView: textView, doCommandBy: selector)
     }
 
     /// Shows a results collection instead of a folder path, as Opus does with

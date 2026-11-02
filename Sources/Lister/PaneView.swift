@@ -272,6 +272,12 @@ final class PaneView: NSViewController {
             self?.activate()
             self?.navigate(to: url)
         }
+        pathBar.onFinishEditing = { [weak self] in self?.focusContent() }
+        pathBar.onSaveLocation = { [weak self] in
+            guard let self, let controller = self.view.window?.windowController as? MainWindowController else { return }
+            self.activate()
+            controller.saveQuickGoLocation(nil)
+        }
 
         filterField.placeholderString = "Filter"
         filterField.onActivate = { [weak self] in self?.activate() }

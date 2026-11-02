@@ -151,6 +151,25 @@ remembers where you have been between launches. Lister also reopens the folders
 each pane showed when you last closed it, including server folders. A folder
 that is gone (a share that is no longer mounted) opens your home folder instead.
 
+### Quick Go and saved locations
+Press **Cmd-L** or **Shift-Cmd-G** to edit the active pane's location. The
+current path is selected, ready to replace. From a focused file display, type
+`/` or `~` to start an absolute or home-relative path immediately. Local paths,
+relative paths and server addresses are accepted. Folder suggestions appear as
+you type; use **Down Arrow** and **Up Arrow** to choose one, **Tab** to complete
+it, **Return** to navigate, or **Esc** to cancel. Folder completion reads in
+the background. Hidden folders are suggested when hidden files are shown or
+the component begins with a dot.
+
+Choose **Go → Save Location…** to save the current local folder with a name and
+optional alias. In the location field, type `@` to find saved locations and
+sidebar favourites. Type an alias such as `@work`, or a path beneath it such as
+`@work/design`, to navigate directly. Favourites are suggestions rather than
+aliases: select one with the arrow keys. **Settings → Saved Locations** manages
+saved folders and controls whether favourites appear in these suggestions.
+Aliases and favourite suggestions are local only; server addresses can still
+be entered directly.
+
 ### Status bar
 The bottom of each pane shows the number of files and folders, what is
 selected, total sizes and free disk space. When a folder takes more than a

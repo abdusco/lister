@@ -33,6 +33,7 @@ final class PreferencesWindow: NSWindowController {
         ("viewer", "Viewer", "sidebar.right"),
         ("system", "System", "macwindow"),
         ("favourites", "Favourites", "star"),
+        ("quickgo", "Saved Locations", "location"),
         ("saved", "Saved", "tray.full"),
         ("workspaces", "Workspaces", "rectangle.split.2x1"),
         ("labels", "Labels", "paintpalette"),
@@ -90,6 +91,7 @@ final class PreferencesWindow: NSWindowController {
             case "viewer": controller = ViewerSettingsViewController()
             case "system": controller = SystemSettingsViewController()
             case "favourites": controller = FavouritesSettingsViewController()
+            case "quickgo": controller = QuickGoSettingsViewController()
             case "saved": controller = SavedSettingsViewController()
             case "workspaces": controller = WorkspaceSettingsViewController()
             case "labels": controller = LabelsSettingsViewController()

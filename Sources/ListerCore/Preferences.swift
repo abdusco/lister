@@ -46,6 +46,16 @@ public final class Preferences {
 
     private let defaults: UserDefaults
 
+    public var quickGoLocations: [QuickGoLocation] {
+        get { defaults.data(forKey: "lister.quickGoLocations").flatMap { try? JSONDecoder().decode([QuickGoLocation].self, from: $0) } ?? [] }
+        set { defaults.set(try? JSONEncoder().encode(newValue), forKey: "lister.quickGoLocations") }
+    }
+
+    public var quickGoShowsFavourites: Bool {
+        get { defaults.object(forKey: "lister.quickGoShowsFavourites") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "lister.quickGoShowsFavourites") }
+    }
+
     public var workspaces: [Workspace] {
         get { defaults.data(forKey: "lister.workspaces").flatMap { try? JSONDecoder().decode([Workspace].self, from: $0) } ?? [] }
         set { defaults.set(try? JSONEncoder().encode(newValue), forKey: "lister.workspaces") }

@@ -113,6 +113,7 @@ enum SelfTest {
         case verifySwap
         case verifySidebar
         case verifyViewerPane
+        case verifyQuickGo
         case verifyBatchRename
         case cycleTab
     }
@@ -367,6 +368,8 @@ enum SelfTest {
                 options.steps.append(.verifySidebar)
             case "--verify-viewer-pane":
                 options.steps.append(.verifyViewerPane)
+            case "--verify-quick-go":
+                options.steps.append(.verifyQuickGo)
                 requested = true
             case "--verify-batch-rename":
                 options.steps.append(.verifyBatchRename)
@@ -577,6 +580,8 @@ enum SelfTest {
                 verifySidebar(controller)
             case .verifyViewerPane:
                 verifyViewerPane(controller)
+            case .verifyQuickGo:
+                verifyQuickGo(controller)
             case .verifyBatchRename:
                 verifyBatchRename(controller)
             case .cycleTab:
@@ -1533,7 +1538,7 @@ enum SelfTest {
         PreferencesWindow.present()
         settle()
         check(PreferencesWindow.current?.window?.isVisible == true, "Settings opens")
-        check(PreferencesWindow.tabs.map(\.id) == ["general", "viewer", "system", "favourites", "saved", "workspaces", "labels", "scripts",
+        check(PreferencesWindow.tabs.map(\.id) == ["general", "viewer", "system", "favourites", "quickgo", "saved", "workspaces", "labels", "scripts",
                                                     "hotkeys", "toolbars"], "Settings has its pages")
         check(PreferencesWindow.current?.selectedPage == "general", "it opens on General")
         check(PreferencesWindow.current?.hasVisibleSidebarAndPage == true, "Settings shows the sidebar beside its page")
