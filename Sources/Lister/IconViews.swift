@@ -31,12 +31,14 @@ enum FileIconProvider {
 
     /// Plain files share one icon per content type, so a folder of mp3s costs
     /// one lookup instead of one per file. Folders, apps, packages, aliases and
-    /// files carrying a custom icon still resolve per path.
+    /// files carrying a custom icon still resolve per path. A `dyn.` type is one
+    /// the system could not name; its generic icon must not stick to every file
+    /// of that type if a handler registers later, so those resolve per path too.
     private static let typeCache = NSCache<NSString, NSImage>()
 
     private static func typeIcon(for item: FileItem) -> NSImage? {
         guard !item.isDirectory, !item.isPackage, !item.isApplication, !item.isAlias, !item.isSymlink,
-              let identifier = item.contentType, let type = UTType(identifier),
+              let identifier = item.contentType, !identifier.hasPrefix("dyn."), let type = UTType(identifier),
               !hasCustomIcon(item.url) else { return nil }
         let key = identifier as NSString
         if let cached = typeCache.object(forKey: key) { return cached.copy() as? NSImage }
