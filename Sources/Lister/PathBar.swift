@@ -9,11 +9,13 @@ final class PathBar: ActivatingView, NSTextFieldDelegate {
     private let crumbStack = NSStackView()
     private let editor = NSTextField()
     private let suggestions = NSPopover()
+    private let suggestionStack = NSStackView()
     private var choices: [(title: String, path: String)] = []
     private var selectedChoice: Int?
     private var generation = 0
     private var editingPath = false
     private var problem: String?
+    private var searching = false
     var onFinishEditing: (() -> Void)?
     var onSaveLocation: (() -> Void)?
 
@@ -74,6 +76,15 @@ final class PathBar: ActivatingView, NSTextFieldDelegate {
         editor.setAccessibilityLabel("Go to folder")
         addSubview(editor)
 
+        suggestionStack.orientation = .vertical
+        suggestionStack.alignment = .leading
+        suggestionStack.spacing = 1
+        suggestionStack.edgeInsets = NSEdgeInsets(top: 6, left: 6, bottom: 6, right: 6)
+        let suggestionController = NSViewController()
+        suggestionController.view = suggestionStack
+        suggestions.contentViewController = suggestionController
+        suggestions.behavior = .applicationDefined
+
         NSLayoutConstraint.activate([
             scroll.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
             scroll.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
@@ -101,7 +112,7 @@ final class PathBar: ActivatingView, NSTextFieldDelegate {
             let length = (editor.stringValue as NSString).length
             fieldEditor.selectedRange = initial == nil ? NSRange(location: 0, length: length) : NSRange(location: length, length: 0)
         }
-        updateSuggestions()
+        if initial != nil { updateSuggestions() }
     }
 
     private func finishEditing(restoreFocus: Bool = true) {
@@ -110,6 +121,7 @@ final class PathBar: ActivatingView, NSTextFieldDelegate {
         editor.isHidden = true
         editor.toolTip = nil
         problem = nil
+        searching = false
         suggestions.close()
         if restoreFocus { onFinishEditing?() }
     }
@@ -121,31 +133,68 @@ final class PathBar: ActivatingView, NSTextFieldDelegate {
     func controlTextDidChange(_ notification: Notification) { updateSuggestions() }
 
     private func displayChoices() {
-        guard editingPath, (!choices.isEmpty || problem != nil), window != nil else { suggestions.close(); return }
-        let stack = NSStackView()
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 1
+        guard editingPath, window != nil else { suggestions.close(); return }
+        for view in suggestionStack.arrangedSubviews {
+            suggestionStack.removeArrangedSubview(view)
+            view.removeFromSuperview()
+        }
+        let width = min(max(bounds.width, 320), 560)
+        let rowWidth = width - 12
         if let problem {
             let label = NSTextField(labelWithString: problem)
             label.textColor = .systemRed
-            stack.addArrangedSubview(label)
+            label.lineBreakMode = .byTruncatingMiddle
+            label.widthAnchor.constraint(equalToConstant: rowWidth).isActive = true
+            suggestionStack.addArrangedSubview(label)
         }
-        for (index, choice) in choices.prefix(12).enumerated() {
-            let button = NSButton(title: "\(selectedChoice == index ? "▸ " : "   ")\(choice.title)   —   \(choice.path)", target: self, action: #selector(choiceClicked(_:)))
+        if choices.isEmpty && problem == nil {
+            let label = NSTextField(labelWithString: searching ? "Searching…" : "No matching folders")
+            label.textColor = .secondaryLabelColor
+            label.font = .systemFont(ofSize: 12)
+            label.widthAnchor.constraint(equalToConstant: rowWidth).isActive = true
+            suggestionStack.addArrangedSubview(label)
+        }
+        let visibleCount = 8
+        let start = min(max(0, (selectedChoice ?? 0) - visibleCount + 1), max(0, choices.count - visibleCount))
+        for index in start..<min(start + visibleCount, choices.count) {
+            let choice = choices[index]
+            let button = NSButton(title: "", target: self, action: #selector(choiceClicked(_:)))
             button.tag = index
             button.isBordered = false
             button.refusesFirstResponder = true
-            button.alignment = .left
-            button.lineBreakMode = .byTruncatingMiddle
-            stack.addArrangedSubview(button)
+            button.wantsLayer = true
+            button.layer?.cornerRadius = 5
+            button.layer?.backgroundColor = (selectedChoice == index ? NSColor.selectedContentBackgroundColor : NSColor.clear).cgColor
+            button.translatesAutoresizingMaskIntoConstraints = false
+            let title = NSTextField(labelWithString: choice.title)
+            title.font = .systemFont(ofSize: 12, weight: .medium)
+            let path = NSTextField(labelWithString: choice.path)
+            path.font = .systemFont(ofSize: 11)
+            path.textColor = selectedChoice == index ? .alternateSelectedControlTextColor : .secondaryLabelColor
+            title.textColor = selectedChoice == index ? .alternateSelectedControlTextColor : .labelColor
+            for label in [title, path] {
+                label.lineBreakMode = .byTruncatingMiddle
+                label.translatesAutoresizingMaskIntoConstraints = false
+                button.addSubview(label)
+            }
+            NSLayoutConstraint.activate([
+                button.widthAnchor.constraint(equalToConstant: rowWidth),
+                button.heightAnchor.constraint(equalToConstant: 36),
+                title.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: 8),
+                title.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -8),
+                title.topAnchor.constraint(equalTo: button.topAnchor, constant: 3),
+                path.leadingAnchor.constraint(equalTo: title.leadingAnchor),
+                path.trailingAnchor.constraint(equalTo: title.trailingAnchor),
+                path.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 1),
+            ])
+            suggestionStack.addArrangedSubview(button)
         }
-        let controller = NSViewController()
-        controller.view = stack
-        suggestions.contentViewController = controller
-        suggestions.contentSize = NSSize(width: max(360, bounds.width), height: CGFloat((min(choices.count, 12) + (problem == nil ? 0 : 1)) * 23 + 8))
-        suggestions.behavior = .applicationDefined
-        if !suggestions.isShown { suggestions.show(relativeTo: editor.bounds, of: editor, preferredEdge: .maxY) }
+        let count = min(visibleCount, choices.count)
+        let height = count > 0 ? CGFloat(count * 37 + 12) : 34
+        suggestions.contentSize = NSSize(width: width, height: height)
+        if !suggestions.isShown {
+            suggestions.show(relativeTo: NSRect(x: 12, y: editor.bounds.minY, width: 1, height: editor.bounds.height), of: editor, preferredEdge: .maxY)
+        }
     }
 
     @objc private func choiceClicked(_ sender: NSButton) {
@@ -170,7 +219,7 @@ final class PathBar: ActivatingView, NSTextFieldDelegate {
         editor.toolTip = nil
         problem = nil
         choices = []
-        suggestions.close()
+        searching = false
         if text.hasPrefix("@"), !text.dropFirst().contains("/") {
             let query = String(text.dropFirst())
             let saved = Preferences.shared.quickGoLocations.filter {
@@ -184,7 +233,7 @@ final class PathBar: ActivatingView, NSTextFieldDelegate {
             displayChoices()
             return
         }
-        guard !text.contains("://"), !text.isEmpty else { choices = []; displayChoices(); return }
+        guard !text.contains("://"), !text.isEmpty else { suggestions.close(); return }
         let resolved = QuickGo.resolveAlias(text, locations: Preferences.shared.quickGoLocations) ?? text
         guard !resolved.hasPrefix("@") else { choices = []; displayChoices(); return }
         let expanded = (resolved as NSString).expandingTildeInPath
@@ -193,6 +242,10 @@ final class PathBar: ActivatingView, NSTextFieldDelegate {
         let parent = text.hasSuffix("/") ? absolute : (absolute as NSString).deletingLastPathComponent
         let prefix = text.hasSuffix("/") ? "" : (absolute as NSString).lastPathComponent
         let showHidden = Preferences.shared.showHidden || prefix.hasPrefix(".")
+        searching = true
+        // Keep the existing popover in place while a directory read is in
+        // flight; shrinking it to a loading row on every keystroke flickers.
+        if !suggestions.isShown { displayChoices() }
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let urls = (try? FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: parent), includingPropertiesForKeys: [.isDirectoryKey], options: [])) ?? []
             let matches: [(title: String, path: String)] = urls.filter { url in
@@ -201,6 +254,7 @@ final class PathBar: ActivatingView, NSTextFieldDelegate {
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.editingPath, self.generation == request else { return }
                 self.choices = matches
+                self.searching = false
                 self.displayChoices()
             }
         }
@@ -213,7 +267,7 @@ final class PathBar: ActivatingView, NSTextFieldDelegate {
         case #selector(NSResponder.moveDown(_:)), #selector(NSResponder.moveUp(_:)):
             guard !choices.isEmpty else { return true }
             let delta = selector == #selector(NSResponder.moveDown(_:)) ? 1 : -1
-            selectedChoice = min(max((selectedChoice ?? (delta > 0 ? -1 : choices.count)) + delta, 0), min(choices.count, 12) - 1)
+            selectedChoice = min(max((selectedChoice ?? (delta > 0 ? -1 : choices.count)) + delta, 0), choices.count - 1)
             displayChoices(); return true
         case #selector(NSResponder.insertTab(_:)):
             if let index = selectedChoice, choices.indices.contains(index) { replaceEditorText(choices[index].path) }
@@ -256,6 +310,13 @@ final class PathBar: ActivatingView, NSTextFieldDelegate {
     var quickGoTextForTesting: String { editor.stringValue }
     var quickGoChoicesForTesting: [String] { choices.map(\.path) }
     var quickGoProblemForTesting: String? { problem }
+    var quickGoPopoverVisibleForTesting: Bool { suggestions.isShown }
+    func quickGoSnapshotForTesting(to path: String) {
+        suggestionStack.layoutSubtreeIfNeeded()
+        guard let rep = suggestionStack.bitmapImageRepForCachingDisplay(in: suggestionStack.bounds) else { return }
+        suggestionStack.cacheDisplay(in: suggestionStack.bounds, to: rep)
+        if let data = rep.representation(using: .png, properties: [:]) { try? data.write(to: URL(fileURLWithPath: path)) }
+    }
     func quickGoSetTextForTesting(_ text: String) { replaceEditorText(text); updateSuggestions() }
     func quickGoCommandForTesting(_ selector: Selector) {
         guard let textView = editor.currentEditor() as? NSTextView else { return }
