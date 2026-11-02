@@ -35,7 +35,7 @@ not started, **n/a** = no Mac equivalent worth building.
 | Folder tabs | done | Linked tabs, tab groups (`tabs__*`); option to close locked tabs individually, bulk locking, auto home reset on switching, `Go TABLOCK` arguments | [Folder tabs](../FEATURES.md#folder-tabs), [Locked tabs](../FEATURES.md#locked-tabs) |
 | Folder tree | done | One sidebar rather than Opus's per-pane tree | [Sidebar](../FEATURES.md#sidebar) |
 | Status bar and its code language | done | | [Status bar](../FEATURES.md#status-bar) |
-| Location bar / breadcrumbs | done | Editable path with local completion, saved locations and aliases; no remote completion | [Quick Go](../FEATURES.md#quick-go-and-saved-locations) |
+| Location bar / breadcrumbs | done | Editable path with local completion, quick locations and aliases; no remote completion | [Quick Go](../FEATURES.md#quick-go-and-quick-locations) |
 | Back / forward / up | done | Fresh complete listings; basic-record prefetch with up to four workers reading full per-file metadata for ordinary local folders, bounded process-wide native Kind-description cache keyed by resolved UTI for ordinary files (restart invalidation), locale folding reused within each sort, and only the active file view populated | [Moving around](../FEATURES.md#moving-around) |
 | Favorites, SmartFavorites, recent/history | part | SmartFavorites, branches, separators/headings, favourite files, favourite hotkeys, richer history lists | [Sidebar](../FEATURES.md#sidebar) |
 | Paired folders, aliases, home folder | part | Paired folders (`navigation__paired_folders`) | |

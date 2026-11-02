@@ -449,7 +449,8 @@ extension MainWindowController: FileCommandActions {
     @objc func saveQuickGoLocation(_ sender: Any?) {
         let url = activePaneRef.directoryURL
         guard url.isFileURL, RemoteEndpoint(url: url) == nil else { NSSound.beep(); return }
-        QuickGoSettingsViewController.editLocation(QuickGoLocation(name: url.lastPathComponent, path: url.path), index: nil)
+        PreferencesWindow.present(page: "favourites")
+        (PreferencesWindow.current?.viewController(for: "favourites") as? FavouritesSettingsViewController)?.addQuickLocation(url)
     }
 
     @objc func swapPanes(_ sender: Any?) { swapPanes() }

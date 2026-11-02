@@ -246,7 +246,7 @@ enum AppMenu {
 
         menu.addItem(entry("Go to Folder…", #selector(FileCommandActions.goToFolder(_:)), "g", [.command, .shift]))
         menu.addItem(entry("Edit Location", #selector(FileCommandActions.focusLocation(_:)), "l"))
-        menu.addItem(entry("Save Location…", #selector(FileCommandActions.saveQuickGoLocation(_:)), ""))
+        menu.addItem(entry("Save Quick Location…", #selector(FileCommandActions.saveQuickGoLocation(_:)), ""))
         menu.addItem(entry("Connect to Server…", #selector(FileCommandActions.connectToServer(_:)), "k"))
         menu.addItem(entry("Disconnect from Server", #selector(FileCommandActions.disconnectFromServer(_:)), ""))
         let recent = NSMenuItem(title: "Recent Folders", action: nil, keyEquivalent: "")

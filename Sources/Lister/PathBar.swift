@@ -29,7 +29,7 @@ final class PathBar: ActivatingView, NSTextFieldDelegate {
 
     override func menu(for event: NSEvent) -> NSMenu? {
         let menu = NSMenu()
-        let item = NSMenuItem(title: "Save Location…", action: #selector(saveLocationFromMenu), keyEquivalent: "")
+        let item = NSMenuItem(title: "Save Quick Location…", action: #selector(saveLocationFromMenu), keyEquivalent: "")
         item.target = self
         menu.addItem(item)
         return menu
@@ -190,7 +190,7 @@ final class PathBar: ActivatingView, NSTextFieldDelegate {
         var selectedButton: NSButton?
         for index in choices.indices {
             let choice = choices[index]
-            let heading = choice.title.hasPrefix("Saved: ") ? "Saved Locations" : (choice.title.hasPrefix("Favourite: ") ? "Favourites" : nil)
+            let heading = choice.title.hasPrefix("Saved: ") ? "Quick Locations" : (choice.title.hasPrefix("Favourite: ") ? "Favourites" : nil)
             if let heading, heading != group {
                 let label = NSTextField(labelWithString: heading)
                 label.font = .systemFont(ofSize: 11, weight: .semibold)

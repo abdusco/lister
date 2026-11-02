@@ -33,7 +33,6 @@ final class PreferencesWindow: NSWindowController {
         ("viewer", "Viewer", "sidebar.right"),
         ("system", "System", "macwindow"),
         ("favourites", "Favourites", "star"),
-        ("quickgo", "Saved Locations", "location"),
         ("saved", "Saved", "tray.full"),
         ("workspaces", "Workspaces", "rectangle.split.2x1"),
         ("labels", "Labels", "paintpalette"),
@@ -91,7 +90,6 @@ final class PreferencesWindow: NSWindowController {
             case "viewer": controller = ViewerSettingsViewController()
             case "system": controller = SystemSettingsViewController()
             case "favourites": controller = FavouritesSettingsViewController()
-            case "quickgo": controller = QuickGoSettingsViewController()
             case "saved": controller = SavedSettingsViewController()
             case "workspaces": controller = WorkspaceSettingsViewController()
             case "labels": controller = LabelsSettingsViewController()
@@ -694,6 +692,7 @@ final class SystemSettingsViewController: NSViewController {
 /// The Favourites list as Opus edits it: a table of named entries that can be
 /// added, renamed, repointed, reordered by dragging and sorted.
 final class FavouritesSettingsViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate {
+    let quickLocations = QuickGoSettingsViewController()
     private let table = NSTableView()
     private var addButton = NSButton()
     private var removeButton = NSButton()
@@ -744,24 +743,36 @@ final class FavouritesSettingsViewController: NSViewController, NSTableViewDataS
         buttons.spacing = 8
         buttons.translatesAutoresizingMaskIntoConstraints = false
 
-        let size = NSSize(width: 560, height: 400)
+        addChild(quickLocations)
+        let quickView = quickLocations.view
+        quickView.translatesAutoresizingMaskIntoConstraints = false
+        quickView.heightAnchor.constraint(equalToConstant: 290).isActive = true
+        let size = NSSize(width: 560, height: 740)
         view = SettingsLayout.page([
             SettingsLayout.header("Favourites"),
             SettingsLayout.note("Shown at the top of the sidebar in this order. Double-click a name to rename it, "
                 + "drag rows to reorder them, or drop folders here to add them. Folders that no longer exist are shown in red."),
-            list, buttons, autoSort,
+            list, buttons, autoSort, quickView,
         ], size: size)
         list.widthAnchor.constraint(equalTo: buttons.widthAnchor).isActive = true
         if let stack = list.superview {
             list.trailingAnchor.constraint(equalTo: stack.trailingAnchor).isActive = true
+            quickView.trailingAnchor.constraint(equalTo: stack.trailingAnchor).isActive = true
         }
         preferredContentSize = size
         FormKeyLoop.install(in: view, order: [table, addButton, removeButton, upButton, downButton,
-                                              changeButton, sortButton, autoSort])
+                                              changeButton, sortButton, autoSort] + quickLocations.controlsForKeyLoop)
         reload()
     }
 
-    override func viewWillAppear() { reload() }
+    override func viewWillAppear() { reload(); quickLocations.reload() }
+
+    func addQuickLocation(_ url: URL) {
+        let row = quickLocations.add(url: url)
+        view.layoutSubtreeIfNeeded()
+        quickLocations.view.scrollToVisible(quickLocations.view.bounds)
+        quickLocations.editAlias(row: row)
+    }
 
     private func reload() {
         paths = Preferences.shared.favourites.map { PathUtil.normalize(path: $0).path }

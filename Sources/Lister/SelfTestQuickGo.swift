@@ -100,10 +100,35 @@ extension SelfTest {
             check(PaneKeys.handle(event) && bar.quickGoTextForTesting == "/", "slash opens the path editor")
             bar.quickGoCommandForTesting(#selector(NSResponder.cancelOperation(_:)))
         } else { check(false, "slash key event can be created") }
+        let settings = FavouritesSettingsViewController()
+        let testWindow = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 700, height: 760), styleMask: [.titled], backing: .buffered, defer: false)
+        testWindow.contentViewController = settings
+        testWindow.makeKeyAndOrderFront(nil)
+        defer { testWindow.close() }
+        let locations = settings.quickLocations
         let beforeSave = prefs.quickGoLocations.count
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { NSApp.stopModal(withCode: .alertFirstButtonReturn) }
-        QuickGoSettingsViewController.editLocation(QuickGoLocation(name: "Saved folder", path: root.path, alias: "saved"), index: nil)
-        check(prefs.quickGoLocations.count == beforeSave + 1 && prefs.quickGoLocations.last?.alias == "saved", "save dialog persists a local alias")
+        let row = locations.add(url: root)
+        check(prefs.quickGoLocations.count == beforeSave + 1, "adding a quick location saves it")
+        check(locations.update(row: row, column: "alias", value: "@saved") && prefs.quickGoLocations[row].alias == "saved", "an alias can be edited inline")
+        check(!locations.update(row: row, column: "alias", value: "WORK") && prefs.quickGoLocations[row].alias == "saved", "duplicate aliases are rejected")
+        check(locations.update(row: row, column: "path", value: folder.path) && prefs.quickGoLocations[row].path == folder.path, "a folder can be edited inline")
+        check(!locations.update(row: row, column: "path", value: "sftp://example.com/") && prefs.quickGoLocations[row].path == folder.path, "remote paths are rejected")
+        settings.view.layoutSubtreeIfNeeded()
+        if let path = ProcessInfo.processInfo.environment["LISTER_QUICKGO_SETTINGS_SHOT"],
+           let rep = settings.view.bitmapImageRepForCachingDisplay(in: settings.view.bounds) {
+            settings.view.cacheDisplay(in: settings.view.bounds, to: rep)
+            if let data = rep.representation(using: .png, properties: [:]) { try? data.write(to: URL(fileURLWithPath: path)) }
+        }
+        let aliasField = locations.editCellForTesting(row: row, column: 1)
+        check(aliasField?.currentEditor() != nil, "the alias cell opens a field editor")
+        aliasField?.currentEditor()?.string = "@renamed"
+        testWindow.makeFirstResponder(nil)
+        check(prefs.quickGoLocations[row].alias == "renamed", "editing the alias cell persists its value")
+        let pathField = locations.editCellForTesting(row: row, column: 2)
+        check(pathField?.currentEditor() != nil, "the folder cell opens a field editor")
+        pathField?.currentEditor()?.string = root.path
+        testWindow.makeFirstResponder(nil)
+        check(prefs.quickGoLocations[row].path == root.path, "editing the folder cell persists its value")
         if failed { exit(1) }
         print("ok\tquick go checks passed")
     }
