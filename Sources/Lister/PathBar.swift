@@ -272,14 +272,21 @@ final class PathBar: ActivatingView, NSTextFieldDelegate {
         searching = false
         if text.hasPrefix("@"), !text.dropFirst().contains("/") {
             let query = String(text.dropFirst())
-            let saved = Preferences.shared.quickGoLocations.filter {
+            let savedLocations = Preferences.shared.quickGoLocations.filter {
                 query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) || ($0.alias?.localizedCaseInsensitiveContains(query) ?? false)
-            }.map { (title: "Saved: \($0.name)" + ($0.alias.map { " (@\($0))" } ?? ""), path: $0.path) }
+            }
+            let saved = savedLocations.map { (title: "Saved: \($0.name)" + ($0.alias.map { " (@\($0))" } ?? ""), path: $0.path) }
             let favourites: [(title: String, path: String)] = Preferences.shared.quickGoShowsFavourites ? Preferences.shared.favourites.filter { $0.hasPrefix("/") }.compactMap { path in
                 let name = Preferences.shared.favouriteNames[path] ?? (path as NSString).lastPathComponent
                 return query.isEmpty || name.localizedCaseInsensitiveContains(query) ? (title: "Favourite: \(name)", path: path) : nil
             } : []
             choices = saved + favourites
+            if !query.isEmpty {
+                selectedChoice = savedLocations.firstIndex { $0.alias?.caseInsensitiveCompare(query) == .orderedSame }
+                    ?? savedLocations.firstIndex { $0.name.caseInsensitiveCompare(query) == .orderedSame }
+                    ?? favourites.firstIndex { String($0.title.dropFirst("Favourite: ".count)).caseInsensitiveCompare(query) == .orderedSame }.map { $0 + saved.count }
+            }
+            if selectedChoice == nil && choices.count == 1 { selectedChoice = 0 }
             displayChoices()
             return
         }
@@ -304,6 +311,8 @@ final class PathBar: ActivatingView, NSTextFieldDelegate {
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.editingPath, self.generation == request else { return }
                 self.choices = matches
+                self.selectedChoice = prefix.isEmpty ? nil : matches.firstIndex { $0.title.caseInsensitiveCompare(prefix) == .orderedSame }
+                if self.selectedChoice == nil && matches.count == 1 { self.selectedChoice = 0 }
                 self.searching = false
                 self.displayChoices()
             }
@@ -359,6 +368,7 @@ final class PathBar: ActivatingView, NSTextFieldDelegate {
     var quickGoFocusedForTesting: Bool { window?.firstResponder === editor.currentEditor() }
     var quickGoTextForTesting: String { editor.stringValue }
     var quickGoChoicesForTesting: [String] { choices.map(\.path) }
+    var quickGoSelectedPathForTesting: String? { selectedChoice.flatMap { choices.indices.contains($0) ? choices[$0].path : nil } }
     var quickGoProblemForTesting: String? { problem }
     var quickGoPanelVisibleForTesting: Bool { suggestions.superview != nil }
     var quickGoPanelAlignedForTesting: Bool {

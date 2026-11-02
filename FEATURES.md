@@ -158,7 +158,8 @@ current path is selected, ready to replace. From a focused file display, type
 relative paths and server addresses are accepted. Folder suggestions appear as
 you type; use **Down Arrow** and **Up Arrow** to choose one, **Tab** to complete
 it, **Return** to navigate, or **Esc** to cancel. Folder completion reads in
-the background. Hidden folders are suggested when hidden files are shown or
+the background. An exact match, or the only match, is selected automatically;
+the arrow keys can change that choice. Hidden folders are suggested when hidden files are shown or
 the component begins with a dot.
 
 Choose **Go → Save Location…** to save the current local folder with a name and
