@@ -694,6 +694,8 @@ final class SystemSettingsViewController: NSViewController {
 final class FavouritesSettingsViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate {
     let quickLocations = QuickGoSettingsViewController()
     private let table = NSTableView()
+    private var favouritesList: NSView?
+    private var favouritesHeader: NSView?
     private var addButton = NSButton()
     private var removeButton = NSButton()
     private var upButton = NSButton()
@@ -726,13 +728,14 @@ final class FavouritesSettingsViewController: NSViewController, NSTableViewDataS
         scroll.hasVerticalScroller = true
         scroll.borderType = .bezelBorder
         scroll.translatesAutoresizingMaskIntoConstraints = false
-        scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 200).isActive = true
+        scroll.heightAnchor.constraint(equalToConstant: 160).isActive = true
 
         addButton = SettingsLayout.footerButton("+", "Add Favourites", target: self, action: #selector(addClicked))
         removeButton = SettingsLayout.footerButton("-", "Remove", target: self, action: #selector(removeSelected))
         upButton = SettingsLayout.footerButton("chevron.up", "Move Up", target: self, action: #selector(moveUpClicked))
         downButton = SettingsLayout.footerButton("chevron.down", "Move Down", target: self, action: #selector(moveDownClicked))
         let list = SettingsLayout.listWithFooter(scroll, buttons: [addButton, removeButton, upButton, downButton])
+        favouritesList = list
         for (button, action) in [(changeButton, #selector(changeClicked)), (sortButton, #selector(sortClicked)),
                                  (autoSort, #selector(autoSortChanged))] {
             button.target = self
@@ -747,17 +750,23 @@ final class FavouritesSettingsViewController: NSViewController, NSTableViewDataS
         let quickView = quickLocations.view
         quickView.translatesAutoresizingMaskIntoConstraints = false
         quickView.heightAnchor.constraint(equalToConstant: 290).isActive = true
-        let size = NSSize(width: 560, height: 740)
+        let size = NSSize(width: 560, height: 680)
+        let header = SettingsLayout.header("Favourites")
+        favouritesHeader = header
         view = SettingsLayout.page([
-            SettingsLayout.header("Favourites"),
+            header,
             SettingsLayout.note("Shown at the top of the sidebar in this order. Double-click a name to rename it, "
                 + "drag rows to reorder them, or drop folders here to add them. Folders that no longer exist are shown in red."),
             list, buttons, autoSort, quickView,
         ], size: size)
         list.widthAnchor.constraint(equalTo: buttons.widthAnchor).isActive = true
+        quickView.leadingAnchor.constraint(equalTo: list.leadingAnchor).isActive = true
+        quickView.trailingAnchor.constraint(equalTo: list.trailingAnchor).isActive = true
         if let stack = list.superview {
+            list.leadingAnchor.constraint(equalTo: stack.leadingAnchor).isActive = true
             list.trailingAnchor.constraint(equalTo: stack.trailingAnchor).isActive = true
             quickView.trailingAnchor.constraint(equalTo: stack.trailingAnchor).isActive = true
+            (stack as? NSStackView)?.setCustomSpacing(18, after: autoSort)
         }
         preferredContentSize = size
         FormKeyLoop.install(in: view, order: [table, addButton, removeButton, upButton, downButton,
@@ -766,6 +775,29 @@ final class FavouritesSettingsViewController: NSViewController, NSTableViewDataS
     }
 
     override func viewWillAppear() { reload(); quickLocations.reload() }
+
+    var quickLocationsAlignedForTesting: Bool {
+        view.layoutSubtreeIfNeeded()
+        guard let favouritesList, let favouritesHeader else { return false }
+        let favourites = favouritesList.convert(favouritesList.bounds, to: view)
+        let quick = quickLocations.view.convert(quickLocations.view.bounds, to: view)
+        let header = favouritesHeader.convert(favouritesHeader.bounds, to: view)
+        // NSTextField label bounds extend two points beyond their drawn text.
+        return abs(favourites.minX - header.minX) <= 3 && abs(favourites.minX - quick.minX) < 1
+            && abs(favourites.maxX - quick.maxX) < 1 && abs(view.bounds.maxX - quick.maxX - 20) < 2
+    }
+
+    var quickLocationsVisibleForTesting: Bool {
+        guard let clip = view.enclosingScrollView?.contentView else { return false }
+        let quick = quickLocations.view.convert(quickLocations.view.bounds, to: clip)
+        return clip.bounds.contains(quick.insetBy(dx: 1, dy: 1))
+    }
+
+    var quickLocationsSpacingForTesting: CGFloat {
+        let previous = autoSort.convert(autoSort.bounds, to: view)
+        let next = quickLocations.view.convert(quickLocations.view.bounds, to: view)
+        return view.isFlipped ? next.minY - previous.maxY : previous.minY - next.maxY
+    }
 
     func addQuickLocation(_ url: URL) {
         let row = quickLocations.add(url: url)

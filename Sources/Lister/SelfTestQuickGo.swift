@@ -129,6 +129,37 @@ extension SelfTest {
         pathField?.currentEditor()?.string = root.path
         testWindow.makeFirstResponder(nil)
         check(prefs.quickGoLocations[row].path == root.path, "editing the folder cell persists its value")
+        // Check the actual Settings window's page width, not a standalone
+        // page view: the two can lay out differently at wider sizes.
+        let fullSettings = PreferencesWindow()
+        if let window = fullSettings.window, let index = PreferencesWindow.tabs.firstIndex(where: { $0.id == "favourites" }) {
+            window.setFrameOrigin(NSPoint(x: -4000, y: -4000))
+            window.orderFront(nil)
+            defer { window.close() }
+            for (width, suffix) in [(940.0, "normal")] {
+                var frame = window.frame
+                frame.size.width = width
+                window.setFrame(frame, display: true)
+                RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+                fullSettings.selectPage(index)
+                window.layoutIfNeeded()
+                window.contentView?.layoutSubtreeIfNeeded()
+                check(abs(window.contentView!.bounds.width - width) < 1, "settings window is \(suffix) width (content \(Int(window.contentView!.bounds.width)), frame \(Int(window.frame.width)))")
+                if let page = fullSettings.viewController(for: "favourites") as? FavouritesSettingsViewController {
+                    check(page.quickLocationsAlignedForTesting, "settings sections align at \(suffix) width")
+                    check(page.quickLocationsVisibleForTesting, "quick locations fit at \(suffix) width")
+                    check(page.quickLocationsSpacingForTesting >= 17, "settings sections have standard spacing")
+                } else { check(false, "favourites settings page exists") }
+                if let prefix = ProcessInfo.processInfo.environment["LISTER_QUICKGO_WINDOW_SHOT"],
+                   let frame = window.contentView?.superview,
+                   let rep = frame.bitmapImageRepForCachingDisplay(in: frame.bounds) {
+                    frame.cacheDisplay(in: frame.bounds, to: rep)
+                    if let data = rep.representation(using: .png, properties: [:]) {
+                        try? data.write(to: URL(fileURLWithPath: "\(prefix)-\(suffix).png"))
+                    }
+                }
+            }
+        } else { check(false, "settings window exists") }
         if failed { exit(1) }
         print("ok\tquick go checks passed")
     }
