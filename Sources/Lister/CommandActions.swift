@@ -380,7 +380,10 @@ extension MainWindowController: FileCommandActions {
     @objc func collapseGroups(_ sender: Any?) { activePaneRef.collapseGroups(true) }
     @objc func expandGroups(_ sender: Any?) { activePaneRef.collapseGroups(false) }
 
-    @objc func refresh(_ sender: Any?) { activePaneRef.reload() }
+    @objc func refresh(_ sender: Any?) {
+        FileIconProvider.resetCaches()
+        activePaneRef.reload()
+    }
     @objc func toggleSidebar(_ sender: Any?) { toggleSidebar() }
     @objc func toggleViewerPane(_ sender: Any?) { toggleViewerPane() }
     @objc func focusFilter(_ sender: Any?) { activePaneRef.focusFilter() }

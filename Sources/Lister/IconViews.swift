@@ -21,6 +21,23 @@ enum FileIconProvider {
         return image
     }
 
+    /// Forgets every icon, so the next lookup asks the system again. A lookup
+    /// that raced an app install or a type registration can leave a generic
+    /// icon in the cache for good otherwise.
+    static func resetCaches() {
+        cache.removeAllObjects()
+        typeCache.removeAllObjects()
+    }
+
+    /// Icons can change without any file changing: an app is installed, a
+    /// volume appears. Those moments are when a stale icon is most likely.
+    static func resetCachesOnSystemChanges() {
+        let center = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didMountNotification] {
+            center.addObserver(forName: name, object: nil, queue: .main) { _ in resetCaches() }
+        }
+    }
+
     /// Items on a server have no local path to ask for an icon, so they get
     /// the icon of their type: a folder, or what the extension says.
     private static func remoteIcon(for item: FileItem) -> NSImage? {
