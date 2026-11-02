@@ -35,7 +35,7 @@ extension SelfTest {
         check(key?.defaults.contains(KeyChord("l", command: true)) == true, "Cmd-L is bound to Edit Location")
         bar.quickGoSetTextForTesting("@")
         check(bar.quickGoChoicesForTesting.contains(folder.path) && bar.quickGoChoicesForTesting.contains(root.path), "saved locations and favourites are suggested")
-        check(bar.quickGoPopoverVisibleForTesting, "suggestions appear in a popover")
+        check(bar.quickGoPanelVisibleForTesting && bar.quickGoPanelAlignedForTesting, "suggestions align below the path field")
         if let path = ProcessInfo.processInfo.environment["LISTER_QUICKGO_SNAPSHOT"] { bar.quickGoSnapshotForTesting(to: path) }
         if let path = ProcessInfo.processInfo.environment["LISTER_QUICKGO_SCREENSHOT"],
            let window = controller.window {
@@ -44,7 +44,7 @@ extension SelfTest {
             let rightBar = controller.activePaneRef.pathBar
             rightBar.beginEditing(initial: "@")
             RunLoop.main.run(until: Date().addingTimeInterval(0.5))
-            check(rightBar.quickGoPopoverVisibleForTesting, "right pane shows its popover off-screen")
+            check(rightBar.quickGoPanelVisibleForTesting && rightBar.quickGoPanelAlignedForTesting, "right pane suggestions align below its path field")
             if let view = window.contentView?.superview,
                let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
                 view.cacheDisplay(in: view.bounds, to: rep)
@@ -58,7 +58,12 @@ extension SelfTest {
         prefs.quickGoShowsFavourites = false
         bar.quickGoSetTextForTesting("@")
         check(!bar.quickGoChoicesForTesting.contains(root.path), "favourites can be hidden")
-        check(bar.quickGoPopoverVisibleForTesting, "updating suggestions keeps the popover open")
+        check(bar.quickGoPanelVisibleForTesting, "updating suggestions keeps the panel open")
+        prefs.quickGoLocations = (0..<15).map { QuickGoLocation(name: "Folder \($0)", path: root.path, alias: "folder\($0)") }
+        bar.quickGoSetTextForTesting("@")
+        for _ in 0..<13 { bar.quickGoCommandForTesting(#selector(NSResponder.moveDown(_:))) }
+        check(bar.quickGoSelectionVisibleForTesting, "keyboard selection scrolls into view")
+        prefs.quickGoLocations = [QuickGoLocation(name: "Project", path: folder.path, alias: "work")]
         bar.quickGoSetTextForTesting("@project")
         check(bar.quickGoChoicesForTesting.contains(folder.path), "saved location names are searchable")
         bar.quickGoCommandForTesting(#selector(NSResponder.moveDown(_:)))

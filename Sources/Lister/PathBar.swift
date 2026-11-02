@@ -8,7 +8,8 @@ import ListerCore
 final class PathBar: ActivatingView, NSTextFieldDelegate {
     private let crumbStack = NSStackView()
     private let editor = NSTextField()
-    private let suggestions = NSPopover()
+    private let suggestions = NSView()
+    private let suggestionScroll = NSScrollView()
     private let suggestionStack = NSStackView()
     private var choices: [(title: String, path: String)] = []
     private var selectedChoice: Int?
@@ -16,6 +17,7 @@ final class PathBar: ActivatingView, NSTextFieldDelegate {
     private var editingPath = false
     private var problem: String?
     private var searching = false
+    private var suggestionRelayoutPending = false
     var onFinishEditing: (() -> Void)?
     var onSaveLocation: (() -> Void)?
 
@@ -80,10 +82,20 @@ final class PathBar: ActivatingView, NSTextFieldDelegate {
         suggestionStack.alignment = .leading
         suggestionStack.spacing = 1
         suggestionStack.edgeInsets = NSEdgeInsets(top: 6, left: 6, bottom: 6, right: 6)
-        let suggestionController = NSViewController()
-        suggestionController.view = suggestionStack
-        suggestions.contentViewController = suggestionController
-        suggestions.behavior = .applicationDefined
+        suggestions.wantsLayer = true
+        suggestions.layer?.cornerRadius = 8
+        suggestions.layer?.shadowOpacity = 0.25
+        suggestions.layer?.shadowRadius = 8
+        suggestions.layer?.shadowOffset = CGSize(width: 0, height: -3)
+        suggestions.layer?.borderWidth = 1
+        suggestions.layer?.borderColor = NSColor.separatorColor.cgColor
+        suggestionScroll.drawsBackground = false
+        suggestionScroll.hasVerticalScroller = true
+        suggestionScroll.autohidesScrollers = true
+        suggestionScroll.borderType = .noBorder
+        suggestionScroll.documentView = suggestionStack
+        suggestionScroll.autoresizingMask = [.width, .height]
+        suggestions.addSubview(suggestionScroll)
 
         NSLayoutConstraint.activate([
             scroll.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
@@ -115,6 +127,21 @@ final class PathBar: ActivatingView, NSTextFieldDelegate {
         if initial != nil { updateSuggestions() }
     }
 
+    override func layout() {
+        super.layout()
+        guard editingPath, let content = suggestions.superview, !suggestionRelayoutPending else { return }
+        let field = editor.convert(editor.bounds, to: content)
+        let width = min(max(editor.bounds.width, 24), 560)
+        let y = content.isFlipped ? field.maxY + 3 : field.minY - suggestions.frame.height - 3
+        guard abs(suggestions.frame.minX - field.minX) > 0.5 || abs(suggestions.frame.minY - y) > 0.5 || abs(suggestions.frame.width - width) > 0.5 else { return }
+        suggestionRelayoutPending = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.suggestionRelayoutPending = false
+            if self.editingPath && self.suggestions.superview != nil { self.displayChoices() }
+        }
+    }
+
     private func finishEditing(restoreFocus: Bool = true) {
         generation += 1
         editingPath = false
@@ -122,7 +149,7 @@ final class PathBar: ActivatingView, NSTextFieldDelegate {
         editor.toolTip = nil
         problem = nil
         searching = false
-        suggestions.close()
+        suggestions.removeFromSuperview()
         if restoreFocus { onFinishEditing?() }
     }
 
@@ -133,12 +160,16 @@ final class PathBar: ActivatingView, NSTextFieldDelegate {
     func controlTextDidChange(_ notification: Notification) { updateSuggestions() }
 
     private func displayChoices() {
-        guard editingPath, window != nil else { suggestions.close(); return }
+        guard editingPath, let content = window?.contentView else { suggestions.removeFromSuperview(); return }
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            suggestions.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+            suggestions.layer?.borderColor = NSColor.separatorColor.cgColor
+        }
         for view in suggestionStack.arrangedSubviews {
             suggestionStack.removeArrangedSubview(view)
             view.removeFromSuperview()
         }
-        let width = min(max(editor.bounds.width, 1), 560)
+        let width = min(max(editor.bounds.width, 24), 560)
         let rowWidth = width - 12
         if let problem {
             let label = NSTextField(labelWithString: problem)
@@ -155,9 +186,19 @@ final class PathBar: ActivatingView, NSTextFieldDelegate {
             suggestionStack.addArrangedSubview(label)
         }
         let visibleCount = 8
-        let start = min(max(0, (selectedChoice ?? 0) - visibleCount + 1), max(0, choices.count - visibleCount))
-        for index in start..<min(start + visibleCount, choices.count) {
+        var group: String?
+        var selectedButton: NSButton?
+        for index in choices.indices {
             let choice = choices[index]
+            let heading = choice.title.hasPrefix("Saved: ") ? "Saved Locations" : (choice.title.hasPrefix("Favourite: ") ? "Favourites" : nil)
+            if let heading, heading != group {
+                let label = NSTextField(labelWithString: heading)
+                label.font = .systemFont(ofSize: 11, weight: .semibold)
+                label.textColor = .secondaryLabelColor
+                label.widthAnchor.constraint(equalToConstant: rowWidth).isActive = true
+                suggestionStack.addArrangedSubview(label)
+                group = heading
+            }
             let button = NSButton(title: "", target: self, action: #selector(choiceClicked(_:)))
             button.tag = index
             button.isBordered = false
@@ -166,7 +207,8 @@ final class PathBar: ActivatingView, NSTextFieldDelegate {
             button.layer?.cornerRadius = 5
             button.layer?.backgroundColor = (selectedChoice == index ? NSColor.selectedContentBackgroundColor : NSColor.clear).cgColor
             button.translatesAutoresizingMaskIntoConstraints = false
-            let title = NSTextField(labelWithString: choice.title)
+            let titleText = choice.title.replacingOccurrences(of: "Saved: ", with: "").replacingOccurrences(of: "Favourite: ", with: "")
+            let title = NSTextField(labelWithString: titleText)
             title.font = .systemFont(ofSize: 12, weight: .medium)
             let path = NSTextField(labelWithString: choice.path)
             path.font = .systemFont(ofSize: 11)
@@ -188,15 +230,21 @@ final class PathBar: ActivatingView, NSTextFieldDelegate {
                 path.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 1),
             ])
             suggestionStack.addArrangedSubview(button)
+            if selectedChoice == index { selectedButton = button }
         }
         let count = min(visibleCount, choices.count)
-        let height = count > 0 ? CGFloat(count * 37 + 12) : 34
-        suggestions.contentSize = NSSize(width: width, height: height)
-        if !suggestions.isShown {
-            // NSPopover centers its body on the anchor; anchor at half the
-            // body's width to align its left edge with the path field.
-            suggestions.show(relativeTo: NSRect(x: width / 2, y: editor.bounds.minY, width: 1, height: editor.bounds.height), of: editor, preferredEdge: .maxY)
-        }
+        let totalHeight = CGFloat(choices.count * 37 + (group == nil ? 0 : (choices.contains { $0.title.hasPrefix("Saved: ") } && choices.contains { $0.title.hasPrefix("Favourite: ") } ? 40 : 20)) + 12)
+        let height = count > 0 ? min(totalHeight, CGFloat(visibleCount * 37 + 32)) : 34
+        let field = editor.convert(editor.bounds, to: content)
+        let y = content.isFlipped ? field.maxY + 3 : field.minY - height - 3
+        suggestions.frame = NSRect(x: field.minX, y: y, width: width, height: height)
+        suggestionScroll.frame = suggestions.bounds
+        suggestionStack.frame = NSRect(x: 0, y: 0, width: width, height: max(totalHeight, height))
+        if suggestions.superview !== content { content.addSubview(suggestions, positioned: .above, relativeTo: nil) }
+        suggestionStack.layoutSubtreeIfNeeded()
+        if let selectedButton { suggestionStack.scrollToVisible(selectedButton.frame) }
+        else { suggestionScroll.contentView.scroll(to: NSPoint(x: 0, y: max(0, suggestionStack.bounds.height - suggestionScroll.contentView.bounds.height))) }
+        suggestionScroll.reflectScrolledClipView(suggestionScroll.contentView)
     }
 
     @objc private func choiceClicked(_ sender: NSButton) {
@@ -235,7 +283,7 @@ final class PathBar: ActivatingView, NSTextFieldDelegate {
             displayChoices()
             return
         }
-        guard !text.contains("://"), !text.isEmpty else { suggestions.close(); return }
+        guard !text.contains("://"), !text.isEmpty else { suggestions.removeFromSuperview(); return }
         let resolved = QuickGo.resolveAlias(text, locations: Preferences.shared.quickGoLocations) ?? text
         guard !resolved.hasPrefix("@") else { choices = []; displayChoices(); return }
         let expanded = (resolved as NSString).expandingTildeInPath
@@ -245,9 +293,9 @@ final class PathBar: ActivatingView, NSTextFieldDelegate {
         let prefix = text.hasSuffix("/") ? "" : (absolute as NSString).lastPathComponent
         let showHidden = Preferences.shared.showHidden || prefix.hasPrefix(".")
         searching = true
-        // Keep the existing popover in place while a directory read is in
+        // Keep the existing suggestions in place while a directory read is in
         // flight; shrinking it to a loading row on every keystroke flickers.
-        if !suggestions.isShown { displayChoices() }
+        if suggestions.superview == nil { displayChoices() }
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let urls = (try? FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: parent), includingPropertiesForKeys: [.isDirectoryKey], options: [])) ?? []
             let matches: [(title: String, path: String)] = urls.filter { url in
@@ -312,7 +360,18 @@ final class PathBar: ActivatingView, NSTextFieldDelegate {
     var quickGoTextForTesting: String { editor.stringValue }
     var quickGoChoicesForTesting: [String] { choices.map(\.path) }
     var quickGoProblemForTesting: String? { problem }
-    var quickGoPopoverVisibleForTesting: Bool { suggestions.isShown }
+    var quickGoPanelVisibleForTesting: Bool { suggestions.superview != nil }
+    var quickGoPanelAlignedForTesting: Bool {
+        guard let content = suggestions.superview else { return false }
+        let field = editor.convert(editor.bounds, to: content)
+        let y = content.isFlipped ? field.maxY + 3 : field.minY - suggestions.frame.height - 3
+        return abs(suggestions.frame.minX - field.minX) < 1 && abs(suggestions.frame.minY - y) < 1 && suggestions.frame.width <= field.width + 1
+    }
+    var quickGoSelectionVisibleForTesting: Bool {
+        guard let index = selectedChoice,
+              let button = suggestionStack.arrangedSubviews.compactMap({ $0 as? NSButton }).first(where: { $0.tag == index }) else { return false }
+        return suggestionScroll.documentVisibleRect.intersects(button.frame)
+    }
     func quickGoSnapshotForTesting(to path: String) {
         suggestionStack.layoutSubtreeIfNeeded()
         guard let rep = suggestionStack.bitmapImageRepForCachingDisplay(in: suggestionStack.bounds) else { return }
