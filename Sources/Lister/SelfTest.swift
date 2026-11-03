@@ -1625,6 +1625,9 @@ enum SelfTest {
         PreferencesWindow.present()
         settle()
         check(PreferencesWindow.current?.window?.isVisible == true, "Settings opens")
+        if let window = PreferencesWindow.current?.window {
+            check(NSApp.activationPolicy() != .prohibited || (window.alphaValue == 0 && !NSScreen.screens.contains { $0.frame.intersects(window.frame) }), "Settings stays off-screen during tests")
+        } else { check(false, "Settings stays off-screen during tests") }
         check(PreferencesWindow.tabs.map(\.id) == ["general", "viewer", "system", "favourites", "saved", "workspaces", "labels", "scripts",
                                                     "hotkeys", "toolbars"], "Settings has its pages")
         check(PreferencesWindow.current?.selectedPage == "general", "it opens on General")

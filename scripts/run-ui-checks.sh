@@ -30,12 +30,12 @@ while [[ $# -gt 0 ]]; do
         --debug) [[ "$build_mode" != reuse ]] || { echo "--debug and --no-build cannot be combined" >&2; exit 2; }; build_mode=debug ;;
         --no-build) [[ "$build_mode" != debug ]] || { echo "--debug and --no-build cannot be combined" >&2; exit 2; }; build_mode=reuse ;;
         --group) [[ $# -gt 1 ]] || { echo "--group requires a name" >&2; exit 2; }; group="$2"; shift ;;
-        --list-groups) printf '%s\n' all workspaces tabs navlock viewer quickgo drag jobs; exit 0 ;;
-        *) echo "usage: $0 [--shots] [--debug | --no-build] [--group all|workspaces|tabs|navlock|viewer|quickgo|drag|jobs] [--list-groups]" >&2; exit 2 ;;
+        --list-groups) printf '%s\n' all workspaces tabs navlock viewer quickgo drag jobs settings folderformat; exit 0 ;;
+        *) echo "usage: $0 [--shots] [--debug | --no-build] [--group all|workspaces|tabs|navlock|viewer|quickgo|drag|jobs|settings|folderformat] [--list-groups]" >&2; exit 2 ;;
     esac
     shift
 done
-case "$group" in all|workspaces|tabs|navlock|viewer|quickgo|drag|jobs) ;; *) echo "unknown UI group: $group" >&2; exit 2 ;; esac
+case "$group" in all|workspaces|tabs|navlock|viewer|quickgo|drag|jobs|settings|folderformat) ;; *) echo "unknown UI group: $group" >&2; exit 2 ;; esac
 if [[ "$shots" == yes && "$group" != all ]]; then
     echo "--shots requires the full UI suite" >&2
     exit 2
@@ -83,6 +83,14 @@ if [[ "$group" != all ]]; then
         navlock) flag=--verify-navlock; expected=$'ok\tnavlock: single display cannot enable it' ;;
         quickgo) flag=--verify-quick-go; expected=$'ok\tquick go checks passed' ;;
         drag) flag=--verify-drag-drop; expected=$'ok\tdrag checks passed' ;;
+        settings) flag=--verify-settings; settle=0.6; expected=$'ok\tSettings stays off-screen during tests' ;;
+        folderformat)
+            formatfix="$(mktemp -d)"
+            trap 'rm -rf "$formatfix"' EXIT
+            mkdir -p "$formatfix/Saved/Deep" "$formatfix/Other" "$formatfix/Plain"
+            extra=(--js "await lister.activePane.go('$formatfix')")
+            flag=--verify-folder-format; settle=0.6
+            expected=$'ok\tformat: the panel stays off-screen during tests' ;;
         jobs)
             jobfix="$(mktemp -d)"
             trap 'rm -rf "$jobfix"' EXIT
@@ -808,6 +816,7 @@ output="$("$BIN" --js "await lister.activePane.go('$formatfix')" --verify-folder
 echo "$output"
 refute "no folder format check fails" $'FAIL\tformat:'
 check "folder format key" $'ok\tformat: Folder Format is on ⌘J'
+check "folder format off-screen" $'ok\tformat: the panel stays off-screen during tests'
 check "folder format live" $'ok\tformat: choosing a view changes the pane at once'
 check "folder format long path" $'ok\tformat: a long path truncates instead of widening the panel'
 check "folder format columns" $'ok\tformat: ticking a column shows it'
@@ -918,6 +927,7 @@ check "hotkey toast singular" $'ok\tthe toast counts one item in the singular'
 output="$("$BIN" --js "await lister.activePane.go('$hkfix')" --verify-settings --settle 0.6 2>/dev/null)"
 echo "$output"
 refute "no settings check fails" $'FAIL\t'
+check "settings off-screen" $'ok\tSettings stays off-screen during tests'
 check "settings sidebar and page" $'ok\tSettings shows the sidebar beside its page'
 check "settings sidebar labels" $'ok\tSettings sidebar labels fit with Workspaces selected'
 check "settings stable size" $'ok\tSettings sidebar opens Toolbars without resizing'

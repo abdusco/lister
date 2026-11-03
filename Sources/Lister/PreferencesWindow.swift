@@ -6,6 +6,10 @@ import ServiceManagement
 /// Esc is only seen when nothing else wanted it, so it still cancels key
 /// recording and clears a search field first.
 final class SettingsWindow: NSWindow {
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+        NSApp.activationPolicy() == .prohibited ? frameRect : super.constrainFrameRect(frameRect, to: screen)
+    }
+
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
         if flags == .command, event.charactersIgnoringModifiers == "w" {
@@ -55,7 +59,8 @@ final class PreferencesWindow: NSWindowController {
             controller.selectPage(index)
         }
         controller.window?.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        if NSApp.activationPolicy() == .prohibited { controller.window?.setFrameOrigin(NSPoint(x: -20000, y: -20000)) }
+        if NSApp.activationPolicy() != .prohibited { NSApp.activate(ignoringOtherApps: true) }
     }
 
     static var current: PreferencesWindow? { shared }
@@ -104,6 +109,8 @@ final class PreferencesWindow: NSWindowController {
                                     styleMask: [.titled, .closable, .miniaturizable, .resizable],
                                     backing: .buffered, defer: false)
         window.title = "Settings"
+        // The window server can briefly reposition an ordered test window.
+        if NSApp.activationPolicy() == .prohibited { window.alphaValue = 0 }
         window.contentMinSize = NSSize(width: 940, height: 700)
         window.autorecalculatesKeyViewLoop = false
         super.init(window: window)
@@ -157,6 +164,8 @@ final class PreferencesWindow: NSWindowController {
         root.layoutSubtreeIfNeeded()
         selectPage(0)
         window.center()
+        // Ordinary self-tests are non-activating and keep every test window off-screen.
+        if NSApp.activationPolicy() == .prohibited { window.setFrameOrigin(NSPoint(x: -20000, y: -20000)) }
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }

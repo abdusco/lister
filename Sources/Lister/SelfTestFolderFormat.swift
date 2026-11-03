@@ -36,6 +36,9 @@ extension SelfTest {
         controller.showFolderFormat(nil)
         settle()
         check(panel.window?.isVisible == true, "⌘J opens the panel")
+        if let window = panel.window {
+            check(NSApp.activationPolicy() != .prohibited || (window.alphaValue == 0 && !NSScreen.screens.contains { $0.frame.intersects(window.frame) }), "the panel stays off-screen during tests")
+        } else { check(false, "the panel stays off-screen during tests") }
         check(panel.viewPopup.titleOfSelectedItem == "Details", "the panel shows the pane's view")
 
         let long = root.appendingPathComponent(String(repeating: "A very long folder name ", count: 6))

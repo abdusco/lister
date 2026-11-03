@@ -2,6 +2,10 @@ import AppKit
 import ListerCore
 
 private final class FolderFormatWindow: NSPanel {
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+        NSApp.activationPolicy() == .prohibited ? frameRect : super.constrainFrameRect(frameRect, to: screen)
+    }
+
     override func cancelOperation(_ sender: Any?) { performClose(sender) }
 
     // ⌘J toggles the panel the way it opened it; ⌘W closes it.
@@ -45,6 +49,8 @@ final class FolderFormatPanel: NSWindowController {
                                         styleMask: [.titled, .closable, .utilityWindow],
                                         backing: .buffered, defer: false)
         window.title = "Folder Format"
+        // Keep even AppKit's transient ordering adjustments invisible in tests.
+        if NSApp.activationPolicy() == .prohibited { window.alphaValue = 0 }
         window.isFloatingPanel = true
         // Self-test runs never activate the app, so the panel would never show.
         window.hidesOnDeactivate = Interaction.automaticAnswer == nil
@@ -70,13 +76,17 @@ final class FolderFormatPanel: NSWindowController {
             return
         }
         refresh()
-        if !positioned, let parent {
+        if NSApp.activationPolicy() == .prohibited {
+            window.setFrameOrigin(NSPoint(x: -20000, y: -20000))
+            positioned = true
+        } else if !positioned, let parent {
             window.setFrameTopLeftPoint(NSPoint(x: parent.frame.maxX - window.frame.width - 24, y: parent.frame.maxY - 60))
             if !NSScreen.screens.contains(where: { $0.visibleFrame.intersects(window.frame) }) { window.center() }
             positioned = true
         }
-        showWindow(nil)
+        if NSApp.activationPolicy() != .prohibited { showWindow(nil) }
         window.makeKeyAndOrderFront(nil)
+        if NSApp.activationPolicy() == .prohibited { window.setFrameOrigin(NSPoint(x: -20000, y: -20000)) }
         window.makeFirstResponder(viewPopup)
     }
 
