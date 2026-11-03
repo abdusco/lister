@@ -427,7 +427,11 @@ shown by Delete Immediately (**Option-Cmd-Delete**).
 ### Copy progress, pause and ghost files
 Copies and moves wait their turn in one queue, shown in the jobs bar at the
 bottom of the window. Each job shows the item it's working on, how much has
-been copied so far ("1.2 GB of 4 GB") and a progress bar. Click the pause
+been copied so far ("1.2 GB of 4 GB") and a progress bar. During a transfer,
+the bar also shows the current speed and an estimated time remaining when
+enough information is available. Waiting jobs are collapsed into a count;
+click it to expand the queue and cancel individual waiting jobs. Long queues
+scroll within the expanded list. Click the pause
 button to pause a job, even in the middle of a big file, and click it again
 to resume. The cross cancels it; a file that was only partly copied is
 removed.

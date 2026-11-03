@@ -30,12 +30,12 @@ while [[ $# -gt 0 ]]; do
         --debug) [[ "$build_mode" != reuse ]] || { echo "--debug and --no-build cannot be combined" >&2; exit 2; }; build_mode=debug ;;
         --no-build) [[ "$build_mode" != debug ]] || { echo "--debug and --no-build cannot be combined" >&2; exit 2; }; build_mode=reuse ;;
         --group) [[ $# -gt 1 ]] || { echo "--group requires a name" >&2; exit 2; }; group="$2"; shift ;;
-        --list-groups) printf '%s\n' all workspaces tabs navlock viewer quickgo drag; exit 0 ;;
-        *) echo "usage: $0 [--shots] [--debug | --no-build] [--group all|workspaces|tabs|navlock|viewer|quickgo|drag] [--list-groups]" >&2; exit 2 ;;
+        --list-groups) printf '%s\n' all workspaces tabs navlock viewer quickgo drag jobs; exit 0 ;;
+        *) echo "usage: $0 [--shots] [--debug | --no-build] [--group all|workspaces|tabs|navlock|viewer|quickgo|drag|jobs] [--list-groups]" >&2; exit 2 ;;
     esac
     shift
 done
-case "$group" in all|workspaces|tabs|navlock|viewer|quickgo|drag) ;; *) echo "unknown UI group: $group" >&2; exit 2 ;; esac
+case "$group" in all|workspaces|tabs|navlock|viewer|quickgo|drag|jobs) ;; *) echo "unknown UI group: $group" >&2; exit 2 ;; esac
 if [[ "$shots" == yes && "$group" != all ]]; then
     echo "--shots requires the full UI suite" >&2
     exit 2
@@ -83,6 +83,13 @@ if [[ "$group" != all ]]; then
         navlock) flag=--verify-navlock; expected=$'ok\tnavlock: single display cannot enable it' ;;
         quickgo) flag=--verify-quick-go; expected=$'ok\tquick go checks passed' ;;
         drag) flag=--verify-drag-drop; expected=$'ok\tdrag checks passed' ;;
+        jobs)
+            jobfix="$(mktemp -d)"
+            trap 'rm -rf "$jobfix"' EXIT
+            echo x > "$jobfix/one.txt"; echo y > "$jobfix/two.txt"
+            extra=(--js "await lister.activePane.go('$jobfix')")
+            flag=--verify-jobs; settle=0.6
+            expected=$'ok\tthe ghost becomes the real item' ;;
         viewer)
             make_viewer_fixture
             trap 'rm -rf "$viewerfix"' EXIT
@@ -972,7 +979,11 @@ echo x > "$jobfix/one.txt"; echo y > "$jobfix/two.txt"
 output="$("$BIN" --js "await lister.activePane.go('$jobfix')" --verify-jobs --settle 0.6 2>/dev/null)"
 echo "$output"
 check "job waits" $'ok\ta second job waits behind the running one'
-check "jobs bar" $'ok\tthe jobs bar lists the jobs'
+check "jobs bar" $'ok\tthe jobs bar collapses waiting jobs'
+check "jobs expanded" $'ok\tthe expanded queue lists waiting jobs'
+check "jobs scrolling" $'ok\ta long expanded queue scrolls'
+check "jobs speed" $'ok\ttransfer speed uses transferred bytes'
+check "jobs paused speed" $'ok\ta paused job has no speed'
 check "job cancel" $'ok\ta waiting job can be cancelled'
 check "jobs bar hides" $'ok\tthe bar hides when the queue is empty'
 check "job done" $'ok\tthe running job finished'

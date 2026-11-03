@@ -24,6 +24,10 @@ final class Job {
     var current = ""
     var bytesCompleted: Int64 = 0
     var bytesTotal: Int64 = 0
+    private var sampleTime: TimeInterval?
+    private var sampleBytes: Int64 = 0
+    private var lastTransferTime: TimeInterval?
+    private(set) var speed: Double?
     var isRunning = false
     var isPaused: Bool { pause.isPaused }
     /// Items not yet written to their destination, keyed by standardized
@@ -57,7 +61,20 @@ final class Job {
 
     /// Takes in a progress update: the current item's ghost moves on, and
     /// items before it are written, so their ghosts go.
-    fileprivate func apply(_ update: FileOperationProgress) {
+    func apply(_ update: FileOperationProgress, now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        if let start = sampleTime, now - start >= 1 {
+            let delta = update.bytesTransferred - sampleBytes
+            if delta > 0 {
+                let rate = Double(delta) / (now - start)
+                speed = speed.map { $0 * 0.6 + rate * 0.4 } ?? rate
+                lastTransferTime = now
+            }
+            sampleTime = now
+            sampleBytes = update.bytesTransferred
+        } else if sampleTime == nil {
+            sampleTime = now
+            sampleBytes = update.bytesTransferred
+        }
         fraction = update.fraction
         current = update.currentName
         bytesCompleted = update.bytesCompleted
@@ -72,6 +89,18 @@ final class Job {
             ghosts[target]?.fraction = update.itemFraction
             if update.itemFraction >= 1 { ghosts[target] = nil }
         }
+    }
+
+    fileprivate func resetSpeed() {
+        sampleTime = nil
+        speed = nil
+        lastTransferTime = nil
+    }
+
+    var currentSpeed: Double? {
+        guard !isPaused, let speed, let lastTransferTime,
+              ProcessInfo.processInfo.systemUptime - lastTransferTime < 3 else { return nil }
+        return speed
     }
 }
 
@@ -126,6 +155,7 @@ final class JobQueue {
 
     func togglePause(_ job: Job) {
         if job.isPaused { job.pause.resume() } else { job.pause.pause() }
+        job.resetSpeed()
         changed()
     }
 
@@ -194,6 +224,10 @@ final class JobsBar: NSStackView {
     var presentationDelay: TimeInterval = 0.3
     private var pendingPresentation: DispatchWorkItem?
     private(set) var presentationCount = 0
+    private var expanded = false
+    private var displayedJobs: [Job] = []
+    private var rows: [JobRow] = []
+    private var refreshTimer: Timer?
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         orientation = .vertical
@@ -214,6 +248,9 @@ final class JobsBar: NSStackView {
             pendingPresentation?.cancel()
             pendingPresentation = nil
             isHidden = true
+            expanded = false
+            refreshTimer?.invalidate()
+            refreshTimer = nil
         } else if isHidden && presentationDelay > 0 {
             guard pendingPresentation == nil else { return }
             let work = DispatchWorkItem { [weak self] in
@@ -229,26 +266,73 @@ final class JobsBar: NSStackView {
             return
         }
         isHidden = jobs.isEmpty
+        if !jobs.isEmpty && refreshTimer == nil {
+            refreshTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.rows.forEach { $0.update() } }
+            }
+        }
         // Rows are updated in place: rebuilding them on every progress tick
         // would swallow clicks on their buttons.
-        let existing = arrangedSubviews.compactMap { $0 as? JobRow }
-        if existing.map(\.job).elementsEqual(jobs, by: ===) {
-            existing.forEach { $0.update() }
+        if displayedJobs.elementsEqual(jobs, by: ===) {
+            rows.forEach { $0.update() }
             return
         }
+        displayedJobs = jobs
+        rebuild(jobs)
+    }
+
+    private func rebuild(_ jobs: [Job]) {
         arrangedSubviews.forEach { removeArrangedSubview($0); $0.removeFromSuperview() }
-        for job in jobs {
-            let row = JobRow(job: job)
-            addArrangedSubview(row)
-            row.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
+        rows = []
+        guard let first = jobs.first else { return }
+        let row = JobRow(job: first, waitingCount: jobs.count - 1, expanded: expanded) { [weak self] in
+            guard let self else { return }
+            self.expanded.toggle()
+            self.rebuild(JobQueue.shared.jobs)
+        }
+        rows.append(row)
+        addArrangedSubview(row)
+        row.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
+        if expanded && jobs.count > 1 {
+            let scroll = NSScrollView()
+            scroll.hasVerticalScroller = true
+            scroll.drawsBackground = false
+            let list = NSStackView()
+            list.orientation = .vertical
+            list.spacing = 0
+            list.alignment = .leading
+            scroll.documentView = list
+            list.translatesAutoresizingMaskIntoConstraints = false
+            NSLayoutConstraint.activate([
+                list.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
+                list.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
+                list.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
+            ])
+            for job in jobs.dropFirst() {
+                let waiting = JobRow(job: job)
+                rows.append(waiting)
+                list.addArrangedSubview(waiting)
+                waiting.widthAnchor.constraint(equalTo: list.widthAnchor).isActive = true
+            }
+            addArrangedSubview(scroll)
+            scroll.translatesAutoresizingMaskIntoConstraints = false
+            scroll.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
+            scroll.heightAnchor.constraint(equalToConstant: CGFloat(min(jobs.count - 1, 4) * 28)).isActive = true
         }
     }
 
     /// Test hook: how many rows the bar shows.
-    var rowCount: Int { arrangedSubviews.count }
+    var rowCount: Int { rows.count }
 
     /// Test hook: the text of each row.
-    var rowTexts: [String] { arrangedSubviews.compactMap { ($0 as? JobRow)?.text } }
+    var rowTexts: [String] { rows.map(\.text) }
+    func toggleExpandedForTest() { expanded.toggle(); rebuild(JobQueue.shared.jobs) }
+    var queueCanScroll: Bool {
+        layoutSubtreeIfNeeded()
+        guard let scroll = arrangedSubviews.compactMap({ $0 as? NSScrollView }).first,
+              let document = scroll.documentView else { return false }
+        return document.frame.height > scroll.contentView.bounds.height
+    }
 }
 
 private final class JobRow: NSView {
@@ -257,11 +341,14 @@ private final class JobRow: NSView {
     private let detail = NSTextField(labelWithString: "")
     private let bar = NSProgressIndicator()
     private let pauseButton = NSButton(title: "", target: nil, action: nil)
+    private let queueButton = NSButton(title: "", target: nil, action: nil)
+    private let toggleQueue: (() -> Void)?
 
     var text: String { label.stringValue + " " + detail.stringValue }
 
-    init(job: Job) {
+    init(job: Job, waitingCount: Int = 0, expanded: Bool = false, toggleQueue: (() -> Void)? = nil) {
         self.job = job
+        self.toggleQueue = toggleQueue
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         heightAnchor.constraint(equalToConstant: 28).isActive = true
@@ -291,7 +378,18 @@ private final class JobRow: NSView {
         cancel.setAccessibilityLabel("Cancel job")
         cancel.toolTip = "Cancel"
 
-        for view in [label, detail, bar, pauseButton, cancel] {
+        queueButton.title = "\(expanded ? "▾" : "▸") \(waitingCount) waiting"
+        queueButton.font = .systemFont(ofSize: 11)
+        queueButton.isBordered = false
+        queueButton.contentTintColor = .secondaryLabelColor
+        queueButton.target = self
+        queueButton.action = #selector(toggleQueueAction)
+        queueButton.isHidden = waitingCount == 0
+        queueButton.setAccessibilityLabel(expanded ? "Hide waiting jobs" : "Show waiting jobs")
+        bar.isHidden = toggleQueue == nil
+        pauseButton.isHidden = toggleQueue == nil
+
+        for view in [label, detail, bar, pauseButton, cancel, queueButton] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
@@ -301,13 +399,16 @@ private final class JobRow: NSView {
             detail.leadingAnchor.constraint(equalTo: label.trailingAnchor, constant: 8),
             detail.centerYAnchor.constraint(equalTo: centerYAnchor),
             bar.leadingAnchor.constraint(equalTo: detail.trailingAnchor, constant: 10),
-            bar.widthAnchor.constraint(equalToConstant: 160),
+            bar.widthAnchor.constraint(equalToConstant: toggleQueue == nil ? 0 : 160),
             bar.centerYAnchor.constraint(equalTo: centerYAnchor),
             pauseButton.leadingAnchor.constraint(equalTo: bar.trailingAnchor, constant: 8),
             pauseButton.centerYAnchor.constraint(equalTo: centerYAnchor),
-            pauseButton.widthAnchor.constraint(equalToConstant: 18),
+            pauseButton.widthAnchor.constraint(equalToConstant: toggleQueue == nil ? 0 : 18),
             cancel.leadingAnchor.constraint(equalTo: pauseButton.trailingAnchor, constant: 4),
-            cancel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
+            queueButton.leadingAnchor.constraint(equalTo: cancel.trailingAnchor, constant: 4),
+            queueButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
+            queueButton.centerYAnchor.constraint(equalTo: centerYAnchor),
+            queueButton.widthAnchor.constraint(equalToConstant: waitingCount == 0 ? 0 : 80),
             cancel.centerYAnchor.constraint(equalTo: centerYAnchor),
             cancel.widthAnchor.constraint(equalToConstant: 18),
         ])
@@ -321,6 +422,15 @@ private final class JobRow: NSView {
         label.stringValue = state + job.title + (job.isRunning && !job.current.isEmpty ? " — \(job.current)" : "")
         if job.isRunning && job.bytesTotal > 0 {
             detail.stringValue = "\(Format.bytes(job.bytesCompleted)) of \(Format.bytes(job.bytesTotal))"
+            if let speed = job.currentSpeed {
+                detail.stringValue += " · \(Format.bytes(Int64(speed)))/s"
+                let remaining = Double(max(0, job.bytesTotal - job.bytesCompleted)) / speed
+                if remaining > 0 && remaining < 86400 * 30 {
+                    let seconds = Int(ceil(remaining))
+                    let estimate = seconds < 60 ? "\(seconds) sec" : "\((seconds + 59) / 60) min"
+                    detail.stringValue += " · \(estimate) left"
+                }
+            }
         } else {
             detail.stringValue = ""
         }
@@ -339,6 +449,8 @@ private final class JobRow: NSView {
     @objc private func togglePause() {
         JobQueue.shared.togglePause(job)
     }
+
+    @objc private func toggleQueueAction() { toggleQueue?() }
 
     @objc private func cancelJob() {
         JobQueue.shared.cancel(job)

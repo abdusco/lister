@@ -130,6 +130,8 @@ public struct FileOperationProgress: Sendable {
     /// Bytes copied so far and in all, for copies and moves; zero otherwise.
     public var bytesCompleted: Int64 = 0
     public var bytesTotal: Int64 = 0
+    /// Bytes reported by the transfer itself, excluding credited skips and clones.
+    public var bytesTransferred: Int64 = 0
     /// The top-level item being written, and how far along it is.
     public var currentTarget: URL?
     public var itemFraction: Double = 0
@@ -635,6 +637,7 @@ final class ByteMeter {
     let count: Int
     private let emit: ((FileOperationProgress) -> Void)?
     private var done: Int64 = 0
+    private var transferred: Int64 = 0
     private var index = 0
     private var name = ""
     private var target: URL?
@@ -659,6 +662,14 @@ final class ByteMeter {
 
     func add(_ bytes: Int64) {
         guard bytes > 0 else { return }
+        transferred += bytes
+        done += bytes
+        itemDone += bytes
+        send(force: false)
+    }
+
+    func credit(_ bytes: Int64) {
+        guard bytes > 0 else { return }
         done += bytes
         itemDone += bytes
         send(force: false)
@@ -680,6 +691,7 @@ final class ByteMeter {
         var update = FileOperationProgress(completed: index, total: max(count, 1), currentName: name)
         update.bytesCompleted = done
         update.bytesTotal = total
+        update.bytesTransferred = transferred
         update.currentTarget = target
         update.itemFraction = itemSize > 0 ? min(1, Double(itemDone) / Double(itemSize)) : (itemDone > 0 ? 1 : 0)
         emit(update)
@@ -709,7 +721,7 @@ final class CopyContext {
             fileCopied = Int64(copied)
         } else if what == COPYFILE_RECURSE_FILE && stage == COPYFILE_FINISH, let source {
             var info = stat()
-            if lstat(source, &info) == 0 { meter.add(Int64(info.st_size) - fileCopied) }
+            if lstat(source, &info) == 0 { meter.credit(Int64(info.st_size) - fileCopied) }
             fileCopied = 0
         } else if stage == COPYFILE_ERR {
             return COPYFILE_QUIT

@@ -1870,6 +1870,14 @@ do {
     checkEqual(totals.first?.bytesTotal, Int64(8 << 20) + 1024, "copy progress: total bytes counted up front")
     checkEqual(totals.last?.bytesCompleted, Int64(8 << 20) + 1024, "copy progress: every byte is counted")
     check(totals.contains { $0.currentTarget?.lastPathComponent == "folder" }, "copy progress: reports the item being written")
+    var meterUpdates: [FileOperationProgress] = []
+    let meter = ByteMeter(total: 100, count: 1) { meterUpdates.append($0) }
+    meter.begin(index: 0, name: "test", target: target, size: 100)
+    meter.add(20)
+    meter.credit(30)
+    meter.finishItem()
+    checkEqual(meterUpdates.last?.bytesCompleted, 100, "copy progress: credited bytes advance progress")
+    checkEqual(meterUpdates.last?.bytesTransferred, 20, "copy progress: credited bytes do not count as transferred")
     checkEqual(request.plannedTargets.count, 0, "ghosts: nothing planned once the names are taken")
 
     let gate = PauseGate()

@@ -1054,10 +1054,34 @@ enum SelfTest {
         var reports: [String: FileOperationReport] = [:]
         let first = home.appendingPathComponent("one.txt")
         let second = home.appendingPathComponent("two.txt")
-        queue.enqueue(FileOperationRequest(kind: .copy, sources: [first], destination: target, policy: .keepBoth)) { reports["first"] = $0 }
+        let running = queue.enqueue(FileOperationRequest(kind: .copy, sources: [first], destination: target, policy: .keepBoth)) { reports["first"] = $0 }
         let waiting = queue.enqueue(FileOperationRequest(kind: .copy, sources: [second], destination: target, policy: .keepBoth)) { reports["second"] = $0 }
         check(queue.jobs.count == 2 && queue.jobs[0].isRunning && !queue.jobs[1].isRunning, "a second job waits behind the running one")
-        check(controller.jobsBar.rowCount == queue.jobs.count && !controller.jobsBar.isHidden, "the jobs bar lists the jobs")
+        check(controller.jobsBar.rowCount == 1 && !controller.jobsBar.isHidden, "the jobs bar collapses waiting jobs")
+        let now = ProcessInfo.processInfo.systemUptime
+        var sample = FileOperationProgress(completed: 0, total: 1, currentName: "one.txt")
+        sample.bytesTotal = 100_000_000
+        running.apply(sample, now: now - 2)
+        sample.bytesCompleted = 20_000_000
+        sample.bytesTransferred = 10_000_000
+        running.apply(sample, now: now)
+        check(running.currentSpeed != nil && controller.jobsBar.rowCount == 1, "transfer speed uses transferred bytes")
+        if let path = ProcessInfo.processInfo.environment["LISTER_JOBS_SCREENSHOT"] {
+            controller.jobsBar.toggleExpandedForTest()
+            controller.jobsBar.toggleExpandedForTest()
+            capture(controller, to: path + "-collapsed.png", frame: false)
+        }
+        controller.jobsBar.toggleExpandedForTest()
+        check(controller.jobsBar.rowCount == 2 && controller.jobsBar.rowTexts[1].hasPrefix("Waiting:"), "the expanded queue lists waiting jobs")
+        if let path = ProcessInfo.processInfo.environment["LISTER_JOBS_SCREENSHOT"] {
+            capture(controller, to: path + "-expanded.png", frame: false)
+        }
+        let extraJobs = (0..<5).map { _ in
+            queue.enqueue(FileOperationRequest(kind: .copy, sources: [second], destination: target, policy: .keepBoth)) { _ in }
+        }
+        check(controller.jobsBar.queueCanScroll, "a long expanded queue scrolls")
+        extraJobs.forEach { queue.cancel($0) }
+        controller.jobsBar.toggleExpandedForTest()
         queue.cancel(waiting)
         check(queue.jobs.count == 1 && reports["second"]?.cancelled == true, "a waiting job can be cancelled")
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 1.0))
@@ -1077,6 +1101,7 @@ enum SelfTest {
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 1.0))
         let ghostURL = target.appendingPathComponent("ghost-big.bin")
         check(ghostJob.isRunning && ghostJob.isPaused, "a job can be paused")
+        check(ghostJob.currentSpeed == nil, "a paused job has no speed")
         check(controller.jobsBar.rowTexts.first?.hasPrefix("Paused:") == true, "the jobs bar says the job is paused")
         check(!manager.fileExists(atPath: ghostURL.path) && pane.allItems.contains { $0.name == "ghost-big.bin" },
               "an item being copied shows in the destination before it exists")
