@@ -621,6 +621,9 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         if !changed.isEmpty {
             tableView.reloadData(forRowIndexes: changed, columnIndexes: IndexSet(integersIn: 0..<tableView.numberOfColumns))
         }
+        // Relative date text changes as time passes even when the file's
+        // metadata is identical, so refresh those visible cells on every list update.
+        refreshRelativeDateCells(in: loaded)
         for row in changed {
             guard let view = tableView.rowView(atRow: row, makeIfNecessary: false) as? TintedTableRowView else { continue }
             view.isPreviewed = itemIndex(row: row).map { previewURLs.contains(self.items[$0].url) } ?? false
@@ -635,6 +638,20 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
             refreshVisibleSizeCells()
         }
         phase("cells")
+    }
+
+    /// Redraws visible relative-date cells even when the underlying file data
+    /// did not change (for example, after an explicit Refresh).
+    private func refreshRelativeDateCells(in visibleRows: IndexSet) {
+        let dateColumns = [DetailsColumn.modifiedRelative, .createdRelative, .addedRelative, .lastOpenedRelative]
+        let columns = IndexSet(dateColumns.compactMap { column -> Int? in
+            let index = tableView.column(withIdentifier: NSUserInterfaceItemIdentifier(column.rawValue))
+            return index >= 0 && !tableView.tableColumns[index].isHidden ? index : nil
+        })
+        guard !columns.isEmpty else { return }
+        let itemRows = IndexSet(visibleRows.filter { itemIndex(row: $0) != nil })
+        guard !itemRows.isEmpty else { return }
+        tableView.reloadData(forRowIndexes: itemRows, columnIndexes: columns)
     }
 
     // MARK: Expandable folders

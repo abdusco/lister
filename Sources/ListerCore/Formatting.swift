@@ -67,9 +67,10 @@ public enum Format {
         return "\(name), \(timeFormatter.string(from: date))"
     }
 
-    public static func relativeDate(_ date: Date?) -> String? {
+    public static func relativeDate(_ date: Date?, now: Date = Date()) -> String? {
         guard let date else { return nil }
-        return relativeFormatter.localizedString(for: date, relativeTo: Date())
+        guard abs(date.timeIntervalSince(now)) >= 5 else { return "just now" }
+        return relativeFormatter.localizedString(for: date, relativeTo: now)
     }
 
     /// An image's aspect ratio as whole terms ("16:9") when they reduce to

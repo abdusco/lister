@@ -299,8 +299,9 @@ kind, tags, permissions, owner, group, and media details such as dimensions,
 width, height, aspect ratio (shown as "16:9", or "1.85:1" when the ratio has no
 short form), duration, codecs, title, album, artist, year, genre, track, rating
 and comments. Image sizes are read from Spotlight, or from the image itself
-when Spotlight has not indexed it. Double-click the divider after a column to
-fit it to its contents.
+when Spotlight has not indexed it. Relative dates under five seconds old or in
+the future read “just now”. Double-click the divider after a column to fit it
+to its contents.
 
 ### Relative size graphs
 The **Relative Size** column draws a bar for each item showing how big it is
