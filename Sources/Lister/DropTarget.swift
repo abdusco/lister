@@ -40,6 +40,7 @@ enum FileDragPolicy {
     }
 
     static func sameVolume(_ sources: [URL], destination: URL) -> Bool {
+        guard destination.isFileURL, sources.allSatisfy(\.isFileURL) else { return false }
         var target = stat()
         guard stat(destination.path, &target) == 0 else { return false }
         return sources.allSatisfy {
@@ -54,6 +55,9 @@ enum FileDragPolicy {
               values.isDirectory == true, values.isWritable == true else { return false }
         let target = destination.resolvingSymlinksInPath().standardizedFileURL
         return sources.allSatisfy { source in
+            if !source.isFileURL {
+                return RemoteEndpoint(url: source) != nil && operation != .link
+            }
             guard source.isFileURL, FileManager.default.fileExists(atPath: source.path) else { return false }
             let canonical = source.resolvingSymlinksInPath().standardizedFileURL
             // Component comparisons, not string prefixes: /foo is not /foobar.
@@ -143,7 +147,7 @@ final class FileDropTarget {
         self.view = view
         self.location = location
         self.perform = perform
-        view.registerForDraggedTypes([.fileURL])
+        view.registerForDraggedTypes([.fileURL, FileClipboard.remoteItemsType])
         // AppKit's default table feedback highlights the whole table for a
         // background drop (`setDropRow(-1, .on)` means "whole table") and can't
         // outline just the visible area. Lister draws row and pane feedback itself.
@@ -154,14 +158,25 @@ final class FileDropTarget {
         (view as? NSCollectionView)?.setDraggingSourceOperationMask(FileDragPolicy.supported, forLocal: false)
     }
 
-    static func urls(from pasteboard: NSPasteboard) -> [URL] {
-        let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+    static func writer(for url: URL) -> NSPasteboardWriting {
+        guard !url.isFileURL else { return url as NSURL }
+        let item = NSPasteboardItem()
+        item.setString(url.absoluteString, forType: FileClipboard.remoteItemsType)
+        return item
+    }
+
+    static func urls(from pasteboard: NSPasteboard, allowRemote: Bool = false) -> [URL] {
+        let urls: [URL] = (pasteboard.pasteboardItems ?? []).compactMap { item in
+            if allowRemote, let string = item.string(forType: FileClipboard.remoteItemsType),
+               let url = URL(string: string), RemoteEndpoint(url: url) != nil { return url }
+            guard let string = item.string(forType: .fileURL), let url = URL(string: string), url.isFileURL else { return nil }
+            return url
+        }
         var seen = Set<URL>()
-        return urls.filter { seen.insert($0.standardizedFileURL).inserted }
+        return urls.filter { seen.insert($0.isFileURL ? $0.standardizedFileURL : $0).inserted }
     }
 
     private func proposal(_ sender: NSDraggingInfo) -> ([URL], FileDropLocation, NSDragOperation)? {
-        let urls = Self.urls(from: sender.draggingPasteboard)
         guard let target = location(sender.draggingLocation) else { return nil }
         // AppKit narrows the reported mask as modifiers change. That is useful
         // for foreign sources, but Lister's own views always support copy, move
@@ -169,6 +184,7 @@ final class FileDropTarget {
         // Command or Control was held.
         let sourceView = sender.draggingSource as? NSView
         let isLocal = sourceView?.window?.windowController is MainWindowController
+        let urls = Self.urls(from: sender.draggingPasteboard, allowRemote: isLocal)
         let allowed = isLocal ? FileDragPolicy.supported : sender.draggingSourceOperationMask
         let operation = FileDragPolicy.operation(modifiers: NSEvent.modifierFlags,
                                                 allowed: allowed,

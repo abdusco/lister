@@ -104,7 +104,7 @@ final class FileColumnsView: NSView, PaneActivating {
         }
 
         func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
-            row < items.count ? items[row].url as NSURL : nil
+            row < items.count ? FileDropTarget.writer(for: items[row].url) : nil
         }
 
 

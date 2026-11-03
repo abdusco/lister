@@ -30,12 +30,12 @@ while [[ $# -gt 0 ]]; do
         --debug) [[ "$build_mode" != reuse ]] || { echo "--debug and --no-build cannot be combined" >&2; exit 2; }; build_mode=debug ;;
         --no-build) [[ "$build_mode" != debug ]] || { echo "--debug and --no-build cannot be combined" >&2; exit 2; }; build_mode=reuse ;;
         --group) [[ $# -gt 1 ]] || { echo "--group requires a name" >&2; exit 2; }; group="$2"; shift ;;
-        --list-groups) printf '%s\n' all workspaces tabs navlock viewer quickgo; exit 0 ;;
-        *) echo "usage: $0 [--shots] [--debug | --no-build] [--group all|workspaces|tabs|navlock|viewer|quickgo] [--list-groups]" >&2; exit 2 ;;
+        --list-groups) printf '%s\n' all workspaces tabs navlock viewer quickgo drag; exit 0 ;;
+        *) echo "usage: $0 [--shots] [--debug | --no-build] [--group all|workspaces|tabs|navlock|viewer|quickgo|drag] [--list-groups]" >&2; exit 2 ;;
     esac
     shift
 done
-case "$group" in all|workspaces|tabs|navlock|viewer|quickgo) ;; *) echo "unknown UI group: $group" >&2; exit 2 ;; esac
+case "$group" in all|workspaces|tabs|navlock|viewer|quickgo|drag) ;; *) echo "unknown UI group: $group" >&2; exit 2 ;; esac
 if [[ "$shots" == yes && "$group" != all ]]; then
     echo "--shots requires the full UI suite" >&2
     exit 2
@@ -82,6 +82,7 @@ if [[ "$group" != all ]]; then
         tabs) flag=--verify-close-tab; expected=$'ok\tthe reopened tab clones the current tab state' ;;
         navlock) flag=--verify-navlock; expected=$'ok\tnavlock: single display cannot enable it' ;;
         quickgo) flag=--verify-quick-go; expected=$'ok\tquick go checks passed' ;;
+        drag) flag=--verify-drag-drop; expected=$'ok\tdrag checks passed' ;;
         viewer)
             make_viewer_fixture
             trap 'rm -rf "$viewerfix"' EXIT

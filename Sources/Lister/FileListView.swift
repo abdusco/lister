@@ -1030,7 +1030,7 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
     func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
         guard let index = itemIndex(row: row) else { return nil }
         // Multi-file drags are assembled by the table from each row's writer.
-        return items[index].url as NSURL
+        return FileDropTarget.writer(for: items[index].url)
     }
 
     func tableView(_ tableView: NSTableView, isGroupRow row: Int) -> Bool {

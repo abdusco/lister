@@ -448,6 +448,10 @@ other apps. What happens depends on where you drop and which keys you hold:
 | Cmd | Move |
 | Option-Cmd | Make a Finder alias |
 
+Files in an in-pane SFTP, FTP or WebDAV connection can be dragged into a local
+pane; they copy by default, or move with Cmd. Server files cannot be dragged
+out to other apps or made into local aliases this way.
+
 The pointer shows which one will happen, and you can change keys mid-drag.
 Where you can drop:
 

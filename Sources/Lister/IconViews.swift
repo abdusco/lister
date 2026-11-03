@@ -293,7 +293,7 @@ final class FileListView: NSView, NSTableViewDataSource, NSTableViewDelegate, Pa
 
     func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
         guard row < items.count else { return nil }
-        return items[row].url as NSURL
+        return FileDropTarget.writer(for: items[row].url)
     }
 
 
@@ -611,7 +611,7 @@ final class FileIconsView: NSView, NSCollectionViewDataSource, NSCollectionViewD
     func collectionView(_ collectionView: NSCollectionView,
                         pasteboardWriterForItemAt indexPath: IndexPath) -> NSPasteboardWriting? {
         guard indexPath.item < items.count else { return nil }
-        return items[indexPath.item].url as NSURL
+        return FileDropTarget.writer(for: items[indexPath.item].url)
     }
 
     func dropLocation(named name: String) -> FileDropLocation? {

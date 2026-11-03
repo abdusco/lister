@@ -12,7 +12,7 @@ private final class TestDraggingInfo: NSObject, NSDraggingInfo {
          source: Any? = nil) {
         draggingPasteboard = NSPasteboard(name: NSPasteboard.Name("ListerDragTest-\(UUID().uuidString)"))
         draggingPasteboard.clearContents()
-        draggingPasteboard.writeObjects(urls.map { $0 as NSURL })
+        draggingPasteboard.writeObjects(urls.map { FileDropTarget.writer(for: $0) })
         draggingLocation = location
         draggingSourceOperationMask = operation
         draggingDestinationWindow = window
@@ -225,6 +225,18 @@ extension SelfTest {
         rightPane.view.layoutSubtreeIfNeeded()
         let rightTable = rightPane.listView!.tableView
         let blank = NSPoint(x: rightTable.bounds.midX, y: rightTable.bounds.maxY - 6)
+        let remote = URL(string: "davs://example.com/files/remote.txt")!
+        let remoteDrag = TestDraggingInfo(urls: [remote], location: rightTable.convert(blank, to: nil),
+                                          operation: all, window: controller.window, source: table)
+        check(FileDropTarget.urls(from: remoteDrag.draggingPasteboard, allowRemote: true) == [remote],
+              "drag: server items survive the drag pasteboard")
+        check(FileDropTarget.urls(from: remoteDrag.draggingPasteboard).isEmpty,
+              "drag: external sources cannot provide private server items")
+        check(rightTable.draggingUpdated(remoteDrag) == .copy,
+              "drag: a server item offers a copy into a local pane")
+        rightTable.draggingExited(remoteDrag)
+        check(!FileDragPolicy.accepts([remote], destination: right, operation: .link),
+              "drag: server items cannot make local aliases")
         let across = TestDraggingInfo(urls: [left.appendingPathComponent("two.txt")],
                                       location: rightTable.convert(blank, to: nil), operation: all,
                                       window: controller.window)
@@ -363,6 +375,7 @@ extension SelfTest {
         pane.navigate(to: left)
         pane.setViewMode(.details)
         if failed { exit(1) }
+        print("ok\tdrag checks passed")
     }
 }
 
