@@ -30,6 +30,22 @@ final class Job {
     private(set) var speed: Double?
     var isRunning = false
     var isPaused: Bool { pause.isPaused }
+    private(set) var itemOutcomes: [Int: FileOperationItemOutcome] = [:]
+    private(set) var currentIndex: Int?
+    var hasItemDetails: Bool { request.sources.count > 1 && (request.kind == .copy || request.kind == .move) }
+
+    func itemStatus(at index: Int) -> String {
+        if let outcome = itemOutcomes[index] {
+            switch outcome {
+            case .completed: return "Done"
+            case .skipped: return "Skipped"
+            case .failed: return "Failed"
+            case .cancelled: return "Cancelled"
+            }
+        }
+        if isRunning && currentIndex == index { return isPaused ? "Paused" : (request.kind == .move ? "Moving" : "Copying") }
+        return "Waiting"
+    }
     /// Items not yet written to their destination, keyed by standardized
     /// target path: what they will look like, and how far along each is.
     fileprivate(set) var ghosts: [String: Ghost] = [:]
@@ -79,6 +95,12 @@ final class Job {
         current = update.currentName
         bytesCompleted = update.bytesCompleted
         bytesTotal = update.bytesTotal
+        if request.sources.indices.contains(update.completed), !update.currentName.isEmpty {
+            currentIndex = update.completed
+            if let outcome = update.itemOutcome { itemOutcomes[update.completed] = outcome }
+        } else {
+            currentIndex = nil
+        }
         guard !ghosts.isEmpty else { return }
         let completed = min(update.completed, ghostKeys.count)
         while finishedCount < completed {
@@ -225,6 +247,7 @@ final class JobsBar: NSStackView {
     private var pendingPresentation: DispatchWorkItem?
     private(set) var presentationCount = 0
     private var expanded = false
+    private var expandedItems: Set<ObjectIdentifier> = []
     private var displayedJobs: [Job] = []
     private var rows: [JobRow] = []
     private var refreshTimer: Timer?
@@ -249,6 +272,7 @@ final class JobsBar: NSStackView {
             pendingPresentation = nil
             isHidden = true
             expanded = false
+            expandedItems.removeAll()
             refreshTimer?.invalidate()
             refreshTimer = nil
         } else if isHidden && presentationDelay > 0 {
@@ -275,17 +299,24 @@ final class JobsBar: NSStackView {
         // would swallow clicks on their buttons.
         if displayedJobs.elementsEqual(jobs, by: ===) {
             rows.forEach { $0.update() }
+            itemViews.forEach { $0.update() }
             return
         }
         displayedJobs = jobs
+        let identities = Set(jobs.map(ObjectIdentifier.init))
+        expandedItems.formIntersection(identities)
         rebuild(jobs)
     }
 
     private func rebuild(_ jobs: [Job]) {
         arrangedSubviews.forEach { removeArrangedSubview($0); $0.removeFromSuperview() }
         rows = []
+        itemViews = []
         guard let first = jobs.first else { return }
-        let row = JobRow(job: first, waitingCount: jobs.count - 1, expanded: expanded) { [weak self] in
+        let row = JobRow(job: first, waitingCount: jobs.count - 1, expanded: expanded,
+                         itemsExpanded: expandedItems.contains(ObjectIdentifier(first)), toggleItems: { [weak self] in
+            self?.toggleItems(first)
+        }) { [weak self] in
             guard let self else { return }
             self.expanded.toggle()
             self.rebuild(JobQueue.shared.jobs)
@@ -293,6 +324,12 @@ final class JobsBar: NSStackView {
         rows.append(row)
         addArrangedSubview(row)
         row.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
+        if expandedItems.contains(ObjectIdentifier(first)) {
+            let details = JobItemsView(job: first)
+            itemViews.append(details)
+            addArrangedSubview(details)
+            details.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
+        }
         if expanded && jobs.count > 1 {
             let scroll = NSScrollView()
             scroll.hasVerticalScroller = true
@@ -309,16 +346,33 @@ final class JobsBar: NSStackView {
                 list.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
             ])
             for job in jobs.dropFirst() {
-                let waiting = JobRow(job: job)
+                let waiting = JobRow(job: job, itemsExpanded: expandedItems.contains(ObjectIdentifier(job)), toggleItems: { [weak self] in
+                    self?.toggleItems(job)
+                })
                 rows.append(waiting)
                 list.addArrangedSubview(waiting)
                 waiting.widthAnchor.constraint(equalTo: list.widthAnchor).isActive = true
+                if expandedItems.contains(ObjectIdentifier(job)) {
+                    let details = JobItemsView(job: job)
+                    itemViews.append(details)
+                    list.addArrangedSubview(details)
+                    details.widthAnchor.constraint(equalTo: list.widthAnchor).isActive = true
+                }
             }
             addArrangedSubview(scroll)
             scroll.translatesAutoresizingMaskIntoConstraints = false
             scroll.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
-            scroll.heightAnchor.constraint(equalToConstant: CGFloat(min(jobs.count - 1, 4) * 28)).isActive = true
+            let detailHeight = jobs.dropFirst().filter { expandedItems.contains(ObjectIdentifier($0)) }
+                .reduce(0) { $0 + min($1.request.sources.count, 4) * 24 }
+            scroll.heightAnchor.constraint(equalToConstant: CGFloat(min((jobs.count - 1) * 28 + detailHeight, 160))).isActive = true
         }
+    }
+
+    private var itemViews: [JobItemsView] = []
+    private func toggleItems(_ job: Job) {
+        let id = ObjectIdentifier(job)
+        if expandedItems.contains(id) { expandedItems.remove(id) } else { expandedItems.insert(id) }
+        rebuild(JobQueue.shared.jobs)
     }
 
     /// Test hook: how many rows the bar shows.
@@ -327,6 +381,10 @@ final class JobsBar: NSStackView {
     /// Test hook: the text of each row.
     var rowTexts: [String] { rows.map(\.text) }
     func toggleExpandedForTest() { expanded.toggle(); rebuild(JobQueue.shared.jobs) }
+    func toggleItemsForTest(_ job: Job) { rows.first { $0.job === job }?.clickItemsForTest() }
+    var itemDetailTexts: [[String]] { itemViews.map { view in
+        view.job.request.sources.indices.map { "\(view.job.request.sources[$0].lastPathComponent): \(view.job.itemStatus(at: $0))" }
+    } }
     var queueCanScroll: Bool {
         layoutSubtreeIfNeeded()
         guard let scroll = arrangedSubviews.compactMap({ $0 as? NSScrollView }).first,
@@ -342,13 +400,17 @@ private final class JobRow: NSView {
     private let bar = NSProgressIndicator()
     private let pauseButton = NSButton(title: "", target: nil, action: nil)
     private let queueButton = NSButton(title: "", target: nil, action: nil)
+    private let itemsButton = NSButton(title: "", target: nil, action: nil)
     private let toggleQueue: (() -> Void)?
+    private let toggleItems: (() -> Void)?
 
     var text: String { label.stringValue + " " + detail.stringValue }
 
-    init(job: Job, waitingCount: Int = 0, expanded: Bool = false, toggleQueue: (() -> Void)? = nil) {
+    init(job: Job, waitingCount: Int = 0, expanded: Bool = false, itemsExpanded: Bool = false,
+         toggleItems: (() -> Void)? = nil, toggleQueue: (() -> Void)? = nil) {
         self.job = job
         self.toggleQueue = toggleQueue
+        self.toggleItems = toggleItems
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         heightAnchor.constraint(equalToConstant: 28).isActive = true
@@ -386,15 +448,25 @@ private final class JobRow: NSView {
         queueButton.action = #selector(toggleQueueAction)
         queueButton.isHidden = waitingCount == 0
         queueButton.setAccessibilityLabel(expanded ? "Hide waiting jobs" : "Show waiting jobs")
+        itemsButton.title = itemsExpanded ? "▾" : "▸"
+        itemsButton.isBordered = false
+        itemsButton.target = self
+        itemsButton.action = #selector(toggleItemsAction)
+        itemsButton.isHidden = !job.hasItemDetails
+        itemsButton.toolTip = itemsExpanded ? "Hide items" : "Show items"
+        itemsButton.setAccessibilityLabel(itemsExpanded ? "Hide job items" : "Show job items")
         bar.isHidden = toggleQueue == nil
         pauseButton.isHidden = toggleQueue == nil
 
-        for view in [label, detail, bar, pauseButton, cancel, queueButton] {
+        for view in [itemsButton, label, detail, bar, pauseButton, cancel, queueButton] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
         NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
+            itemsButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
+            itemsButton.centerYAnchor.constraint(equalTo: centerYAnchor),
+            itemsButton.widthAnchor.constraint(equalToConstant: job.hasItemDetails ? 16 : 0),
+            label.leadingAnchor.constraint(equalTo: itemsButton.trailingAnchor, constant: 4),
             label.centerYAnchor.constraint(equalTo: centerYAnchor),
             detail.leadingAnchor.constraint(equalTo: label.trailingAnchor, constant: 8),
             detail.centerYAnchor.constraint(equalTo: centerYAnchor),
@@ -451,8 +523,64 @@ private final class JobRow: NSView {
     }
 
     @objc private func toggleQueueAction() { toggleQueue?() }
+    @objc private func toggleItemsAction() { toggleItems?() }
+    func clickItemsForTest() { itemsButton.performClick(nil) }
 
     @objc private func cancelJob() {
         JobQueue.shared.cancel(job)
+    }
+}
+
+/// A bounded, view-virtualized list: large selections must not create a view per file.
+private final class JobItemsView: NSScrollView, NSTableViewDataSource, NSTableViewDelegate {
+    let job: Job
+    private let table = NSTableView()
+
+    init(job: Job) {
+        self.job = job
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
+        heightAnchor.constraint(equalToConstant: CGFloat(min(job.request.sources.count, 4) * 24)).isActive = true
+        drawsBackground = false
+        hasVerticalScroller = true
+        table.headerView = nil
+        table.backgroundColor = .clear
+        table.rowHeight = 24
+        table.intercellSpacing = .zero
+        table.selectionHighlightStyle = .none
+        let name = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("name"))
+        name.title = "Item"
+        name.resizingMask = .autoresizingMask
+        let state = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("state"))
+        state.title = "Status"
+        state.width = 90
+        state.minWidth = 90
+        state.maxWidth = 90
+        table.addTableColumn(name)
+        table.addTableColumn(state)
+        table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
+        table.dataSource = self
+        table.delegate = self
+        documentView = table
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+    func update() { table.reloadData() }
+    func numberOfRows(in tableView: NSTableView) -> Int { job.request.sources.count }
+    func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
+        guard let column else { return nil }
+        let id = column.identifier
+        let field = tableView.makeView(withIdentifier: id, owner: nil) as? NSTextField ?? NSTextField(labelWithString: "")
+        field.identifier = id
+        field.font = .systemFont(ofSize: 11)
+        field.lineBreakMode = .byTruncatingMiddle
+        if id.rawValue == "name" {
+            field.stringValue = "    " + job.request.sources[row].lastPathComponent
+            field.textColor = .labelColor
+        } else {
+            field.stringValue = job.itemStatus(at: row)
+            field.textColor = .secondaryLabelColor
+        }
+        return field
     }
 }

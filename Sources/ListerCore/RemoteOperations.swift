@@ -187,7 +187,14 @@ final class RemoteOperations {
                 let named = choice.newName.flatMap { $0.isEmpty ? nil : $0 }
                 var target = destination.appendingPathComponent(named ?? source.lastPathComponent)
                 meter.begin(index: index, name: source.lastPathComponent, target: target, size: sizes[index])
-                defer { meter.finishItem() }
+                let skipped = report.skipped.count
+                let failures = report.failures.count
+                defer {
+                    let outcome: FileOperationItemOutcome = report.cancelled ? .cancelled
+                        : report.failures.count > failures ? .failed
+                        : report.skipped.count > skipped ? .skipped : .completed
+                    meter.finishItem(outcome: outcome)
+                }
                 do {
                     if RemotePath.normalize(target) == RemotePath.normalize(source) && RemotePath.isRemote(source) {
                         target = try uniqueURL(for: target)

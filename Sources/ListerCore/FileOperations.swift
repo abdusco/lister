@@ -123,6 +123,10 @@ public struct FileOperationRequest: Sendable {
     }
 }
 
+public enum FileOperationItemOutcome: Sendable {
+    case completed, skipped, failed, cancelled
+}
+
 public struct FileOperationProgress: Sendable {
     public let completed: Int
     public let total: Int
@@ -135,6 +139,8 @@ public struct FileOperationProgress: Sendable {
     /// The top-level item being written, and how far along it is.
     public var currentTarget: URL?
     public var itemFraction: Double = 0
+    /// Outcome of a top-level source, emitted once its transfer finishes.
+    public var itemOutcome: FileOperationItemOutcome?
 
     public init(completed: Int, total: Int, currentName: String) {
         self.completed = completed
@@ -393,10 +399,19 @@ public final class FileOperations {
                 let named = choice.newName.flatMap { $0.isEmpty ? nil : $0 }
                 let target = destination.appendingPathComponent(named ?? source.lastPathComponent)
                 meter.begin(index: index, name: source.lastPathComponent, target: target, size: sizes[index])
+                let skipped = report.skipped.count
+                let failures = report.failures.count
+                let successes = report.succeeded.count
                 // A name typed in the conflict dialog must not clash again.
                 transfer(source, to: target, policy: named == nil ? choice.policy : .stop,
                          isMove: isMove, context: context, report: &report)
-                meter.finishItem()
+                if isCancelled?() == true && report.succeeded.count == successes && report.failures.count == failures {
+                    report.cancelled = true
+                }
+                let outcome: FileOperationItemOutcome = report.cancelled ? .cancelled
+                    : report.failures.count > failures ? .failed
+                    : report.skipped.count > skipped ? .skipped : .completed
+                meter.finishItem(outcome: outcome)
             }
         }
 
@@ -677,13 +692,13 @@ final class ByteMeter {
 
     /// Counts whatever the item did not report (clones, skips, failures), so
     /// the overall bar still reaches the end.
-    func finishItem() {
+    func finishItem(outcome: FileOperationItemOutcome = .completed) {
         let rest = itemSize - itemDone
         if rest > 0 { done += rest; itemDone = itemSize }
-        send(force: true)
+        send(force: true, outcome: outcome)
     }
 
-    private func send(force: Bool) {
+    private func send(force: Bool, outcome: FileOperationItemOutcome? = nil) {
         guard let emit else { return }
         let now = Date()
         if !force && now.timeIntervalSince(lastSent) < 0.1 { return }
@@ -694,6 +709,7 @@ final class ByteMeter {
         update.bytesTransferred = transferred
         update.currentTarget = target
         update.itemFraction = itemSize > 0 ? min(1, Double(itemDone) / Double(itemSize)) : (itemDone > 0 ? 1 : 0)
+        update.itemOutcome = outcome
         emit(update)
     }
 }

@@ -431,7 +431,10 @@ been copied so far ("1.2 GB of 4 GB") and a progress bar. During a transfer,
 the bar also shows the current speed and an estimated time remaining when
 enough information is available. Waiting jobs are collapsed into a count;
 click it to expand the queue and cancel individual waiting jobs. Long queues
-scroll within the expanded list. Click the pause
+scroll within the expanded list. For a copy or move of multiple items, click
+the disclosure arrow beside the job to see the selected items and their
+individual status; this also works for waiting jobs. Folders appear as single
+items, and long item lists scroll. Click the pause
 button to pause a job, even in the middle of a big file, and click it again
 to resume. The cross cancels it; a file that was only partly copied is
 removed. A brief message confirms the cancellation and notes any items that

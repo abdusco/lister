@@ -1117,6 +1117,40 @@ enum SelfTest {
         check(PaneView.cancellationToastText(request, report: partial, otherPane: nil).contains("Copied 1 item"),
               "a cancellation toast reports completed items")
 
+        let multi = FileOperationRequest(kind: .copy, sources: [first, second], destination: target, policy: .keepBoth)
+        let activeMulti = queue.enqueue(multi) { _ in }
+        queue.togglePause(activeMulti)
+        let waitingMulti = queue.enqueue(multi) { _ in }
+        controller.jobsBar.toggleItemsForTest(activeMulti)
+        check(controller.jobsBar.itemDetailTexts.first == ["one.txt: Waiting", "two.txt: Waiting"],
+              "expanded active job lists its selected items")
+        var itemUpdate = FileOperationProgress(completed: 0, total: 2, currentName: "one.txt")
+        queue.togglePause(activeMulti)
+        activeMulti.apply(itemUpdate)
+        check(activeMulti.itemStatus(at: 0) == "Copying" && activeMulti.itemStatus(at: 1) == "Waiting",
+              "job item states identify the active file")
+        queue.togglePause(activeMulti)
+        itemUpdate.itemOutcome = .skipped
+        activeMulti.apply(itemUpdate)
+        itemUpdate = FileOperationProgress(completed: 1, total: 2, currentName: "two.txt")
+        itemUpdate.itemOutcome = .failed
+        activeMulti.apply(itemUpdate)
+        check(activeMulti.itemStatus(at: 0) == "Skipped" && activeMulti.itemStatus(at: 1) == "Failed",
+              "job item states distinguish skipped and failed")
+        itemUpdate.itemOutcome = .completed
+        activeMulti.apply(itemUpdate)
+        check(activeMulti.itemStatus(at: 1) == "Done", "job item states show completed files")
+        controller.jobsBar.toggleExpandedForTest()
+        controller.jobsBar.toggleItemsForTest(waitingMulti)
+        check(controller.jobsBar.itemDetailTexts.count == 2 && controller.jobsBar.itemDetailTexts[1] == ["one.txt: Waiting", "two.txt: Waiting"],
+              "waiting jobs can show their selected items")
+        if let path = ProcessInfo.processInfo.environment["LISTER_JOBS_SCREENSHOT"] {
+            capture(controller, to: path + "-items.png", frame: false)
+        }
+        queue.cancel(waitingMulti)
+        queue.cancel(activeMulti)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
+
         // Ghosts: a paused job's items show in the destination before they exist.
         let big = home.appendingPathComponent("ghost-big.bin")
         try? Data(count: 4 << 20).write(to: big)

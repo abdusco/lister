@@ -1870,6 +1870,8 @@ do {
     checkEqual(totals.first?.bytesTotal, Int64(8 << 20) + 1024, "copy progress: total bytes counted up front")
     checkEqual(totals.last?.bytesCompleted, Int64(8 << 20) + 1024, "copy progress: every byte is counted")
     check(totals.contains { $0.currentTarget?.lastPathComponent == "folder" }, "copy progress: reports the item being written")
+    checkEqual(totals.compactMap(\.itemOutcome).filter { $0 == .completed }.count, 2,
+               "copy progress: reports each completed item")
     var meterUpdates: [FileOperationProgress] = []
     let meter = ByteMeter(total: 100, count: 1) { meterUpdates.append($0) }
     meter.begin(index: 0, name: "test", target: target, size: 100)
@@ -1878,6 +1880,13 @@ do {
     meter.finishItem()
     checkEqual(meterUpdates.last?.bytesCompleted, 100, "copy progress: credited bytes advance progress")
     checkEqual(meterUpdates.last?.bytesTransferred, 20, "copy progress: credited bytes do not count as transferred")
+    var outcomes: [FileOperationItemOutcome] = []
+    let missing = root.appendingPathComponent("missing")
+    _ = FileOperations().perform(FileOperationRequest(kind: .copy, sources: [big, missing], destination: target, policy: .skip), progress: { update in
+        if let outcome = update.itemOutcome { outcomes.append(outcome) }
+    })
+    check(outcomes.count == 2 && outcomes[0] == .skipped && outcomes[1] == .failed,
+          "copy progress: item outcomes distinguish skipped and failed files")
     checkEqual(request.plannedTargets.count, 0, "ghosts: nothing planned once the names are taken")
 
     let gate = PauseGate()
