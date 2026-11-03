@@ -3096,6 +3096,12 @@ final class PaneView: NSViewController {
         let undo = (view.window?.windowController as? MainWindowController)?.fileUndo
         JobQueue.shared.enqueue(request) { [weak self] report in
             undo?.record(report)
+            for failure in report.failures {
+                DebugLog.shared.error("Files", "\(PathUtil.identity(failure.url)): \(failure.message)")
+            }
+            if report.cancelled {
+                DebugLog.shared.info("Files", "\(JobQueue.title(for: request)): \(report.summary)")
+            }
             guard let self else { return }
 
             // Copies and moves were resolved item by item up front; re-running
@@ -3125,8 +3131,12 @@ final class PaneView: NSViewController {
             self.reload()
             self.otherPaneProvider?()?.reload()
 
-            if presentsFailures, !report.failures.isEmpty || report.cancelled {
+            if presentsFailures, !report.failures.isEmpty {
                 self.presentReport(report)
+            } else if report.cancelled, report.failures.isEmpty, let window = self.view.window {
+                Toast.show(Self.cancellationToastText(request, report: report,
+                                                      otherPane: self.otherPaneProvider?()?.currentURL),
+                           in: window, duration: 2.5)
             }
             self.notifyOperationFinished(request, report: report, announces: announces)
             completion?(report)
@@ -3134,8 +3144,7 @@ final class PaneView: NSViewController {
     }
 
     /// A short toast in the window when a file operation finishes, for a key
-    /// that asked for one. Failed and cancelled jobs already have their own
-    /// alert, so they get no toast.
+    /// that asked for one. Failures and cancellations have their own feedback.
     private func notifyOperationFinished(_ request: FileOperationRequest, report: FileOperationReport,
                                          announces: Bool) {
         guard announces,
@@ -3173,6 +3182,14 @@ final class PaneView: NSViewController {
             if let name = report.succeeded.first?.lastPathComponent { return "Created “\(name)”" }
             return "Created \(items)"
         }
+    }
+
+    static func cancellationToastText(_ request: FileOperationRequest, report: FileOperationReport,
+                                      otherPane: URL?) -> String {
+        guard let completed = operationToastText(request, report: report, otherPane: otherPane) else {
+            return "Operation cancelled"
+        }
+        return "Cancelled · \(completed)"
     }
 
     /// Asks about each clashing item of a copy or move, as Opus does, and
@@ -3222,12 +3239,8 @@ final class PaneView: NSViewController {
     }
 
     private func presentReport(_ report: FileOperationReport) {
-        for failure in report.failures {
-            DebugLog.shared.error("Files", "\(PathUtil.identity(failure.url)): \(failure.message)")
-        }
-        if report.cancelled { DebugLog.shared.info("Files", "Operation cancelled") }
         let alert = NSAlert()
-        alert.messageText = report.cancelled ? "Operation cancelled" : "Some items could not be processed"
+        alert.messageText = "Some items could not be processed"
         alert.informativeText = report.failures.prefix(8)
             .map { "\($0.url.lastPathComponent): \($0.message)" }
             .joined(separator: "\n")

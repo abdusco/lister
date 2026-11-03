@@ -1089,6 +1089,34 @@ enum SelfTest {
         check(manager.fileExists(atPath: target.appendingPathComponent("one.txt").path), "the running job finished")
         check(!manager.fileExists(atPath: target.appendingPathComponent("two.txt").path), "the cancelled job copied nothing")
 
+        let request = FileOperationRequest(kind: .copy, sources: [second], destination: target, policy: .keepBoth)
+        queue.enqueue(FileOperationRequest(kind: .copy, sources: [first], destination: target, policy: .keepBoth)) { _ in }
+        pane.runOperation(request)
+        if let waiting = queue.jobs.last { queue.cancel(waiting) }
+        check(Toast.current(in: controller.window)?.text == "Operation cancelled", "cancelling a waiting job shows a toast")
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 1.0))
+        if let window = controller.window { Toast.show("Before running cancellation", in: window) }
+        pane.runOperation(request)
+        if let running = queue.jobs.first {
+            queue.togglePause(running)
+            queue.cancel(running)
+        }
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
+        check(queue.jobs.isEmpty && Toast.current(in: controller.window)?.text == "Operation cancelled",
+              "cancelling a running job shows a toast")
+        check(DebugLog.shared.entries.contains { $0.category == "Files" && $0.message.contains("two.txt") && $0.message.contains("cancelled") },
+              "cancellation is recorded in the debug log")
+        let missing = home.appendingPathComponent("missing-for-job-log-\(UUID().uuidString)")
+        pane.runOperation(FileOperationRequest(kind: .delete, sources: [missing]), presentsFailures: false)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
+        check(DebugLog.shared.entries.contains { $0.level == .error && $0.category == "Files" && $0.message.contains(missing.path) },
+              "suppressed operation errors are recorded in the debug log")
+        var partial = FileOperationReport(kind: .copy)
+        partial.cancelled = true
+        partial.succeeded = [second]
+        check(PaneView.cancellationToastText(request, report: partial, otherPane: nil).contains("Copied 1 item"),
+              "a cancellation toast reports completed items")
+
         // Ghosts: a paused job's items show in the destination before they exist.
         let big = home.appendingPathComponent("ghost-big.bin")
         try? Data(count: 4 << 20).write(to: big)

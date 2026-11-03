@@ -434,7 +434,9 @@ click it to expand the queue and cancel individual waiting jobs. Long queues
 scroll within the expanded list. Click the pause
 button to pause a job, even in the middle of a big file, and click it again
 to resume. The cross cancels it; a file that was only partly copied is
-removed.
+removed. A brief message confirms the cancellation and notes any items that
+finished first. Errors are still reported separately. Cancellations and error
+details are also recorded in **Window → Debug Log** (**Option-Cmd-L**).
 
 While a copy runs, the items it's bringing in already appear in the
 destination folder, dimmed, with a thin progress bar under each name. They
