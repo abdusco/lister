@@ -30,12 +30,12 @@ while [[ $# -gt 0 ]]; do
         --debug) [[ "$build_mode" != reuse ]] || { echo "--debug and --no-build cannot be combined" >&2; exit 2; }; build_mode=debug ;;
         --no-build) [[ "$build_mode" != debug ]] || { echo "--debug and --no-build cannot be combined" >&2; exit 2; }; build_mode=reuse ;;
         --group) [[ $# -gt 1 ]] || { echo "--group requires a name" >&2; exit 2; }; group="$2"; shift ;;
-        --list-groups) printf '%s\n' all workspaces tabs navlock viewer quickgo drag jobs settings folderformat columns; exit 0 ;;
-        *) echo "usage: $0 [--shots] [--debug | --no-build] [--group all|workspaces|tabs|navlock|viewer|quickgo|drag|jobs|settings|folderformat|columns] [--list-groups]" >&2; exit 2 ;;
+        --list-groups) printf '%s\n' all workspaces tabs navlock viewer quickgo drag jobs settings folderformat columns foldersizes; exit 0 ;;
+        *) echo "usage: $0 [--shots] [--debug | --no-build] [--group all|workspaces|tabs|navlock|viewer|quickgo|drag|jobs|settings|folderformat|columns|foldersizes] [--list-groups]" >&2; exit 2 ;;
     esac
     shift
 done
-case "$group" in all|workspaces|tabs|navlock|viewer|quickgo|drag|jobs|settings|folderformat|columns) ;; *) echo "unknown UI group: $group" >&2; exit 2 ;; esac
+case "$group" in all|workspaces|tabs|navlock|viewer|quickgo|drag|jobs|settings|folderformat|columns|foldersizes) ;; *) echo "unknown UI group: $group" >&2; exit 2 ;; esac
 if [[ "$shots" == yes && "$group" != all ]]; then
     echo "--shots requires the full UI suite" >&2
     exit 2
@@ -84,6 +84,14 @@ if [[ "$group" != all ]]; then
         quickgo) flag=--verify-quick-go; expected=$'ok\tquick go checks passed' ;;
         drag) flag=--verify-drag-drop; expected=$'ok\tdrag checks passed' ;;
         settings) flag=--verify-settings; settle=0.6; expected=$'ok\tSettings stays off-screen during tests' ;;
+        foldersizes)
+            sizefix="$(mktemp -d)"
+            trap 'rm -rf "$sizefix"' EXIT
+            mkdir -p "$sizefix/Alpha/inner" "$sizefix/Beta"
+            printf xx > "$sizefix/Alpha/a.txt"; printf xxx > "$sizefix/Alpha/inner/b.txt"
+            extra=(--js "await lister.activePane.go('$sizefix')")
+            flag=--verify-folder-sizes; settle=0.6
+            expected=$'ok\trefresh replaces the old folder total with the new total' ;;
         columns)
             columnsfix="$(mktemp -d)"
             trap 'rm -rf "$columnsfix"' EXIT
@@ -396,6 +404,8 @@ rm -rf "$sized"
 echo "$output"
 check "folder totals sum nested files" $'ok\ta folder\'s total is the sum of the files inside it, nested ones included'
 check "an empty folder totals zero" $'ok\tan empty folder totals zero'
+check "folder totals stay visible" $'ok\trefresh keeps the old folder total visible while recalculating'
+check "folder totals recalculate" $'ok\trefresh replaces the old folder total with the new total'
 check "folder totals can be turned off" $'ok\tturning the option off drops the totals'
 check "sorting by size uses folder totals" $'ok\tsorting by size orders folders by their totals'
 check "the status bar total includes folder totals" $'ok\tthe status bar\'s total includes folder totals'

@@ -69,6 +69,7 @@ final class PaneView: NSViewController {
     private var filter = FileFilter(pattern: "", showHidden: Preferences.shared.showHidden)
     private var isActivePane = false
     private var folderSizes: [URL: Int64] = [:]
+    private var folderSizesToRecalculate: Set<URL> = []
     private var sizedFolder: URL?
     private var sizingJob: FolderSizingJob?
     private var historyCursorInvoked = false
@@ -197,6 +198,7 @@ final class PaneView: NSViewController {
         swap(&filter, &other.filter)
         swap(&flatView, &other.flatView)
         swap(&folderSizes, &other.folderSizes)
+        swap(&folderSizesToRecalculate, &other.folderSizesToRecalculate)
         swap(&sizedFolder, &other.sizedFolder)
         swap(&formatLocked, &other.formatLocked)
         swap(&collection, &other.collection)
@@ -758,12 +760,11 @@ final class PaneView: NSViewController {
             displayDetailItems = []
             updateCurrentFileView()
         }
-        // An explicit reload (Refresh, or toggling sizes) recalculates totals.
-        // A walk still running would refill the cache behind the fresh listing,
-        // which arrives sorted without totals and would then never be re-sorted.
+        // Recalculate after an explicit reload, but keep old totals visible
+        // until their replacements arrive instead of flashing unsized rows.
         sizingJob?.cancel()
         sizingJob = nil
-        if !preservingFolderSizes { folderSizes = [:] }
+        if !preservingFolderSizes { folderSizesToRecalculate.formUnion(folderSizes.keys) }
         let url = currentURL
         let order = sortOrder
         let filter = self.filter
@@ -858,24 +859,25 @@ final class PaneView: NSViewController {
     func calculatedFolderSize(for url: URL) -> Int64? { folderSizes[url] }
     /// Calculates folder totals off the main thread, one folder at a time.
     ///
-    /// Totals are kept across filtering and re-sorting of the same folder, and
-    /// dropped by `reload()` so Refresh recalculates them. A new job cancels the
-    /// previous one, so leaving a folder stops the walk.
+    /// Totals stay visible during refresh while a new walk recalculates them.
+    /// A new job cancels the previous one, so leaving a folder stops the walk.
     private func startFolderSizing(for items: [FileItem]) {
         sizingJob?.cancel()
         sizingJob = nil
         guard Preferences.shared.calculateFolderSizes, currentURL.isFileURL else {
             folderSizes = [:]
+            folderSizesToRecalculate = []
             detailsView.setFolderSizes([:])
             return
         }
         if sizedFolder != currentURL {
             folderSizes = [:]
+            folderSizesToRecalculate = []
             sizedFolder = currentURL
         }
         detailsView.setFolderSizes(folderSizes)
 
-        let pending = items.filter { $0.isDirectory && folderSizes[$0.url] == nil }.map(\.url)
+        let pending = items.filter { $0.isDirectory && (folderSizes[$0.url] == nil || folderSizesToRecalculate.contains($0.url)) }.map(\.url)
         guard !pending.isEmpty else { return }
         let job = FolderSizingJob()
         sizingJob = job
@@ -886,6 +888,7 @@ final class PaneView: NSViewController {
                 DispatchQueue.main.async {
                     guard let self, !job.isCancelled, self.currentURL == folder else { return }
                     self.folderSizes[url] = total.bytes
+                    self.folderSizesToRecalculate.remove(url)
                     self.detailsView.setFolderSize(total.bytes, for: url)
                     self.refreshStatusBar()
                 }

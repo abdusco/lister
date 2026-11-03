@@ -2403,6 +2403,13 @@ enum SelfTest {
         func url(_ name: String) -> URL? { pane.allItems.first { $0.name == name }?.url }
         let alpha = url("Alpha").flatMap { pane.calculatedFolderSize(for: $0) }
         let beta = url("Beta").flatMap { pane.calculatedFolderSize(for: $0) }
+        let extra = url("Alpha")?.appendingPathComponent("refresh-check")
+        if let extra { try? Data(repeating: 0, count: 7).write(to: extra) }
+        pane.reload()
+        let retained = url("Alpha").flatMap { pane.calculatedFolderSize(for: $0) }
+        settle(1.0)
+        let recalculated = url("Alpha").flatMap { pane.calculatedFolderSize(for: $0) }
+        if let extra { try? FileManager.default.removeItem(at: extra) }
         preferences.calculateFolderSizes = false
         pane.reload()
         settle(0.3)
@@ -2417,6 +2424,8 @@ enum SelfTest {
         }
         check(alpha == 5, "a folder's total is the sum of the files inside it, nested ones included")
         check(beta == 0, "an empty folder totals zero")
+        check(retained == 5, "refresh keeps the old folder total visible while recalculating")
+        check(recalculated == 12, "refresh replaces the old folder total with the new total")
         check(cleared == nil, "turning the option off drops the totals")
         check(sortedNames == ["Beta", "Alpha"], "sorting by size orders folders by their totals")
         check(statusText.contains("5 bytes"), "the status bar's total includes folder totals")
