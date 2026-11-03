@@ -99,7 +99,6 @@ public final class Preferences {
         static let lastLeftPath = "lister.lastLeftPath"
         static let lastRightPath = "lister.lastRightPath"
         static let statusBarDefinition = "lister.statusBarDefinition"
-        static let autoFormats = "lister.autoFolderFormats"
         static let savedFormats = "lister.savedFolderFormats"
         static let defaultFormat = "lister.defaultFolderFormat"
         static let recentFolders = "lister.recentFolders"
@@ -323,13 +322,13 @@ public final class Preferences {
         commandUsage = book
     }
 
-    /// Formats remembered per folder (Folders ▸ Automatic Formats).
+    /// Formats automatically remembered per folder for this session only.
+    /// Explicitly saved formats and the default are persisted separately.
+    private var sessionAutoFormats = AutoFolderFormats()
+
     public var autoFormats: AutoFolderFormats {
-        get {
-            defaults.data(forKey: Key.autoFormats)
-                .flatMap { try? JSONDecoder().decode(AutoFolderFormats.self, from: $0) } ?? AutoFolderFormats()
-        }
-        set { defaults.set(try? JSONEncoder().encode(newValue), forKey: Key.autoFormats) }
+        get { sessionAutoFormats }
+        set { sessionAutoFormats = newValue }
     }
 
     /// Formats saved for particular folders (Folder Format ▸ Save for This Folder).

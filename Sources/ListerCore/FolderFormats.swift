@@ -36,8 +36,8 @@ public struct FolderFormat: Codable, Equatable, Sendable {
 }
 
 /// Opus's auto-remembered formats: the format of the most recently used folders
-/// is kept and applied again when they are visited. Folders without an entry
-/// leave the display as it is.
+/// is kept for this session and applied again when they are visited. Folders
+/// without an entry leave the display as it is.
 public struct AutoFolderFormats: Codable, Equatable, Sendable {
     public var limit: Int
     /// Most recently used last.

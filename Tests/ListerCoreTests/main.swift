@@ -1412,6 +1412,17 @@ do {
     checkEqual(formats.format(for: b) == nil && formats.format(for: a) != nil, true, "the least recently used format is dropped past the limit")
     let decoded = try? JSONDecoder().decode(AutoFolderFormats.self, from: JSONEncoder().encode(formats))
     checkEqual(decoded == formats, true, "formats survive being saved")
+    let suite = "session-formats-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let preferences = Preferences(defaults: defaults)
+    preferences.autoFormats = formats
+    preferences.savedFormats.save(list, for: a)
+    preferences.defaultFormat = list
+    let restarted = Preferences(defaults: defaults)
+    checkEqual(restarted.autoFormats.count, 0, "automatic formats reset for a new session")
+    checkEqual(restarted.savedFormats.entry(forPath: a.path)?.format, list, "saved formats survive a new session")
+    checkEqual(restarted.defaultFormat, list, "the default format survives a new session")
     let legacy = Data(#"{"viewMode":"list","sort":{"key":"name","ascending":true,"foldersFirst":true,"caseSensitive":false}}"#.utf8)
     checkEqual((try? JSONDecoder().decode(FolderFormat.self, from: legacy))?.columns == nil, true, "formats saved before columns still load")
     let withThumbnails = FolderFormat(viewMode: .list, sort: .default, thumbnails: false)

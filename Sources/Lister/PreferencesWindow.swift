@@ -1087,7 +1087,7 @@ final class SavedSettingsViewController: NSViewController {
         let size = NSSize(width: 520, height: 560)
         view = SettingsLayout.page([filters.view, presets.view,
                                     SettingsLayout.header("Folder formats"), savedFormats.view, formats,
-                                    SettingsLayout.note("Lister also remembers the view, sort, grouping and columns of the last 200 folders you changed.")],
+                                    SettingsLayout.note("View, sort, grouping and column changes for up to 200 folders are remembered until you quit. On the next launch, saved formats and the default apply.")],
                                    size: size)
         for list in [filters.view, presets.view, savedFormats.view] {
             list.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20).isActive = true

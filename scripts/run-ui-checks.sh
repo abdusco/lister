@@ -839,6 +839,7 @@ check "folder format off-screen" $'ok\tformat: the panel stays off-screen during
 check "folder format live" $'ok\tformat: choosing a view changes the pane at once'
 check "folder format long path" $'ok\tformat: a long path truncates instead of widening the panel'
 check "folder format columns" $'ok\tformat: ticking a column shows it'
+check "folder format columns restore" $'ok\tformat: returning from a sub-folder restores the remembered columns'
 check "folder format thumbnails" $'ok\tformat: ticking thumbnails changes this folder\'s rows'
 check "folder format saved" $'ok\tformat: a sub-folder gets the saved format'
 check "folder format default" $'ok\tformat: a folder with no format of its own uses the default'

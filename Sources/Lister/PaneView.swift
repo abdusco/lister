@@ -1371,6 +1371,7 @@ final class PaneView: NSViewController {
         forwardStack.append(currentURL)
         currentURL = previous
         pendingSelection = selectionByFolder[previous] ?? []
+        applyRememberedFormat()
         updatePathBar()
         NotificationCenter.default.post(name: .paneDidNavigate, object: self)
         reload()
@@ -1383,6 +1384,7 @@ final class PaneView: NSViewController {
         backStack.append(currentURL)
         currentURL = next
         pendingSelection = selectionByFolder[next] ?? []
+        applyRememberedFormat()
         updatePathBar()
         NotificationCenter.default.post(name: .paneDidNavigate, object: self)
         reload()

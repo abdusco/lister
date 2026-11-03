@@ -74,6 +74,12 @@ extension SelfTest {
             panel.columnToggled(tags)
         }
         check(pane.detailsView.isColumnVisible(.tags), "ticking a column shows it")
+        pane.navigate(to: deep)
+        settle()
+        pane.goBack()
+        settle()
+        check(pane.currentURL == saved && pane.detailsView.isColumnVisible(.tags),
+              "returning from a sub-folder restores the remembered columns")
         let thumbnailDefault = Preferences.shared.listThumbnails
         check(panel.thumbnails.state == (thumbnailDefault ? .on : .off), "the thumbnails box starts at the Settings default")
         panel.thumbnails.state = thumbnailDefault ? .off : .on
