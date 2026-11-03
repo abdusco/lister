@@ -328,30 +328,41 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
 
     /// Replaces every folder total at once, e.g. when sizing is switched off.
     func setFolderSizes(_ sizes: [URL: Int64]) {
+        guard folderSizes != sizes else { return }
         folderSizes = sizes
         relativeMaxima = nil
-        reloadSizeColumn()
+        refreshVisibleSizeCells()
     }
 
     func setFolderSize(_ bytes: Int64, for url: URL) {
+        guard folderSizes[url] != bytes else { return }
         folderSizes[url] = bytes
         relativeMaxima = nil
-        reloadSizeColumn(rows: items.indices.filter { items[$0].url == url }.compactMap { itemRows[$0] })
-        // A new largest folder rescales every folder bar.
-        reloadColumn(.relativeSize)
-        if graphsBehindSize { reloadColumn(.size) }
+        refreshVisibleSizeCells()
     }
 
-    private func reloadSizeColumn(rows: [Int]? = nil) {
-        reloadColumn(.size, rows: rows)
-        if rows == nil { reloadColumn(.relativeSize) }
-    }
-
-    private func reloadColumn(_ detailsColumn: DetailsColumn, rows: [Int]? = nil) {
-        let column = tableView.column(withIdentifier: NSUserInterfaceItemIdentifier(detailsColumn.rawValue))
-        guard column >= 0, !tableView.tableColumns[column].isHidden else { return }
-        tableView.reloadData(forRowIndexes: IndexSet(rows ?? Array(self.rows.indices)),
-                             columnIndexes: IndexSet(integer: column))
+    /// Keep the existing cells (and any name editor) alive while scales change.
+    private func refreshVisibleSizeCells() {
+        let sizeColumn = tableView.column(withIdentifier: NSUserInterfaceItemIdentifier(DetailsColumn.size.rawValue))
+        let relativeColumn = tableView.column(withIdentifier: NSUserInterfaceItemIdentifier(DetailsColumn.relativeSize.rawValue))
+        tableView.enumerateAvailableRowViews { _, row in
+            guard let index = self.itemIndex(row: row) else { return }
+            let item = self.items[index]
+            if sizeColumn >= 0, !self.tableView.tableColumns[sizeColumn].isHidden,
+               let cell = self.tableView.view(atColumn: sizeColumn, row: row, makeIfNecessary: false) as? DetailTextCell {
+                let text = self.cellText(.size, item).0
+                if cell.textField?.stringValue != text { cell.textField?.stringValue = text }
+                let graph = self.graphsBehindSize ? self.relativeSize(of: item).map { ($0, item.isDirectory) } : nil
+                if cell.graph?.fraction != graph?.0 || cell.graph?.isFolder != graph?.1 { cell.graph = graph }
+            }
+            if relativeColumn >= 0, !self.tableView.tableColumns[relativeColumn].isHidden,
+               let cell = self.tableView.view(atColumn: relativeColumn, row: row, makeIfNecessary: false) as? RelativeSizeCell {
+                let fraction = self.relativeSize(of: item)
+                if cell.fraction != fraction { cell.fraction = fraction }
+                if cell.isFolder != item.isDirectory { cell.isFolder = item.isDirectory }
+                cell.toolTip = fraction.map { "\(Int(($0 * 100).rounded()))%" }
+            }
+        }
     }
 
     /// Largest file and largest sized folder in each listed folder; files are
@@ -400,8 +411,7 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
                 || graphsBehindSize != preferences.sizeGraphsBehindSize else { return }
         graphsSeparate = preferences.graphsSeparateFilesFolders
         graphsBehindSize = preferences.sizeGraphsBehindSize
-        reloadColumn(.size)
-        reloadColumn(.relativeSize)
+        refreshVisibleSizeCells()
     }
 
     /// Test access: whether the Size cell of an item draws a graph behind it.
@@ -409,6 +419,14 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         guard let index = items.firstIndex(where: { $0.name == name }), let row = itemRows[index] else { return nil }
         let column = tableView.column(withIdentifier: NSUserInterfaceItemIdentifier(DetailsColumn.size.rawValue))
         return (tableView.view(atColumn: column, row: row, makeIfNecessary: true) as? DetailTextCell)?.graph?.fraction
+    }
+
+    /// Test access to the existing visible cell, without creating one.
+    func visibleSizeCell(named name: String, column: DetailsColumn) -> NSView? {
+        guard let index = items.firstIndex(where: { $0.name == name }), let row = itemRows[index] else { return nil }
+        let columnIndex = tableView.column(withIdentifier: NSUserInterfaceItemIdentifier(column.rawValue))
+        guard columnIndex >= 0 else { return nil }
+        return tableView.view(atColumn: columnIndex, row: row, makeIfNecessary: false)
     }
 
     /// Test access: the bar fraction for a listed item.
@@ -614,9 +632,7 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         let sizeColumn = tableView.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier(DetailsColumn.size.rawValue))
         let showsGraphs = relativeColumn?.isHidden == false || (graphsBehindSize && sizeColumn?.isHidden == false)
         if showsGraphs, previous != items {
-            let rows = Array(loaded)
-            reloadColumn(.relativeSize, rows: rows)
-            if graphsBehindSize { reloadColumn(.size, rows: rows) }
+            refreshVisibleSizeCells()
         }
         phase("cells")
     }

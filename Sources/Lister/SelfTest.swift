@@ -1821,12 +1821,31 @@ enum SelfTest {
         check(details.relativeSize(named: "two.txt") == 0.05 && details.relativeSize(named: "Beta") == 1,
               "relative size bars can scale files and folders together")
         check(details.sizeCellGraph(named: "two.txt") == 0.05, "the graph can be drawn behind the Size column")
+        let sizeCell = details.visibleSizeCell(named: "two.txt", column: .size)
+        let graphCell = details.visibleSizeCell(named: "two.txt", column: .relativeSize)
         let originalItems = details.allItems
         let larger = FileItem(url: pane.currentURL.appendingPathComponent("zz-graph-test"), name: "zz-graph-test",
                               isDirectory: false, size: 80, kind: "Document")
         details.update(items: originalItems + [larger], baseURL: pane.currentURL, sortOrder: .default)
         check(details.sizeCellGraph(named: "two.txt") == 0.025, "an unchanged row redraws when the largest file changes")
+        check(sizeCell != nil && sizeCell === details.visibleSizeCell(named: "two.txt", column: .size)
+              && graphCell != nil && graphCell === details.visibleSizeCell(named: "two.txt", column: .relativeSize),
+              "rescaling graphs preserves visible cells")
         details.update(items: originalItems, baseURL: pane.currentURL, sortOrder: .default)
+        check(details.sizeCellGraph(named: "two.txt") == 0.05, "removing the largest file rescales the graph")
+        if let index = originalItems.firstIndex(where: { $0.name == "one.txt" }) {
+            var renamed = originalItems
+            renamed[index] = FileItem(url: pane.currentURL.appendingPathComponent("one-renamed.txt"), name: "one-renamed.txt",
+                                      isDirectory: false, size: 1, kind: "Document")
+            details.update(items: renamed, baseURL: pane.currentURL, sortOrder: .default)
+            check(sizeCell === details.visibleSizeCell(named: "two.txt", column: .size)
+                  && graphCell === details.visibleSizeCell(named: "two.txt", column: .relativeSize)
+                  && details.sizeCellGraph(named: "two.txt") == 0.05,
+                  "renaming a file leaves unrelated graphs intact")
+            details.update(items: originalItems, baseURL: pane.currentURL, sortOrder: .default)
+        } else {
+            check(false, "renaming a file leaves unrelated graphs intact")
+        }
         Preferences.shared.graphsSeparateFilesFolders = true
         Preferences.shared.sizeGraphsBehindSize = false
         pane.syncPreferences()
@@ -1882,6 +1901,12 @@ enum SelfTest {
             let editor = controller.window?.firstResponder as? NSTextView
             check(editor?.isFieldEditor == true && editor?.string == "untitled folder", "\(mode): the new folder's name is being edited in place")
             editor?.string = "Made-\(mode)"
+            if mode == .details {
+                details.setFolderSize(123, for: home.appendingPathComponent("untitled folder", isDirectory: true))
+                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
+                check(controller.window?.firstResponder === editor && editor?.string == "Made-details",
+                      "folder size updates preserve the new folder editor and its text")
+            }
             editor?.doCommand(by: #selector(NSResponder.insertNewline(_:)))
             settle()
             let after = (try? FileManager.default.contentsOfDirectory(atPath: home.path)) ?? []

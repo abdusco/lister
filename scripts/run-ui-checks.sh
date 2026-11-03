@@ -30,12 +30,12 @@ while [[ $# -gt 0 ]]; do
         --debug) [[ "$build_mode" != reuse ]] || { echo "--debug and --no-build cannot be combined" >&2; exit 2; }; build_mode=debug ;;
         --no-build) [[ "$build_mode" != debug ]] || { echo "--debug and --no-build cannot be combined" >&2; exit 2; }; build_mode=reuse ;;
         --group) [[ $# -gt 1 ]] || { echo "--group requires a name" >&2; exit 2; }; group="$2"; shift ;;
-        --list-groups) printf '%s\n' all workspaces tabs navlock viewer quickgo drag jobs settings folderformat; exit 0 ;;
-        *) echo "usage: $0 [--shots] [--debug | --no-build] [--group all|workspaces|tabs|navlock|viewer|quickgo|drag|jobs|settings|folderformat] [--list-groups]" >&2; exit 2 ;;
+        --list-groups) printf '%s\n' all workspaces tabs navlock viewer quickgo drag jobs settings folderformat columns; exit 0 ;;
+        *) echo "usage: $0 [--shots] [--debug | --no-build] [--group all|workspaces|tabs|navlock|viewer|quickgo|drag|jobs|settings|folderformat|columns] [--list-groups]" >&2; exit 2 ;;
     esac
     shift
 done
-case "$group" in all|workspaces|tabs|navlock|viewer|quickgo|drag|jobs|settings|folderformat) ;; *) echo "unknown UI group: $group" >&2; exit 2 ;; esac
+case "$group" in all|workspaces|tabs|navlock|viewer|quickgo|drag|jobs|settings|folderformat|columns) ;; *) echo "unknown UI group: $group" >&2; exit 2 ;; esac
 if [[ "$shots" == yes && "$group" != all ]]; then
     echo "--shots requires the full UI suite" >&2
     exit 2
@@ -84,6 +84,15 @@ if [[ "$group" != all ]]; then
         quickgo) flag=--verify-quick-go; expected=$'ok\tquick go checks passed' ;;
         drag) flag=--verify-drag-drop; expected=$'ok\tdrag checks passed' ;;
         settings) flag=--verify-settings; settle=0.6; expected=$'ok\tSettings stays off-screen during tests' ;;
+        columns)
+            columnsfix="$(mktemp -d)"
+            trap 'rm -rf "$columnsfix"' EXIT
+            mkdir -p "$columnsfix/Alpha" "$columnsfix/Beta"
+            printf x > "$columnsfix/one.txt"; printf xy > "$columnsfix/two.txt"
+            printf x > "$columnsfix/Alpha/inner.txt"
+            extra=(--js "await lister.activePane.go('$columnsfix')")
+            flag=--verify-columns; settle=0.6
+            expected=$'ok\tfolder size updates preserve the new folder editor and its text' ;;
         folderformat)
             formatfix="$(mktemp -d)"
             trap 'rm -rf "$formatfix"' EXIT
@@ -1134,6 +1143,10 @@ check "relsize unsized" $'ok\ta folder without a size has no bar'
 check "relsize combined" $'ok\trelative size bars can scale files and folders together'
 check "relsize behind size" $'ok\tthe graph can be drawn behind the Size column'
 check "relsize redraw" $'ok\tan unchanged row redraws when the largest file changes'
+check "relsize cells preserved" $'ok\trescaling graphs preserves visible cells'
+check "relsize removal" $'ok\tremoving the largest file rescales the graph'
+check "relsize rename" $'ok\trenaming a file leaves unrelated graphs intact'
+check "folder editor preserved" $'ok\tfolder size updates preserve the new folder editor and its text'
 check "relsize behind off" $'ok\tthe Size column is plain with the option off'
 check "everything keeps selection" $'ok\tShow Everything keeps the selection'
 check "inline details New Folder creates the folder at once" $'ok\tdetails: New Folder creates the folder at once'
