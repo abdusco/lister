@@ -162,6 +162,14 @@ extension SelfTest {
         let hoverPoint = table.convert(NSPoint(x: destinationSlot.rect.midX, y: destinationSlot.rect.midY), to: nil)
         let hover = TestDraggingInfo(urls: [left.appendingPathComponent("one.txt")],
                                      location: hoverPoint, operation: all, window: controller.window)
+        // A conflict prompt can run a nested event loop inside the drop callback.
+        var openedDuringDrop = false
+        let modalTarget = FileDropTarget(view: NSView(), location: { _ in destinationSlot },
+                                         perform: { _, _, _ in settle(FileDragPolicy.springLoadDelay + 0.2) })
+        modalTarget.springOpen = { _ in openedDuringDrop = true; return true }
+        _ = modalTarget.update(hover)
+        check(modalTarget.accept(hover) && !openedDuringDrop,
+              "drag: a pending folder hover is cancelled before a drop callback runs")
         _ = table.draggingUpdated(hover)
         settle(1.0)
         check(pane.currentURL.standardizedFileURL == left.standardizedFileURL,

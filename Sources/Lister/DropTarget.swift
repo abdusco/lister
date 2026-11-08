@@ -239,8 +239,9 @@ final class FileDropTarget {
     }
 
     func accept(_ sender: NSDraggingInfo) -> Bool {
-        defer { clear() }
-        guard let (urls, target, operation) = proposal(sender) else { return false }
+        let drop = proposal(sender)
+        clear()
+        guard let (urls, target, operation) = drop else { return false }
         perform(urls, target.url, FileDragPolicy.kind(for: operation))
         return true
     }

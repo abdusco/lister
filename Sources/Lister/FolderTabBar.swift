@@ -339,7 +339,7 @@ final class FolderTabBar: NSView {
             clearDrop()
             return false
         }
-        defer { clearDrop() }
+        clearDrop()
 
         if let raw = sender.draggingPasteboard.string(forType: Self.tabDragType) {
             guard drop.folder == nil, let sourceIndex = Int(raw) else { return false }
