@@ -407,6 +407,7 @@ check "an empty folder totals zero" $'ok\tan empty folder totals zero'
 check "folder totals stay visible" $'ok\trefresh keeps the old folder total visible while recalculating'
 check "folder totals recalculate" $'ok\trefresh replaces the old folder total with the new total'
 check "folder totals can be turned off" $'ok\tturning the option off drops the totals'
+check "hover totals survive external refresh" $'ok\thover totals survive an external refresh when automatic sizing is off'
 check "sorting by size uses folder totals" $'ok\tsorting by size orders folders by their totals'
 check "the status bar total includes folder totals" $'ok\tthe status bar\'s total includes folder totals'
 

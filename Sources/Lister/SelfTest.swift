@@ -2392,6 +2392,7 @@ enum SelfTest {
         preferences.calculateFolderSizes = true
 
         let pane = controller.leftPane!
+        pane.syncPreferences()
         let originalOrder = pane.currentSortOrder
         pane.setSortOrder(ListingSort(key: .size, ascending: true))
         pane.reload()
@@ -2411,9 +2412,16 @@ enum SelfTest {
         let recalculated = url("Alpha").flatMap { pane.calculatedFolderSize(for: $0) }
         if let extra { try? FileManager.default.removeItem(at: extra) }
         preferences.calculateFolderSizes = false
+        pane.syncPreferences()
         pane.reload()
         settle(0.3)
         let cleared = url("Alpha").flatMap { pane.calculatedFolderSize(for: $0) }
+        if let alphaURL = url("Alpha") { pane.calculateFolderSize(alphaURL) }
+        settle(0.5)
+        let hoverSize = url("Alpha").flatMap { pane.calculatedFolderSize(for: $0) }
+        pane.reload(preservingFolderSizes: true)
+        settle(0.5)
+        let hoverAfterRefresh = url("Alpha").flatMap { pane.calculatedFolderSize(for: $0) }
         preferences.calculateFolderSizes = original
         pane.setSortOrder(originalOrder)
 
@@ -2427,6 +2435,7 @@ enum SelfTest {
         check(retained == 5, "refresh keeps the old folder total visible while recalculating")
         check(recalculated == 12, "refresh replaces the old folder total with the new total")
         check(cleared == nil, "turning the option off drops the totals")
+        check(hoverSize == 5 && hoverAfterRefresh == 5, "hover totals survive an external refresh when automatic sizing is off")
         check(sortedNames == ["Beta", "Alpha"], "sorting by size orders folders by their totals")
         check(statusText.contains("5 bytes"), "the status bar's total includes folder totals")
         if failed { exit(1) }

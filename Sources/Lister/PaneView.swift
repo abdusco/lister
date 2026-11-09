@@ -864,18 +864,16 @@ final class PaneView: NSViewController {
     private func startFolderSizing(for items: [FileItem]) {
         sizingJob?.cancel()
         sizingJob = nil
-        guard Preferences.shared.calculateFolderSizes, currentURL.isFileURL else {
-            folderSizes = [:]
-            folderSizesToRecalculate = []
-            detailsView.setFolderSizes([:])
-            return
-        }
         if sizedFolder != currentURL {
             folderSizes = [:]
             folderSizesToRecalculate = []
             sizedFolder = currentURL
         }
+        let directories = Set(items.filter(\.isDirectory).map(\.url))
+        folderSizes = folderSizes.filter { directories.contains($0.key) }
+        folderSizesToRecalculate.formIntersection(directories)
         detailsView.setFolderSizes(folderSizes)
+        guard Preferences.shared.calculateFolderSizes, currentURL.isFileURL else { return }
 
         let pending = items.filter { $0.isDirectory && (folderSizes[$0.url] == nil || folderSizesToRecalculate.contains($0.url)) }.map(\.url)
         guard !pending.isEmpty else { return }
@@ -2535,6 +2533,11 @@ final class PaneView: NSViewController {
         // every pane for them is what made a checkbox click feel slow.
         let hiddenChanged = syncedShowHidden != preferences.showHidden
         syncedShowHidden = preferences.showHidden
+        if syncedFolderSizes && !preferences.calculateFolderSizes {
+            folderSizes = [:]
+            folderSizesToRecalculate = []
+            detailsView.setFolderSizes([:])
+        }
         let changed = hiddenChanged
             || sortOrder.foldersFirst != preferences.foldersFirst
             || sortOrder.caseSensitive != preferences.caseSensitiveSort
