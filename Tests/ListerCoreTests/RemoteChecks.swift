@@ -1,10 +1,6 @@
 import Foundation
 
-// Remote locations: WebDAV listings, WebDAV against a private server, SFTP against a private sshd.
-// Moved out of main.swift unchanged; main.swift calls runRemoteChecks().
-
-/// A small WebDAV server over a folder, one request per connection. Enough of
-/// the protocol for the client's calls, and it counts what it was asked.
+/// A small WebDAV server over a folder. It counts the requests it gets.
 final class TestDAVServer {
     let root: URL
     private(set) var port = 0

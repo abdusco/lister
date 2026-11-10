@@ -1,10 +1,7 @@
 #!/bin/bash
 #
-# Finds blocking calls in Sources/Lister that nobody has reviewed. A grep cannot
-# tell which thread runs a line, so every hit must be listed in
-# scripts/main-thread-allowlist.txt with a reason, or moved off the main thread.
-# Self-test files are skipped. Also fails on allowlist entries that no longer
-# match the code, so the list cannot go stale.
+# Fails on a blocking call in Sources/Lister that is not in
+# scripts/main-thread-allowlist.txt, and on an entry that matches no code.
 #
 set -euo pipefail
 

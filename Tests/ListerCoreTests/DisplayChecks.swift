@@ -1,8 +1,5 @@
 import Foundation
 
-// Evaluator, toolbar, hotkeys, zoom, tags, SetAttr and Synchronize.
-// Moved out of main.swift unchanged; main.swift calls runDisplayChecks().
-
 func runDisplayChecks() {
     // MARK: - Evaluator
 

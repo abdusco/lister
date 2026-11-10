@@ -1,8 +1,5 @@
 import Foundation
 
-// Listings: status bar, folder sizes, renaming, dates, sorting, compare, duplicates, filters, flat view.
-// Moved out of main.swift unchanged; main.swift calls runListingChecks().
-
 func runListingChecks() {
     // MARK: - Status bar definitions
     //

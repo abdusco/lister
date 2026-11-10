@@ -1,8 +1,5 @@
 import Foundation
 
-// Debug log, script files, text sniffing, file info, SQLite signature and media summary.
-// Moved out of main.swift unchanged; main.swift calls runMiscChecks().
-
 func runMiscChecks() {
     // MARK: - Debug log
     if want("Debug log") {

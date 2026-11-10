@@ -32,9 +32,7 @@ func checkEqual<T: Equatable>(_ actual: T, _ expected: T, _ message: String) {
 
 typealias Opus = OpusCommandLanguage
 
-/// `--only <text>` (any number of times) runs just the sections whose name
-/// contains the text, ignoring case. With no `--only`, every section runs.
-/// Sections without a guard always run.
+/// `--only <text>` runs the sections whose name contains the text.
 let sectionFilters: [String] = {
     let arguments = CommandLine.arguments
     return arguments.indices.dropLast().filter { arguments[$0] == "--only" }.map { arguments[$0 + 1].lowercased() }

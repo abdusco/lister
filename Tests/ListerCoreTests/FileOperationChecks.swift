@@ -1,8 +1,5 @@
 import Foundation
 
-// File operations: cancel, progress, archives, Trash, conflicts, journals, links, palette.
-// Moved out of main.swift unchanged; main.swift calls runFileOperationChecks().
-
 final class CancelBox: @unchecked Sendable { var value = false }
 
 func runFileOperationChecks() {

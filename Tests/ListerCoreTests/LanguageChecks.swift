@@ -1,8 +1,5 @@
 import Foundation
 
-// Opus command language: Quick Go, parsing, Go destinations, path patterns, selection conditions.
-// Moved out of main.swift unchanged; main.swift calls runLanguageChecks().
-
 func runLanguageChecks() {
     // MARK: - Quick Go locations
     if want("Quick Go locations") {

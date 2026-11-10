@@ -26,8 +26,7 @@ public struct FindCriteria: Equatable, Sendable {
     public var date1 = Date()
     public var date2 = Date()
     public var withinDays = 7
-    /// The moment "within days" counts back from. Nil means the current time;
-    /// checks set it so the boundary does not depend on the clock.
+    /// Where "within days" counts back from. Nil means now.
     public var referenceDate: Date?
 
     /// Sizes are in KB, rounded to the nearest KB when compared, per the manual.

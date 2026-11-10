@@ -1,8 +1,5 @@
 import Foundation
 
-// Favourites, inline rename text, external opens and label filters.
-// Moved out of main.swift unchanged; main.swift calls runSettingsChecks().
-
 func runSettingsChecks() {
     // MARK: - Favourites
         checkEqual(FavouritesModel.displayName(of: "/a/b/", names: [:]), "b", "favourites: the folder name is shown by default")

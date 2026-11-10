@@ -1,8 +1,5 @@
 import Foundation
 
-// Finding and selecting: find as you type, Find Files, Select, refresh, folder formats, grouping.
-// Moved out of main.swift unchanged; main.swift calls runFindingChecks().
-
 func runFindingChecks() {
     // MARK: - Find as you type
 

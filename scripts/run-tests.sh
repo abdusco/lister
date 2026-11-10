@@ -21,8 +21,6 @@ while [[ $# -gt 0 ]]; do
             ONLY+=(--only "$2"); shift 2 ;;
         *)
             echo "usage: $0 [--rebuild] [--only <section text>]..." >&2
-            echo "  --only runs just the sections whose name contains the text" >&2
-            echo "  (see the // MARK: lines in Tests/ListerCoreTests/main.swift)" >&2
             exit 2 ;;
     esac
 done

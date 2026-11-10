@@ -53,9 +53,9 @@ suite once at the end of a larger change, not after every edit. Focused groups
 do not replace the full UI suite. The UI runner reports build
 and test time. `run-tests.sh` caches its executable when its sources and compiler
 inputs are unchanged; use `--rebuild` to force a fresh compilation. Use
-`--only "Flat view"` (repeatable) to run just the sections whose `// MARK: -`
-name contains the text. Wrap a new section in `if want("Name") { ... }`
-instead of a bare `do`, so the filter can skip it. Do not run
+`--only "Flat view"` to run only the sections whose name contains that text.
+You can repeat `--only`. Start a new section with `if want("Name") { ... }`,
+not with `do`. Do not run
 builds concurrently against the same `build/` directory.
 
 `run-tests.sh` compiles `Sources/ListerCore/*.swift` plus
@@ -171,47 +171,41 @@ state, add it to `Preferences` rather than writing ad-hoc defaults elsewhere.
 
 ### Writing core checks
 
-`Tests/ListerCoreTests/main.swift` holds the harness (`check`, `checkEqual`,
-`want`) and calls one `run…Checks()` function per area file
-(`LanguageChecks`, `ListingChecks`, `FindingChecks`, `DisplayChecks`,
-`FileOperationChecks`, `SettingsChecks`, `RemoteChecks`, `MiscChecks`). Add a
-check to the file for its area; a new area gets its own file and a call in
-`main.swift`.
+`Tests/ListerCoreTests/main.swift` holds `check`, `checkEqual` and `want`. It
+calls one `run…Checks()` function in each area file. Add a check to the file
+for its area. For a new area, add a file and a call in `main.swift`.
 
-- **Fixtures:** use `TestTree("a/", "a/b.txt", "link -> a")` (`TestTree.swift`)
-  for a throwaway folder. `snapshot()` lists it without following links; assert
-  the whole listing so any unexpected change fails. Keep the tree alive until
-  the last assertion (never `let _ = TestTree(...)`): Swift frees it after its
-  last use and the folder goes with it, so a refusal-only check would pass
-  while checking nothing.
-- **Clocks:** do not read `Date()` inside logic a check must pin. Take a `now:`
-  parameter (or a `referenceDate`) that defaults to the current time, and pass a
-  fixed date in the check.
-- **Waiting:** poll for a condition; never sleep a fixed time and never assert
-  wall-clock speed or exact memory.
-- **Isolation:** checks never touch the real Trash, `NSPasteboard.general`,
-  `~/Library/Preferences` or the real `Preferences.shared`. Use a scratch
-  `UserDefaults` suite and remove it afterwards. Test the decision
-  (for example whether an item can be trashed) rather than trashing for real to
-  show a refusal. Never crash a process on purpose: it leaves a crash report.
-- **Plain decisions:** keep the decision separate from the alert or window so a
-  check can call it directly.
+- **Fixtures:** use `TestTree("a/", "a/b.txt", "link -> a")` for a temporary
+  folder. Assert the whole `snapshot()` so that any unexpected change fails.
+  Keep the tree in a variable until the last assertion. Swift frees an unused
+  tree and deletes its folder, and the check then passes without testing.
+- **Clocks:** do not read `Date()` in logic that a check must pin. Add a `now:`
+  parameter that defaults to the current time.
+- **Waiting:** poll for a condition. Do not sleep for a fixed time. Do not
+  assert speed or memory use.
+- **Isolation:** do not touch the real Trash, `NSPasteboard.general`,
+  `~/Library/Preferences` or `Preferences.shared`. Use a scratch `UserDefaults`
+  suite. To test a refusal, call the decision function. Do not crash a process
+  on purpose, because it leaves a crash report.
+- **Decisions:** keep each decision in a function with no alert or window, so
+  that a check can call it.
 
-Code that deletes, trashes, moves, renames, overwrites or changes attributes of
-user files needs checks in the same commit showing that:
+Code that deletes, trashes, moves, renames, overwrites or changes the
+attributes of user files needs checks in the same commit. The checks must show
+these four points:
 
-- only the chosen items change: not a sibling, a look-alike name (`a` next to
-  `ab`), the same name elsewhere, a parent, or a link's target; nested
-  selections (`a` and `a/b`) are handled once;
-- refusals (read-only folder, folder into itself, archives) happen before
-  anything changes;
-- nothing is replaced without an explicit decision, and a replacement happens
-  only after a complete copy exists;
-- undo restores exactly those items and never touches something that took
+- Only the chosen items change. A sibling, a look-alike name (`a` and `ab`),
+  the same name in another folder, a parent and a link target stay the same.
+  Nested selections (`a` and `a/b`) are handled once.
+- Refusals happen before any change. Examples are a read-only folder, a folder
+  copied into itself and an archive.
+- Nothing is replaced without an explicit decision. A replacement starts only
+  after a complete copy exists.
+- Undo restores exactly those items. It does not touch an item that took
   their place.
 
-To confirm a new check guards its rule, break the rule once, watch the check
-fail, then restore it.
+To prove that a check works, break the rule once. The check must fail. Then
+restore the rule.
 
 ## Adding a feature
 
@@ -255,9 +249,10 @@ fail, then restore it.
   explanations, caveats and command names in a `SettingsLayout.note` below the
   control. Make sure the page's size still fits everything.
 - Avoid blocking the main thread with directory reads, folder sizing or archive
-  work. Use the existing background queues/jobs. `audit-main-thread.sh` greps
-  for blocking calls; a new one fails until it moves to a background queue or
-  is reviewed and added to `scripts/main-thread-allowlist.txt` with a reason.
+  work. Use the existing background queues/jobs. `audit-main-thread.sh` fails
+  on a blocking call that is not in `scripts/main-thread-allowlist.txt`. Move
+  the call to a background queue. If it must stay, add it to the list with a
+  reason.
 
 ## Reference material
 
