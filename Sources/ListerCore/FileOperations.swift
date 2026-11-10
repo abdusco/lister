@@ -382,6 +382,11 @@ public final class FileOperations {
 
         case .copy, .move:
             guard let destination = request.destination else { break }
+            let refusals = request.sources.compactMap { Self.refusal(for: $0, in: request, destination: destination) }
+            if !refusals.isEmpty {
+                report.failures = refusals
+                return report
+            }
             let isMove = request.kind == .move
             // Only real data copies need byte totals; a move on the same volume
             // is a rename and finishes at once.
@@ -597,6 +602,26 @@ public final class FileOperations {
             }
         }
         return total
+    }
+
+    /// Why a copy or move of `source` must not start, or nil. Nothing is
+    /// changed before this answers for every source.
+    public static func refusal(for source: URL, in request: FileOperationRequest, destination: URL) -> FileOperationFailure? {
+        let choice = request.choices[source.standardizedFileURL.path] ?? ConflictChoice(policy: request.policy)
+        let named = choice.newName.flatMap { $0.isEmpty ? nil : $0 }
+        let policy: ConflictPolicy = named == nil ? choice.policy : .stop
+        let sourcePath = source.deletingLastPathComponent().resolvingSymlinksInPath()
+            .appendingPathComponent(source.lastPathComponent).path
+        let destinationPath = destination.resolvingSymlinksInPath().path
+        let name = source.lastPathComponent
+        if destinationPath == sourcePath || destinationPath.hasPrefix(sourcePath + "/") {
+            return FileOperationFailure(url: source, message: "“\(name)” cannot be copied or moved into itself.")
+        }
+        if named == nil, policy == .replace || policy == .renameOld,
+           destinationPath + "/" + name == sourcePath {
+            return FileOperationFailure(url: source, message: "“\(name)” cannot replace itself.")
+        }
+        return nil
     }
 
     /// Returns a non-colliding variant of `url`: "name 2", "name 3", … matching

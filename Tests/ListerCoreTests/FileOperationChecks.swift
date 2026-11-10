@@ -242,6 +242,38 @@ func runFileOperationChecks() {
         }
     }
 
+    // MARK: - Refusing unsafe copies and moves
+
+    if want("Refusing unsafe copies and moves") {
+        let ops = FileOperations()
+        for kind in [FileOperationKind.copy, .move] {
+            let tree = TestTree("a/", "a/f.txt", "a/sub/", "ab/", "keep.txt")
+            let before = tree.snapshot()
+            var request = FileOperationRequest(kind: kind, sources: [tree.url("keep.txt"), tree.url("a")],
+                                               destination: tree.url("a/sub"), policy: .keepBoth)
+            var report = ops.perform(request)
+            check(!report.failures.isEmpty && report.succeeded.isEmpty, "\(kind): a folder into itself is refused")
+            checkEqual(tree.snapshot(), before, "\(kind): a refused folder leaves every source untouched")
+            request.destination = tree.url("a")
+            report = ops.perform(request)
+            check(!report.failures.isEmpty && report.succeeded.isEmpty, "\(kind): a folder into its own top is refused")
+            checkEqual(tree.snapshot(), before, "\(kind): the same-folder refusal changes nothing")
+        }
+        let tree = TestTree("a/", "a/f.txt", "ab/")
+        let report = ops.perform(FileOperationRequest(kind: .copy, sources: [tree.url("a")], destination: tree.url("ab"), policy: .keepBoth))
+        check(report.failures.isEmpty && tree.snapshot().contains("ab/a/f.txt"), "a look-alike prefix (a into ab) still copies")
+        for policy in [ConflictPolicy.replace, .renameOld] {
+            let single = TestTree("f.txt", "other.txt")
+            let result = ops.perform(FileOperationRequest(kind: .copy, sources: [single.url("f.txt")], destination: single.root, policy: policy))
+            check(!result.failures.isEmpty && result.succeeded.isEmpty, "\(policy): an item is never replaced by itself")
+            checkEqual(single.snapshot(), ["f.txt", "other.txt"], "\(policy): the item stays where it was")
+            checkEqual(try? String(contentsOf: single.url("f.txt"), encoding: .utf8), "f.txt", "\(policy): the item keeps its contents")
+        }
+        let beside = TestTree("f.txt")
+        let copied = ops.perform(FileOperationRequest(kind: .copy, sources: [beside.url("f.txt")], destination: beside.root, policy: .keepBoth))
+        check(copied.failures.isEmpty && beside.snapshot() == ["f 2.txt", "f.txt"], "Keep Both still copies beside the original")
+    }
+
     // MARK: - Finder aliases
 
     if want("Finder aliases") {

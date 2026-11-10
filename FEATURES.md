@@ -427,6 +427,9 @@ bar. Deleting goes to the Trash unless you ask otherwise.
 **Settings → General → Ask before deleting permanently** controls the warning
 shown by Delete Immediately (**Option-Cmd-Delete**).
 
+Lister refuses a copy or move of a folder into itself, or of an item onto
+itself with Replace or Rename Old. It reports the refusal and changes nothing.
+
 ### Copy progress, pause and ghost files
 Copies and moves wait their turn in one queue, shown in the jobs bar at the
 bottom of the window. Each job shows the item it's working on, how much has
