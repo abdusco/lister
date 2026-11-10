@@ -1065,14 +1065,8 @@ do {
 // MARK: - Flat view
 
 do {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent("flat-\(UUID().uuidString)")
-    let fm = FileManager.default
-    try! fm.createDirectory(at: root.appendingPathComponent("a/b"), withIntermediateDirectories: true)
-    try! fm.createDirectory(at: root.appendingPathComponent("a/.hidden"), withIntermediateDirectories: true)
-    defer { try? fm.removeItem(at: root) }
-    for path in ["top.txt", "a/mid.txt", "a/b/deep.txt", "a/.hidden/secret.txt"] {
-        try! Data(count: 1).write(to: root.appendingPathComponent(path))
-    }
+    let tree = TestTree("top.txt", "a/mid.txt", "a/b/deep.txt", "a/.hidden/secret.txt")
+    let root = tree.root
     func names(_ flat: FlatView) -> [String] {
         DirectoryModel.read(url: root, order: .default, filter: FileFilter(), flat: flat).visibleItems.map(\.name).sorted()
     }
@@ -1096,6 +1090,25 @@ do {
     checkEqual(narrowed.apply(to: flatItems, flat: true).count, flatItems.count, "Show Everything ignores every filter without clearing them")
     narrowed.showEverything = false
     checkEqual(narrowed.hideFolders && narrowed.pattern == "*.txt", true, "turning Show Everything off restores the filters")
+    checkEqual(tree.snapshot(), ["a/", "a/.hidden/", "a/.hidden/secret.txt", "a/b/", "a/b/deep.txt", "a/mid.txt", "top.txt"],
+               "flat view reads change nothing in the folder")
+}
+
+// MARK: - TestTree
+
+do {
+    let tree = TestTree("a/", "a/b.txt", "link -> a", "out -> /tmp", "x/._meta")
+    checkEqual(tree.snapshot(), ["a/", "a/b.txt", "link -> a", "out -> /tmp", "x/", "x/._meta"],
+               "test tree: lists folders, files, links as links and dot-underscore files")
+    checkEqual(try? String(contentsOf: tree.url("a/b.txt"), encoding: .utf8), "a/b.txt", "test tree: a file holds its own path")
+    tree.add(["c.txt"])
+    check(tree.snapshot().contains("c.txt"), "test tree: add extends the tree")
+    let root = tree.root
+    var other: TestTree? = TestTree("gone.txt")
+    let otherRoot = other!.root
+    other = nil
+    check(FileManager.default.fileExists(atPath: root.path), "test tree: a live tree keeps its folder")
+    check(!FileManager.default.fileExists(atPath: otherRoot.path), "test tree: a freed tree removes its folder")
 }
 
 // MARK: - Find as you type
