@@ -1,0 +1,353 @@
+import Foundation
+
+// File operations: cancel, progress, archives, Trash, conflicts, journals, links, palette.
+// Moved out of main.swift unchanged; main.swift calls runFileOperationChecks().
+
+final class CancelBox: @unchecked Sendable { var value = false }
+
+func runFileOperationChecks() {
+    // MARK: - Cancelling operations
+
+    if want("Cancelling operations") {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("cancel-\(UUID().uuidString)")
+        let target = root.appendingPathComponent("to")
+        try? FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+        var sources: [URL] = []
+        for name in ["a", "b", "c"] {
+            let url = root.appendingPathComponent(name)
+            try? name.write(to: url, atomically: true, encoding: .utf8)
+            sources.append(url)
+        }
+        let request = FileOperationRequest(kind: .copy, sources: sources, destination: target, policy: .keepBoth)
+        let all = FileOperations().perform(request, isCancelled: nil)
+        check(!all.cancelled && all.succeeded.count == 3, "an uncancelled copy finishes")
+        for name in ["a", "b", "c"] { try? FileManager.default.removeItem(at: target.appendingPathComponent(name)) }
+        let none = FileOperations().perform(request, isCancelled: { true })
+        check(none.cancelled && none.succeeded.isEmpty, "a cancelled copy stops before copying")
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    // MARK: - Copy progress, pause and ghosts
+
+    if want("Copy progress, pause and ghosts") {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("progress-\(UUID().uuidString)")
+        let target = root.appendingPathComponent("to")
+        let folder = root.appendingPathComponent("folder")
+        try? fm.createDirectory(at: folder.appendingPathComponent("inner"), withIntermediateDirectories: true)
+        try? fm.createDirectory(at: target, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        let big = root.appendingPathComponent("big.bin")
+        try? Data(count: 8 << 20).write(to: big)
+        try? Data(count: 1000).write(to: folder.appendingPathComponent("inner/a"))
+        try? Data(count: 24).write(to: folder.appendingPathComponent("b"))
+
+        let request = FileOperationRequest(kind: .copy, sources: [big, folder], destination: target)
+        checkEqual(request.plannedTargets.map(\.target.lastPathComponent), ["big.bin", "folder"], "ghosts: planned targets")
+        var updates: [FileOperationProgress] = []
+        let report = FileOperations().perform(request) { updates.append($0) }
+        check(report.succeeded.count == 2 && report.failures.isEmpty, "copy progress: copies a file and a folder")
+        checkEqual(fm.contents(atPath: target.appendingPathComponent("folder/inner/a").path)?.count, 1000, "copy progress: folder contents arrive")
+        let totals = updates.filter { $0.bytesTotal > 0 }
+        checkEqual(totals.first?.bytesTotal, Int64(8 << 20) + 1024, "copy progress: total bytes counted up front")
+        checkEqual(totals.last?.bytesCompleted, Int64(8 << 20) + 1024, "copy progress: every byte is counted")
+        check(totals.contains { $0.currentTarget?.lastPathComponent == "folder" }, "copy progress: reports the item being written")
+        checkEqual(totals.compactMap(\.itemOutcome).filter { $0 == .completed }.count, 2,
+                   "copy progress: reports each completed item")
+        var meterUpdates: [FileOperationProgress] = []
+        let meter = ByteMeter(total: 100, count: 1) { meterUpdates.append($0) }
+        meter.begin(index: 0, name: "test", target: target, size: 100)
+        meter.add(20)
+        meter.credit(30)
+        meter.finishItem()
+        checkEqual(meterUpdates.last?.bytesCompleted, 100, "copy progress: credited bytes advance progress")
+        checkEqual(meterUpdates.last?.bytesTransferred, 20, "copy progress: credited bytes do not count as transferred")
+        var outcomes: [FileOperationItemOutcome] = []
+        let missing = root.appendingPathComponent("missing")
+        _ = FileOperations().perform(FileOperationRequest(kind: .copy, sources: [big, missing], destination: target, policy: .skip), progress: { update in
+            if let outcome = update.itemOutcome { outcomes.append(outcome) }
+        })
+        check(outcomes.count == 2 && outcomes[0] == .skipped && outcomes[1] == .failed,
+              "copy progress: item outcomes distinguish skipped and failed files")
+        checkEqual(request.plannedTargets.count, 0, "ghosts: nothing planned once the names are taken")
+
+        let gate = PauseGate()
+        gate.pause()
+        let start = Date()
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) { gate.resume() }
+        try? fm.removeItem(at: target.appendingPathComponent("big.bin"))
+        let paused = FileOperations().perform(FileOperationRequest(kind: .copy, sources: [big], destination: target), pause: gate)
+        check(Date().timeIntervalSince(start) >= 0.25 && paused.succeeded.count == 1, "pause: a paused copy waits, then finishes")
+
+        try? fm.removeItem(at: target.appendingPathComponent("big.bin"))
+        try? fm.removeItem(at: target.appendingPathComponent("folder"))
+        let flag = CancelBox()
+        let cancelled = FileOperations().perform(FileOperationRequest(kind: .copy, sources: [folder, big], destination: target),
+                                                 isCancelled: { flag.value }) { update in
+            if update.bytesCompleted > 0 { flag.value = true }
+        }
+        check(cancelled.cancelled && !fm.fileExists(atPath: target.appendingPathComponent("big.bin").path),
+              "cancel: a copy stops partway and leaves nothing half-written")
+
+        let values = try? big.resourceValues(forKeys: Set(FileItem.resourceKeys))
+        let ghost = FileItem(ghostOf: FileItem(url: big, values: values!), at: target.appendingPathComponent("big 2.bin"))
+        check(ghost.name == "big 2.bin" && ghost.size == Int64(8 << 20), "ghosts: a placeholder takes the new name and the source's size")
+    }
+
+
+    // MARK: - Archives
+
+    if want("Archives") {
+        check(ArchiveSupport.isArchive(URL(fileURLWithPath: "/x/a.zip")), "zip is an archive")
+        check(ArchiveSupport.isArchive(URL(fileURLWithPath: "/x/a.TAR.GZ")), "tar.gz is an archive")
+        check(ArchiveSupport.isArchive(URL(fileURLWithPath: "/x/a.7z")), "7z is an archive")
+        check(!ArchiveSupport.isArchive(URL(fileURLWithPath: "/x/a.txt")), "text is not an archive")
+        check(!ArchiveSupport.isArchive(URL(fileURLWithPath: "/x/a.gz")), "a bare gz is not browsed")
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("arch-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: root.appendingPathComponent("in/sub"), withIntermediateDirectories: true)
+        try? "x".write(to: root.appendingPathComponent("in/sub/f.txt"), atomically: true, encoding: .utf8)
+        let tar = Process()
+        tar.executableURL = URL(fileURLWithPath: "/usr/bin/bsdtar")
+        tar.arguments = ["-cf", root.appendingPathComponent("a.tar").path, "-C", root.appendingPathComponent("in").path, "sub"]
+        try? tar.run(); tar.waitUntilExit()
+        let archive = root.appendingPathComponent("a.tar")
+        let contents = try? ArchiveSupport.unpack(archive)
+        check(contents != nil && FileManager.default.fileExists(atPath: contents!.appendingPathComponent("sub/f.txt").path), "unpacking creates the contents")
+        check(ArchiveSupport.isUnpacked(archive), "an unpacked archive is cached")
+        if let contents {
+            checkEqual(ArchiveSupport.displayURL(for: contents.appendingPathComponent("sub")).path, archive.standardizedFileURL.appendingPathComponent("sub").path, "contents show under the archive's path")
+            checkEqual(ArchiveSupport.parentOutOfArchive(of: contents)?.path, root.standardizedFileURL.path, "the archive's top sits in its folder")
+        }
+        checkEqual(ArchiveSupport.split(archive.appendingPathComponent("sub"))?.relative, "sub", "a path through an archive is split")
+        for format in ArchiveSupport.Format.allCases {
+            let out = ArchiveSupport.newArchiveURL(named: "made", format: format, in: root)
+            try? ArchiveSupport.create([root.appendingPathComponent("in/sub")], at: out, format: format)
+            let into = root.appendingPathComponent("out-\(format.rawValue)")
+            try? ArchiveSupport.extract(out, into: into)
+            check(FileManager.default.fileExists(atPath: into.appendingPathComponent("sub/f.txt").path), "\(format.displayName) archive round-trips")
+        }
+        checkEqual(ArchiveSupport.baseName(of: URL(fileURLWithPath: "/x/a.tar.gz")), "a", "base name drops a compound extension")
+        checkEqual(ArchiveSupport.newArchiveURL(named: "a.tar", format: .tarGzip, in: root).lastPathComponent, "a.tar.tar.gz", "new archive name")
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    // MARK: - Restoring from Trash
+
+    if want("Restoring from Trash") {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("lister-restore-\(UUID().uuidString)")
+        try! fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        let stored = root.appendingPathComponent("trashed.txt")
+        let original = root.appendingPathComponent("original.txt")
+        try! Data("trashed contents".utf8).write(to: stored)
+        let item = TrashedItem(originalURL: original, trashURL: stored)
+        let engine = FileOperations()
+        try! Data("replacement".utf8).write(to: original)
+        let conflict = engine.restoreFromTrash([item])
+        checkEqual(conflict.failures.count, 1, "Trash undo refuses an occupied original path")
+        checkEqual(try? String(contentsOf: original, encoding: .utf8), "replacement", "Trash undo never overwrites a replacement")
+        check(fm.fileExists(atPath: stored.path), "conflicted restore leaves the item in Trash")
+        try! fm.removeItem(at: original)
+        let restored = engine.restoreFromTrash([item])
+        checkEqual(restored.succeeded, [original], "Trash undo restores the original name")
+        checkEqual(try? String(contentsOf: original, encoding: .utf8), "trashed contents", "Trash undo restores the original contents")
+        checkEqual(engine.restoreFromTrash([item]).failures.count, 1, "an emptied Trash item is reported as unrestorable")
+    }
+
+    // MARK: - Per-item conflict choices
+
+    if want("Per-item conflict choices") {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("lister-conflicts-\(UUID().uuidString)")
+        let from = root.appendingPathComponent("from")
+        let to = root.appendingPathComponent("to")
+        try! fm.createDirectory(at: from, withIntermediateDirectories: true)
+        try! fm.createDirectory(at: to, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        func write(_ text: String, _ url: URL, age: TimeInterval) {
+            try! Data(text.utf8).write(to: url)
+            try! fm.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -age)], ofItemAtPath: url.path)
+        }
+        func read(_ url: URL) -> String? { try? String(contentsOf: url, encoding: .utf8) }
+        let names = ["old.txt", "newer.txt", "typed.txt", "free.txt"]
+        for name in names {
+            write("incoming \(name)", from.appendingPathComponent(name), age: name == "newer.txt" ? 10 : 1000)
+            if name != "free.txt" { write("existing \(name)", to.appendingPathComponent(name), age: 100) }
+        }
+        var request = FileOperationRequest(kind: .copy, sources: names.map { from.appendingPathComponent($0) },
+                                           destination: to, policy: .stop)
+        checkEqual(request.conflicts.map(\.source.lastPathComponent), ["old.txt", "newer.txt", "typed.txt"],
+                   "conflicts lists only the clashing sources")
+        func key(_ name: String) -> String { from.appendingPathComponent(name).standardizedFileURL.path }
+        request.choices = [key("old.txt"): ConflictChoice(policy: .keepNewer),
+                           key("newer.txt"): ConflictChoice(policy: .keepNewer),
+                           key("typed.txt"): ConflictChoice(policy: .replace, newName: "typed copy.txt")]
+        let report = FileOperations().perform(request)
+        checkEqual(report.failures.count, 0, "per-item choices resolve every conflict")
+        checkEqual(read(to.appendingPathComponent("old.txt")), "existing old.txt", "Keep Newer skips an older incoming file")
+        checkEqual(read(to.appendingPathComponent("newer.txt")), "incoming newer.txt", "Keep Newer replaces with a newer incoming file")
+        checkEqual(read(to.appendingPathComponent("typed.txt")), "existing typed.txt", "a typed name leaves the existing file alone")
+        checkEqual(read(to.appendingPathComponent("typed copy.txt")), "incoming typed.txt", "a typed name copies under that name")
+        checkEqual(read(to.appendingPathComponent("free.txt")), "incoming free.txt", "items without a conflict are copied")
+        for step in report.undoSteps {
+            if case .restore(let item) = step { try? fm.removeItem(at: item.trashURL) }
+        }
+
+        let renameOld = FileOperations().perform(FileOperationRequest(
+            kind: .copy, sources: [from.appendingPathComponent("old.txt")], destination: to, policy: .renameOld))
+        checkEqual(read(to.appendingPathComponent("old.txt")), "incoming old.txt", "Rename Old puts the incoming file under its own name")
+        checkEqual(read(to.appendingPathComponent("old 2.txt")), "existing old.txt", "Rename Old keeps the existing file under a free name")
+        _ = FileOperations().applyUndo(renameOld.undoSteps)
+        checkEqual(read(to.appendingPathComponent("old.txt")), "existing old.txt", "undoing Rename Old restores the existing file")
+        check(!fm.fileExists(atPath: to.appendingPathComponent("old 2.txt").path), "undoing Rename Old removes the free name")
+    }
+
+    // MARK: - File operation inverse journals
+
+    if want("File operation inverse journals") {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("lister-file-undo-\(UUID().uuidString)")
+        try! fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        let source = root.appendingPathComponent("source.txt")
+        let destination = root.appendingPathComponent("destination")
+        try! fm.createDirectory(at: destination, withIntermediateDirectories: true)
+        try! Data("original data".utf8).write(to: source)
+        let engine = FileOperations()
+        let replacedURL = destination.appendingPathComponent(source.lastPathComponent)
+        try! Data("old destination".utf8).write(to: replacedURL)
+        let replacement = engine.perform(FileOperationRequest(kind: .copy, sources: [source], destination: destination, policy: .replace))
+        let restoredReplacement = engine.applyUndo(replacement.undoSteps)
+        checkEqual(try? String(contentsOf: replacedURL, encoding: .utf8), "old destination", "Undo replacement restores the old destination")
+        let redoneReplacement = engine.applyUndo(restoredReplacement.undoSteps)
+        checkEqual(try? String(contentsOf: replacedURL, encoding: .utf8), "original data", "Redo replacement restores the new destination")
+        // Remove only Trash entries produced from this unique test fixture.
+        for report in [replacement, restoredReplacement, redoneReplacement] {
+            for step in report.undoSteps {
+                if case .restore(let item) = step { try? fm.removeItem(at: item.trashURL) }
+            }
+        }
+        try! fm.removeItem(at: replacedURL)
+        for kind in [FileOperationKind.copy, .newFolder, .move] {
+            let request = FileOperationRequest(kind: kind, sources: kind == .newFolder ? [] : [source],
+                                               destination: destination, newName: "created")
+            let report = engine.perform(request)
+            check(!report.undoSteps.isEmpty && report.failures.isEmpty, "\(kind): records inverse steps")
+            let target = report.succeeded[0]
+            let undo = engine.applyUndo(report.undoSteps)
+            check(undo.failures.isEmpty && !fm.fileExists(atPath: target.path), "\(kind): Undo removes the result")
+            check(fm.fileExists(atPath: source.path), "\(kind): Undo preserves or restores the source")
+            let redo = engine.applyUndo(undo.undoSteps)
+            check(redo.failures.isEmpty && fm.fileExists(atPath: target.path), "\(kind): Redo recreates the result")
+            // Only these generated fixtures; leave no test items in the real Trash.
+            if kind == .copy { try! fm.removeItem(at: target) }
+        }
+    }
+
+    // MARK: - Finder aliases
+
+    if want("Finder aliases") {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("lister-alias-\(UUID().uuidString)")
+        let destination = root.appendingPathComponent("destination")
+        try! fm.createDirectory(at: destination, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        let source = root.appendingPathComponent("original.txt")
+        try! Data("alias target".utf8).write(to: source)
+        let engine = FileOperations()
+        let made = engine.perform(FileOperationRequest(kind: .alias, sources: [source], destination: destination, policy: .keepBoth))
+        let alias = destination.appendingPathComponent("original.txt alias")
+        check(made.failures.isEmpty && made.succeeded == [alias] && fm.fileExists(atPath: alias.path),
+              "alias: dropping with Command-Option creates a Finder alias file")
+        let resolved = try? URL(resolvingAliasFileAt: alias, options: [])
+        let isAlias = (try? alias.resourceValues(forKeys: [.isAliasFileKey]))?.isAliasFile == true
+        check(isAlias && resolved?.standardizedFileURL == source.standardizedFileURL,
+              "alias: Finder recognizes the alias and it resolves to the dragged file")
+        let undo = engine.applyUndo(made.undoSteps)
+        check(undo.failures.isEmpty && !fm.fileExists(atPath: alias.path), "alias: Undo removes the alias")
+        let again = engine.applyUndo(undo.undoSteps)
+        check(again.failures.isEmpty && fm.fileExists(atPath: alias.path), "alias: Redo restores the alias")
+        try? fm.removeItem(at: alias)
+
+        let here = engine.perform(FileOperationRequest(kind: .alias, sources: [source], policy: .keepBoth))
+        let besideAlias = root.appendingPathComponent("original.txt alias")
+        check(here.succeeded == [besideAlias] && fm.fileExists(atPath: besideAlias.path),
+              "alias: with no destination the alias goes beside its original")
+    }
+
+    // MARK: - Symbolic links
+
+    if want("Symbolic links") {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("lister-symlink-\(UUID().uuidString)")
+        let other = root.appendingPathComponent("other")
+        try! fm.createDirectory(at: other, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        let source = root.appendingPathComponent("notes.txt")
+        try! Data("link target".utf8).write(to: source)
+        let engine = FileOperations()
+
+        let beside = engine.perform(FileOperationRequest(kind: .symlink, sources: [source], policy: .keepBoth))
+        let link = root.appendingPathComponent("notes link.txt")
+        check(beside.failures.isEmpty && beside.succeeded == [link], "symlink: one made beside its original is named \"… link\"")
+        check((try? fm.destinationOfSymbolicLink(atPath: link.path)) == source.path, "symlink: it points at the original's full path")
+        let again = engine.perform(FileOperationRequest(kind: .symlink, sources: [source], policy: .keepBoth))
+        check(again.succeeded.count == 1 && again.succeeded[0] != link, "symlink: a second link gets a free name")
+
+        let elsewhere = engine.perform(FileOperationRequest(kind: .symlink, sources: [source], destination: other, policy: .keepBoth))
+        let linked = other.appendingPathComponent("notes.txt")
+        check(elsewhere.succeeded == [linked] && (try? String(contentsOf: linked, encoding: .utf8)) == "link target",
+              "symlink: in another folder it keeps the original's name and reads through")
+        let undo = engine.applyUndo(elsewhere.undoSteps)
+        check(undo.failures.isEmpty && (try? fm.destinationOfSymbolicLink(atPath: linked.path)) == nil
+              && fm.fileExists(atPath: source.path), "symlink: Undo removes the link and leaves the original")
+
+        try! fm.removeItem(at: source)
+        let dangling = engine.perform(FileOperationRequest(kind: .symlink, sources: [source], destination: root, policy: .skip))
+        check(dangling.skipped == [source], "symlink: an existing dangling link still counts as taken")
+    }
+
+    // MARK: - Command palette search
+
+    if want("Command palette search") {
+        let commands = [
+            CommandSearchItem(id: "newFolder", title: "New Folder", detail: "File", keywords: "create directory"),
+            CommandSearchItem(id: "findFiles", title: "Find Files", detail: "Tools"),
+            CommandSearchItem(id: "refresh", title: "Refresh", detail: "View"),
+            CommandSearchItem(id: "reverse", title: "Reverse Sort Order", detail: "View ▸ Sort"),
+            CommandSearchItem(id: "selectAll", title: "Select All", detail: "Edit"),
+            CommandSearchItem(id: "icons", title: "Icons", detail: "View"),
+            CommandSearchItem(id: "checkbox", title: "Checkbox Mode", detail: "View"),
+        ]
+
+        let initials = CommandSearch.rank(commands, query: "nf")
+        checkEqual(initials.first?.item.id, "newFolder", "palette: initials find New Folder")
+        check(initials.first?.item.title == "New Folder", "palette: a fuzzy match keeps the command's title")
+
+        let path = CommandSearch.rank(commands, query: "view icons")
+        checkEqual(path.first?.item.id, "icons", "palette: words can match title and menu path")
+
+        let sort = CommandSearch.rank(commands, query: "reverse sort")
+        checkEqual(sort.first?.item.id, "reverse", "palette: every word must match somewhere")
+
+        let mixed = CommandSearch.rank(commands, query: "chk mode")
+        checkEqual(mixed.first?.item.id, "checkbox", "palette: skipped characters and words both match")
+
+        check(CommandSearch.rank(commands, query: "zzzz").isEmpty, "palette: no match returns nothing")
+
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        var usage = CommandUsageBook()
+        for _ in 0..<6 { usage.record("refresh", at: now) }
+        let frequent = CommandSearch.rank(commands, query: "re", usage: usage)
+        checkEqual(frequent.first?.item.id, "refresh", "palette: frequency breaks a fuzzy-score tie")
+
+        let empty = CommandSearch.rank(commands, query: "", usage: usage)
+        checkEqual(empty.first?.item.id, "refresh", "palette: the empty query starts with the most-used command")
+        checkEqual(empty.count, commands.count, "palette: the empty query lists every command")
+
+        usage.reset()
+        checkEqual(usage.usage(for: "refresh").count, 0, "palette usage can be cleared")
+    }
+
+}

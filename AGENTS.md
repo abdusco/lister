@@ -171,7 +171,12 @@ state, add it to `Preferences` rather than writing ad-hoc defaults elsewhere.
 
 ### Writing core checks
 
-Checks live in `Tests/ListerCoreTests/main.swift` (`check`, `checkEqual`).
+`Tests/ListerCoreTests/main.swift` holds the harness (`check`, `checkEqual`,
+`want`) and calls one `run…Checks()` function per area file
+(`LanguageChecks`, `ListingChecks`, `FindingChecks`, `DisplayChecks`,
+`FileOperationChecks`, `SettingsChecks`, `RemoteChecks`, `MiscChecks`). Add a
+check to the file for its area; a new area gets its own file and a call in
+`main.swift`.
 
 - **Fixtures:** use `TestTree("a/", "a/b.txt", "link -> a")` (`TestTree.swift`)
   for a throwaway folder. `snapshot()` lists it without following links; assert
