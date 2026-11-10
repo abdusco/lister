@@ -383,6 +383,7 @@ public final class FileOperations {
         case .copy, .move:
             guard let destination = request.destination else { break }
             let refusals = request.sources.compactMap { Self.refusal(for: $0, in: request, destination: destination) }
+                + Self.nameClashRefusals(in: request)
             if !refusals.isEmpty {
                 report.failures = refusals
                 return report
@@ -622,6 +623,21 @@ public final class FileOperations {
             return FileOperationFailure(url: source, message: "“\(name)” cannot replace itself.")
         }
         return nil
+    }
+
+    /// Sources that would land on the name of an earlier source in the same
+    /// operation. Only Keep Both and Skip may share a name.
+    public static func nameClashRefusals(in request: FileOperationRequest) -> [FileOperationFailure] {
+        var seen = Set<String>()
+        var refusals: [FileOperationFailure] = []
+        for source in request.sources {
+            let choice = request.choices[source.standardizedFileURL.path] ?? ConflictChoice(policy: request.policy)
+            let name = choice.newName.flatMap { $0.isEmpty ? nil : $0 } ?? source.lastPathComponent
+            if !seen.insert(name.lowercased()).inserted, choice.policy != .keepBoth, choice.policy != .skip {
+                refusals.append(FileOperationFailure(url: source, message: "More than one item is named “\(name)”."))
+            }
+        }
+        return refusals
     }
 
     /// Returns a non-colliding variant of `url`: "name 2", "name 3", … matching

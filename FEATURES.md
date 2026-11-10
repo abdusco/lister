@@ -428,7 +428,9 @@ bar. Deleting goes to the Trash unless you ask otherwise.
 shown by Delete Immediately (**Option-Cmd-Delete**).
 
 Lister refuses a copy or move of a folder into itself, or of an item onto
-itself with Replace or Rename Old. It reports the refusal and changes nothing.
+itself with Replace or Rename Old. It also refuses a copy or move of two items
+with the same name, unless the policy is Keep Both or Skip or you type a new
+name. It reports the refusal and changes nothing.
 
 ### Copy progress, pause and ghost files
 Copies and moves wait their turn in one queue, shown in the jobs bar at the

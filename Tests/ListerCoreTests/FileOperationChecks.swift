@@ -274,6 +274,42 @@ func runFileOperationChecks() {
         check(copied.failures.isEmpty && beside.snapshot() == ["f 2.txt", "f.txt"], "Keep Both still copies beside the original")
     }
 
+    // MARK: - Sources with the same name
+
+    if want("Sources with the same name") {
+        let ops = FileOperations()
+        for kind in [FileOperationKind.copy, .move] {
+            for policy in [ConflictPolicy.replace, .renameOld, .keepNewer, .stop] {
+                let tree = TestTree("one/n.txt", "two/N.txt", "dest/")
+                let before = tree.snapshot()
+                let report = ops.perform(FileOperationRequest(kind: kind, sources: [tree.url("one/n.txt"), tree.url("two/N.txt")],
+                                                              destination: tree.url("dest"), policy: policy))
+                check(!report.failures.isEmpty && report.succeeded.isEmpty, "\(kind) \(policy): two sources with one name are refused")
+                checkEqual(tree.snapshot(), before, "\(kind) \(policy): the refusal changes nothing")
+            }
+        }
+        let both = TestTree("one/n.txt", "two/n.txt", "dest/")
+        let kept = ops.perform(FileOperationRequest(kind: .copy, sources: [both.url("one/n.txt"), both.url("two/n.txt")],
+                                                    destination: both.url("dest"), policy: .keepBoth))
+        check(kept.failures.isEmpty && both.snapshot().filter { $0.hasPrefix("dest/") } == ["dest/", "dest/n 2.txt", "dest/n.txt"],
+              "Keep Both copies sources that share a name")
+        let skipped = TestTree("one/n.txt", "two/n.txt", "dest/")
+        let skip = ops.perform(FileOperationRequest(kind: .copy, sources: [skipped.url("one/n.txt"), skipped.url("two/n.txt")],
+                                                    destination: skipped.url("dest"), policy: .skip))
+        checkEqual(try? String(contentsOf: skipped.url("dest/n.txt"), encoding: .utf8), "one/n.txt", "Skip keeps the first of two same-name sources")
+        check(skip.failures.isEmpty && skip.skipped.count == 1, "Skip leaves the second same-name source")
+        let renamed = TestTree("one/n.txt", "two/n.txt", "dest/")
+        var request = FileOperationRequest(kind: .copy, sources: [renamed.url("one/n.txt"), renamed.url("two/n.txt")],
+                                           destination: renamed.url("dest"), policy: .replace)
+        request.choices[renamed.url("two/n.txt").standardizedFileURL.path] = ConflictChoice(policy: .replace, newName: "m.txt")
+        check(ops.perform(request).failures.isEmpty && renamed.snapshot().filter { $0.hasPrefix("dest/") } == ["dest/", "dest/m.txt", "dest/n.txt"],
+              "a typed new name resolves the clash")
+        let distinct = TestTree("one/a.txt", "two/b.txt", "dest/")
+        check(ops.perform(FileOperationRequest(kind: .copy, sources: [distinct.url("one/a.txt"), distinct.url("two/b.txt")],
+                                               destination: distinct.url("dest"), policy: .replace)).failures.isEmpty,
+              "sources with different names copy with Replace")
+    }
+
     // MARK: - Finder aliases
 
     if want("Finder aliases") {
