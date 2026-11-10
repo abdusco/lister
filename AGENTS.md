@@ -59,7 +59,7 @@ instead of a bare `do`, so the filter can skip it. Do not run
 builds concurrently against the same `build/` directory.
 
 `run-tests.sh` compiles `Sources/ListerCore/*.swift` plus
-`Tests/ListerCoreTests/main.swift` into one executable. There is no XCTest.
+`Tests/ListerCoreTests/*.swift` into one executable. There is no XCTest.
 
 `run-ui-checks.sh` rebuilds the app, launches it with a prohibited activation
 policy, keeps the window off-screen, and drives it through self-test commands.
