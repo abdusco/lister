@@ -58,7 +58,7 @@ extension SelfTest {
         func select(_ name: String) {
             pane.selectMatching("*", action: .remove)
             pane.selectMatching(name, action: .select)
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.6))
+            waitUntil(0.6) { viewer.previewedURL?.lastPathComponent == name }
         }
         // First text the pane ever shows is a 1 MB single line: TextKit 2 took
         // about a minute to draw it, so the view must stay responsive.
@@ -114,6 +114,7 @@ extension SelfTest {
               "a SQLite file is shown as its schema")
         check(!schema.contains("sqlite_sequence"), "the schema leaves out SQLite's own tables")
         select("clip.mkv")
+        waitUntil(2) { viewer.placeholderText.hasPrefix("No preview available") && viewer.placeholderText.components(separatedBy: "\n").count > 2 }
         check(!viewer.isShowingPreview && viewer.placeholderText.hasPrefix("No preview available"),
               "a file Quick Look can't render says so")
         // `file` (or `ffprobe`, when installed) describes it under the message.
