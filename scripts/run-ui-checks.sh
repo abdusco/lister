@@ -144,12 +144,96 @@ fi
 # rather than on whatever a system folder happens to hold. The path is left
 # exactly as `mktemp` returned it: the app keeps the logical path, so resolving
 # /var to /private/var here would not match what it displays.
-fixture="$(mktemp -d)"
-mkdir -p "$fixture/Alpha" "$fixture/Beta"
-printf 'x'  > "$fixture/one.txt"
-printf 'n'  > "$fixture/Alpha/inner.txt"
-printf 'xx' > "$fixture/two.txt"
-trap 'rm -rf "$fixture"' EXIT
+make_fixture() {
+    fixture="$(mktemp -d)"
+    mkdir -p "$fixture/Alpha" "$fixture/Beta"
+    printf 'x'  > "$fixture/one.txt"
+    printf 'n'  > "$fixture/Alpha/inner.txt"
+    printf 'xx' > "$fixture/two.txt"
+}
+
+# The steps run in parallel segments, each in its own subshell with its own
+# fixture and preferences suite. A step that reads or writes the shared
+# pasteboard or Scripts folder runs under `exclusive`.
+lock_dir="$(mktemp -d)/lock"
+exclusive() {
+    until mkdir "$lock_dir" 2>/dev/null; do sleep 0.1; done
+    local status=0
+    "$@" || status=$?
+    rmdir "$lock_dir"
+    return "$status"
+}
+
+begin_segment() {
+    make_fixture
+    export LISTER_SELFTEST_SUITE="dev.abdus.app.lister.selftest.$(exec sh -c "echo \$PPID")"
+    trap 'rm -rf "$fixture"; defaults delete "$LISTER_SELFTEST_SUITE" 2>/dev/null || true; rm -f "$HOME/Library/Preferences/$LISTER_SELFTEST_SUITE.plist"' EXIT
+}
+
+run_segments() {
+    local logs names=("$@") pids=() index status
+    logs="$(mktemp -d)"
+    for index in "${!names[@]}"; do
+        ( "${names[$index]}"; exit $(( failures > 255 ? 255 : failures )) ) >"$logs/$index" 2>&1 &
+        pids+=($!)
+    done
+    for index in "${!names[@]}"; do
+        status=0
+        wait "${pids[$index]}" || status=$?
+        cat "$logs/$index"
+        failures=$((failures + status))
+    done
+    rm -rf "$logs"
+}
+
+failures=0
+
+check() {
+    local description="$1" needle="$2"
+    if grep -qF -- "$needle" <<<"$output"; then
+        echo "ok   - $description"
+    else
+        echo "FAIL - $description"
+        echo "       expected to find: $needle"
+        failures=$((failures + 1))
+    fi
+}
+
+refute() {
+    local description="$1" needle="$2"
+    if grep -qF -- "$needle" <<<"$output"; then
+        echo "FAIL - $description"
+        echo "       did not expect: $needle"
+        failures=$((failures + 1))
+    else
+        echo "ok   - $description"
+    fi
+}
+
+check_last() {
+    local description="$1" needle="$2"
+    if grep -qF -- "$needle" <<<"$last_state"; then
+        echo "ok   - $description"
+    else
+        echo "FAIL - $description"
+        echo "       expected to find: $needle"
+        echo "       in final state:   $last_state"
+        failures=$((failures + 1))
+    fi
+}
+
+refute_last() {
+    local description="$1" needle="$2"
+    if grep -qF -- "$needle" <<<"$last_state"; then
+        echo "FAIL - $description"
+        echo "       did not expect: $needle"
+        echo "       in final state:   $last_state"
+        failures=$((failures + 1))
+    else
+        echo "ok   - $description"
+    fi
+}
+
 
 capture_args=()
 if [[ "$shots" == "yes" ]]; then
@@ -162,6 +246,8 @@ fi
 #
 # macOS ships bash 3.2, where an empty array trips `set -u`, so expand the
 # capture arguments defensively.
+seg1() {
+    begin_segment
 output="$("$BIN" \
     --function "Go /usr/share" \
     --function "Select NONE" \
@@ -191,56 +277,9 @@ Refresh" \
 echo "$output"
 echo
 
-failures=0
-
-check() {
-    local description="$1" needle="$2"
-    if grep -qF -- "$needle" <<<"$output"; then
-        echo "ok   - $description"
-    else
-        echo "FAIL - $description"
-        echo "       expected to find: $needle"
-        failures=$((failures + 1))
-    fi
-}
-
-refute() {
-    local description="$1" needle="$2"
-    if grep -qF -- "$needle" <<<"$output"; then
-        echo "FAIL - $description"
-        echo "       did not expect: $needle"
-        failures=$((failures + 1))
-    else
-        echo "ok   - $description"
-    fi
-}
 
 # The state left by the last step, which is the click.
 last_state="$(grep -F $'state\t' <<<"$output" | tail -1)"
-
-check_last() {
-    local description="$1" needle="$2"
-    if grep -qF -- "$needle" <<<"$last_state"; then
-        echo "ok   - $description"
-    else
-        echo "FAIL - $description"
-        echo "       expected to find: $needle"
-        echo "       in final state:   $last_state"
-        failures=$((failures + 1))
-    fi
-}
-
-refute_last() {
-    local description="$1" needle="$2"
-    if grep -qF -- "$needle" <<<"$last_state"; then
-        echo "FAIL - $description"
-        echo "       did not expect: $needle"
-        echo "       in final state:   $last_state"
-        failures=$((failures + 1))
-    else
-        echo "ok   - $description"
-    fi
-}
 
 # Navigation reaches the requested folder.
 check "Go /usr/share navigates the active pane" $'state\t/usr/share'
@@ -375,6 +414,10 @@ check "workspace footer moves down" $'ok\tworkspace footer moves the selection b
 check "workspace settings delete" $'ok\tworkspace settings deletes and clears its default'
 check "workspace menu management" $'ok\tworkspace menu links to settings without management submenus'
 
+}
+
+seg2() {
+    begin_segment
 hiddenfix="$(mktemp -d)"
 touch "$hiddenfix/.secret" "$hiddenfix/visible"
 output="$("$BIN" --js "await lister.activePane.go('$hiddenfix')" --verify-hidden-count --settle 0.6 2>/dev/null)"
@@ -477,6 +520,10 @@ check "viewer zoom settings" $'ok\tchoosing a size in Settings replaces the sess
 check "viewer zoom display" $'ok\twith the file list focused the same keys still zoom the display'
 check "viewer pane hides" $'ok\ttoggling again hides the viewer pane and saves it'
 
+}
+
+seg3() {
+    begin_segment
 # Start in a temp folder: a debug build has no access to the home folder's
 # protected children, and the read waits on a permission dialog.
 sidebarfix="$(mktemp -d)"
@@ -524,7 +571,11 @@ check "up from a folder reached another way" $'ok\tgoing up from a folder reache
 check "recent folders" $'ok\tvisited folders are recorded for the Recent Folders menu'
 check "recent clear" $'ok\tthe Recent Folders menu can be cleared'
 
-output="$("$BIN" --verify-debug-log --settle 0.3 2>/dev/null)"
+}
+
+seg4() {
+    begin_segment
+output="$(exclusive "$BIN" --verify-debug-log --settle 0.3 2>/dev/null)"
 echo "$output"
 refute "no debug log check fails" $'FAIL\t'
 check "debug log menu" $'ok\tdebug log: Window has Debug Log on Option-Command-L'
@@ -546,7 +597,7 @@ script_fixture="$(mktemp -d)"
 mkdir -p "$script_fixture/Alpha" "$script_fixture/Beta"
 printf 'x'  > "$script_fixture/one.txt"
 printf 'xx' > "$script_fixture/two.txt"
-output="$(LISTER_FIXTURE="$script_fixture" "$BIN" --script "$ROOT/scripts/ui-checks/scripting.js" --settle 0.3 2>/dev/null)"
+output="$(LISTER_FIXTURE="$script_fixture" exclusive "$BIN" --script "$ROOT/scripts/ui-checks/scripting.js" --settle 0.3 2>/dev/null)"
 rm -rf "$script_fixture"
 echo "$output"
 refute "no scripting check fails" $'FAIL\t'
@@ -573,7 +624,7 @@ check "script opus" $'ok\tscripting: lister.opus runs Opus commands'
 check "script prompts" $'ok\tscripting: prompts are answered no in a self-test'
 check "script failure report" $'ok\tscripting: a failed copy reports its failure'
 
-output="$("$BIN" --verify-script-console --settle 0.3 2>/dev/null)"
+output="$(exclusive "$BIN" --verify-script-console --settle 0.3 2>/dev/null)"
 echo "$output"
 refute "no console check fails" $'FAIL\t'
 check "console variables" $'ok\tconsole: variables persist between runs'
@@ -597,7 +648,7 @@ check "script inspector" $'ok\tconsole: with debugging allowed, scripts are insp
 check "script inspector off" $'ok\tconsole: scripts are not inspectable by default'
 check "script error lines" $'ok\tconsole: errors give the line in the script'
 
-output="$("$BIN" --verify-script-commands --settle 0.3 2>/dev/null)"
+output="$(exclusive "$BIN" --verify-script-commands --settle 0.3 2>/dev/null)"
 echo "$output"
 refute "no script command check fails" $'FAIL\t'
 check "scripts need permission" $'ok\tscript commands: scripts that were not allowed do not run, and each is asked about'
@@ -645,7 +696,7 @@ check "navlock off" $'ok\tnavlock: Set NAVLOCK=off disables it'
 check "navlock independent" $'ok\tnavlock: navigation is independent after it is off'
 check "navlock single pane" $'ok\tnavlock: single display cannot enable it'
 
-output="$("$BIN" --verify-external-open --settle 0.3 2>/dev/null)"
+output="$(exclusive "$BIN" --verify-external-open --settle 0.3 2>/dev/null)"
 echo "$output"
 refute "no external open check fails" $'FAIL\t'
 check "open folder in place" $'ok\topen: a folder opens in the current tab'
@@ -662,6 +713,10 @@ check "default viewer status" $'ok\topen: Settings shows which app opens folders
 check "open in lister service" $'ok\topen: the Open in Lister service reveals the file'
 check "service empty" $'ok\topen: the service reports an empty request'
 
+}
+
+seg5() {
+    begin_segment
 select_state() {
     "$BIN" --js "await lister.activePane.go('$fixture')" "$@" --settle 0.6 2>/dev/null | grep '^state' | grep -o 'selected=[0-9]*'
 }
@@ -778,6 +833,10 @@ check "palette tag target" $'ok\tthe palette tags the file that was selected whe
 check "palette tag stays put" $'ok\ta key press while the palette closes does not retarget the tag'
 check "palette tag keeps selection" $'ok\ttagging leaves the selection where it has moved to'
 
+}
+
+seg6() {
+    begin_segment
 renfix="$(mktemp -d)"
 echo x > "$renfix/one.txt"
 output="$("$BIN" --js "await lister.activePane.go('$renfix')" --verify-rename-presets --settle 0.6 2>/dev/null)"
@@ -826,7 +885,7 @@ check "zoom names" $'ok\tzooming in makes names larger'
 check "zoom out" $'ok\tzoom out steps back'
 check "zoom reset" $'ok\tactual size restores the standard rows'
 
-output="$("$BIN" --verify-paste-selection --settle 0.3 2>/dev/null)"
+output="$(exclusive "$BIN" --verify-paste-selection --settle 0.3 2>/dev/null)"
 echo "$output"
 check "paste selects pasted files" $'ok\tpaste selection: the pasted files are selected'
 
@@ -878,7 +937,7 @@ check "conflict safe default" $'ok\tConflict: Return keeps both rather than repl
 check "conflict rename button" $'ok\tConflict: editing the name turns Replace into Copy as New Name'
 check "conflict apply to all" $'ok\tConflict: a clicked choice can apply to the remaining conflicts'
 check "Synchronize reverse tabbing" $'ok\tSynchronize: Shift-Tab reaches every visible keyboard control'
-output="$("$BIN" --verify-context-menus --settle 0.6 2>/dev/null)"
+output="$(exclusive "$BIN" --verify-context-menus --settle 0.6 2>/dev/null)"
 echo "$output"
 refute "no context menu check fails" $'FAIL\t'
 check "details item menu" $'ok\tdetails: multi-selection menu has batch actions and icons'
@@ -971,6 +1030,10 @@ output="$("$BIN" --js "await lister.activePane.go('$hkfix')" --shoot-settings "$
 echo "$output"
 check "settings pages do not clip" $'settings\tgeneral'
 refute "settings controls fit" $'  clip\t'
+}
+
+seg7() {
+    begin_segment
 
 tagfix="$(mktemp -d)"
 echo x > "$tagfix/one.txt"
@@ -1131,7 +1194,7 @@ check "arrow collapse" $'ok\tLeft on an open folder closes it'
 
 clipfix="$(mktemp -d)"
 mkdir -p "$clipfix/Alpha"; echo x > "$clipfix/one.txt"; echo y > "$clipfix/two.txt"
-output="$("$BIN" --js "await lister.activePane.go('$clipfix')" --verify-clipboard --settle 0.6 2>/dev/null)"
+output="$(exclusive "$BIN" --js "await lister.activePane.go('$clipfix')" --verify-clipboard --settle 0.6 2>/dev/null)"
 echo "$output"
 check "copy not cut" $'ok\tcopy does not mark files as cut'
 check "paste copy renames" $'ok\tpasting a copy into its own folder gets a new name'
@@ -1144,6 +1207,10 @@ check "copy webdav https" $'ok\tcopying a WebDAV file puts its https address on 
 check "paste webdav item" $'ok\tLister pastes a server item from its own copy as the server item'
 check "copy replaces webdav" $'ok\tcopying local files after a server item replaces it'
 
+}
+
+seg8() {
+    begin_segment
 output="$("$BIN" --js "await lister.activePane.go('$fixture')" --verify-columns --settle 0.6 2>/dev/null)"
 echo "$output"
 check "divider found" $'ok\tthe divider after a column is found under the pointer'
@@ -1240,7 +1307,7 @@ check "quick look items are the files" $'ok\tQuick Look items are the selected f
 check "quick look has no item past the end" $'ok\tasking past the end gives no item'
 check "quick look needs a selection" $'ok\tnothing is previewed with nothing selected'
 
-output="$("$BIN" --js "await lister.activePane.go('$fixture')" --verify-filter --settle 0.6 2>/dev/null)"
+output="$(exclusive "$BIN" --js "await lister.activePane.go('$fixture')" --verify-filter --settle 0.6 2>/dev/null)"
 echo "$output"
 check "filter accepts native clipboard shortcuts" $'ok\tCommand-V pastes and updates the filter'
 check "Command-Delete clears the filter" $'ok\tCommand-Delete clears the entire filter from mid-text'
@@ -1275,7 +1342,11 @@ check "make symlink in other pane" $'ok\tlinks: Make Symbolic Link in Other Pane
 check "Copy MAKELINK" $'ok\tlinks: Copy MAKELINK links into the destination'
 check "show original" $'ok\tlinks: Show Original selects the original'
 
-output="$("$BIN" --js "await lister.activePane.go('$fixture')" --verify-drag-drop --settle 0.6 2>/dev/null)"
+}
+
+seg9() {
+    begin_segment
+output="$(exclusive "$BIN" --js "await lister.activePane.go('$fixture')" --verify-drag-drop --settle 0.6 2>/dev/null)"
 echo "$output"
 refute "no drag checks fail" $'FAIL\t'
 check "same-volume drags move" $'ok\tdrag: same-volume drags move by default'
@@ -1354,6 +1425,10 @@ done
 output="$("$BIN" --function "Go $fixture/Alpha" --verify-navigation-performance --settle 0.3 2>/dev/null)"
 echo "$output"
 check "navigation benchmark finishes" $'ok\tnavigation: fresh listings finish through layout and display'
+}
+
+run_segments seg1 seg2 seg3 seg4 seg5 seg6 seg7 seg8 seg9
+
 
 echo
 if (( failures > 0 )); then
