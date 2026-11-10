@@ -1,0 +1,40 @@
+# Reviewed blocking calls in Sources/Lister (self-tests excluded).
+#
+# scripts/audit-main-thread.sh fails on a blocking call that is not listed here,
+# and on an entry that no longer matches the code. Each entry is
+#   File.swift<TAB>the line, trimmed
+# A line starting with # is a reason for the entries below it.
+#
+# Before adding an entry, check which thread runs the call. Prefer moving the
+# work to a background queue over listing it.
+
+# Runs from ViewerPane.showUnsupported on DispatchQueue.global; the tool is
+# killed after a timeout.
+FileSummary.swift	let data = pipe.fileHandleForReading.readDataToEndOfFile()
+FileSummary.swift	process.waitUntilExit()
+
+# Menu action: the person picks one small hotkey file to import.
+HotkeysPane.swift	guard let data = try? Data(contentsOf: url), let map = HotkeyMap.imported(from: data) else {
+
+# Runs inside DispatchQueue.global in PathBar's suggestion search.
+PathBar.swift	let urls = (try? FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: parent), includingPropertiesForKeys: [.isDirectoryKey], options: [])) ?? []
+
+# The SetAttr command resolves wildcards in the current folder when the
+# command runs; it is a user-run function, and the work is one folder read.
+OpusRunner.swift	let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+
+# The script folder is the person's own (a handful of small .js files) and is
+# read on load and reload.
+ScriptLibrary.swift	guard let data = try? Data(contentsOf: file), let source = String(data: data, encoding: .utf8) else {
+ScriptLibrary.swift	((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
+ScriptLibrary.swift	if (try? String(contentsOf: types, encoding: .utf8)) != ScriptTypes.declarations {
+
+# The synchronous script API (lister.run and friends) blocks its caller on
+# purpose, so no other script code can interleave; see the comment on run.
+ScriptProcess.swift	let data = pipe.fileHandleForReading.readDataToEndOfFile()
+ScriptProcess.swift	let done = DispatchSemaphore(value: 0)
+ScriptProcess.swift	done.wait()
+
+# Script file reads and folder listings are synchronous script API calls.
+ScriptEngine.swift	return try String(contentsOf: url, encoding: .utf8)
+ScriptEngine.swift	let urls = try manager.contentsOfDirectory(at: url, includingPropertiesForKeys: keys,

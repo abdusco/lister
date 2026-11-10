@@ -38,6 +38,7 @@ Use the scripts, not SwiftPM. `Package.swift` is only there for editors.
 ./scripts/run-ui-checks.sh    # real off-screen Lister window checks
 ./scripts/promo-shots.sh      # promo screenshots into artwork/promo/
 ./scripts/check-script-types.sh  # tsc over lister.d.ts and the JS checks (needs Node)
+./scripts/audit-main-thread.sh   # blocking calls in Sources/Lister must be reviewed
 ```
 
 For a quicker development loop, `./scripts/run-ui-checks.sh --list-groups`
@@ -249,7 +250,9 @@ fail, then restore it.
   explanations, caveats and command names in a `SettingsLayout.note` below the
   control. Make sure the page's size still fits everything.
 - Avoid blocking the main thread with directory reads, folder sizing or archive
-  work. Use the existing background queues/jobs.
+  work. Use the existing background queues/jobs. `audit-main-thread.sh` greps
+  for blocking calls; a new one fails until it moves to a background queue or
+  is reviewed and added to `scripts/main-thread-allowlist.txt` with a reason.
 
 ## Reference material
 
