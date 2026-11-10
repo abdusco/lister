@@ -1205,6 +1205,22 @@ do {
     c.dateTest = .before; c.date1 = Date(timeIntervalSinceNow: -86400 * 3)
     checkEqual(names(c), [], "find: modified before")
 
+    // Pin the clock: files modified exactly 1 and 2 days before `pinned`.
+    let pinned = Date(timeIntervalSince1970: 1_800_000_000)
+    let aged = TestTree("fresh.txt", "stale.txt")
+    try? fm.setAttributes([.modificationDate: pinned.addingTimeInterval(-3600)], ofItemAtPath: aged.url("fresh.txt").path)
+    try? fm.setAttributes([.modificationDate: pinned.addingTimeInterval(-86400 * 2)], ofItemAtPath: aged.url("stale.txt").path)
+    var pinnedCriteria = FindCriteria(); pinnedCriteria.kind = .files
+    pinnedCriteria.dateTest = .withinDays; pinnedCriteria.withinDays = 1; pinnedCriteria.referenceDate = pinned
+    checkEqual(FileFinder.search(roots: [aged.root], criteria: pinnedCriteria).map(\.name), ["fresh.txt"],
+               "find: within days counts back from the reference date")
+    pinnedCriteria.withinDays = 3
+    checkEqual(FileFinder.search(roots: [aged.root], criteria: pinnedCriteria).map(\.name).sorted(), ["fresh.txt", "stale.txt"],
+               "find: a longer window includes older files")
+    pinnedCriteria.referenceDate = pinned.addingTimeInterval(86400 * 10)
+    checkEqual(FileFinder.search(roots: [aged.root], criteria: pinnedCriteria).map(\.name), [],
+               "find: moving the reference date forward ages everything out")
+
     var first = FindCriteria(); first.name = "Directory"; first.partialMatch = true
     let hits = FileFinder.search(roots: [root], criteria: first)
     var second = FindCriteria(); second.name = "Opus"; second.partialMatch = true

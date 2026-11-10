@@ -26,6 +26,9 @@ public struct FindCriteria: Equatable, Sendable {
     public var date1 = Date()
     public var date2 = Date()
     public var withinDays = 7
+    /// The moment "within days" counts back from. Nil means the current time;
+    /// checks set it so the boundary does not depend on the clock.
+    public var referenceDate: Date?
 
     /// Sizes are in KB, rounded to the nearest KB when compared, per the manual.
     public var sizeTest: Comparison = .ignore
@@ -313,7 +316,7 @@ public enum FileFinder {
             case .between: return day >= min(d1, d2) && day <= max(d1, d2)
             case .notBetween: return day < min(d1, d2) || day > max(d1, d2)
             case .withinDays:
-                guard let start = calendar.date(byAdding: .day, value: -criteria.withinDays, to: Date()) else { return false }
+                guard let start = calendar.date(byAdding: .day, value: -criteria.withinDays, to: criteria.referenceDate ?? Date()) else { return false }
                 return modified >= start
             }
         }
