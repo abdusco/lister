@@ -165,6 +165,45 @@ file.js` for new self-tests over `--function`. See `docs/scripting.md`.
 scratch suite, so checks do not touch real user settings. When adding persisted
 state, add it to `Preferences` rather than writing ad-hoc defaults elsewhere.
 
+### Writing core checks
+
+Checks live in `Tests/ListerCoreTests/main.swift` (`check`, `checkEqual`).
+
+- **Fixtures:** use `TestTree("a/", "a/b.txt", "link -> a")` (`TestTree.swift`)
+  for a throwaway folder. `snapshot()` lists it without following links; assert
+  the whole listing so any unexpected change fails. Keep the tree alive until
+  the last assertion (never `let _ = TestTree(...)`): Swift frees it after its
+  last use and the folder goes with it, so a refusal-only check would pass
+  while checking nothing.
+- **Clocks:** do not read `Date()` inside logic a check must pin. Take a `now:`
+  parameter (or a `referenceDate`) that defaults to the current time, and pass a
+  fixed date in the check.
+- **Waiting:** poll for a condition; never sleep a fixed time and never assert
+  wall-clock speed or exact memory.
+- **Isolation:** checks never touch the real Trash, `NSPasteboard.general`,
+  `~/Library/Preferences` or the real `Preferences.shared`. Use a scratch
+  `UserDefaults` suite and remove it afterwards. Test the decision
+  (for example whether an item can be trashed) rather than trashing for real to
+  show a refusal. Never crash a process on purpose: it leaves a crash report.
+- **Plain decisions:** keep the decision separate from the alert or window so a
+  check can call it directly.
+
+Code that deletes, trashes, moves, renames, overwrites or changes attributes of
+user files needs checks in the same commit showing that:
+
+- only the chosen items change: not a sibling, a look-alike name (`a` next to
+  `ab`), the same name elsewhere, a parent, or a link's target; nested
+  selections (`a` and `a/b`) are handled once;
+- refusals (read-only folder, folder into itself, archives) happen before
+  anything changes;
+- nothing is replaced without an explicit decision, and a replacement happens
+  only after a complete copy exists;
+- undo restores exactly those items and never touches something that took
+  their place.
+
+To confirm a new check guards its rule, break the rule once, watch the check
+fail, then restore it.
+
 ## Adding a feature
 
 1. Check `docs/feature-survey.md` for the reference behavior and current status.
