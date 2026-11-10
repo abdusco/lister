@@ -617,6 +617,17 @@ enum SelfTest {
         RunLoop.current.run(until: Date().addingTimeInterval(seconds))
     }
 
+    /// Pumps the run loop until `condition` holds or `timeout` passes.
+    @discardableResult
+    static func waitUntil(_ timeout: Double = 1.5, _ condition: () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !condition() {
+            if Date() >= deadline { return false }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
+        }
+        return true
+    }
+
     private static func describe(_ controller: MainWindowController) -> String {
         let panes = controller.allPanes()
         let paths = panes.map(\.directoryURL.path).joined(separator: "\t")
@@ -984,52 +995,44 @@ enum SelfTest {
             print("\(condition ? "ok" : "FAIL")\t\(message)")
             if !condition { failed = true }
         }
-        func settle(_ seconds: Double = 1.5) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)) }
         let home = pane.currentURL
         let zip = home.appendingPathComponent("test.zip")
         let bad = home.appendingPathComponent("broken.zip")
         try? "not an archive".write(to: bad, atomically: true, encoding: .utf8)
 
         pane.navigate(to: zip)
-        settle()
-        check(pane.allItems.map(\.name).contains("inside.txt"), "an archive lists its contents like a folder")
+        check(waitUntil { pane.allItems.map(\.name).contains("inside.txt") }, "an archive lists its contents like a folder")
         check(pane.displayURL == zip.standardizedFileURL, "the path shown is the archive's own")
         pane.selectRows(IndexSet(integer: pane.allItems.firstIndex { $0.name == "sub" } ?? 0))
         pane.openSelection()
-        settle()
-        check(pane.allItems.map(\.name) == ["deep.txt"], "a folder inside the archive opens")
+        check(waitUntil { pane.allItems.map(\.name) == ["deep.txt"] }, "a folder inside the archive opens")
         check(pane.displayURL.path.hasSuffix("test.zip/sub"), "the path shown follows into the archive")
         pane.goUp()
-        settle()
+        waitUntil { pane.displayURL == zip.standardizedFileURL }
         pane.goUp()
-        settle()
-        check(pane.currentURL == home && pane.selectedItems.map(\.name) == ["test.zip"],
+        check(waitUntil { pane.currentURL == home && pane.selectedItems.map(\.name) == ["test.zip"] },
               "going up from an archive's top returns to its folder with the archive selected")
         pane.navigate(to: zip.appendingPathComponent("sub"))
-        settle()
-        check(pane.allItems.map(\.name) == ["deep.txt"], "a path through the archive resolves")
+        check(waitUntil { pane.allItems.map(\.name) == ["deep.txt"] }, "a path through the archive resolves")
         pane.navigate(to: home)
-        settle()
+        waitUntil { pane.currentURL == home && pane.allItems.contains { $0.name == "test.zip" } }
         pane.selectRows(IndexSet(integer: pane.allItems.firstIndex { $0.name == "test.zip" } ?? 0))
         pane.perform(.extractHere, on: nil)
-        settle()
         let extracted = home.appendingPathComponent("test")
-        check(FileManager.default.fileExists(atPath: extracted.appendingPathComponent("sub/deep.txt").path), "Extract Here unpacks into a folder named after the archive")
+        check(waitUntil { FileManager.default.fileExists(atPath: extracted.appendingPathComponent("sub/deep.txt").path) }, "Extract Here unpacks into a folder named after the archive")
+        waitUntil { pane.allItems.contains { $0.name == "test" } }
         pane.selectRows(IndexSet(integer: pane.allItems.firstIndex { $0.name == "test" } ?? 0))
         pane.perform(.archive(.tarGzip), on: nil)
-        settle()
         let packed = home.appendingPathComponent("test.tar.gz")
-        check(FileManager.default.fileExists(atPath: packed.path), "Add to Archive creates the archive beside the files")
+        check(waitUntil { FileManager.default.fileExists(atPath: packed.path) }, "Add to Archive creates the archive beside the files")
         pane.navigate(to: packed)
-        settle()
-        check(pane.allItems.map(\.name) == ["test"], "the new archive opens and holds the folder")
+        check(waitUntil { pane.allItems.map(\.name) == ["test"] }, "the new archive opens and holds the folder")
         try? FileManager.default.removeItem(at: extracted)
         try? FileManager.default.removeItem(at: packed)
         pane.navigate(to: home)
-        settle()
+        waitUntil { pane.currentURL == home }
         pane.navigate(to: bad)
-        settle()
-        check(pane.currentURL == home && pane.archiveFailure != nil, "a broken archive reports why and stays put")
+        check(waitUntil { pane.currentURL == home && pane.archiveFailure != nil }, "a broken archive reports why and stays put")
         try? FileManager.default.removeItem(at: bad)
         if failed { exit(1) }
     }
