@@ -198,6 +198,26 @@ final class TestDAVServer {
     }
 }
 
+func waitForPort(_ port: Int, timeout: TimeInterval = 5) -> Bool {
+    let deadline = Date().addingTimeInterval(timeout)
+    while Date() < deadline {
+        let descriptor = socket(AF_INET, SOCK_STREAM, 0)
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = UInt16(port).bigEndian
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        let connected = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                connect(descriptor, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) == 0
+            }
+        }
+        close(descriptor)
+        if connected { return true }
+        Thread.sleep(forTimeInterval: 0.02)
+    }
+    return false
+}
+
 func runRemoteChecks() {
     // MARK: - Remote locations
 
@@ -509,7 +529,7 @@ func runRemoteChecks() {
         server.standardError = FileHandle.nullDevice
         try? server.run()
         defer { server.terminate() }
-        Thread.sleep(forTimeInterval: 0.7)
+        _ = waitForPort(port)
 
         let quiet = ["-o", "UserKnownHostsFile=/dev/null", "-o", "StrictHostKeyChecking=no"]
         let endpoint = RemoteEndpoint(scheme: .sftp, user: NSUserName(), host: "127.0.0.1", port: port)
