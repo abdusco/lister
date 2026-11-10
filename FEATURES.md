@@ -568,7 +568,9 @@ are listed in **Settings → Saved**, where you can delete them. The renamed
 files stay selected under their new names.
 ### Undo
 **Cmd-Z** undoes the last rename, move, copy, new folder or delete-to-Trash
-during the session.
+during the session. Undo checks that each item is still the one the operation
+left. If another file now has that name, or an editor saved the file as a new
+file, Undo stops and leaves it alone.
 
 ### Attributes and dates
 Change the locked and hidden flags, file dates and Finder comments.

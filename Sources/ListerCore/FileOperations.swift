@@ -192,17 +192,45 @@ public struct FileOperationFailure: Sendable {
 public struct TrashedItem: Sendable {
     public let originalURL: URL
     public let trashURL: URL
+    /// The item in the Trash when it arrived there.
+    public let identity: FileIdentity?
 
     public init(originalURL: URL, trashURL: URL) {
         self.originalURL = originalURL
         self.trashURL = trashURL
+        self.identity = FileIdentity(of: trashURL)
     }
 }
 
+/// Which file is at a path, whatever its name. A link is not followed.
+public struct FileIdentity: Sendable, Equatable {
+    public let device: Int64
+    public let inode: UInt64
+
+    public init?(of url: URL) {
+        var info = stat()
+        guard lstat(url.path, &info) == 0 else { return nil }
+        device = Int64(info.st_dev)
+        inode = UInt64(info.st_ino)
+    }
+}
+
+/// An undo step runs only if the item it acts on is still the one the
+/// operation left there.
 public enum FileUndoStep: Sendable {
-    case move(from: URL, to: URL)
-    case trash(URL)
+    case move(from: URL, to: URL, identity: FileIdentity?)
+    case trash(URL, identity: FileIdentity?)
     case restore(TrashedItem)
+
+    /// Call after the item has landed at `from`.
+    public static func landedMove(from: URL, to: URL) -> FileUndoStep {
+        .move(from: from, to: to, identity: FileIdentity(of: from))
+    }
+
+    /// Call after the item has landed at `url`.
+    public static func landedTrash(_ url: URL) -> FileUndoStep {
+        .trash(url, identity: FileIdentity(of: url))
+    }
 }
 
 public struct FileOperationReport: Sendable {
@@ -278,7 +306,7 @@ public final class FileOperations {
             do {
                 try fileManager.createDirectory(at: target, withIntermediateDirectories: false)
                 report.succeeded.append(target)
-                report.undoSteps.insert(.trash(target), at: 0)
+                report.undoSteps.insert(.landedTrash(target), at: 0)
             } catch {
                 report.failures.append(FileOperationFailure(url: target, message: error.localizedDescription))
             }
@@ -314,7 +342,7 @@ public final class FileOperations {
                     let target = duplicateName(for: source)
                     try fileManager.copyItem(at: source, to: target)
                     report.succeeded.append(target)
-                    report.undoSteps.insert(.trash(target), at: 0)
+                    report.undoSteps.insert(.landedTrash(target), at: 0)
                 } catch {
                     report.failures.append(FileOperationFailure(url: source, message: error.localizedDescription))
                 }
@@ -374,7 +402,7 @@ public final class FileOperations {
                         try URL.writeBookmarkData(bookmark, to: target)
                     }
                     report.succeeded.append(target)
-                    report.undoSteps.insert(.trash(target), at: 0)
+                    report.undoSteps.insert(.landedTrash(target), at: 0)
                 } catch {
                     report.failures.append(FileOperationFailure(url: source, message: error.localizedDescription))
                 }
@@ -435,18 +463,26 @@ public final class FileOperations {
         var report = FileOperationReport(kind: .move)
         for step in steps {
             let affected: URL
+            let expected: FileIdentity?
+            let current: URL
             switch step {
-            case .move(let from, _): affected = from
-            case .trash(let url): affected = url
-            case .restore(let item): affected = item.originalURL
+            case .move(let from, _, let identity): affected = from; expected = identity; current = from
+            case .trash(let url, let identity): affected = url; expected = identity; current = url
+            case .restore(let item): affected = item.originalURL; expected = item.identity; current = item.trashURL
+            }
+            if let expected, FileIdentity(of: current) != expected {
+                report.failures.append(FileOperationFailure(
+                    url: affected,
+                    message: "“\(current.lastPathComponent)” is no longer the item the operation left, so it was not changed."))
+                break
             }
             do {
                 switch step {
-                case .move(let from, let to):
+                case .move(let from, let to, _):
                     try fileManager.moveItem(at: from, to: to)
                     report.succeeded.append(to)
-                    report.undoSteps.insert(.move(from: to, to: from), at: 0)
-                case .trash(let url):
+                    report.undoSteps.insert(.landedMove(from: to, to: from), at: 0)
+                case .trash(let url, _):
                     var actual: NSURL?
                     try fileManager.trashItem(at: url, resultingItemURL: &actual)
                     if let actual {
@@ -456,7 +492,7 @@ public final class FileOperations {
                 case .restore(let item):
                     try fileManager.moveItem(at: item.trashURL, to: item.originalURL)
                     report.succeeded.append(item.originalURL)
-                    report.undoSteps.insert(.trash(item.originalURL), at: 0)
+                    report.undoSteps.insert(.landedTrash(item.originalURL), at: 0)
                 }
             } catch {
                 report.failures.append(FileOperationFailure(url: affected, message: error.localizedDescription))
@@ -494,7 +530,7 @@ public final class FileOperations {
         do {
             try fileManager.moveItem(at: source, to: target)
             report.succeeded.append(target)
-            report.undoSteps.insert(.move(from: target, to: source), at: 0)
+            report.undoSteps.insert(.landedMove(from: target, to: source), at: 0)
         } catch {
             report.failures.append(FileOperationFailure(url: source, message: error.localizedDescription))
         }
@@ -518,7 +554,7 @@ public final class FileOperations {
                 let renamed = uniqueURL(for: target)
                 do {
                     try fileManager.moveItem(at: target, to: renamed)
-                    report.undoSteps.insert(.move(from: renamed, to: target), at: 0)
+                    report.undoSteps.insert(.landedMove(from: renamed, to: target), at: 0)
                 } catch {
                     report.failures.append(FileOperationFailure(url: target, message: error.localizedDescription))
                     return
@@ -556,7 +592,7 @@ public final class FileOperations {
                 guard try copyWithProgress(source, to: destination, context: context) else { return }
             }
             report.succeeded.append(destination)
-            report.undoSteps.insert(isMove ? .move(from: destination, to: source) : .trash(destination), at: 0)
+            report.undoSteps.insert(isMove ? .landedMove(from: destination, to: source) : .landedTrash(destination), at: 0)
         } catch {
             report.failures.append(FileOperationFailure(url: source, message: error.localizedDescription))
         }

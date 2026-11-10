@@ -25,7 +25,7 @@ extension FileOperations {
         for step in steps {
             do {
                 try manager.moveItem(at: url(step.from), to: url(step.to))
-                report.undoSteps.insert(.move(from: url(step.to), to: url(step.from)), at: 0)
+                report.undoSteps.insert(.landedMove(from: url(step.to), to: url(step.from)), at: 0)
                 origin[step.to] = origin.removeValue(forKey: step.from) ?? step.from
             } catch {
                 let start = origin[step.from] ?? step.from
@@ -34,7 +34,7 @@ extension FileOperations {
                 for (current, starting) in origin where current.hasPrefix(".rename-") {
                     do {
                         try manager.moveItem(at: url(current), to: url(starting))
-                        report.undoSteps.insert(.move(from: url(starting), to: url(current)), at: 0)
+                        report.undoSteps.insert(.landedMove(from: url(starting), to: url(current)), at: 0)
                     } catch { /* Keep the completed journal for recovery. */ }
                 }
                 return report

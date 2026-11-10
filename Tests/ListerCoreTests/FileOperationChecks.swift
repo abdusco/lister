@@ -274,6 +274,66 @@ func runFileOperationChecks() {
         check(copied.failures.isEmpty && beside.snapshot() == ["f 2.txt", "f.txt"], "Keep Both still copies beside the original")
     }
 
+    // MARK: - Undo identity
+
+    if want("Undo identity") {
+        let ops = FileOperations()
+        func replace(_ url: URL, with text: String) {
+            try? FileManager.default.removeItem(at: url)
+            try? Data(text.utf8).write(to: url)
+        }
+        func text(_ url: URL) -> String? { try? String(contentsOf: url, encoding: .utf8) }
+
+        let copyTree = TestTree("f.txt", "dest/")
+        let copy = ops.perform(FileOperationRequest(kind: .copy, sources: [copyTree.url("f.txt")], destination: copyTree.url("dest")))
+        replace(copyTree.url("dest/f.txt"), with: "someone else")
+        var undo = ops.applyUndo(copy.undoSteps)
+        check(!undo.failures.isEmpty, "undo copy: a replaced copy is refused")
+        checkEqual(copyTree.snapshot(), ["dest/", "dest/f.txt", "f.txt"], "undo copy: the replacement stays in place")
+        checkEqual(text(copyTree.url("dest/f.txt")), "someone else", "undo copy: the replacement keeps its contents")
+
+        let renameTree = TestTree("a.txt")
+        var rename = FileOperationRequest(kind: .rename, sources: [renameTree.url("a.txt")])
+        rename.newName = "b.txt"
+        let renamed = ops.perform(rename)
+        replace(renameTree.url("b.txt"), with: "someone else")
+        undo = ops.applyUndo(renamed.undoSteps)
+        check(!undo.failures.isEmpty, "undo rename: a replaced item is refused")
+        checkEqual(renameTree.snapshot(), ["b.txt"], "undo rename: the replacement stays in place")
+
+        let moveTree = TestTree("f.txt", "dest/")
+        let moved = ops.perform(FileOperationRequest(kind: .move, sources: [moveTree.url("f.txt")], destination: moveTree.url("dest")))
+        replace(moveTree.url("dest/f.txt"), with: "someone else")
+        undo = ops.applyUndo(moved.undoSteps)
+        check(!undo.failures.isEmpty, "undo move: a replaced item is refused")
+        checkEqual(moveTree.snapshot(), ["dest/", "dest/f.txt"], "undo move: the replacement stays in place")
+
+        let folderTree = TestTree()
+        let made = ops.perform(FileOperationRequest(kind: .newFolder, sources: [], destination: folderTree.root, newName: "new"))
+        try? FileManager.default.removeItem(at: folderTree.url("new"))
+        try? FileManager.default.createDirectory(at: folderTree.url("new/inner"), withIntermediateDirectories: true)
+        undo = ops.applyUndo(made.undoSteps)
+        check(!undo.failures.isEmpty, "undo new folder: a replaced folder is refused")
+        checkEqual(folderTree.snapshot(), ["new/", "new/inner/"], "undo new folder: the replacement keeps its contents")
+
+        let trashTree = TestTree("trash/f.txt", "orig/")
+        let item = TrashedItem(originalURL: trashTree.url("orig/f.txt"), trashURL: trashTree.url("trash/f.txt"))
+        replace(trashTree.url("trash/f.txt"), with: "another file")
+        undo = ops.applyUndo([.restore(item)])
+        check(!undo.failures.isEmpty, "undo trash: a replaced Trash item is refused")
+        checkEqual(trashTree.snapshot(), ["orig/", "trash/", "trash/f.txt"], "undo trash: nothing moves out of the Trash")
+
+        let batch = TestTree("a.txt", "b.txt")
+        let plan = [BatchRename.Entry(oldName: "a.txt", newName: "b.txt", problem: nil),
+                    BatchRename.Entry(oldName: "b.txt", newName: "a.txt", problem: nil)]
+        let swap = ops.applyRenames(plan, in: batch.root)
+        undo = ops.applyUndo(swap.undoSteps)
+        check(undo.failures.isEmpty, "undo still works for an untouched batch rename")
+        checkEqual(text(batch.url("a.txt")), "a.txt", "undo returns each file to its own name")
+        let redo = ops.applyUndo(undo.undoSteps)
+        check(redo.failures.isEmpty && text(batch.url("a.txt")) == "b.txt", "redo still works after an identity-checked undo")
+    }
+
     // MARK: - Sources with the same name
 
     if want("Sources with the same name") {
