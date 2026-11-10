@@ -13,7 +13,7 @@ extension SelfTest {
             print("\(condition ? "ok" : "FAIL")\t\(message)")
             if !condition { failed = true }
         }
-        func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.6)) }
+        func settle() { waitIdle(controller, max: 0.6) }
         let pane = controller.activePaneRef
         let details = pane.detailsView!
         let recent = LabelBook.standard.definitions[0]

@@ -8,7 +8,7 @@ extension SelfTest {
             print("\(condition ? "ok" : "FAIL")\tdebug log: \(message)")
             if !condition { failed = true }
         }
-        func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.2)) }
+        func settle() { waitIdle(controller, max: 0.2) }
 
         if NSApp.mainMenu == nil { AppMenu.install() }
         let windowMenu = NSApp.mainMenu?.items.first { $0.submenu?.title == "Window" }?.submenu

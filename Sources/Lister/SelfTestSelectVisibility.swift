@@ -8,7 +8,7 @@ extension SelfTest {
             print("\(condition ? "ok" : "FAIL")\t\(message)")
             if !condition { failed = true }
         }
-        func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3)) }
+        func settle() { waitIdle(controller, max: 0.3) }
         func names(_ pane: PaneView) -> [String] { pane.allItems.map(\.name).sorted() }
 
         let fm = FileManager.default

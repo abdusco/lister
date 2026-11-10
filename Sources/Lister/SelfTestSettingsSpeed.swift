@@ -9,7 +9,7 @@ extension SelfTest {
             print("\(condition ? "ok" : "FAIL")\t\(message)")
             if !condition { failed = true }
         }
-        func settle(_ seconds: TimeInterval = 0.4) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)) }
+        func settle(_ seconds: TimeInterval = 0.4) { waitIdle(controller, max: seconds) }
         func seconds(_ work: () -> Void) -> TimeInterval {
             let start = Date()
             work()

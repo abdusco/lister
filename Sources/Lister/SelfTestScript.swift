@@ -127,7 +127,7 @@ extension SelfTest {
             print("\(condition ? "ok" : "FAIL")\tscript commands: \(message)")
             if !condition { failed = true }
         }
-        func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.6)) }
+        func settle() { waitIdle(controller, max: 0.6) }
         if NSApp.mainMenu == nil { AppMenu.install() }
 
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("lister-scripts-\(UUID().uuidString)")

@@ -12,7 +12,7 @@ extension SelfTest {
             print("\(condition ? "ok" : "FAIL")\tformat: \(message)")
             if !condition { failed = true }
         }
-        func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3)) }
+        func settle() { waitIdle(controller, max: 0.3) }
         if NSApp.mainMenu == nil { AppMenu.install() }
         func menuItem(_ menu: NSMenu) -> NSMenuItem? {
             for item in menu.items {

@@ -617,6 +617,18 @@ enum SelfTest {
         RunLoop.current.run(until: Date().addingTimeInterval(seconds))
     }
 
+    /// Pumps the run loop until no pane is loading and no job is running, for
+    /// three turns in a row, or until `seconds` pass.
+    static func waitIdle(_ controller: MainWindowController, max seconds: Double) {
+        let deadline = Date().addingTimeInterval(seconds)
+        var quiet = 0
+        while quiet < 5, Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
+            let busy = !JobQueue.shared.jobs.isEmpty || controller.allPanes().contains { !$0.isLoaded }
+            quiet = busy ? 0 : quiet + 1
+        }
+    }
+
     /// Pumps the run loop until `condition` holds or `timeout` passes.
     @discardableResult
     static func waitUntil(_ timeout: Double = 1.5, _ condition: () -> Bool) -> Bool {
@@ -940,7 +952,7 @@ enum SelfTest {
             print("\(condition ? "ok" : "FAIL")\t\(message)")
             if !condition { failed = true }
         }
-        func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.4)) }
+        func settle() { waitIdle(controller, max: 0.4) }
         pane.setViewMode(.details)
         let total = pane.allItems.count
         check(pane.detailsRowCount == total && pane.groups.isEmpty, "ungrouped listing has no header rows")
@@ -1192,7 +1204,7 @@ enum SelfTest {
             print("\(condition ? "ok" : "FAIL")\t\(message)")
             if !condition { failed = true }
         }
-        func settle(_ seconds: Double = 1.0) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)) }
+        func settle(_ seconds: Double = 1.0) { waitIdle(controller, max: seconds) }
         guard let panel = controller.syncPanel else { print("FAIL\tsync panel exists"); exit(1) }
         let home = controller.activePaneRef.currentURL
         let manager = FileManager.default
@@ -1230,7 +1242,7 @@ enum SelfTest {
             print("\(condition ? "ok" : "FAIL")\t\(message)")
             if !condition { failed = true }
         }
-        func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.8)) }
+        func settle() { waitIdle(controller, max: 0.8) }
         let pane = controller.activePaneRef
         let file = pane.currentURL.appendingPathComponent("one.txt")
         pane.selectRows(IndexSet(integer: pane.allItems.firstIndex { $0.name == "one.txt" } ?? 0))
@@ -1268,7 +1280,7 @@ enum SelfTest {
             print("\(condition ? "ok" : "FAIL")\t\(message)")
             if !condition { failed = true }
         }
-        func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.8)) }
+        func settle() { waitIdle(controller, max: 0.8) }
         let pane = controller.activePaneRef
         func select(_ name: String) { pane.selectRows(IndexSet(integer: pane.allItems.firstIndex { $0.name == name } ?? 0)) }
         func tags(_ name: String) -> [String] { pane.allItems.first { $0.name == name }?.tags ?? [] }
@@ -1302,7 +1314,7 @@ enum SelfTest {
             print("\(condition ? "ok" : "FAIL")\t\(message)")
             if !condition { failed = true }
         }
-        func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5)) }
+        func settle() { waitIdle(controller, max: 0.5) }
         let pane = controller.activePaneRef
         pane.filterText = "=ext == \"txt\" and size > 0"
         settle()
@@ -1334,7 +1346,7 @@ enum SelfTest {
             print("\(condition ? "ok" : "FAIL")\t\(message)")
             if !condition { failed = true }
         }
-        func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.8)) }
+        func settle() { waitIdle(controller, max: 0.8) }
         let pane = controller.activePaneRef
         var job = BatchRename()
         job.oldPattern = "*.txt"
@@ -1430,7 +1442,7 @@ enum SelfTest {
             print("\(condition ? "ok" : "FAIL")\t\(message)")
             if !condition { failed = true }
         }
-        func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3)) }
+        func settle() { waitIdle(controller, max: 0.3) }
         let panes = controller.allPanes()
         func outlined() -> [Bool] { panes.map(\.showsActiveOutline) }
         check(outlined().filter { $0 }.count == 1, "one pane has the outline at the start")
@@ -1497,7 +1509,7 @@ enum SelfTest {
             print("\(condition ? "ok" : "FAIL")\t\(message)")
             if !condition { failed = true }
         }
-        func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.4)) }
+        func settle() { waitIdle(controller, max: 0.4) }
         func event(_ chord: KeyChord) -> NSEvent {
             var flags: NSEvent.ModifierFlags = []
             if chord.command { flags.insert(.command) }
@@ -1621,7 +1633,7 @@ enum SelfTest {
             print("\(condition ? "ok" : "FAIL")\t\(message)")
             if !condition { failed = true }
         }
-        func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.4)) }
+        func settle() { waitIdle(controller, max: 0.4) }
         let preferences = Preferences.shared
         let originalExpandable = preferences.expandableFolders
         let originalConfirm = preferences.confirmDelete
@@ -1752,7 +1764,7 @@ enum SelfTest {
             print("\(condition ? "ok" : "FAIL")\t\(message)")
             if !condition { failed = true }
         }
-        func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.8)) }
+        func settle() { waitIdle(controller, max: 0.8) }
         let home = pane.currentURL
         let alpha = home.appendingPathComponent("Alpha")
         let names: (URL) -> Set<String> = { Set((try? FileManager.default.contentsOfDirectory(atPath: $0.path)) ?? []) }
@@ -1894,7 +1906,7 @@ enum SelfTest {
         check(columns.columnCount == 2 && !columns.hasPreview, "selecting another folder replaces the columns after it")
         pane.setViewMode(.details)
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
-        func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.8)) }
+        func settle() { waitIdle(controller, max: 0.8) }
         for mode in [ViewMode.details, .icons] {
             pane.setViewMode(mode)
             pane.perform(.newFolder, on: nil)
@@ -1948,7 +1960,7 @@ enum SelfTest {
     private static func verifyFindFiles(_ controller: MainWindowController) {
         let pane = controller.activePaneRef
         let start = pane.currentURL
-        func settle(_ seconds: TimeInterval = 0.5) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)) }
+        func settle(_ seconds: TimeInterval = 0.5) { waitIdle(controller, max: seconds) }
         var failed = false
         func check(_ condition: Bool, _ message: String) {
             print("\(condition ? "ok" : "FAIL")\t\(message)")
@@ -2001,7 +2013,7 @@ enum SelfTest {
     private static func verifyNavigation(_ controller: MainWindowController) {
         let pane = controller.activePaneRef
         let start = pane.currentURL
-        func settle(_ seconds: TimeInterval = 0.5) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)) }
+        func settle(_ seconds: TimeInterval = 0.5) { waitIdle(controller, max: seconds) }
         func selected() -> [String] { pane.selectedItems.map(\.name).sorted() }
         var failed = false
         func check(_ condition: Bool, _ message: String) {
@@ -2047,7 +2059,7 @@ enum SelfTest {
 
     private static func verifyFind(_ controller: MainWindowController) {
         let pane = controller.activePaneRef
-        func settle(_ seconds: TimeInterval = 0.2) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)) }
+        func settle(_ seconds: TimeInterval = 0.2) { waitIdle(controller, max: seconds) }
         func selected() -> [String] { pane.selectedItems.map(\.name).sorted() }
         var failed = false
         func check(_ condition: Bool, _ message: String) {
@@ -2203,7 +2215,7 @@ enum SelfTest {
         for i in 0..<300 {
             fm.createFile(atPath: folder.appendingPathComponent(String(format: "m%03d.txt", i)).path, contents: nil)
         }
-        func settle(_ seconds: TimeInterval) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)) }
+        func settle(_ seconds: TimeInterval) { waitIdle(controller, max: seconds) }
         var failed = false
         func check(_ condition: Bool, _ message: String) {
             print("\(condition ? "ok" : "FAIL")\t\(message)")
@@ -2269,7 +2281,7 @@ enum SelfTest {
             try? fm.createDirectory(at: url, withIntermediateDirectories: true)
             try? fm.setAttributes([.modificationDate: Date(timeIntervalSinceNow: Double(i - 100) * 3600)], ofItemAtPath: url.path)
         }
-        func settle(_ seconds: TimeInterval) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)) }
+        func settle(_ seconds: TimeInterval) { waitIdle(controller, max: seconds) }
         var failed = false
         func check(_ condition: Bool, _ message: String) {
             print("\(condition ? "ok" : "FAIL")\t\(message)")
@@ -2312,7 +2324,7 @@ enum SelfTest {
         for folder in [source, target] { try? fm.createDirectory(at: folder, withIntermediateDirectories: true) }
         for name in ["one.txt", "two.txt"] { fm.createFile(atPath: source.appendingPathComponent(name).path, contents: Data()) }
         fm.createFile(atPath: target.appendingPathComponent("already.txt").path, contents: Data())
-        func settle(_ seconds: TimeInterval) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)) }
+        func settle(_ seconds: TimeInterval) { waitIdle(controller, max: seconds) }
         func selected() -> [String] { pane.selectedItems.map(\.name).sorted() }
 
         pane.navigate(to: source)
@@ -2332,7 +2344,7 @@ enum SelfTest {
     private static func verifyFlatView(_ controller: MainWindowController) {
         let pane = controller.leftPane!
         func names() -> [String] { pane.allItems.map(\.name).sorted() }
-        func settle(_ seconds: TimeInterval) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)) }
+        func settle(_ seconds: TimeInterval) { waitIdle(controller, max: seconds) }
         let flat = names()
         pane.setFlatView(.mixedNoFolders)
         settle(0.6)
@@ -2452,7 +2464,7 @@ enum SelfTest {
         func check(_ condition: Bool, _ message: String) {
             print("\(condition ? "ok" : "FAIL")\t\(message)")
         }
-        func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.4)) }
+        func settle() { waitIdle(controller, max: 0.4) }
         let pane = controller.activePaneRef
         let before = pane.showsHidden
         let preference = Preferences.shared.showHidden
@@ -2617,7 +2629,7 @@ enum SelfTest {
             print("\(condition ? "ok" : "FAIL")\t\(message)")
             if !condition { failed = true }
         }
-        func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.4)) }
+        func settle() { waitIdle(controller, max: 0.4) }
         while controller.activeTabCount > 1 { controller.closeCurrentTab() }
         let closed = controller.activePaneRef
         let remaining = controller.otherPane(besides: closed)
@@ -2841,7 +2853,7 @@ enum SelfTest {
             print("\(value ? "ok" : "FAIL")\t\(message)")
             if !value { failed = true }
         }
-        func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.6)) }
+        func settle() { waitIdle(controller, max: 0.6) }
         func waitForJobs() {
             let end = Date(timeIntervalSinceNow: 10)
             repeat { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }

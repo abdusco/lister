@@ -8,7 +8,7 @@ extension SelfTest {
             print("\(condition ? "ok" : "FAIL")\t\(message)")
             if !condition { failed = true }
         }
-        func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3)) }
+        func settle() { waitIdle(controller, max: 0.3) }
         func same(_ a: URL, _ b: URL) -> Bool {
             PathUtil.normalize(a) == PathUtil.normalize(b)
         }

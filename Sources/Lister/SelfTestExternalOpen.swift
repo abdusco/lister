@@ -9,7 +9,7 @@ extension SelfTest {
         func check(_ condition: Bool, _ message: String) {
             print("\(condition ? "ok" : "FAIL")\t\(message)")
         }
-        func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.4)) }
+        func settle() { waitIdle(controller, max: 0.4) }
         func same(_ a: URL, _ b: URL) -> Bool { a.standardizedFileURL.path == b.standardizedFileURL.path }
 
         let fm = FileManager.default

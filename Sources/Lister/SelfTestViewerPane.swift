@@ -11,7 +11,7 @@ extension SelfTest {
             print("\(condition ? "ok" : "FAIL")\t\(message)")
             if !condition { failed = true }
         }
-        func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3)) }
+        func settle() { waitIdle(controller, max: 0.3) }
         if NSApp.mainMenu == nil { AppMenu.install() }
         func menuItem(_ action: Selector) -> NSMenuItem? {
             func search(_ menu: NSMenu) -> NSMenuItem? {
@@ -45,11 +45,11 @@ extension SelfTest {
         check(viewer.previewedURL == nil && viewer.placeholderText == "No file selected",
               "with nothing selected the viewer pane says so")
         pane.selectMatching("fresh.txt", action: .select)
-        settle()
+        waitUntil { viewer.previewedURL?.lastPathComponent == "fresh.txt" && viewer.isShowingPreview }
         check(viewer.previewedURL?.lastPathComponent == "fresh.txt" && viewer.isShowingPreview,
               "selecting a file previews it")
         pane.selectMatching("fresh.txt", action: .remove)
-        settle()
+        waitUntil { viewer.previewedURL == nil && !viewer.isShowingPreview }
         check(viewer.previewedURL == nil && !viewer.isShowingPreview,
               "clearing the selection clears the preview")
 
@@ -134,7 +134,7 @@ extension SelfTest {
         select("dot.png")
         check(viewer.infoDetails.contains("1 × 1"), "the info strip shows an image's pixel size")
         pane.selectMatching("*", action: .remove)
-        settle()
+        waitUntil { !viewer.isShowingInfo }
         check(!viewer.isShowingInfo, "the info strip is hidden when nothing is selected")
 
         // Settings: text size, the info strip, and plain text in the text view.
