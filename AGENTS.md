@@ -51,7 +51,10 @@ which also builds a fixture folder). Develop against that group; run the full
 suite once at the end of a larger change, not after every edit. Focused groups
 do not replace the full UI suite. The UI runner reports build
 and test time. `run-tests.sh` caches its executable when its sources and compiler
-inputs are unchanged; use `--rebuild` to force a fresh compilation. Do not run
+inputs are unchanged; use `--rebuild` to force a fresh compilation. Use
+`--only "Flat view"` (repeatable) to run just the sections whose `// MARK: -`
+name contains the text. Wrap a new section in `if want("Name") { ... }`
+instead of a bare `do`, so the filter can skip it. Do not run
 builds concurrently against the same `build/` directory.
 
 `run-tests.sh` compiles `Sources/ListerCore/*.swift` plus

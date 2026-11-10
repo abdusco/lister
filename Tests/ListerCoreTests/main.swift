@@ -32,8 +32,20 @@ func checkEqual<T: Equatable>(_ actual: T, _ expected: T, _ message: String) {
 
 typealias Opus = OpusCommandLanguage
 
+/// `--only <text>` (any number of times) runs just the sections whose name
+/// contains the text, ignoring case. With no `--only`, every section runs.
+/// Sections without a guard always run.
+let sectionFilters: [String] = {
+    let arguments = CommandLine.arguments
+    return arguments.indices.dropLast().filter { arguments[$0] == "--only" }.map { arguments[$0 + 1].lowercased() }
+}()
+
+func want(_ section: String) -> Bool {
+    sectionFilters.isEmpty || sectionFilters.contains { section.lowercased().contains($0) }
+}
+
 // MARK: - Quick Go locations
-do {
+if want("Quick Go locations") {
     let locations = [QuickGoLocation(name: "Work", path: "/Users/example/Work", alias: "work")]
     check(QuickGo.validAlias("work-2"), "quick go accepts a simple alias")
     check(!QuickGo.validAlias("work/design"), "quick go rejects path separators in aliases")
@@ -54,7 +66,7 @@ do {
 // MARK: - Commands from the reference toolbars
 
 // Buttons/Drives.dop
-do {
+if want("Commands from the reference toolbars") {
     let function = Opus.parse("Go DRIVEBUTTONS=fixed")
     checkEqual(function.commands.count, 1, "Drives.dop: one command")
     let command = function.commands[0]
@@ -72,7 +84,7 @@ do {
 }
 
 // Buttons/Applications.dop
-do {
+if want("Commands from the reference toolbars") {
     let function = Opus.parse("""
     // A button with several instructions.
     Go /mydocuments
@@ -103,7 +115,7 @@ do {
 
 // MARK: - Argument syntax
 
-do {
+if want("Argument syntax") {
     let command = Opus.parse("Copy TO=\"My Folder\" HERE").commands[0]
     checkEqual(command.name, "Copy", "Copy command name")
     checkEqual(command.value(of: "TO"), "My Folder", "quoted switch value keeps its space")
@@ -112,7 +124,7 @@ do {
     checkEqual(command.rawArguments, "TO=\"My Folder\" HERE", "raw arguments are preserved")
 }
 
-do {
+if want("Argument syntax") {
     // Quoting is how a caller forces an upper-case token to be a path.
     let unquoted = Opus.parse("Go USERS").commands[0]
     check(unquoted.has("USERS"), "an upper-case token reads as an argument")
@@ -122,7 +134,7 @@ do {
     check(!quoted.has("USERS"), "a quoted token is never an argument keyword")
 }
 
-do {
+if want("Argument syntax") {
     let command = Opus.parse("Go PATH=C:\\Windows UP").commands[0]
     checkEqual(command.value(of: "PATH"), "C:\\Windows",
                "backslashes are not escapes")
@@ -130,7 +142,7 @@ do {
     checkEqual(command.positional, [], "no positional values")
 }
 
-do {
+if want("Argument syntax") {
     // Keyword matching is case-insensitive on lookup, but a keyword must be
     // written in upper case to be recognised at all.
     let command = Opus.parse("Copy TO=\"x\" HERE").commands[0]
@@ -144,7 +156,7 @@ do {
 
 // MARK: - Tokenizer
 
-do {
+if want("Tokenizer") {
     checkEqual(Opus.tokenize("a b c"), ["a", "b", "c"], "plain whitespace split")
     checkEqual(Opus.tokenize("  a   b  "), ["a", "b"], "runs of whitespace collapse")
     checkEqual(Opus.tokenize("\"a b\""), ["a b"], "quotes group")
@@ -158,7 +170,7 @@ do {
 
 // MARK: - Function structure
 
-do {
+if want("Function structure") {
     let function = Opus.parse("""
     // comment
 
@@ -191,7 +203,7 @@ do {
     }
 }
 
-do {
+if want("Function structure") {
     // Modifiers with no argument, and an unknown one from a newer Opus.
     let function = Opus.parse("@noprogress\n@somethingnew:1\nGo UP")
     checkEqual(function.modifiers[0].argument, nil, "argument-less modifier has nil argument")
@@ -200,7 +212,7 @@ do {
     checkEqual(function.modifiers[1].argument, "1", "unknown modifiers still parse")
 }
 
-do {
+if want("Function structure") {
     // A command name with no arguments at all.
     let command = Opus.parse("Refresh").commands[0]
     checkEqual(command.name, "Refresh", "bare command name")
@@ -210,7 +222,7 @@ do {
 
 // MARK: - Modifier reference
 
-do {
+if want("Modifier reference") {
     // Tripwire: the table is copied from the reference language pack. If Opus
     // adds modifiers, this count changes and the table should be regenerated.
     checkEqual(Opus.modifierReference.count, 63, "modifier reference size")
@@ -221,7 +233,7 @@ do {
 
 // MARK: - Go destinations
 
-do {
+if want("Go destinations") {
     func go(_ text: String) -> OpusGoRequest {
         guard let request = OpusGoRequest.decode(Opus.parse(text).commands[0]) else {
             check(false, "\(text) should decode as a Go command")
@@ -277,7 +289,7 @@ do {
 
 // MARK: - Path patterns
 
-do {
+if want("Path patterns") {
     check(OpusPathPattern.matches("/Applications/Safari.app", anyOf: "/Applications/*"),
           "* matches a run of characters")
     check(!OpusPathPattern.matches("/Applications/Safari.app", anyOf: "/Applications"),
@@ -306,7 +318,7 @@ do {
 
 // MARK: - Selection conditions
 
-do {
+if want("Selection conditions") {
     // FileItem is built from real URL resource values, so the fixture has to be
     // real files rather than synthesised values.
     let scratch = URL(fileURLWithPath: NSTemporaryDirectory())
@@ -366,7 +378,7 @@ do {
 
 // Cached string folding must produce the exact same ordering as individual
 // comparisons, including natural numbers, Unicode and descending ties.
-do {
+if want("Selection conditions") {
     let names = ["file10.txt", "file2.txt", "FILE2.TXT", "café.txt", "cafe.txt",
                  "Ａ.txt", "a.txt", "Ångström", "ångström", "Zebra", ".hidden", "folder20", "folder3"]
     let items = names.enumerated().map { index, name in
@@ -392,7 +404,7 @@ do {
 
 // A large direct listing uses parallel metadata reads. Compare it with the
 // sequential Flat View path on a folder without subfolders.
-do {
+if want("Selection conditions") {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("lister-parallel-read-\(UUID().uuidString)")
     let fm = FileManager.default
     try? fm.createDirectory(at: root, withIntermediateDirectories: true)
@@ -412,7 +424,7 @@ do {
 
 // Basic-only prefetch must still produce complete native metadata on both
 // sides of the parallel-reader threshold, including per-file tags and UTIs.
-do {
+if want("Selection conditions") {
     let fm = FileManager.default
     let root = fm.temporaryDirectory.appendingPathComponent("lister-prefetch-\(UUID().uuidString)")
     try! fm.createDirectory(at: root, withIntermediateDirectories: true)
@@ -450,7 +462,7 @@ do {
 
 // Kind caching is process-wide, but actual types, tags and special entries
 // remain native per-file metadata. Both parallel and Flat View readers use it.
-do {
+if want("Selection conditions") {
     let fm = FileManager.default
     let root = fm.temporaryDirectory.appendingPathComponent("lister-kind-session-\(UUID().uuidString)")
     let first = root.appendingPathComponent("first")
@@ -545,7 +557,7 @@ do {
 // The definitions are Opus's own, taken from the language pack, so these double
 // as a check that the engine reads the reference program's syntax.
 
-do {
+if want("Status bar definitions") {
     // The status bar is evaluated against a real listing, so the test builds a
     // real folder rather than synthesised items: hidden-ness and sizes then come
     // from the same code path the app uses.
@@ -699,7 +711,7 @@ do {
 
 // MARK: - Folder sizes
 
-do {
+if want("Folder sizes") {
     let root = FileManager.default.temporaryDirectory
         .appendingPathComponent("lister-foldersize-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: root) }
@@ -725,7 +737,7 @@ do {
 
 // MARK: - Batch rename
 
-do {
+if want("Batch rename") {
     func rename(_ names: [String], _ configure: (inout BatchRename) -> Void) -> [String] {
         var job = BatchRename()
         configure(&job)
@@ -805,7 +817,7 @@ do {
 
 // MARK: - Batch rename on disk
 
-do {
+if want("Batch rename on disk") {
     let fm = FileManager.default
     func scratch() -> URL {
         let url = fm.temporaryDirectory.appendingPathComponent("lister-rename-\(UUID().uuidString)")
@@ -875,7 +887,7 @@ do {
 
 // MARK: - Friendly dates
 
-do {
+if want("Friendly dates") {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = TimeZone(identifier: "UTC")!
     let now = calendar.date(from: DateComponents(year: 2026, month: 10, day: 21, hour: 15, minute: 0))!
@@ -924,7 +936,7 @@ do {
 
 // MARK: - Sorting by size with folder totals
 
-do {
+if want("Sorting by size with folder totals") {
     let fm = FileManager.default
     let root = fm.temporaryDirectory.appendingPathComponent("lister-sortsize-\(UUID().uuidString)")
     defer { try? fm.removeItem(at: root) }
@@ -956,7 +968,7 @@ do {
 
 // MARK: - Selection patterns
 
-do {
+if want("Selection patterns") {
     let names = ["Report.pdf", "report-final.PDF", "notes.txt", "Photos"]
     checkEqual(Array(SelectionPattern.matches(names, pattern: "*.pdf")), [0, 1], "selection pattern: globs ignore case")
     checkEqual(Array(SelectionPattern.matches(names, pattern: "report")), [0, 1], "selection pattern: plain text means contains")
@@ -970,7 +982,7 @@ do {
 
 // MARK: - Folder compare
 
-do {
+if want("Folder compare") {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("compare-\(UUID().uuidString)")
     try! FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: root) }
@@ -994,7 +1006,7 @@ do {
 
 // MARK: - Duplicates
 
-do {
+if want("Duplicates") {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("dupes-\(UUID().uuidString)")
     try! FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: root) }
@@ -1013,7 +1025,7 @@ do {
 
 // MARK: - Filter bar
 
-do {
+if want("Filter bar") {
     func names(_ filter: FileFilter, _ list: [String]) -> [String] {
         list.filter { name in filter.matcher()?(name) ?? true }
     }
@@ -1064,7 +1076,7 @@ do {
 
 // MARK: - Flat view
 
-do {
+if want("Flat view") {
     let tree = TestTree("top.txt", "a/mid.txt", "a/b/deep.txt", "a/.hidden/secret.txt")
     let root = tree.root
     func names(_ flat: FlatView) -> [String] {
@@ -1096,7 +1108,7 @@ do {
 
 // MARK: - TestTree
 
-do {
+if want("TestTree") {
     let tree = TestTree("a/", "a/b.txt", "link -> a", "out -> /tmp", "x/._meta")
     checkEqual(tree.snapshot(), ["a/", "a/b.txt", "link -> a", "out -> /tmp", "x/", "x/._meta"],
                "test tree: lists folders, files, links as links and dot-underscore files")
@@ -1113,7 +1125,7 @@ do {
 
 // MARK: - Find as you type
 
-do {
+if want("Find as you type") {
     let names = ["Alpha.jpg", "beta.JPG", "Gamma.txt", "Delta.jpg.bak", "Épsilon"]
     checkEqual(FindAsYouType.parse(":jpg").mode == .select, true, "fayt: a colon starts select mode")
     checkEqual(FindAsYouType.parse("#5").body, "5", "fayt: the mode key is not part of the text")
@@ -1161,7 +1173,7 @@ do {
 
 // MARK: - Find Files
 
-do {
+if want("Find Files") {
     let fm = FileManager.default
     let root = fm.temporaryDirectory.appendingPathComponent("find-\(UUID().uuidString)")
     try? fm.createDirectory(at: root.appendingPathComponent("sub/deep"), withIntermediateDirectories: true)
@@ -1247,7 +1259,7 @@ do {
 
 // MARK: - Select command
 
-do {
+if want("Select command") {
     let fm = FileManager.default
     let root = fm.temporaryDirectory.appendingPathComponent("select-\(UUID().uuidString)")
     try? fm.createDirectory(at: root.appendingPathComponent("Docs"), withIntermediateDirectories: true)
@@ -1322,7 +1334,7 @@ do {
 
 // MARK: - Recent folders
 
-do {
+if want("Recent folders") {
     let suite = "recent-folders-\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: suite)!
     defer { defaults.removePersistentDomain(forName: suite) }
@@ -1343,7 +1355,7 @@ do {
 
 // MARK: - Refreshing a folder
 
-do {
+if want("Refreshing a folder") {
     let fm = FileManager.default
     let root = fm.temporaryDirectory.appendingPathComponent("refresh-\(UUID().uuidString)")
     try! fm.createDirectory(at: root, withIntermediateDirectories: true)
@@ -1419,7 +1431,7 @@ do {
 
 // MARK: - Activation
 
-do {
+if want("Activation") {
     let suite = "activation-\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: suite)!
     defer { defaults.removePersistentDomain(forName: suite) }
@@ -1433,7 +1445,7 @@ do {
 
 // MARK: - Auto folder formats
 
-do {
+if want("Auto folder formats") {
     var formats = AutoFolderFormats(limit: 2)
     let a = URL(fileURLWithPath: "/a"), b = URL(fileURLWithPath: "/b"), c = URL(fileURLWithPath: "/c")
     let list = FolderFormat(viewMode: .list, sort: ListingSort(key: .size, ascending: false))
@@ -1467,7 +1479,7 @@ do {
 
 // MARK: - Saved folder formats
 
-do {
+if want("Saved folder formats") {
     var saved = SavedFolderFormats()
     let icons = FolderFormat(viewMode: .icons, sort: .default,
                              columns: [FormatColumn(id: "name", width: 300), FormatColumn(id: "size", width: 80)])
@@ -1498,7 +1510,7 @@ do {
 
 // MARK: - Grouping
 
-do {
+if want("Grouping") {
     let manager = FileManager.default
     let root = manager.temporaryDirectory.appendingPathComponent("grp-\(UUID().uuidString)")
     try? manager.createDirectory(at: root.appendingPathComponent("Docs"), withIntermediateDirectories: true)
@@ -1522,7 +1534,7 @@ do {
 
 // MARK: - Evaluator
 
-do {
+if want("Evaluator") {
     func eval(_ text: String, _ vars: [String: EvalValue] = [:]) -> EvalValue? {
         try? Evaluator(variables: vars).evaluate(text)
     }
@@ -1561,7 +1573,7 @@ do {
 
 // MARK: - Toolbar buttons
 
-do {
+if want("Toolbar buttons") {
     check(ToolbarButton.isValidID("backup") && ToolbarButton.isValidID("backup.disk_1"),
           "toolbar: ids allow letters, digits, '.', '_' and '-'")
     check(!ToolbarButton.isValidID("") && !ToolbarButton.isValidID("back up") && !ToolbarButton.isValidID("back/up"),
@@ -1588,7 +1600,7 @@ do {
 
 // MARK: - Hotkeys
 
-do {
+if want("Hotkeys") {
     checkEqual(KeyChord("N", command: true, shift: true).display, "⇧⌘N", "hotkey: modifiers read ⌃⌥⇧⌘ then the key")
     checkEqual(KeyChord("f5").display, "F5", "hotkey: function keys")
     checkEqual(KeyChord("delete", command: true).display, "⌘⌫", "hotkey: special keys use their glyphs")
@@ -1645,7 +1657,7 @@ do {
 
 // MARK: - Evaluator filters
 
-do {
+if want("Evaluator filters") {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("evalf-\(UUID().uuidString)")
     try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     func item(_ name: String, size: Int) -> FileItem {
@@ -1669,7 +1681,7 @@ do {
 
 // MARK: - Display zoom
 
-do {
+if want("Display zoom") {
     checkEqual(DisplayZoom.larger(than: 1), 1.125, "zoom: larger steps up")
     checkEqual(DisplayZoom.smaller(than: 1), 0.875, "zoom: smaller steps down")
     checkEqual(DisplayZoom.larger(than: 2), 2, "zoom: larger stops at the top")
@@ -1678,7 +1690,7 @@ do {
     checkEqual(DisplayZoom.larger(than: 1.3), 1.5, "zoom: stepping from an odd value moves one step")
 }
 
-do {
+if want("Display zoom") {
     checkEqual(ThumbnailSize.larger(than: 128), 160, "thumbnails: larger steps up")
     checkEqual(ThumbnailSize.smaller(than: 128), 96, "thumbnails: smaller steps down")
     checkEqual(ThumbnailSize.larger(than: 256), 256, "thumbnails: larger stops at the top")
@@ -1689,7 +1701,7 @@ do {
 
 // MARK: - Finder tags
 
-do {
+if want("Finder tags") {
     let manager = FileManager.default
     let root = manager.temporaryDirectory.appendingPathComponent("tags-\(UUID().uuidString)")
     try? manager.createDirectory(at: root, withIntermediateDirectories: true)
@@ -1715,7 +1727,7 @@ do {
 
 // MARK: - SetAttr
 
-do {
+if want("SetAttr") {
     let manager = FileManager.default
     let root = manager.temporaryDirectory.appendingPathComponent("attr-\(UUID().uuidString)")
     try? manager.createDirectory(at: root.appendingPathComponent("dir"), withIntermediateDirectories: true)
@@ -1783,7 +1795,7 @@ do {
 
 // MARK: - Synchronize
 
-do {
+if want("Synchronize") {
     let manager = FileManager.default
     let root = manager.temporaryDirectory.appendingPathComponent("sync-\(UUID().uuidString)")
     let left = root.appendingPathComponent("L"), right = root.appendingPathComponent("R")
@@ -1871,7 +1883,7 @@ do {
 
 // MARK: - Cancelling operations
 
-do {
+if want("Cancelling operations") {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("cancel-\(UUID().uuidString)")
     let target = root.appendingPathComponent("to")
     try? FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
@@ -1892,7 +1904,7 @@ do {
 
 // MARK: - Copy progress, pause and ghosts
 
-do {
+if want("Copy progress, pause and ghosts") {
     let fm = FileManager.default
     let root = fm.temporaryDirectory.appendingPathComponent("progress-\(UUID().uuidString)")
     let target = root.appendingPathComponent("to")
@@ -1961,7 +1973,7 @@ final class CancelBox: @unchecked Sendable { var value = false }
 
 // MARK: - Archives
 
-do {
+if want("Archives") {
     check(ArchiveSupport.isArchive(URL(fileURLWithPath: "/x/a.zip")), "zip is an archive")
     check(ArchiveSupport.isArchive(URL(fileURLWithPath: "/x/a.TAR.GZ")), "tar.gz is an archive")
     check(ArchiveSupport.isArchive(URL(fileURLWithPath: "/x/a.7z")), "7z is an archive")
@@ -1997,7 +2009,7 @@ do {
 
 // MARK: - Restoring from Trash
 
-do {
+if want("Restoring from Trash") {
     let fm = FileManager.default
     let root = fm.temporaryDirectory.appendingPathComponent("lister-restore-\(UUID().uuidString)")
     try! fm.createDirectory(at: root, withIntermediateDirectories: true)
@@ -2021,7 +2033,7 @@ do {
 
 // MARK: - Per-item conflict choices
 
-do {
+if want("Per-item conflict choices") {
     let fm = FileManager.default
     let root = fm.temporaryDirectory.appendingPathComponent("lister-conflicts-\(UUID().uuidString)")
     let from = root.appendingPathComponent("from")
@@ -2069,7 +2081,7 @@ do {
 
 // MARK: - File operation inverse journals
 
-do {
+if want("File operation inverse journals") {
     let fm = FileManager.default
     let root = fm.temporaryDirectory.appendingPathComponent("lister-file-undo-\(UUID().uuidString)")
     try! fm.createDirectory(at: root, withIntermediateDirectories: true)
@@ -2111,7 +2123,7 @@ do {
 
 // MARK: - Finder aliases
 
-do {
+if want("Finder aliases") {
     let fm = FileManager.default
     let root = fm.temporaryDirectory.appendingPathComponent("lister-alias-\(UUID().uuidString)")
     let destination = root.appendingPathComponent("destination")
@@ -2142,7 +2154,7 @@ do {
 
 // MARK: - Symbolic links
 
-do {
+if want("Symbolic links") {
     let fm = FileManager.default
     let root = fm.temporaryDirectory.appendingPathComponent("lister-symlink-\(UUID().uuidString)")
     let other = root.appendingPathComponent("other")
@@ -2174,7 +2186,7 @@ do {
 
 // MARK: - Command palette search
 
-do {
+if want("Command palette search") {
     let commands = [
         CommandSearchItem(id: "newFolder", title: "New Folder", detail: "File", keywords: "create directory"),
         CommandSearchItem(id: "findFiles", title: "Find Files", detail: "Tools"),
@@ -2252,7 +2264,7 @@ do {
 
 // MARK: - Inline rename text
 
-do {
+if want("Inline rename text") {
     typealias T = InlineRenameText
     checkEqual(T.range(.name, in: "report.final.txt"), NSRange(location: 0, length: 12), "inline rename: stem stops at the last dot")
     checkEqual(T.range(.ext, in: "report.txt"), NSRange(location: 7, length: 3), "inline rename: extension follows the dot")
@@ -2281,7 +2293,7 @@ do {
 }
 
 // MARK: - Opening from other apps
-do {
+if want("Opening from other apps") {
     let folders: Set<String> = ["/a", "/b"]
     let request = ExternalOpenRequest(urls: [URL(fileURLWithPath: "/a"),
                                              URL(fileURLWithPath: "/b/one.txt"),
@@ -2304,7 +2316,7 @@ do {
 
 // MARK: - Label filters
 
-do {
+if want("Label filters") {
     let manager = FileManager.default
     let root = manager.temporaryDirectory.appendingPathComponent("labels-\(UUID().uuidString)")
     let sub = root.appendingPathComponent("sub")
@@ -2360,7 +2372,7 @@ do {
 
 // MARK: - Remote locations
 
-do {
+if want("Remote locations") {
     let url = URL(string: "sftp://me@example.com:2222/home/me/../me/docs/")!
     let endpoint = RemoteEndpoint(url: url)
     checkEqual(endpoint?.host, "example.com", "remote: the host comes from the URL")
@@ -2399,7 +2411,7 @@ do {
 
 // MARK: - WebDAV listings
 
-do {
+if want("WebDAV listings") {
     checkEqual(RemoteEndpoint(url: URL(string: "davs://me@example.com/files/")!)?.scheme, .davs, "webdav: davs:// is a remote server")
     checkEqual(RemoteEndpoint(url: URL(string: "davs://example.com:443/")!)?.port, nil, "webdav: the https port is the default")
     checkEqual(RemoteEndpoint(url: URL(string: "dav://example.com:8080/")!)?.port, 8080, "webdav: another port is kept")
@@ -2655,7 +2667,7 @@ final class TestDAVServer {
     }
 }
 
-do {
+if want("WebDAV against a private server") {
     let fm = FileManager.default
     let root = fm.temporaryDirectory.appendingPathComponent("dav-\(UUID().uuidString)")
     try? fm.createDirectory(at: root.appendingPathComponent("my docs/sub"), withIntermediateDirectories: true)
@@ -2824,7 +2836,7 @@ do {
 
 // MARK: - SFTP against a private sshd
 
-do {
+if want("SFTP against a private sshd") {
     let fm = FileManager.default
     let root = fm.temporaryDirectory.appendingPathComponent("sftp-\(UUID().uuidString)")
     try? fm.createDirectory(at: root, withIntermediateDirectories: true)
@@ -2991,7 +3003,7 @@ do {
 }
 
 // MARK: - Debug log
-do {
+if want("Debug log") {
     let log = DebugLog(capacity: 3)
     let start = Date(timeIntervalSince1970: 0)
     for index in 1...4 {
@@ -3021,7 +3033,7 @@ do {
 }
 
 // MARK: - Script files
-do {
+if want("Script files") {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("lister-scriptfiles-\(UUID().uuidString)")
     try? FileManager.default.createDirectory(at: root.appendingPathComponent("b/c"), withIntermediateDirectories: true)
     try? Data("hello".utf8).write(to: root.appendingPathComponent("a.txt"))
@@ -3042,7 +3054,7 @@ do {
 }
 
 // MARK: - Text sniffing
-do {
+if want("Text sniffing") {
     func sniff(_ bytes: [UInt8]) -> String? { TextSniffer.decode(prefix: Data(bytes)) }
     func sniff(_ text: String) -> String? { sniff(Array(text.utf8)) }
 
@@ -3089,7 +3101,7 @@ do {
 }
 
 // MARK: - File info line
-do {
+if want("File info line") {
     func item(kind: String, size: Int64, modified: Date?) -> FileItem {
         FileItem(url: URL(fileURLWithPath: "/r/a.png"), name: "a.png", isDirectory: false,
                  size: size, modified: modified, kind: kind)
@@ -3104,7 +3116,7 @@ do {
 }
 
 // MARK: - SQLite signature
-do {
+if want("SQLite signature") {
     let header = Array("SQLite format 3\0".utf8)
     check(SQLiteSignature.matches(prefix: Data(header + [0x10, 0x00, 0x01])), "sqlite: the header is recognised")
     check(!SQLiteSignature.matches(prefix: Data(header.dropLast())), "sqlite: a cut header is not")
@@ -3116,7 +3128,7 @@ do {
 }
 
 // MARK: - Media summary
-do {
+if want("Media summary") {
     let json = """
     {"streams": [
       {"codec_type": "video", "codec_name": "h264", "width": 1920, "height": 1080, "avg_frame_rate": "24000/1001"},

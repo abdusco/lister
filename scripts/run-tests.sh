@@ -12,12 +12,20 @@ BUILD="$ROOT/build/tests"
 TARGET="arm64-apple-macos14.0"
 SDK="$(xcrun --show-sdk-path)"
 REBUILD=0
-if [[ "${1:-}" == "--rebuild" && $# == 1 ]]; then
-    REBUILD=1
-elif [[ $# != 0 ]]; then
-    echo "usage: $0 [--rebuild]" >&2
-    exit 2
-fi
+ONLY=()
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --rebuild) REBUILD=1; shift ;;
+        --only)
+            [[ $# -ge 2 ]] || { echo "--only needs a section name" >&2; exit 2; }
+            ONLY+=(--only "$2"); shift 2 ;;
+        *)
+            echo "usage: $0 [--rebuild] [--only <section text>]..." >&2
+            echo "  --only runs just the sections whose name contains the text" >&2
+            echo "  (see the // MARK: lines in Tests/ListerCoreTests/main.swift)" >&2
+            exit 2 ;;
+    esac
+done
 
 mkdir -p "$BUILD"
 
@@ -43,4 +51,4 @@ else
     echo "ListerCore tests unchanged; reusing executable"
 fi
 
-"$BUILD/ListerCoreTests"
+"$BUILD/ListerCoreTests" ${ONLY[@]+"${ONLY[@]}"}
