@@ -383,8 +383,8 @@ recalculates the matches and highlights.
 
 ### Quick filter
 Filter the current pane to names that match what you type
-(**Shift-Cmd-F**). Filters you save are listed in **Settings → Saved**, where
-you can delete them.
+(**Shift-Cmd-F**). The text filter clears when you change folders. Filters you
+save are listed in **Settings → Saved**, where you can delete them.
 
 ### Select commands
 Select all, none or inverse; select by pattern, type, date or size; select what

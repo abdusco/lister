@@ -677,6 +677,7 @@ final class PaneView: NSViewController {
             forwardStack.removeAll()
         }
         currentURL = target
+        clearNavigationFilter()
         flatView = .off
         expandedFolders = []
         pendingSelection = []
@@ -1362,12 +1363,18 @@ final class PaneView: NSViewController {
         return true
     }
 
+    private func clearNavigationFilter() {
+        filter.pattern = ""
+        filterField.stringValue = ""
+    }
+
     func goBack() {
         if let previous = backStack.last, redirectLockedNavigation(previous) { return }
         guard let previous = backStack.popLast() else { return }
         rememberSelection()
         forwardStack.append(currentURL)
         currentURL = previous
+        clearNavigationFilter()
         pendingSelection = selectionByFolder[previous] ?? []
         applyRememberedFormat()
         updatePathBar()
@@ -1381,6 +1388,7 @@ final class PaneView: NSViewController {
         rememberSelection()
         backStack.append(currentURL)
         currentURL = next
+        clearNavigationFilter()
         pendingSelection = selectionByFolder[next] ?? []
         applyRememberedFormat()
         updatePathBar()

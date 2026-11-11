@@ -3021,6 +3021,23 @@ enum SelfTest {
         settle(0.1)
         check(pane.filterText.isEmpty, "Escape clears the filter")
         check(!(window.firstResponder is NSTextView), "Escape hands focus back to the file display")
+
+        check(waitUntil { pane.isLoaded }, "filter pane finishes loading")
+        let start = pane.currentURL
+        pane.filterText = "*.unlikely"
+        pane.navigate(to: start)
+        check(pane.filterText == "*.unlikely", "navigating to the same folder keeps the filter")
+        pane.goUp()
+        check(waitUntil { pane.isLoaded && pane.currentURL != start } && pane.filterText.isEmpty, "going up clears the filter")
+        pane.filterText = "*.unlikely"
+        pane.navigate(to: start)
+        check(waitUntil { pane.isLoaded && pane.currentURL == start } && pane.filterText.isEmpty, "opening another folder clears the filter")
+        pane.filterText = "*.unlikely"
+        pane.goBack()
+        check(waitUntil { pane.isLoaded && pane.currentURL != start } && pane.filterText.isEmpty, "going back clears the filter")
+        pane.filterText = "*.unlikely"
+        pane.goForward()
+        check(pane.filterText.isEmpty && pane.currentURL == start, "going forward clears the filter")
     }
 
     /// Parses `1440x900` into the content size it names.
