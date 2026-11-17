@@ -45,6 +45,7 @@ extension MainWindowController: QLPreviewPanelDataSource, QLPreviewPanelDelegate
         let urls = activePaneRef.selectedItems.map { $0.url.standardizedFileURL }
         guard urls != Self.previewedURLs else { return }
         Self.previewedURLs = urls
+        Self.quickLookReloads += 1
         panel.reloadData()
         // With the same item count and index the panel keeps its cached item,
         // e.g. after a delete moved the next file into the deleted one's row.
@@ -52,6 +53,8 @@ extension MainWindowController: QLPreviewPanelDataSource, QLPreviewPanelDelegate
     }
 
     nonisolated(unsafe) private static var previewedURLs: [URL] = []
+    /// How many times Lister reloaded the panel; the self-test reads it.
+    nonisolated(unsafe) static var quickLookReloads = 0
 
     func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int {
         Self.previewedURLs = activePaneRef.selectedItems.map { $0.url.standardizedFileURL }

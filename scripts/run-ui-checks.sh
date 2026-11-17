@@ -1306,6 +1306,8 @@ check "quick look previews the selection" $'ok\tQuick Look previews every select
 check "quick look items are the files" $'ok\tQuick Look items are the selected files, in order'
 check "quick look has no item past the end" $'ok\tasking past the end gives no item'
 check "quick look needs a selection" $'ok\tnothing is previewed with nothing selected'
+check "quick look keeps an unchanged selection" $'ok\tan unchanged selection does not reload Quick Look'
+check "quick look follows a new selection" $'ok\ta different selection reloads Quick Look'
 
 output="$(exclusive "$BIN" --js "await lister.activePane.go('$fixture')" --verify-filter --settle 0.6 2>/dev/null)"
 echo "$output"

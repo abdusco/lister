@@ -2201,6 +2201,29 @@ enum SelfTest {
         check(controller.previewPanel(panel, previewItemAt: count) == nil, "asking past the end gives no item")
         pane.deselectAll()
         check(controller.numberOfPreviewItems(in: panel) == 0, "nothing is previewed with nothing selected")
+        // An unchanged selection never reloads the panel, so zoom and pan
+        // survive; a different selection does.
+        if let idx = pane.allItems.firstIndex(where: { !$0.isDirectory }) {
+            pane.selectRows(IndexSet(integer: idx))
+            panel?.makeKeyAndOrderFront(nil)
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
+            guard panel?.isVisible == true else {
+                print("FAIL\tthe Quick Look panel opened")
+                exit(1)
+            }
+            _ = controller.numberOfPreviewItems(in: panel)
+            let reloads = MainWindowController.quickLookReloads
+            controller.refreshQuickLook()
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
+            controller.refreshQuickLook()
+            check(MainWindowController.quickLookReloads == reloads, "an unchanged selection does not reload Quick Look")
+            if let other = pane.allItems.indices.first(where: { $0 != idx && !pane.allItems[$0].isDirectory }) {
+                pane.selectRows(IndexSet(integer: other))
+                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
+                check(MainWindowController.quickLookReloads > reloads, "a different selection reloads Quick Look")
+            }
+            panel?.orderOut(nil)
+        }
         if failed { exit(1) }
     }
 
