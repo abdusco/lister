@@ -1881,7 +1881,7 @@ final class PaneView: NSViewController {
     /// Opens the bar with `initial` already typed: a letter to find, `:` to
     /// select by name, `#` to select by index.
     func beginFind(initial: String) {
-        guard !isFinding else { return }
+        if isFinding { endFind(keepingSelection: false) }
         activate()
         findSnapshot = Set(selectedItems.map(\.url))
         setFindBarSpace(true)
@@ -2020,7 +2020,7 @@ final class PaneView: NSViewController {
 
     /// Test access: types into the bar as a person would.
     func typeIntoFindBar(_ text: String) {
-        beginFind(initial: String(text.prefix(1)))
+        if !isFinding { beginFind(initial: String(text.prefix(1))) }
         findBar.replaceText(text)
         findTextChanged(text)
     }

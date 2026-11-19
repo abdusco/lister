@@ -2128,6 +2128,19 @@ enum SelfTest {
         pane.cancelFind()
         check(selected() == ["one.txt"], "Escape in Find mode also leaves the selection on the match")
 
+        pane.beginFind(initial: "o")
+        pane.typeIntoFindBar("one")
+        pane.focusContent()
+        check(press(":"), "a colon is accepted after focus returns to the files")
+        check(pane.isFinding && pane.findBarForTesting.text == ":" && pane.previewedRowCount == 0,
+              "typing in the files restarts an open find in select mode")
+        pane.typeIntoFindBar(":one")
+        pane.focusContent()
+        check(press("t"), "a letter is accepted after focus returns to the files")
+        check(pane.isFinding && pane.findBarForTesting.text == "t" && pane.previewedRowCount > 0,
+              "typing in the files restarts an open selection preview in find mode")
+        pane.cancelFind()
+
         pane.deselectAll()
         pane.selectMatching("two", action: .select)
         pane.beginFind(initial: ":")
