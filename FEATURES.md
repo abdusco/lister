@@ -31,7 +31,9 @@ Right-click a tab for **New Tab**, **Duplicate Tab**, **Close Tab** and
 **Lock Tab**. Closing a pane's last tab switches to a single pane.
 Drag a tab sideways to reorder it, or onto the other pane's tab strip to move it
 there. Dropping files on a tab copies or moves them into that tab's folder
-without changing the tab you are viewing. Hold the pointer over another tab
+without changing the tab you are viewing. Drop folders onto an empty part of
+the tab strip to open each one in a new tab; files in the drop are ignored.
+Hold the pointer over another tab
 while dragging for two seconds and it springs to that tab, like a folder row;
 move away before then and the tab you were on stays put. A pane always keeps at
 least one tab, so its last tab stays put.

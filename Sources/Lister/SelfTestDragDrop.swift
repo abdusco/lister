@@ -380,6 +380,23 @@ extension SelfTest {
               && rightPane.directoryURL.standardizedFileURL == right.standardizedFileURL,
               "drag: tabs reorder without changing the selected folder")
 
+        let emptyPoint = NSPoint(x: rightPane.tabBar.bounds.maxX - 2, y: rightPane.tabBar.bounds.midY)
+        let foldersDrop = TestDraggingInfo(
+            urls: [folder, springFile, secondFolder],
+            location: rightPane.tabBar.convert(emptyPoint, to: nil),
+            operation: all, window: controller.window, source: pane.detailsView.tableView)
+        check(rightPane.tabBar.draggingUpdated(foldersDrop) == .copy,
+              "drag: folders show an open-as-tabs cursor over empty strip space")
+        check(rightPane.tabBar.performDragOperation(foldersDrop),
+              "drag: empty strip space accepts folders")
+        let deadline = Date(timeIntervalSinceNow: 3)
+        while rightPane.tabBar.urlsForTesting.count < 4 && Date() < deadline { settle(0.05) }
+        check(rightPane.tabBar.urlsForTesting.map(\.lastPathComponent) == ["Second Folder", "right", "Folder", "Second Folder"]
+              && rightPane.directoryURL.standardizedFileURL == secondFolder.standardizedFileURL,
+              "drag: folders open in order as tabs in the destination pane and files are ignored")
+        check(fm.fileExists(atPath: folder.path) && fm.fileExists(atPath: springFile.path),
+              "drag: opening folders as tabs does not move the dragged items")
+
         pane.navigate(to: left)
         pane.setViewMode(.details)
         if failed { exit(1) }

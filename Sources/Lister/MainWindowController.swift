@@ -214,6 +214,19 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
                 // pull the folder the user is watching out from under them.
                 pane?.acceptDrop(urls: urls, destination: folder, kind: kind, activating: false)
             }
+            pane.tabBar.onDropFolders = { [weak self, weak pane] urls in
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let folders = urls.filter { url in
+                        var isDirectory: ObjCBool = false
+                        return url.isFileURL && FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory)
+                            && isDirectory.boolValue
+                    }
+                    DispatchQueue.main.async { [weak self, weak pane] in
+                        guard let self, let pane else { return }
+                        for folder in folders { self.newTab(in: pane, url: folder) }
+                    }
+                }
+            }
             pane.onLockedNavigation = { [weak self, weak pane] url in
                 guard let self, let pane else { return }
                 let tabs = pane === self.leftPane ? self.leftTabs : self.rightTabs

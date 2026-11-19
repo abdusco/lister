@@ -1387,6 +1387,8 @@ check "tab springs into view" $'ok\tdrag: hovering over a tab springs to it'
 check "tabs can be reordered" $'ok\tdrag: a tab can be repositioned in its own strip'
 check "tab reorder is accepted" $'ok\tdrag: reordering a tab is accepted'
 check "reorder keeps the folder" $'ok\tdrag: tabs reorder without changing the selected folder'
+check "folders open as tabs" $'ok\tdrag: folders open in order as tabs in the destination pane and files are ignored'
+check "folder tab drop leaves items in place" $'ok\tdrag: opening folders as tabs does not move the dragged items'
 
 output="$("$BIN" --verify-render-updates --settle 0.3 2>/dev/null)"
 echo "$output"

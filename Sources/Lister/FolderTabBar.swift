@@ -22,6 +22,8 @@ final class FolderTabBar: NSView {
     /// Files were dropped on a tab. Parameters are the files, tab index, the
     /// tab's folder and the drag operation.
     var onDropFiles: (([URL], Int, URL, FileOperationKind) -> Void)?
+    /// File URLs dropped between tabs open their folders as new tabs.
+    var onDropFolders: (([URL]) -> Void)?
     private var locks: [PaneView.TabLock] = []
     private var tabURLs: [URL] = []
     private var selectedIndex = 0
@@ -215,8 +217,10 @@ final class FolderTabBar: NSView {
         }
 
         let urls = FileDropTarget.urls(from: sender.draggingPasteboard)
-        guard !urls.isEmpty, let index = tabIndex(at: point),
-              tabURLs.indices.contains(index) else { return nil }
+        guard !urls.isEmpty else { return nil }
+        guard let index = tabIndex(at: point), tabURLs.indices.contains(index) else {
+            return TabDrop(index: tabURLs.count, folder: nil, operation: .copy)
+        }
         let destination = tabURLs[index]
         // AppKit narrows a source's mask as modifiers change. Lister's own
         // views always support copy, move and link, as they do in the listing.
@@ -350,9 +354,12 @@ final class FolderTabBar: NSView {
             return true
         }
 
-        guard let folder = drop.folder else { return false }
         let urls = FileDropTarget.urls(from: sender.draggingPasteboard)
         guard !urls.isEmpty else { return false }
+        guard let folder = drop.folder else {
+            onDropFolders?(urls)
+            return true
+        }
         onDropFiles?(urls, drop.index, folder, FileDragPolicy.kind(for: drop.operation))
         return true
     }
