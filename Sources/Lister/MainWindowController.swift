@@ -1241,6 +1241,16 @@ extension MainWindowController: NSToolbarDelegate {
         static let navLock = NSToolbarItem.Identifier("navLock")
         static let checkbox = NSToolbarItem.Identifier("checkbox")
         static let viewMode = NSToolbarItem.Identifier("viewMode")
+        static let sidebar = NSToolbarItem.Identifier("sidebar")
+        static let viewerPane = NSToolbarItem.Identifier("viewerPane")
+        static let dualPane = NSToolbarItem.Identifier("dualPane")
+        static let showHidden = NSToolbarItem.Identifier("showHidden")
+        static let flatView = NSToolbarItem.Identifier("flatView")
+        static let findFiles = NSToolbarItem.Identifier("findFiles")
+        static let synchronize = NSToolbarItem.Identifier("synchronize")
+        static let folderFormat = NSToolbarItem.Identifier("folderFormat")
+        static let commandPalette = NSToolbarItem.Identifier("commandPalette")
+        static let openInTerminal = NSToolbarItem.Identifier("openInTerminal")
         static let flexible = NSToolbarItem.Identifier.flexibleSpace
     }
 
@@ -1252,8 +1262,13 @@ extension MainWindowController: NSToolbarDelegate {
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        toolbarDefaultItemIdentifiers(toolbar) + [ItemID.flexible, .space]
-            + ToolbarRegistry.shared.allowedIdentifiers
+        toolbarDefaultItemIdentifiers(toolbar) + [
+            ItemID.sidebar, ItemID.viewerPane, ItemID.dualPane,
+            ItemID.showHidden, ItemID.flatView, ItemID.findFiles,
+            ItemID.synchronize, ItemID.folderFormat, ItemID.commandPalette,
+            ItemID.openInTerminal,
+            ItemID.flexible, .space,
+        ] + ToolbarRegistry.shared.allowedIdentifiers
     }
 
     func toolbar(_ toolbar: NSToolbar,
@@ -1302,6 +1317,16 @@ extension MainWindowController: NSToolbarDelegate {
         case ItemID.swap: configure("arrow.left.arrow.right", "Swap", #selector(tbSwap), tooltip: "Swap Panes")
         case ItemID.navLock: configure("link.circle", "Nav Lock", #selector(tbNavLock), tooltip: "Navigation Lock")
         case ItemID.checkbox: configure("checkmark.square", "Checkboxes", #selector(tbCheckbox), tooltip: "Checkbox Mode")
+        case ItemID.sidebar: configure("sidebar.left", "Sidebar", #selector(FileCommandActions.toggleSidebar(_:)), tooltip: "Show Sidebar")
+        case ItemID.viewerPane: configure("sidebar.right", "Viewer Pane", #selector(FileCommandActions.toggleViewerPane(_:)), tooltip: "Show Viewer Pane")
+        case ItemID.dualPane: configure("rectangle.split.2x1", "Dual Pane", #selector(MainWindowController.toggleDualPane(_:)), tooltip: "Dual Pane")
+        case ItemID.showHidden: configure("eye", "Hidden", #selector(FileCommandActions.toggleHidden(_:)), tooltip: "Show Hidden Files")
+        case ItemID.flatView: configure("list.bullet.indent", "Flat View", #selector(FileCommandActions.cycleFlatView(_:)), tooltip: "Cycle Flat View")
+        case ItemID.findFiles: configure("magnifyingglass", "Find", #selector(FileCommandActions.findFiles(_:)), tooltip: "Find Files")
+        case ItemID.synchronize: configure("arrow.triangle.2.circlepath", "Synchronize", #selector(FileCommandActions.synchronize(_:)), tooltip: "Synchronize")
+        case ItemID.folderFormat: configure("slider.horizontal.3", "Format", #selector(FileCommandActions.showFolderFormat(_:)), tooltip: "Folder Format")
+        case ItemID.commandPalette: configure("command", "Palette", #selector(FileCommandActions.showCommandPalette(_:)), tooltip: "Command Palette")
+        case ItemID.openInTerminal: configure("terminal", "Terminal", #selector(FileCommandActions.openInTerminal(_:)), tooltip: "Open in Terminal")
 
         case ItemID.viewMode:
             // A group rather than an embedded NSSegmentedControl: the toolbar

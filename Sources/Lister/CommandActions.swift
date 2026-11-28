@@ -558,6 +558,7 @@ extension MainWindowController: FileCommandActions {
     @objc func findFiles(_ sender: Any?) {
         guard let findPanel else { return }
         if findPanel.isHidden {
+            syncPanel?.close()
             findPanel.present(location: activePaneRef.currentURL)
         } else {
             findPanel.close()
@@ -565,7 +566,14 @@ extension MainWindowController: FileCommandActions {
         }
     }
     @objc func synchronize(_ sender: Any?) {
-        syncPanel?.present()
+        guard let syncPanel else { return }
+        if syncPanel.isHidden {
+            findPanel?.close()
+            syncPanel.present()
+        } else {
+            syncPanel.close()
+            activePaneRef.focusContent()
+        }
     }
 
     // MARK: Navigation
