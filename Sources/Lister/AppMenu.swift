@@ -89,11 +89,30 @@ enum AppMenu {
         menu.addItem(entry("Rename…", #selector(FileCommandActions.renameSelection(_:)), ""))
         menu.addItem(entry("Batch Inline Rename…", #selector(FileCommandActions.renameInlineSelection(_:)), ""))
         menu.addItem(entry("Duplicate", #selector(FileCommandActions.duplicateSelection(_:)), "d"))
-        menu.addItem(entry("Make Alias", #selector(FileCommandActions.makeAlias(_:)), "a", [.command, .control]))
-        menu.addItem(entry("Make Symbolic Link", #selector(FileCommandActions.makeSymbolicLink(_:)), ""))
-        menu.addItem(entry("Make Alias in Other Pane", #selector(FileCommandActions.makeAliasInOtherPane(_:)), ""))
-        menu.addItem(entry("Make Symbolic Link in Other Pane", #selector(FileCommandActions.makeSymbolicLinkInOtherPane(_:)), ""))
+        let links = NSMenuItem(title: "Make Link", action: nil, keyEquivalent: "")
+        let linkMenu = NSMenu(title: "Make Link")
+        linkMenu.addItem(entry("Make Alias", #selector(FileCommandActions.makeAlias(_:)), "a", [.command, .control]))
+        linkMenu.addItem(entry("Make Symbolic Link", #selector(FileCommandActions.makeSymbolicLink(_:)), ""))
+        linkMenu.addItem(.separator())
+        linkMenu.addItem(entry("Make Alias in Other Pane", #selector(FileCommandActions.makeAliasInOtherPane(_:)), ""))
+        linkMenu.addItem(entry("Make Symbolic Link in Other Pane", #selector(FileCommandActions.makeSymbolicLinkInOtherPane(_:)), ""))
+        links.submenu = linkMenu
+        menu.addItem(links)
         menu.addItem(entry("Show Original", #selector(FileCommandActions.showOriginal(_:)), ""))
+        menu.addItem(.separator())
+
+        let archive = NSMenuItem(title: "Add to Archive", action: nil, keyEquivalent: "")
+        let archiveMenu = NSMenu(title: "Add to Archive")
+        for format in ArchiveSupport.Format.allCases {
+            let option = entry(format.displayName, #selector(FileCommandActions.addToArchive(_:)), "")
+            option.representedObject = format.rawValue
+            archiveMenu.addItem(option)
+        }
+        archive.submenu = archiveMenu
+        menu.addItem(archive)
+        menu.addItem(entry("Extract Here", #selector(FileCommandActions.extractHere(_:)), ""))
+        menu.addItem(entry("Extract to Other Pane", #selector(FileCommandActions.extractToOtherPane(_:)), ""))
+        menu.addItem(entry("Eject", #selector(FileCommandActions.ejectSelection(_:)), ""))
         menu.addItem(.separator())
 
         menu.addItem(entry("Move to Trash", #selector(FileCommandActions.trashSelection(_:)), "\u{8}", [.command]))
@@ -101,7 +120,7 @@ enum AppMenu {
         menu.addItem(.separator())
 
         menu.addItem(entry("Get Info", #selector(FileCommandActions.getInfo(_:)), "i"))
-        menu.addItem(entry("Change Attributes & Times…", #selector(FileCommandActions.changeAttributes(_:)), ""))
+        menu.addItem(entry("Change Attributes…", #selector(FileCommandActions.changeAttributes(_:)), ""))
         let tags = NSMenuItem(title: "Tags", action: nil, keyEquivalent: "")
         let tagMenu = NSMenu(title: "Tags")
         for tag in FinderTags.standard {
@@ -135,6 +154,7 @@ enum AppMenu {
         menu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
         menu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
         menu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        menu.addItem(entry("Paste Into Folder", #selector(FileCommandActions.pasteIntoFolder(_:)), ""))
         menu.addItem(.separator())
         menu.addItem(entry("Select All", #selector(FileCommandActions.selectAll(_:)), "a"))
         menu.addItem(entry("Invert Selection", #selector(FileCommandActions.invertSelection(_:)), "a", [.command, .option]))
@@ -276,9 +296,7 @@ enum AppMenu {
         menu.addItem(entry("Filter Selection", #selector(FileCommandActions.filterSelection(_:)), ""))
         menu.addItem(entry("Toggle Folder Sizes", #selector(FileCommandActions.toggleFolderSizes(_:)), ""))
         menu.addItem(.separator())
-        menu.addItem(entry("Show in Terminal", #selector(FileCommandActions.openInTerminal(_:)), "t", [.command, .option]))
-        menu.addItem(.separator())
-        menu.addItem(entry("Preferences…", Selector(("showPreferences:")), ""))
+        menu.addItem(entry("Open in Terminal", #selector(FileCommandActions.openInTerminal(_:)), "t", [.command, .option]))
 
         item.submenu = menu
         return item

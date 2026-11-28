@@ -35,6 +35,11 @@ import ListerCore
     func tagSelection(_ sender: Any?)
     func clearTags(_ sender: Any?)
     func revealInFinder(_ sender: Any?)
+    func addToArchive(_ sender: Any?)
+    func extractHere(_ sender: Any?)
+    func extractToOtherPane(_ sender: Any?)
+    func ejectSelection(_ sender: Any?)
+    func pasteIntoFolder(_ sender: Any?)
 
     func selectAll(_ sender: Any?)
     func invertSelection(_ sender: Any?)
@@ -275,6 +280,15 @@ extension MainWindowController: FileCommandActions {
     }
     @objc func clearTags(_ sender: Any?) { activePaneRef.perform(.clearTags, on: nil) }
     @objc func revealInFinder(_ sender: Any?) { activePaneRef.perform(.revealInFinder, on: nil) }
+    @objc func addToArchive(_ sender: Any?) {
+        guard let raw = (sender as? NSMenuItem)?.representedObject as? String,
+              let format = ArchiveSupport.Format(rawValue: raw) else { return }
+        activePaneRef.perform(.archive(format), on: nil)
+    }
+    @objc func extractHere(_ sender: Any?) { activePaneRef.perform(.extractHere, on: nil) }
+    @objc func extractToOtherPane(_ sender: Any?) { activePaneRef.perform(.extractToOtherPane, on: nil) }
+    @objc func ejectSelection(_ sender: Any?) { activePaneRef.perform(.eject, on: nil) }
+    @objc func pasteIntoFolder(_ sender: Any?) { activePaneRef.perform(.pasteIntoFolder, on: nil) }
 
     // MARK: Selection
 
@@ -522,6 +536,11 @@ final class CommandFallback: NSResponder, FileCommandActions {
     @objc func tagSelection(_ sender: Any?) {}
     @objc func clearTags(_ sender: Any?) {}
     @objc func revealInFinder(_ sender: Any?) {}
+    @objc func addToArchive(_ sender: Any?) {}
+    @objc func extractHere(_ sender: Any?) {}
+    @objc func extractToOtherPane(_ sender: Any?) {}
+    @objc func ejectSelection(_ sender: Any?) {}
+    @objc func pasteIntoFolder(_ sender: Any?) {}
     override func selectAll(_ sender: Any?) {}
     @objc func invertSelection(_ sender: Any?) {}
     @objc func selectByPattern(_ sender: Any?) {}

@@ -37,6 +37,10 @@ enum CommandCatalog {
         "toggleHidden:": "dotfiles invisible",
         "refresh:": "reload",
         "showDebugLog:": "output errors diagnostics console problems",
+        "addToArchive:": "archive compress zip tar",
+        "extractHere:": "archive unzip unpack",
+        "extractToOtherPane:": "archive unzip unpack destination",
+        "ejectSelection:": "unmount disk volume",
     ]
 
     static func build(for controller: MainWindowController) -> [CommandPaletteEntry] {
@@ -66,50 +70,6 @@ enum CommandCatalog {
                 keywords: "File Display \(entry.info.title)",
                 image: nil,
                 run: entry.run))
-        }
-
-        // A few operations live only in item context menus. Offer the ones that
-        // make sense for the current selection so the palette can reach them
-        // without opening a menu first.
-        let pane = controller.activePaneRef
-        let selected = pane.selectedItems
-        func add(_ id: String, _ title: String, _ detail: String, _ keywords: String,
-                 _ image: String?, _ run: @escaping (MainWindowController) -> Void) {
-            guard seen.insert(id).inserted else { return }
-            result.append(CommandPaletteEntry(
-                id: id,
-                title: title,
-                detail: detail,
-                shortcut: "",
-                keywords: "\(detail) \(title) \(keywords)",
-                image: image.flatMap { Symbol.image($0, size: 16) },
-                run: { controller in
-                    run(controller)
-                    return true
-                }))
-        }
-        if !selected.isEmpty {
-            for format in ArchiveSupport.Format.allCases {
-                add("extra.archive.\(format.rawValue)", "Add to Archive (\(format.displayName))",
-                    "File Operations", "archive compress \(format.fileExtension)", nil) { controller in
-                    controller.activePaneRef.perform(.archive(format), on: nil)
-                }
-            }
-        }
-        if !selected.isEmpty && selected.allSatisfy({ !$0.isDirectory && ArchiveSupport.isArchive($0.url) }) {
-            add("extra.extractHere", "Extract Here", "File Operations",
-                "archive unzip unpack", "archivebox") { controller in
-                controller.activePaneRef.perform(.extractHere, on: nil)
-            }
-            add("extra.extractOther", "Extract to Other Pane", "File Operations",
-                "archive unzip unpack destination", "archivebox") { controller in
-                controller.activePaneRef.perform(.extractToOtherPane, on: nil)
-            }
-        }
-        if selected.contains(where: { VolumeEjector.ejectableVolume($0.url) != nil }) {
-            add("extra.eject", "Eject", "Volumes", "unmount disk volume", "eject") { controller in
-                controller.activePaneRef.perform(.eject, on: nil)
-            }
         }
 
         return result

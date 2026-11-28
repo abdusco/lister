@@ -197,9 +197,9 @@ enum ContextMenuBuilder {
                 add("Open in Terminal", .openInTerminal)
             }
             menu.addItem(.separator())
-            add("Copy", .copy, key: "c")
-            add("Cut", .cut, key: "x")
-            add("Paste", .paste, enabled: canPaste, key: "v")
+            add("Copy", .copy)
+            add("Cut", .cut)
+            add("Paste", .paste, enabled: canPaste)
             if items.count == 1, items[0].isDirectory {
                 add("Paste Into Folder", .pasteIntoFolder, enabled: canPaste)
             }

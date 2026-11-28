@@ -39,6 +39,12 @@ final class HotkeyRegistry {
         "cut:", "copy:", "paste:", "undo:", "redo:", "performMiniaturize:", "performZoom:", "arrangeInFront:",
     ]
 
+    /// Static parameterized menu commands (by selector) that may be bound to
+    /// hotkeys, excluding dynamic submenus like Recent Folders or Workspaces.
+    private static let parameterized: Set<String> = [
+        "addToArchive:", "tagSelection:", "groupBy:", "setFlatView:",
+    ]
+
     /// Keys a menu item cannot hold (or cannot hold safely), by selector.
     private static let extraDefaults: [String: [KeyChord]] = [
         "toggleQuickLook:": [KeyChord("space")],
@@ -95,6 +101,20 @@ final class HotkeyRegistry {
                 let id = "script." + script
                 guard seen.insert(id).inserted else { continue }
                 entries.append(Entry(info: HotkeyCommandInfo(id: id, title: prefix + item.title, category: category, defaults: []),
+                                     menuItem: item,
+                                     run: { controller in
+                                         NSApp.sendAction(action, to: nil, from: item) || NSApp.sendAction(action, to: controller, from: item)
+                                     }))
+                continue
+            }
+            if let represented = item.representedObject as? String {
+                let selector = NSStringFromSelector(action)
+                guard Self.parameterized.contains(selector) else { continue }
+                let id = "\(selector)|\(represented)"
+                guard seen.insert(id).inserted else { continue }
+                let defaults = Self.chord(of: item).map { [$0] } ?? []
+                let title = prefix + item.title.replacingOccurrences(of: "…", with: "")
+                entries.append(Entry(info: HotkeyCommandInfo(id: id, title: title, category: category, defaults: defaults),
                                      menuItem: item,
                                      run: { controller in
                                          NSApp.sendAction(action, to: nil, from: item) || NSApp.sendAction(action, to: controller, from: item)
