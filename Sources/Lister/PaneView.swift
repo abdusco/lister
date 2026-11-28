@@ -193,8 +193,11 @@ final class PaneView: NSViewController {
         swap(&backStack, &other.backStack)
         swap(&forwardStack, &other.forwardStack)
         swap(&listing, &other.listing)
+        swap(&appliedOrder, &other.appliedOrder)
         swap(&viewMode, &other.viewMode)
         swap(&sortOrder, &other.sortOrder)
+        swap(&grouping, &other.grouping)
+        swap(&groups, &other.groups)
         swap(&filter, &other.filter)
         swap(&flatView, &other.flatView)
         swap(&folderSizes, &other.folderSizes)
@@ -203,6 +206,9 @@ final class PaneView: NSViewController {
         swap(&formatLocked, &other.formatLocked)
         swap(&collection, &other.collection)
         swap(&collectionBase, &other.collectionBase)
+        swap(&checkboxMode, &other.checkboxMode)
+        swap(&checkedURLs, &other.checkedURLs)
+        swap(&hiddenByUser, &other.hiddenByUser)
 
         pendingSelection = theirs
         other.pendingSelection = mine
@@ -210,8 +216,9 @@ final class PaneView: NSViewController {
             // Anything in flight was started for the folder the pane just gave up.
             pane.loadGeneration += 1
             pane.filterField.stringValue = pane.filter.pattern
+            pane.syncCheckboxSettings()
             pane.applyViewMode()
-            pane.pathBar.update(url: pane.currentURL)
+            pane.updatePathBar()
             if pane.listing != nil { pane.applyListing() } else { pane.reload() }
         }
     }
@@ -1648,7 +1655,7 @@ final class PaneView: NSViewController {
         case .details: return detailsView.scrollAnchor()
         case .list: return listView.scrollAnchor()
         case .icons, .thumbnails: return iconsView.scrollAnchor()
-        case .columns: return nil
+        case .columns: return columnsView.scrollAnchor()
         }
     }
 
@@ -1657,7 +1664,7 @@ final class PaneView: NSViewController {
         case .details: detailsView.restore(anchor)
         case .list: listView.restore(anchor)
         case .icons, .thumbnails: iconsView.restore(anchor)
-        case .columns: break
+        case .columns: columnsView.restore(anchor)
         }
     }
 

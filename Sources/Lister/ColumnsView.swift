@@ -230,6 +230,21 @@ final class FileColumnsView: NSView, PaneActivating {
 
     // MARK: Content
 
+    func scrollAnchor() -> ScrollAnchor? {
+        guard columns.indices.contains(active) else { return nil }
+        let column = columns[active]
+        return column.table.scrollAnchor { row in
+            column.items.indices.contains(row) ? column.items[row].url : nil
+        }
+    }
+
+    func restore(_ anchor: ScrollAnchor) {
+        guard columns.indices.contains(active) else { return }
+        let column = columns[active]
+        guard let row = column.items.firstIndex(where: { $0.url.standardizedFileURL.path == anchor.path }) else { return }
+        column.table.restore(anchor, row: row)
+    }
+
     /// Shows `items` as the first column. A reload keeps the selected path.
     func update(items: [FileItem], baseURL: URL) {
         let path = columns.map { $0.selectedItems.map(\.url.standardizedFileURL.path) }
