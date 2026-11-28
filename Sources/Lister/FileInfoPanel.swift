@@ -144,7 +144,7 @@ final class FileInfoPanel: NSWindowController, NSTableViewDataSource, NSTableVie
         }
         table.delegate = self
         table.dataSource = self
-        table.usesAlternatingRowBackgroundColors = true
+        table.usesAlternatingRowBackgroundColors = false
         table.allowsMultipleSelection = true
         let listing = NSScrollView()
         listing.hasVerticalScroller = true

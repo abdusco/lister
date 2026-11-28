@@ -15,9 +15,9 @@ Opus has two places for settings.
   revert and factory reset, backup and restore, and `Prefs PAGE=` to open a page.
 - **Customize** (Toolbars, Menus, Keys, User Commands). Hotkeys live here, not in Preferences.
 
-Lister follows the Mac convention instead: a toolbar-tabbed Settings window
+Lister follows the Mac convention instead: a sidebar-navigated Settings window
 (⌘,), every change applied as it is made, no OK or Apply. `Prefs PAGE=<name>`
-opens a tab.
+opens a category.
 
 ## Preferences categories
 
@@ -71,11 +71,14 @@ share a key the first in the list runs. The default keys are listed in
 
 | Tab | Controls |
 |---|---|
-| General | Show hidden files · Folders before files · Case-sensitive sorting · Show folder sizes · Expandable folders · Relative size graphs (separate files/folders, behind Size column) · Checkbox mode exit behaviour · Inline rename default selection and retain cursor · Ask before deleting permanently · Servers: use server commands for SFTP folders |
+| General | Show hidden files · Folders before files · Case-sensitive sorting · Show folder sizes · Expandable folders · Relative size graphs (separate files/folders, behind Size column) · Icons/Thumbnails arrow wrapping and list thumbnails · Checkbox mode exit behaviour · Inline rename default selection and retain cursor · Ask before deleting permanently · Servers: use server commands for SFTP folders |
+| Viewer | Viewer pane text size, plain text as selectable text, file info strip |
 | System | Default folder viewer (Lister/Finder) · Reveal files from other apps in Lister (`NSFileViewer`) · Open folders from other apps in current tab / new tab / new window · Keep running without windows · New Lister when activated with no window in the current Space · Open at login. Opus's "Launching Opus" page, Mac idiom |
-| Favourites | Sidebar favourites: names, folders, order, sort, auto-sort |
+| Favourites | Sidebar favourites: names, folders, order, sort, auto-sort · Quick Locations and Quick Go favourites toggle |
 | Saved | Saved filters (remove) · Rename presets (remove) · Saved folder formats (remove) · Forget folder formats · Forget default format |
+| Workspaces | Named pane and tab arrangements: inspect layout, rename, remove |
 | Labels | Label definitions and filter label assignments |
+| Scripts | Scripts folder, startup loading, automatic reload, program and network permissions |
 | Hotkeys | The Keys page above |
 | Toolbars | Custom script toolbar buttons: add/remove; double-click edits title, tooltip and SF Symbol with suggestions; placement through **View → Customize Toolbar…** |
 

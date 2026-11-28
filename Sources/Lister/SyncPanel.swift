@@ -13,7 +13,7 @@ final class SyncPanelController: NSView, NSTableViewDataSource, NSTableViewDeleg
     private let hourCheck = NSButton(checkboxWithTitle: "Ignore one hour time differences", target: nil, action: nil)
     private let secondsCheck = NSButton(checkboxWithTitle: "Ignore seconds", target: nil, action: nil)
     private let existingCheck = NSButton(checkboxWithTitle: "Only compare existing files", target: nil, action: nil)
-    private let subfoldersCheck = NSButton(checkboxWithTitle: "Synchronize sub-folder contents", target: nil, action: nil)
+    private let subfoldersCheck = NSButton(checkboxWithTitle: "Synchronize subfolder contents", target: nil, action: nil)
     private let hiddenCheck = NSButton(checkboxWithTitle: "Synchronize everything (including hidden files)", target: nil, action: nil)
     private let filterField = NSTextField()
     private let excludeField = NSTextField()
@@ -313,10 +313,13 @@ final class SyncPanelController: NSView, NSTableViewDataSource, NSTableViewDeleg
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.directoryURL = URL(fileURLWithPath: field.stringValue)
-        if panel.runModal() == .OK, let url = panel.url {
-            field.stringValue = url.path
-            clearPlan()
+        let apply: (NSApplication.ModalResponse) -> Void = { [weak self, weak field] response in
+            guard response == .OK, let url = panel.url else { return }
+            field?.stringValue = url.path
+            self?.clearPlan()
         }
+        if let window { panel.beginSheetModal(for: window, completionHandler: apply) }
+        else { apply(panel.runModal()) }
     }
 
     @objc private func comparePressed() { compareNow() }

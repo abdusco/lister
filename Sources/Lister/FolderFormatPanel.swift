@@ -34,7 +34,7 @@ final class FolderFormatPanel: NSWindowController {
     let foldersGroup = NSButton(checkboxWithTitle: "Folders in their own group", target: nil, action: nil)
     private(set) var columnBoxes: [DetailsColumn: NSButton] = [:]
     let thumbnails = NSButton(checkboxWithTitle: "Show thumbnails", target: nil, action: nil)
-    let includeSubfolders = NSButton(checkboxWithTitle: "Include sub-folders", target: nil, action: nil)
+    let includeSubfolders = NSButton(checkboxWithTitle: "Include subfolders", target: nil, action: nil)
     let saveButton = NSButton(title: "Save for This Folder", target: nil, action: nil)
     let defaultButton = NSButton(title: "Use as Default…", target: nil, action: nil)
     let resetButton = NSButton(title: "Reset to Default", target: nil, action: nil)

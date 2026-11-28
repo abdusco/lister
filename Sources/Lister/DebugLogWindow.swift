@@ -138,7 +138,7 @@ final class DebugLogWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         table.dataSource = self
         table.delegate = self
         table.allowsMultipleSelection = true
-        table.usesAlternatingRowBackgroundColors = true
+        table.usesAlternatingRowBackgroundColors = false
         table.rowHeight = 18
         table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
         table.onCopy = { [weak self] in self?.copyEntries() }

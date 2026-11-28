@@ -378,15 +378,15 @@ final class GeneralSettingsViewController: NSViewController {
     private let foldersFirst = NSButton(checkboxWithTitle: "Folders before files", target: nil, action: nil)
     private let caseSensitive = NSButton(checkboxWithTitle: "Case-sensitive sorting", target: nil, action: nil)
     private let folderSizes = NSButton(checkboxWithTitle: "Show folder sizes", target: nil, action: nil)
-    private let expandable = NSButton(checkboxWithTitle: "Open folders in place in the Details view (expandable folders)", target: nil, action: nil)
+    private let expandable = NSButton(checkboxWithTitle: "Expandable folders", target: nil, action: nil)
     private let confirmDelete = NSButton(checkboxWithTitle: "Ask before deleting permanently", target: nil, action: nil)
     private let serverCommands = NSButton(checkboxWithTitle: "Use server commands for SFTP folders", target: nil, action: nil)
     private let checkboxExit = NSPopUpButton()
     private let checkboxExitLabel = NSTextField(labelWithString: "When turned off:")
     private let renameSelection = NSPopUpButton()
     private let renameSelectionLabel = NSTextField(labelWithString: "Default selection:")
-    private let renameRetain = NSButton(checkboxWithTitle: "Keep the cursor position when moving to the next or previous file", target: nil, action: nil)
-    private let graphsSeparate = NSButton(checkboxWithTitle: "Scale relative size graphs separately for files and folders", target: nil, action: nil)
+    private let renameRetain = NSButton(checkboxWithTitle: "Keep cursor position", target: nil, action: nil)
+    private let graphsSeparate = NSButton(checkboxWithTitle: "Separate file and folder size scales", target: nil, action: nil)
     private let graphsBehindSize = NSButton(checkboxWithTitle: "Show graphs behind the Size column", target: nil, action: nil)
     private let arrowsWrap = NSButton(checkboxWithTitle: "Arrow keys wrap between rows", target: nil, action: nil)
     private let listThumbnails = NSButton(checkboxWithTitle: "Show thumbnails in Details and List", target: nil, action: nil)
@@ -405,6 +405,7 @@ final class GeneralSettingsViewController: NSViewController {
         renameRow.orientation = .horizontal
         renameRow.alignment = .firstBaseline
         renameRow.spacing = 8
+        renameRetain.toolTip = "Keep the cursor offset when moving to the next or previous file during inline rename."
         let renaming = NSStackView(views: [renameRow, renameRetain])
         renaming.orientation = .vertical
         renaming.alignment = .leading
@@ -416,6 +417,8 @@ final class GeneralSettingsViewController: NSViewController {
         checkboxRow.orientation = .horizontal
         checkboxRow.alignment = .firstBaseline
         checkboxRow.spacing = 8
+        expandable.toolTip = "Open folders in place inside the Details view."
+        graphsSeparate.toolTip = "Scale relative size bars for files and folders independently."
         let listing = NSStackView(views: [showHidden, foldersFirst, caseSensitive, folderSizes, expandable,
                                           graphsSeparate, graphsBehindSize])
         listing.orientation = .vertical
@@ -1145,7 +1148,7 @@ final class NameListView: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         table.addTableColumn(column)
         table.headerView = nil
         table.rowHeight = 20
-        table.usesAlternatingRowBackgroundColors = true
+        table.usesAlternatingRowBackgroundColors = false
         let scroll = NSScrollView()
         scroll.documentView = table
         scroll.hasVerticalScroller = true

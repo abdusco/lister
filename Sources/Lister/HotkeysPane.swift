@@ -423,29 +423,37 @@ final class HotkeysViewController: NSViewController, NSTableViewDataSource, NSTa
         export(name: "Lister Hotkeys.txt") { rows in HotkeyExport.text(rows).data(using: .utf8) }
     }
 
-    private func export(name: String, make: ([HotkeyExport.Row]) -> Data?) {
+    private func export(name: String, make: @escaping ([HotkeyExport.Row]) -> Data?) {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = name
-        guard panel.runModal() == .OK, let url = panel.url,
-              let data = make(HotkeyExport.rows(for: registry.commands, map: registry.map)) else { return }
-        do { try data.write(to: url) } catch {
-            NSAlert(error: error).runModal()
+        let finish: (NSApplication.ModalResponse) -> Void = { [weak self] response in
+            guard let self, response == .OK, let url = panel.url,
+                  let data = make(HotkeyExport.rows(for: self.registry.commands, map: self.registry.map)) else { return }
+            do { try data.write(to: url) } catch {
+                NSAlert(error: error).runModal()
+            }
         }
+        if let window = view.window { panel.beginSheetModal(for: window, completionHandler: finish) }
+        else { finish(panel.runModal()) }
     }
 
     @objc private func importKeys() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.json]
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        guard let data = try? Data(contentsOf: url), let map = HotkeyMap.imported(from: data) else {
-            let alert = NSAlert()
-            alert.messageText = "That is not a hotkey list"
-            alert.informativeText = "Choose a file made with Export ▸ Importable List."
-            alert.runModal()
-            return
+        let finish: (NSApplication.ModalResponse) -> Void = { [weak self] response in
+            guard let self, response == .OK, let url = panel.url else { return }
+            guard let data = try? Data(contentsOf: url), let map = HotkeyMap.imported(from: data) else {
+                let alert = NSAlert()
+                alert.messageText = "That is not a hotkey list"
+                alert.informativeText = "Choose a file made with Export ▸ Importable List."
+                alert.runModal()
+                return
+            }
+            self.registry.replace(with: map)
+            self.reloadRows()
         }
-        registry.replace(with: map)
-        reloadRows()
+        if let window = view.window { panel.beginSheetModal(for: window, completionHandler: finish) }
+        else { finish(panel.runModal()) }
     }
 
     // MARK: Test hooks

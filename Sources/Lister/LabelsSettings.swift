@@ -10,7 +10,7 @@ final class LabelsSettingsViewController: NSViewController, NSTableViewDataSourc
     // Definitions
     private let definitionTable = NSTableView()
     private let definitionName = NSTextField()
-    private let textColorOn = NSButton(checkboxWithTitle: "Text colour", target: nil, action: nil)
+    private let textColorOn = NSButton(checkboxWithTitle: "Text color", target: nil, action: nil)
     private let textColor = NSColorWell()
     private let backgroundOn = NSButton(checkboxWithTitle: "Background", target: nil, action: nil)
     private let backgroundColor = NSColorWell()
@@ -30,7 +30,7 @@ final class LabelsSettingsViewController: NSViewController, NSTableViewDataSourc
     private let withinUnit = NSPopUpButton()
     private let expression = NSTextField()
     private let folders = NSTextField()
-    private let subfolders = NSButton(checkboxWithTitle: "Include sub-folders", target: nil, action: nil)
+    private let subfolders = NSButton(checkboxWithTitle: "Include subfolders", target: nil, action: nil)
     private let stopOnMatch = NSButton(checkboxWithTitle: "Stop on match", target: nil, action: nil)
     private let removeAssignment = SettingsLayout.footerButton("-", "Remove Assignment", target: nil, action: nil)
     private let moveUp = SettingsLayout.footerButton("chevron.up", "Move Up", target: nil, action: nil)
@@ -184,7 +184,7 @@ final class LabelsSettingsViewController: NSViewController, NSTableViewDataSourc
         if columns.count == 1 { table.headerView = nil }
         table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
         table.rowHeight = 20
-        table.usesAlternatingRowBackgroundColors = true
+        table.usesAlternatingRowBackgroundColors = false
         table.dataSource = self
         table.delegate = self
         let scroll = NSScrollView()

@@ -214,7 +214,7 @@ final class BatchRenameDialog: NSObject, NSTableViewDataSource, NSTableViewDeleg
         table.dataSource = self
         table.delegate = self
         table.rowHeight = 18
-        table.usesAlternatingRowBackgroundColors = true
+        table.usesAlternatingRowBackgroundColors = false
         table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
         let scroll = NSScrollView()
         scroll.documentView = table
