@@ -1396,6 +1396,12 @@ final class PaneView: NSViewController {
         reload()
     }
 
+    var canGoBack: Bool { !backStack.isEmpty }
+    var canGoForward: Bool { !forwardStack.isEmpty }
+    var canGoUp: Bool {
+        ArchiveSupport.parentOutOfArchive(of: currentURL) != nil || PathUtil.parent(of: currentURL) != nil
+    }
+
     /// Opus's `Go UP BACK`: when the folder before this one in the history is
     /// the parent, going up is going back, which keeps the parent's old
     /// selection. Otherwise the folder just left is selected in the parent.

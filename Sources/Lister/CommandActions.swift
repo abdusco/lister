@@ -134,74 +134,225 @@ private func currentController(sender: Any?) -> MainWindowController? {
 }
 
 extension MainWindowController: NSMenuItemValidation {
-    /// Puts a check mark against the active pane's Flat View mode.
+    /// Updates checkmarks and enabled state for every menu command against the
+    /// active pane, window mode, and selection.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        guard let action = item.action else { return true }
+        let pane = activePaneRef
+        let targets = pane.checkboxMode ? pane.checkedItems : pane.selectedItems
+        let hasTargets = !targets.isEmpty
+        let onServer = targets.contains { RemotePath.isRemote($0.url) } || RemotePath.isRemote(pane.directoryURL)
+        let isEditingText = (window?.firstResponder as? NSTextView)?.isEditable == true
+
         // Tab belongs to inline rename while a name is being edited.
-        if item.action == #selector(FileCommandActions.goToOtherPane(_:)), InlineRenamer.isRenaming {
-            return false
+        if action == #selector(FileCommandActions.goToOtherPane(_:)) {
+            return isDualPane && !InlineRenamer.isRenaming
         }
         // ⌥= and ⌥- type ≠ and – while a name is being edited.
-        if item.action == #selector(FileCommandActions.selectByPattern(_:))
-            || item.action == #selector(FileCommandActions.deselectByPattern(_:)), InlineRenamer.isRenaming {
-            return false
+        if action == #selector(FileCommandActions.selectByPattern(_:))
+            || action == #selector(FileCommandActions.deselectByPattern(_:)) {
+            return !InlineRenamer.isRenaming
         }
-        if item.action == #selector(FileCommandActions.disconnectFromServer(_:)) {
-            return RemotePath.isRemote(activePaneRef.directoryURL)
+
+        // View modes
+        let viewModes: [(Selector, ViewMode)] = [
+            (#selector(FileCommandActions.viewDetails(_:)), .details),
+            (#selector(FileCommandActions.viewList(_:)), .list),
+            (#selector(FileCommandActions.viewIcons(_:)), .icons),
+            (#selector(FileCommandActions.viewColumns(_:)), .columns),
+            (#selector(FileCommandActions.viewThumbnails(_:)), .thumbnails),
+        ]
+        if let match = viewModes.first(where: { $0.0 == action }) {
+            item.state = pane.viewMode == match.1 ? .on : .off
+            return true
         }
-        if item.action == #selector(FileCommandActions.makeAliasInOtherPane(_:))
-            || item.action == #selector(FileCommandActions.makeSymbolicLinkInOtherPane(_:)) {
-            return isDualPane
+
+        // Sort order
+        let sortKeys: [(Selector, SortKey)] = [
+            (#selector(FileCommandActions.sortByName(_:)), .name),
+            (#selector(FileCommandActions.sortByExtension(_:)), .extensionName),
+            (#selector(FileCommandActions.sortBySize(_:)), .size),
+            (#selector(FileCommandActions.sortByDate(_:)), .modified),
+            (#selector(FileCommandActions.sortByKind(_:)), .kind),
+        ]
+        if let match = sortKeys.first(where: { $0.0 == action }) {
+            item.state = pane.currentSortOrder.key == match.1 ? .on : .off
+            return true
         }
-        if item.action == #selector(FileCommandActions.showOriginal(_:)) {
-            let selected = activePaneRef.selectedItems
-            return selected.count == 1 && (selected[0].isSymlink || selected[0].isAlias)
+        if action == #selector(FileCommandActions.reverseSort(_:)) {
+            item.state = !pane.currentSortOrder.ascending ? .on : .off
+            return true
         }
-        if viewerTextHasFocus {
-            if item.action == #selector(FileCommandActions.zoomIn(_:)) { return viewerPaneController.canChangeTextSize(by: 1) }
-            if item.action == #selector(FileCommandActions.zoomOut(_:)) { return viewerPaneController.canChangeTextSize(by: -1) }
-            if item.action == #selector(FileCommandActions.zoomReset(_:)) { return viewerPaneController.canResetTextSize }
+
+        // Grouping (Details view only)
+        if action == #selector(FileCommandActions.groupBy(_:)) {
+            let raw = item.representedObject as? String
+            item.state = (raw != nil && pane.grouping?.key.rawValue == raw) ? .on : .off
+            return pane.viewMode == .details
         }
-        let zoom = Preferences.shared.displayZoom
-        if item.action == #selector(FileCommandActions.zoomIn(_:)) { return zoom < DisplayZoom.steps.last! }
-        if item.action == #selector(FileCommandActions.zoomOut(_:)) { return zoom > DisplayZoom.steps.first! }
-        if item.action == #selector(FileCommandActions.zoomReset(_:)) { return zoom != DisplayZoom.standard }
-        let thumbnails = Preferences.shared.thumbnailSize
-        if item.action == #selector(FileCommandActions.largerThumbnails(_:)) {
-            return activePaneRef.viewMode == .thumbnails && thumbnails < ThumbnailSize.steps.last!
+        if action == #selector(FileCommandActions.groupOff(_:)) {
+            item.state = pane.grouping == nil ? .on : .off
+            return pane.viewMode == .details
         }
-        if item.action == #selector(FileCommandActions.smallerThumbnails(_:)) {
-            return activePaneRef.viewMode == .thumbnails && thumbnails > ThumbnailSize.steps.first!
+        if action == #selector(FileCommandActions.groupFolders(_:)) {
+            item.state = pane.grouping?.foldersOwnGroup == true ? .on : .off
+            return pane.viewMode == .details && pane.grouping != nil
         }
-        if item.action == #selector(FileCommandActions.closeTab(_:)) {
-            return canCloseCurrentTab
+        if action == #selector(FileCommandActions.collapseGroups(_:))
+            || action == #selector(FileCommandActions.expandGroups(_:)) {
+            return pane.viewMode == .details && pane.grouping != nil
         }
-        if item.action == #selector(FileCommandActions.reopenClosedTab(_:)) {
-            return canReopenClosedTab
+
+        // Toggles with checkmarks
+        if action == #selector(FileCommandActions.toggleHidden(_:)) {
+            item.state = pane.showsHidden ? .on : .off
+            return true
         }
-        if item.action == Selector(("undo:")) {
-            item.title = fileUndo.manager.undoMenuItemTitle
-            return fileUndo.manager.canUndo && JobQueue.shared.jobs.isEmpty
+        if action == #selector(FileCommandActions.toggleShowEverything(_:)) {
+            item.state = pane.showsEverything ? .on : .off
+            return true
         }
-        if item.action == Selector(("redo:")) {
-            item.title = fileUndo.manager.redoMenuItemTitle
-            return fileUndo.manager.canRedo && JobQueue.shared.jobs.isEmpty
+        if action == #selector(FileCommandActions.toggleFormatLock(_:)) {
+            item.state = pane.formatLocked ? .on : .off
+            return true
         }
-        if item.action == #selector(MainWindowController.toggleDualPane(_:)) {
+        if action == #selector(FileCommandActions.toggleSidebar(_:)) {
+            item.state = isSidebarVisible ? .on : .off
+            return true
+        }
+        if action == #selector(FileCommandActions.toggleFolderSizes(_:)) {
+            item.state = Preferences.shared.calculateFolderSizes ? .on : .off
+            return true
+        }
+        if action == #selector(MainWindowController.toggleDualPane(_:)) {
             item.state = isDualPane ? .on : .off
+            return true
         }
-        if item.action == #selector(FileCommandActions.toggleViewerPane(_:)) {
+        if action == #selector(FileCommandActions.toggleViewerPane(_:)) {
             item.state = isViewerPaneVisible ? .on : .off
+            return true
         }
-        if item.action == #selector(FileCommandActions.toggleCheckboxMode(_:)) {
-            item.state = activePaneRef.checkboxMode ? .on : .off
+        if action == #selector(FileCommandActions.toggleCheckboxMode(_:)) {
+            item.state = pane.checkboxMode ? .on : .off
+            return true
         }
-        if item.action == #selector(MainWindowController.toggleNavigationLock(_:)) {
+        if action == #selector(MainWindowController.toggleNavigationLock(_:)) {
             item.state = isNavigationLockOn ? .on : .off
             return isDualPane
         }
-        if item.action == #selector(FileCommandActions.setFlatView(_:)),
+        if action == #selector(FileCommandActions.setFlatView(_:)),
            let raw = item.representedObject as? String {
-            item.state = raw == activePaneRef.flatView.rawValue ? .on : .off
+            item.state = raw == pane.flatView.rawValue ? .on : .off
+            return true
+        }
+
+        // Navigation & tabs
+        if action == #selector(FileCommandActions.goBack(_:)) { return pane.canGoBack }
+        if action == #selector(FileCommandActions.goForward(_:)) { return pane.canGoForward }
+        if action == #selector(FileCommandActions.goUp(_:)) { return pane.canGoUp }
+        if action == #selector(FileCommandActions.disconnectFromServer(_:)) {
+            return RemotePath.isRemote(pane.directoryURL)
+        }
+        if action == #selector(FileCommandActions.closeTab(_:)) { return canCloseCurrentTab }
+        if action == #selector(FileCommandActions.reopenClosedTab(_:)) { return canReopenClosedTab }
+
+        // Dual-pane commands
+        if action == #selector(FileCommandActions.swapPanes(_:))
+            || action == #selector(FileCommandActions.selectUnmatched(_:))
+            || action == #selector(FileCommandActions.selectNewer(_:))
+            || action == #selector(FileCommandActions.selectDifferent(_:)) {
+            return isDualPane
+        }
+        if action == #selector(FileCommandActions.copyToOtherPane(_:))
+            || action == #selector(FileCommandActions.moveToOtherPane(_:)) {
+            return isDualPane && hasTargets
+        }
+        if action == #selector(FileCommandActions.makeAliasInOtherPane(_:))
+            || action == #selector(FileCommandActions.makeSymbolicLinkInOtherPane(_:)) {
+            return isDualPane && !onServer && hasTargets
+        }
+
+        // Selection & server-aware item commands
+        if action == #selector(FileCommandActions.showOriginal(_:)) {
+            return !onServer && targets.count == 1 && (targets[0].isSymlink || targets[0].isAlias)
+        }
+        if action == #selector(FileCommandActions.openWith(_:)) {
+            return !onServer && targets.contains { !$0.isDirectory }
+        }
+        if action == #selector(FileCommandActions.makeAlias(_:))
+            || action == #selector(FileCommandActions.makeSymbolicLink(_:))
+            || action == #selector(FileCommandActions.getInfo(_:))
+            || action == #selector(FileCommandActions.changeAttributes(_:))
+            || action == #selector(FileCommandActions.tagSelection(_:))
+            || action == #selector(FileCommandActions.clearTags(_:))
+            || action == #selector(FileCommandActions.addToArchive(_:))
+            || action == #selector(MainWindowController.toggleQuickLook(_:)) {
+            return !onServer && hasTargets
+        }
+        if action == #selector(FileCommandActions.revealInFinder(_:))
+            || action == #selector(FileCommandActions.openInTerminal(_:)) {
+            return !onServer
+        }
+        if action == #selector(FileCommandActions.extractHere(_:)) {
+            return !onServer && hasTargets && targets.allSatisfy { !$0.isDirectory && ArchiveSupport.isArchive($0.url) }
+        }
+        if action == #selector(FileCommandActions.extractToOtherPane(_:)) {
+            return isDualPane && !onServer && hasTargets && targets.allSatisfy { !$0.isDirectory && ArchiveSupport.isArchive($0.url) }
+        }
+        if action == #selector(FileCommandActions.ejectSelection(_:)) {
+            return !onServer && targets.contains { VolumeEjector.ejectableVolume($0.url) != nil }
+        }
+        if action == #selector(FileCommandActions.pasteIntoFolder(_:)) {
+            let canPaste = NSPasteboard.general.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
+                || NSPasteboard.general.data(forType: FileClipboard.remoteItemsType) != nil
+            return targets.count == 1 && targets[0].isDirectory && canPaste
+        }
+        if action == #selector(FileCommandActions.openSelection(_:))
+            || action == #selector(FileCommandActions.renameSelection(_:))
+            || action == #selector(FileCommandActions.renameInlineSelection(_:))
+            || action == #selector(FileCommandActions.duplicateSelection(_:))
+            || action == #selector(FileCommandActions.moveToFolder(_:)) {
+            return hasTargets
+        }
+        if action == #selector(FileCommandActions.trashSelection(_:)) {
+            return isEditingText || (!onServer && hasTargets)
+        }
+        if action == #selector(FileCommandActions.deleteSelection(_:)) {
+            return isEditingText || hasTargets
+        }
+        if action == #selector(FileCommandActions.selectionToCheckboxes(_:)) {
+            return !pane.selectedItems.isEmpty
+        }
+        if action == #selector(FileCommandActions.checkboxesToSelection(_:)) {
+            return pane.checkboxMode && pane.checkedCount > 0
+        }
+
+        // Zoom & thumbnails
+        if viewerTextHasFocus {
+            if action == #selector(FileCommandActions.zoomIn(_:)) { return viewerPaneController.canChangeTextSize(by: 1) }
+            if action == #selector(FileCommandActions.zoomOut(_:)) { return viewerPaneController.canChangeTextSize(by: -1) }
+            if action == #selector(FileCommandActions.zoomReset(_:)) { return viewerPaneController.canResetTextSize }
+        }
+        let zoom = Preferences.shared.displayZoom
+        if action == #selector(FileCommandActions.zoomIn(_:)) { return zoom < DisplayZoom.steps.last! }
+        if action == #selector(FileCommandActions.zoomOut(_:)) { return zoom > DisplayZoom.steps.first! }
+        if action == #selector(FileCommandActions.zoomReset(_:)) { return zoom != DisplayZoom.standard }
+        let thumbnails = Preferences.shared.thumbnailSize
+        if action == #selector(FileCommandActions.largerThumbnails(_:)) {
+            return pane.viewMode == .thumbnails && thumbnails < ThumbnailSize.steps.last!
+        }
+        if action == #selector(FileCommandActions.smallerThumbnails(_:)) {
+            return pane.viewMode == .thumbnails && thumbnails > ThumbnailSize.steps.first!
+        }
+
+        // Undo / redo
+        if action == Selector(("undo:")) {
+            item.title = fileUndo.manager.undoMenuItemTitle
+            return fileUndo.manager.canUndo && JobQueue.shared.jobs.isEmpty
+        }
+        if action == Selector(("redo:")) {
+            item.title = fileUndo.manager.redoMenuItemTitle
+            return fileUndo.manager.canRedo && JobQueue.shared.jobs.isEmpty
         }
         return true
     }
