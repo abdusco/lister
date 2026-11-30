@@ -12,6 +12,13 @@ enum FileIconProvider {
     private static let cache = NSCache<NSString, NSImage>()
 
     static func icon(for item: FileItem, size: CGFloat) -> NSImage? {
+        // The destination may not exist yet. Never cache its placeholder icon
+        // under that path, or the generic icon can outlive the copy.
+        if let ghost = JobQueue.shared.ghost(for: item.url) {
+            let image = remoteIcon(for: item) ?? (NSWorkspace.shared.icon(forFile: ghost.source.path).copy() as? NSImage)
+            image?.size = NSSize(width: size, height: size)
+            return image
+        }
         let key = "\(PathUtil.identity(item.url))|\(Int(size))" as NSString
         if let cached = cache.object(forKey: key) { return cached }
 

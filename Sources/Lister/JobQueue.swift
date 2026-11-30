@@ -189,8 +189,12 @@ final class JobQueue {
 
     /// How far along the copy to `url` is, when it is still being written.
     func ghostFraction(for url: URL) -> Double? {
+        ghost(for: url)?.fraction
+    }
+
+    func ghost(for url: URL) -> Job.Ghost? {
         let key = PathUtil.identity(url)
-        for job in jobs { if let ghost = job.ghosts[key] { return ghost.fraction } }
+        for job in jobs { if let ghost = job.ghosts[key] { return ghost } }
         return nil
     }
 

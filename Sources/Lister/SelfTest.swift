@@ -1169,30 +1169,48 @@ enum SelfTest {
         // Ghosts: a paused job's items show in the destination before they exist.
         let big = home.appendingPathComponent("ghost-big.bin")
         try? Data(count: 4 << 20).write(to: big)
+        let folder = home.appendingPathComponent("ghost-folder", isDirectory: true)
+        try? manager.createDirectory(at: folder, withIntermediateDirectories: true)
         pane.navigate(to: target)
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.8))
         let blocker = home.appendingPathComponent("one.txt")
         queue.enqueue(FileOperationRequest(kind: .copy, sources: [blocker], destination: target, policy: .keepBoth)) { _ in }
-        let ghostJob = queue.enqueue(FileOperationRequest(kind: .copy, sources: [big], destination: target)) { reports["ghost"] = $0 }
+        let ghostJob = queue.enqueue(FileOperationRequest(kind: .copy, sources: [big, folder], destination: target)) { reports["ghost"] = $0 }
         queue.togglePause(ghostJob)
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 1.0))
         let ghostURL = target.appendingPathComponent("ghost-big.bin")
+        let folderURL = target.appendingPathComponent("ghost-folder", isDirectory: true)
         check(ghostJob.isRunning && ghostJob.isPaused, "a job can be paused")
         check(ghostJob.currentSpeed == nil, "a paused job has no speed")
         check(controller.jobsBar.rowTexts.first?.hasPrefix("Paused:") == true, "the jobs bar says the job is paused")
         check(!manager.fileExists(atPath: ghostURL.path) && pane.allItems.contains { $0.name == "ghost-big.bin" },
               "an item being copied shows in the destination before it exists")
         let ghostCells = descendants(pane.view).compactMap { $0 as? FileNameCell }.filter { $0.ghostFraction != nil }
-        check(ghostCells.count == 1 && ghostCells[0].alphaValue < 1, "the ghost is drawn dimmed with its progress")
+        check(ghostCells.count == 2 && ghostCells.allSatisfy { $0.alphaValue < 1 }, "the ghosts are drawn dimmed with their progress")
+        let ghostFolder = pane.allItems.first { $0.url.path == folderURL.path }
+        let sourceIcon = NSWorkspace.shared.icon(forFile: folder.path)
+        sourceIcon.size = NSSize(width: 16, height: 16)
+        check(ghostFolder.flatMap { FileIconProvider.icon(for: $0, size: 16) }?.tiffRepresentation == sourceIcon.tiffRepresentation,
+              "a folder ghost shows its source folder icon")
         queue.togglePause(ghostJob)
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 1.5))
-        check(reports["ghost"]?.succeeded.count == 1 && queue.jobs.isEmpty, "a resumed job finishes")
+        check(reports["ghost"]?.succeeded.count == 2 && queue.jobs.isEmpty, "a resumed job finishes")
         check(manager.fileExists(atPath: ghostURL.path)
               && descendants(pane.view).compactMap { $0 as? FileNameCell }.allSatisfy { $0.ghostFraction == nil },
               "the ghost becomes the real item")
+        if let values = try? folderURL.resourceValues(forKeys: Set(FileItem.resourceKeys)) {
+            let copied = FileItem(url: folderURL, values: values)
+            let expected = NSWorkspace.shared.icon(forFile: folderURL.path)
+            expected.size = NSSize(width: 16, height: 16)
+            check(FileIconProvider.icon(for: copied, size: 16)?.tiffRepresentation == expected.tiffRepresentation,
+                  "a copied folder resolves its destination icon after its ghost disappears")
+        } else {
+            check(false, "a copied folder resolves its destination icon after its ghost disappears")
+        }
         pane.navigate(to: home)
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
         try? manager.removeItem(at: big)
+        try? manager.removeItem(at: folder)
         try? manager.removeItem(at: target)
         if failed { exit(1) }
     }
