@@ -138,19 +138,33 @@ enum DetailsColumn: String, CaseIterable {
 /// the header behaves as usual.
 final class DividerAwareHeaderView: NSTableHeaderView {
     var onFitColumn: ((NSTableColumn) -> Void)?
+    var onResizeColumn: (() -> Void)?
+    private var resizeDrag: (column: NSTableColumn, startX: CGFloat, width: CGFloat)?
 
     /// How far either side of a divider still counts as on it.
-    static let grabWidth: CGFloat = 4
+    static let grabWidth: CGFloat = 6
 
     func dividerColumn(at point: NSPoint) -> NSTableColumn? {
         guard let table = tableView else { return nil }
         for index in 0..<table.numberOfColumns {
             let column = table.tableColumns[index]
-            if column.isHidden { continue }
+            if column.isHidden || !column.resizingMask.contains(.userResizingMask) { continue }
             let edge = headerRect(ofColumn: index).maxX
             if abs(point.x - edge) <= Self.grabWidth { return column }
         }
         return nil
+    }
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        guard let table = tableView, table.allowsColumnResizing else { return }
+        for index in 0..<table.numberOfColumns {
+            let column = table.tableColumns[index]
+            guard !column.isHidden, column.resizingMask.contains(.userResizingMask) else { continue }
+            let edge = headerRect(ofColumn: index).maxX
+            addCursorRect(NSRect(x: edge - Self.grabWidth, y: bounds.minY,
+                                 width: 2 * Self.grabWidth, height: bounds.height), cursor: .resizeLeftRight)
+        }
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -159,11 +173,28 @@ final class DividerAwareHeaderView: NSTableHeaderView {
             window?.makeFirstResponder(table)
         }
         let point = convert(event.locationInWindow, from: nil)
-        if event.clickCount == 2, let column = dividerColumn(at: point) {
-            onFitColumn?(column)
+        if tableView?.allowsColumnResizing == true, let column = dividerColumn(at: point) {
+            if event.clickCount == 2 {
+                onFitColumn?(column)
+            } else {
+                resizeDrag = (column, point.x, column.width)
+            }
             return
         }
         super.mouseDown(with: event)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let drag = resizeDrag else { super.mouseDragged(with: event); return }
+        let x = convert(event.locationInWindow, from: nil).x
+        drag.column.width = min(drag.column.maxWidth, max(drag.column.minWidth, drag.width + x - drag.startX))
+        window?.invalidateCursorRects(for: self)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard resizeDrag != nil else { super.mouseUp(with: event); return }
+        resizeDrag = nil
+        onResizeColumn?()
     }
 }
 
@@ -257,6 +288,7 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         tableView.doubleAction = #selector(doubleClicked)
         let header = DividerAwareHeaderView(frame: tableView.headerView?.frame ?? .zero)
         header.onFitColumn = { [weak self] column in self?.fitColumn(column) }
+        header.onResizeColumn = { [weak self] in self?.onColumnsChanged?() }
         let columnMenu = NSMenu()
         columnMenu.delegate = self
         header.menu = columnMenu

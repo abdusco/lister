@@ -1835,6 +1835,29 @@ enum SelfTest {
             if !condition { failed = true }
         }
         let details = pane.detailsView!
+        if let header = details.tableView.headerView as? DividerAwareHeaderView,
+           let window = header.window,
+           let index = details.tableView.tableColumns.firstIndex(where: { $0.identifier.rawValue == DetailsColumn.name.rawValue }) {
+            let edge = header.headerRect(ofColumn: index).maxX
+            let original = details.columnWidth(.name)
+            let sizeBefore = details.columnWidth(.size)
+            func event(_ type: NSEvent.EventType, _ x: CGFloat) -> NSEvent {
+                let point = header.convert(NSPoint(x: x, y: header.bounds.midY), to: nil)
+                return NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: 0,
+                                          windowNumber: window.windowNumber, context: nil,
+                                          eventNumber: 0, clickCount: 1, pressure: 1)!
+            }
+            check(header.dividerColumn(at: NSPoint(x: edge - 5, y: header.bounds.midY))?.identifier.rawValue == DetailsColumn.name.rawValue
+                  && header.dividerColumn(at: NSPoint(x: edge + 5, y: header.bounds.midY))?.identifier.rawValue == DetailsColumn.name.rawValue,
+                  "the divider has a generous target on both sides")
+            header.mouseDown(with: event(.leftMouseDown, edge - 5))
+            header.mouseDragged(with: event(.leftMouseDragged, edge + 15))
+            header.mouseUp(with: event(.leftMouseUp, edge + 15))
+            check(abs(details.columnWidth(.name) - original - 20) < 0.1 && details.columnWidth(.size) == sizeBefore,
+                  "dragging near the divider resizes only its column without jumping")
+        } else {
+            check(false, "the Details header is available for resize testing")
+        }
         let before = details.columnWidth(.name)
         check(details.doubleClickDivider(after: .name), "the divider after a column is found under the pointer")
         let fitted = details.columnWidth(.name)
