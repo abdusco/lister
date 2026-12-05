@@ -278,6 +278,18 @@ final class PaneView: NSViewController {
         container.onPaneActivate = { [weak self] in self?.activate() }
         container.onPaneClick = { [weak self] in self?.focusContent() }
 
+        wirePathBar()
+        let header = makeFilterHeader()
+        wireContentHost()
+        wireStatusArea()
+        layOut(container, header: header)
+        self.view = container
+        applyViewMode()
+        observeNotifications()
+        syncRowThumbnails()
+    }
+
+    private func wirePathBar() {
         pathBar.onNavigate = { [weak self] url in
             self?.activate()
             self?.navigate(to: url)
@@ -288,7 +300,10 @@ final class PaneView: NSViewController {
             self.activate()
             controller.saveQuickGoLocation(nil)
         }
+    }
 
+    /// The filter field, its options button and the count of shown items.
+    private func makeFilterHeader() -> NSView {
         filterField.placeholderString = "Filter"
         filterField.onActivate = { [weak self] in self?.activate() }
         filterField.onChange = { [weak self] in self?.filterChanged() }
@@ -339,7 +354,11 @@ final class PaneView: NSViewController {
             filterField.widthAnchor.constraint(greaterThanOrEqualToConstant: 120),
             preferredFilterWidth,
         ])
+        return header
+    }
 
+    /// The four file displays, the find bar and the drop overlays, all in `contentHost`.
+    private func wireContentHost() {
         contentHost.translatesAutoresizingMaskIntoConstraints = false
         contentHost.onPaneActivate = { [weak self] in self?.activate() }
         contentHost.onPaneClick = { [weak self] in self?.focusContent() }
@@ -412,7 +431,9 @@ final class PaneView: NSViewController {
             paneDropFeedback.leadingAnchor.constraint(equalTo: contentHost.leadingAnchor),
             paneDropFeedback.trailingAnchor.constraint(equalTo: contentHost.trailingAnchor),
         ])
+    }
 
+    private func wireStatusArea() {
         // The status bar and its separator live in a container whose height can
         // collapse, which is what `Set STATUSBAR=Off` needs. Hiding the views
         // alone would leave the space behind.
@@ -431,7 +452,10 @@ final class PaneView: NSViewController {
             statusBar.heightAnchor.constraint(equalToConstant: 22),
         ])
         statusAreaHeight = statusArea.heightAnchor.constraint(equalToConstant: 23)
+    }
 
+    /// Stacks the path bar, filter header, files, folder tabs and status bar.
+    private func layOut(_ container: NSView, header: NSView) {
         container.addSubview(pathBar)
         container.addSubview(header)
         container.addSubview(contentHost)
@@ -461,10 +485,9 @@ final class PaneView: NSViewController {
             statusArea.bottomAnchor.constraint(equalTo: container.bottomAnchor),
             statusAreaHeight,
         ])
+    }
 
-        self.view = container
-        applyViewMode()
-
+    private func observeNotifications() {
         NotificationCenter.default.addObserver(self, selector: #selector(selectionChanged(_:)),
                                                name: .paneSelectionChanged, object: nil)
         NotificationCenter.default.addObserver(forName: .jobsChanged, object: nil, queue: .main) { [weak self] _ in
@@ -502,7 +525,6 @@ final class PaneView: NSViewController {
         NotificationCenter.default.addObserver(forName: .thumbnailSizeChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.iconsView.refreshAppearance() }
         }
-        syncRowThumbnails()
     }
 
     /// The selection changed in one of the file displays, which the status bar
