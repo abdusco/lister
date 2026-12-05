@@ -173,6 +173,14 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         leftPane = PaneView(startURL: startLeft)
         rightPane = PaneView(startURL: startRight)
 
+        wirePaneCallbacks()
+        buildLayout(in: window)
+        observeNavigation()
+    }
+
+    /// Connects each pane and its folder tabs to the window's tab, drop and
+    /// navigation-lock handling.
+    private func wirePaneCallbacks() {
         for pane in [leftPane!, rightPane!] {
             pane.otherPaneProvider = { [weak self] in
                 guard let self, self.isDualPane else { return nil }
@@ -237,7 +245,11 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
                 }
             }
         }
+    }
 
+    /// The panes, sidebar and viewer pane in their split views, with the find,
+    /// sync and jobs bars below.
+    private func buildLayout(in window: NSWindow) {
         let leftContainer = paneContainer(for: leftPane)
         let rightContainer = paneContainer(for: rightPane)
         leftPaneContainer = leftContainer
@@ -357,7 +369,9 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
             self?.applySavedGeometry()
         }
+    }
 
+    private func observeNavigation() {
         NotificationCenter.default.addObserver(forName: .paneDidActivate, object: nil, queue: .main) { [weak self] note in
             guard let self, let pane = note.object as? PaneView,
                   pane === self.leftPane || pane === self.rightPane else { return }
