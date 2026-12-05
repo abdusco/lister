@@ -422,7 +422,6 @@ final class SyncPanelController: NSView, NSTableViewDataSource, NSTableViewDeleg
                         }
                     } else {
                         self.status.stringValue = "\(report.failures.count) item(s) failed: \(report.failures[0])"
-                        self.lastFailures = report.failures
                         completion?()
                     }
                 }
@@ -430,7 +429,6 @@ final class SyncPanelController: NSView, NSTableViewDataSource, NSTableViewDeleg
         }
     }
 
-    private(set) var lastFailures: [String] = []
     var statusText: String { status.stringValue }
     var planCount: Int { entries.filter { $0.action != .same }.count }
 

@@ -141,15 +141,15 @@ func runFileOperationChecks() {
         let item = TrashedItem(originalURL: original, trashURL: stored)
         let engine = FileOperations()
         try! Data("replacement".utf8).write(to: original)
-        let conflict = engine.restoreFromTrash([item])
+        let conflict = engine.applyUndo([.restore(item)])
         checkEqual(conflict.failures.count, 1, "Trash undo refuses an occupied original path")
         checkEqual(try? String(contentsOf: original, encoding: .utf8), "replacement", "Trash undo never overwrites a replacement")
         check(fm.fileExists(atPath: stored.path), "conflicted restore leaves the item in Trash")
         try! fm.removeItem(at: original)
-        let restored = engine.restoreFromTrash([item])
+        let restored = engine.applyUndo([.restore(item)])
         checkEqual(restored.succeeded, [original], "Trash undo restores the original name")
         checkEqual(try? String(contentsOf: original, encoding: .utf8), "trashed contents", "Trash undo restores the original contents")
-        checkEqual(engine.restoreFromTrash([item]).failures.count, 1, "an emptied Trash item is reported as unrestorable")
+        checkEqual(engine.applyUndo([.restore(item)]).failures.count, 1, "an emptied Trash item is reported as unrestorable")
     }
 
     // MARK: - Per-item conflict choices

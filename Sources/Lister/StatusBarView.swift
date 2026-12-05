@@ -21,7 +21,6 @@ final class StatusBarView: NSView {
         /// The measured width, or a fixed one for icons and bar graphs.
         var width: CGFloat
         var height: CGFloat
-        var origin: CGFloat
         var elementKind: StatusBarElement.Kind
         var isHiddenClickTarget: Bool = false
     }
@@ -172,20 +171,20 @@ final class StatusBarView: NSView {
         slots = elements.compactMap { element in
             switch element.kind {
             case .text(let value):
-                return Slot(content: .view(label(value, element)), width: 0, height: 0, origin: 0,
+                return Slot(content: .view(label(value, element)), width: 0, height: 0,
                             elementKind: element.kind, isHiddenClickTarget: value.hasSuffix(" hidden"))
             case .icon(let name):
-                return Slot(content: .view(icon(name)), width: iconWidth, height: 0, origin: 0,
+                return Slot(content: .view(icon(name)), width: iconWidth, height: 0,
                             elementKind: element.kind)
             case .barGraph(let graph):
                 let view = BarGraphView(graph: graph, context: context)
-                return Slot(content: .view(view), width: view.preferredWidth, height: 10, origin: 0,
+                return Slot(content: .view(view), width: view.preferredWidth, height: 10,
                             elementKind: element.kind)
             case .gap(let gap):
-                return Slot(content: .gap(gap), width: 0, height: 0, origin: 0,
+                return Slot(content: .gap(gap), width: 0, height: 0,
                             elementKind: element.kind)
             case .separator:
-                return Slot(content: .separator, width: 0, height: 0, origin: 0,
+                return Slot(content: .separator, width: 0, height: 0,
                             elementKind: element.kind)
             case .field:
                 // `resolve` turns every field into text.
@@ -348,7 +347,6 @@ final class StatusBarView: NSView {
 
         var origin = inset
         for index in slots.indices {
-            slots[index].origin = origin
             if case .view(let view) = slots[index].content {
                 let measuredHeight = slots[index].height > 0 ? slots[index].height : view.fittingSize.height
                 let height = min(max(measuredHeight, 1), bounds.height)

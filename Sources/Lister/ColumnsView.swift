@@ -183,7 +183,6 @@ final class FileColumnsView: NSView, PaneActivating {
     private var previewURL: URL?
     private(set) var baseURL = PathUtil.normalize(URL(fileURLWithPath: NSHomeDirectory()))
     private var columnLoadGeneration = 0
-    private var pendingRestorePath: [[String]] = []
     private var suppressSelectionNotification = false
     var fileDropTarget: FileDropTarget?
 
@@ -283,7 +282,6 @@ final class FileColumnsView: NSView, PaneActivating {
         }
         self.baseURL = baseURL
         columnLoadGeneration += 1
-        pendingRestorePath = []
         removeColumns(from: 0)
         appendColumn(url: baseURL, items: items)
     }

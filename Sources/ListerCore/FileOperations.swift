@@ -490,6 +490,8 @@ public final class FileOperations {
                     }
                     report.succeeded.append(url)
                 case .restore(let item):
+                    // Restores only to the exact original path: moveItem refuses an
+                    // occupied destination (symlinks included) and a missing parent.
                     try fileManager.moveItem(at: item.trashURL, to: item.originalURL)
                     report.succeeded.append(item.originalURL)
                     report.undoSteps.insert(.landedTrash(item.originalURL), at: 0)
@@ -508,22 +510,6 @@ public final class FileOperations {
         if let actual {
             report.undoSteps.insert(.restore(TrashedItem(originalURL: url, trashURL: actual as URL)), at: 0)
         }
-    }
-
-    /// Restore only to the exact original path. Never replace an existing file,
-    /// invent a renamed destination, or recreate a missing parent folder.
-    public func restoreFromTrash(_ items: [TrashedItem]) -> FileOperationReport {
-        var report = FileOperationReport(kind: .move)
-        for item in items {
-            do {
-                // moveItem also refuses occupied destinations, including symlinks.
-                try fileManager.moveItem(at: item.trashURL, to: item.originalURL)
-                report.succeeded.append(item.originalURL)
-            } catch {
-                report.failures.append(FileOperationFailure(url: item.originalURL, message: error.localizedDescription))
-            }
-        }
-        return report
     }
 
     private func rename(_ source: URL, to target: URL, report: inout FileOperationReport) {
@@ -828,10 +814,4 @@ private let copyProgressCallback: copyfile_callback_t = { what, stage, state, so
     guard let context else { return COPYFILE_CONTINUE }
     return Unmanaged<CopyContext>.fromOpaque(context).takeUnretainedValue()
         .handle(what: what, stage: stage, state: state, source: source)
-}
-
-private extension FileOperationReport {
-    mutating func remove(at url: URL) {
-        succeeded.removeAll { $0 == url }
-    }
 }
