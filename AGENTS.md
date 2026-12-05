@@ -41,20 +41,21 @@ Use the scripts, not SwiftPM. `Package.swift` is only there for editors.
 ./scripts/audit-main-thread.sh   # blocking calls in Sources/Lister must be reviewed
 ```
 
-For a quicker development loop, `./scripts/run-ui-checks.sh --list-groups`
-lists focused groups; for example, use `--group workspaces --debug` to build
-without optimization and run only workspace checks. Use `--no-build` instead
+For a quicker development loop, `./scripts/run-ui-checks.sh --list`
+lists all UI check features; use `--only <feature> --debug` (repeatable,
+case-insensitive substring match — e.g. `--only sidebar --debug` or
+`--only viewer --only columns --debug`) to build incrementally without
+optimization and run only matching features. Use `--no-build` instead
 of `--debug` to explicitly reuse the current app build (which may be stale).
-When a feature has its own `--verify-*` self-test, give it a group: add the name
-to `--list-groups`, the usage line and the `case` lists in `run-ui-checks.sh`,
-and a `case` arm with the self-test flag and its final `ok` line (see `viewer`,
-which also builds a fixture folder). Develop against that group; run the full
-suite once at the end of a larger change, not after every edit. Focused groups
-do not replace the full UI suite. The full run executes its steps in nine
-parallel segments (`seg1` to `seg9`); use `--segment seg3 --debug` (repeatable)
-to run specific segments when a check has no focused group. Each segment has its own fixture and
-preferences suite. Put a new step in a segment, and start it with `exclusive`
-if it uses the pasteboard or the Scripts folder. The UI runner reports build
+`--group <name>` is kept as an alias for `--only`.
+When adding a UI check, put it in the matching `suite_*` function in
+`run-ui-checks.sh`, wrap it in `if want "<feature>"; then ... fi`, add the
+feature name to `ALL_FEATURES` and that suite's `any_wanted` line, and start
+it with `exclusive` if it uses the pasteboard or the Scripts folder. Develop
+against `--only <feature> --debug`; run the full suite once at the end of a
+larger change, not after every edit. Focused runs do not replace the full UI
+suite. The full run executes its nine feature suites in parallel, each with its
+own fixture and preferences suite. The UI runner reports build
 and test time. `run-tests.sh` caches its executable when its sources and compiler
 inputs are unchanged; use `--rebuild` to force a fresh compilation, `--fast` to
 skip slow network/archive integration sections during tight edit loops, or
@@ -228,10 +229,9 @@ restore the rule.
    (`Shift-Cmd-P`, `Option-Down Arrow`), not ⌘/⌥/⇧/⌃ or arrow symbols, and
    mention any related Settings options. Change it in the same commit as the
    feature.
-7. Run `./build.sh`, `./scripts/run-tests.sh`, and the feature's UI group
-   (`./scripts/run-ui-checks.sh --group <name> --debug`). Add a group if the
-   feature has none. Run the full `./scripts/run-ui-checks.sh` before finishing
-   a larger change.
+7. Run `./build.sh`, `./scripts/run-tests.sh`, and the feature's UI check
+   (`./scripts/run-ui-checks.sh --only <feature> --debug`). Run the full
+   `./scripts/run-ui-checks.sh` before finishing a larger change.
 
 ### UI conventions
 

@@ -9,11 +9,11 @@
 # if asked. Nothing is typed into the desktop and nothing takes focus, so this
 # can run while the machine is in use.
 #
-#   scripts/run-ui-checks.sh          run the checks
-#   scripts/run-ui-checks.sh --shots  also render screenshots into .shots/
-#   scripts/run-ui-checks.sh --group workspaces --debug
-#   scripts/run-ui-checks.sh --group navlock --no-build
-#   scripts/run-ui-checks.sh --group viewer --debug
+#   scripts/run-ui-checks.sh                     run the full UI suite
+#   scripts/run-ui-checks.sh --shots             also render screenshots into .shots/
+#   scripts/run-ui-checks.sh --only sidebar --debug
+#   scripts/run-ui-checks.sh --only viewer --only columns --no-build
+#   scripts/run-ui-checks.sh --list              list all UI check feature names
 #
 set -euo pipefail
 
@@ -21,31 +21,78 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BIN="$ROOT/build/Lister.app/Contents/MacOS/Lister"
 SHOTS="$ROOT/.shots"
 
+ALL_FEATURES=(
+    quick-go
+    opus-commands tabs tab-history close-tab workspaces
+    hidden-count spinner folder-sizes batch-rename viewer-pane
+    sidebar swap friendly-dates flat-view navigation
+    debug-log scripting script-console script-commands navlock external-open
+    select-commands select-visibility batch-inline-rename inline-rename-keys settings-speed checkbox-mode popup-focus command-palette
+    rename-presets evaluator-filter label-filters zoom paste-selection folder-format open-with form-tabbing context-menus locked-tabs trash-undo focus-outline hotkeys settings settings-layout
+    tags attributes sync jobs remote archives grouping clipboard
+    columns find-files find scroll-anchor quicklook filter thumbnails links
+    drag-drop render-updates external-refresh navigation-performance
+)
+
 shots=no
 build_mode=release
-group=all
-segments=()
+filters=()
+add_filter() {
+    filters+=("$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')")
+}
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --shots) shots=yes ;;
         --debug) [[ "$build_mode" != reuse ]] || { echo "--debug and --no-build cannot be combined" >&2; exit 2; }; build_mode=debug ;;
         --no-build) [[ "$build_mode" != debug ]] || { echo "--debug and --no-build cannot be combined" >&2; exit 2; }; build_mode=reuse ;;
-        --group) [[ $# -gt 1 ]] || { echo "--group requires a name" >&2; exit 2; }; group="$2"; shift ;;
-        --segment)
-            [[ $# -gt 1 ]] || { echo "--segment requires seg1..seg9" >&2; exit 2; }
-            case "$2" in seg[1-9]) segments+=("$2") ;; *) echo "unknown segment: $2 (expected seg1..seg9)" >&2; exit 2 ;; esac
+        --only)
+            [[ $# -gt 1 ]] || { echo "--only requires a feature name" >&2; exit 2; }
+            add_filter "$2"; shift ;;
+        --list) printf '%s\n' "${ALL_FEATURES[@]}"; exit 0 ;;
+        --list-groups) printf '%s\n' all "${ALL_FEATURES[@]}"; exit 0 ;;
+        --group)
+            [[ $# -gt 1 ]] || { echo "--group requires a name" >&2; exit 2; }
+            case "$2" in
+                all) ;;
+                tabs) add_filter "close-tab" ;;
+                viewer) add_filter "viewer-pane" ;;
+                quickgo) add_filter "quick-go" ;;
+                drag) add_filter "drag-drop" ;;
+                folderformat) add_filter "folder-format" ;;
+                foldersizes) add_filter "folder-sizes" ;;
+                *) add_filter "$2" ;;
+            esac
             shift ;;
-        --list-groups) printf '%s\n' all workspaces tabs navlock viewer quickgo drag jobs settings folderformat columns foldersizes; exit 0 ;;
-        *) echo "usage: $0 [--shots] [--debug | --no-build] [--group all|workspaces|tabs|navlock|viewer|quickgo|drag|jobs|settings|folderformat|columns|foldersizes] [--segment seg1..seg9]... [--list-groups]" >&2; exit 2 ;;
+        *) echo "usage: $0 [--shots] [--debug | --no-build] [--only <feature>]... [--list]" >&2; exit 2 ;;
     esac
     shift
 done
-case "$group" in all|workspaces|tabs|navlock|viewer|quickgo|drag|jobs|settings|folderformat|columns|foldersizes) ;; *) echo "unknown UI group: $group" >&2; exit 2 ;; esac
-if [[ "$group" != all && ${#segments[@]} -gt 0 ]]; then
-    echo "--group and --segment cannot be combined" >&2
-    exit 2
+
+want() {
+    local feature="$1" f
+    [[ ${#filters[@]} -eq 0 ]] && return 0
+    for f in "${filters[@]}"; do
+        [[ "$feature" == *"$f"* ]] && return 0
+    done
+    return 1
+}
+
+any_wanted() {
+    local feature
+    for feature in "$@"; do
+        want "$feature" && return 0
+    done
+    return 1
+}
+
+if [[ ${#filters[@]} -gt 0 ]]; then
+    if ! any_wanted "${ALL_FEATURES[@]}"; then
+        echo "no UI feature matches: ${filters[*]} (run --list to see available features)" >&2
+        exit 2
+    fi
 fi
-if [[ "$shots" == yes && ( "$group" != all || ${#segments[@]} -gt 0 ) ]]; then
+
+if [[ "$shots" == yes && ${#filters[@]} -gt 0 ]]; then
     echo "--shots requires the full UI suite" >&2
     exit 2
 fi
@@ -58,9 +105,8 @@ esac
 echo "UI build: ${SECONDS}s ($build_mode)"
 SECONDS=0
 
-# A folder for the viewer pane checks, shared by the full run and the `viewer`
-# group. It sets `viewerfix`; the folder is a temp dir because a debug build has
-# no access to the home folder's protected children.
+# A folder for the viewer pane checks. The folder is a temp dir because a debug
+# build has no access to the home folder's protected children.
 make_viewer_fixture() {
     viewerfix="$(mktemp -d)"
     echo x > "$viewerfix/fresh.txt"
@@ -80,69 +126,9 @@ make_viewer_fixture() {
     awk 'BEGIN { for (i = 0; i < 110000; i++) print "a line of text" }' > "$viewerfix/big.xyz"
 }
 
-# These self-contained groups use the same verification steps as the full run.
-# The fixture-dependent checks remain in the full suite until grouped with their
-# setup and shell assertions, rather than silently running a weaker version.
-if [[ "$group" != all ]]; then
-    extra=()
-    settle=0.3
-    case "$group" in
-        workspaces) flag=--verify-workspaces; expected=$'ok\tworkspace restores tabs, selection, locks and panes' ;;
-        tabs) flag=--verify-close-tab; expected=$'ok\tthe reopened tab clones the current tab state' ;;
-        navlock) flag=--verify-navlock; expected=$'ok\tnavlock: single display cannot enable it' ;;
-        quickgo) flag=--verify-quick-go; expected=$'ok\tquick go checks passed' ;;
-        drag) flag=--verify-drag-drop; expected=$'ok\tdrag checks passed' ;;
-        settings) flag=--verify-settings; settle=0.6; expected=$'ok\tSettings stays off-screen during tests' ;;
-        foldersizes)
-            sizefix="$(mktemp -d)"
-            trap 'rm -rf "$sizefix"' EXIT
-            mkdir -p "$sizefix/Alpha/inner" "$sizefix/Beta"
-            printf xx > "$sizefix/Alpha/a.txt"; printf xxx > "$sizefix/Alpha/inner/b.txt"
-            extra=(--js "await lister.activePane.go('$sizefix')")
-            flag=--verify-folder-sizes; settle=0.6
-            expected=$'ok\trefresh replaces the old folder total with the new total' ;;
-        columns)
-            columnsfix="$(mktemp -d)"
-            trap 'rm -rf "$columnsfix"' EXIT
-            mkdir -p "$columnsfix/Alpha" "$columnsfix/Beta"
-            printf x > "$columnsfix/one.txt"; printf xy > "$columnsfix/two.txt"
-            printf x > "$columnsfix/Alpha/inner.txt"
-            extra=(--js "await lister.activePane.go('$columnsfix')")
-            flag=--verify-columns; settle=0.6
-            expected=$'ok\tfolder size updates preserve the new folder editor and its text' ;;
-        folderformat)
-            formatfix="$(mktemp -d)"
-            trap 'rm -rf "$formatfix"' EXIT
-            mkdir -p "$formatfix/Saved/Deep" "$formatfix/Other" "$formatfix/Plain"
-            extra=(--js "await lister.activePane.go('$formatfix')")
-            flag=--verify-folder-format; settle=0.6
-            expected=$'ok\tformat: the panel stays off-screen during tests' ;;
-        jobs)
-            jobfix="$(mktemp -d)"
-            trap 'rm -rf "$jobfix"' EXIT
-            echo x > "$jobfix/one.txt"; echo y > "$jobfix/two.txt"
-            extra=(--js "await lister.activePane.go('$jobfix')")
-            flag=--verify-jobs; settle=0.6
-            expected=$'ok\tthe ghost becomes the real item' ;;
-        viewer)
-            make_viewer_fixture
-            trap 'rm -rf "$viewerfix"' EXIT
-            extra=(--js "await lister.activePane.go('$viewerfix')")
-            flag=--verify-viewer-pane; settle=0.6
-            expected=$'ok\tviewer pane checks passed' ;;
-    esac
-    output="$("$BIN" ${extra[@]+"${extra[@]}"} "$flag" --settle "$settle" 2>/dev/null)"
-    printf '%s\n' "$output"
-    if grep -qF $'FAIL\t' <<<"$output" || ! grep -qF "$expected" <<<"$output"; then
-        echo "UI group $group failed" >&2
-        exit 1
-    fi
-    echo "UI group $group passed in ${SECONDS}s"
-    exit 0
-fi
 mkdir -p "$SHOTS"
 
-if [[ ${#segments[@]} -eq 0 ]]; then
+if want "quick-go"; then
     output="$("$BIN" --verify-quick-go --settle 0.3 2>/dev/null)"
     if grep -qF $'FAIL\t' <<<"$output" || ! grep -qF $'ok\tquick go checks passed' <<<"$output"; then
         printf '%s\n' "$output"
@@ -163,7 +149,7 @@ make_fixture() {
     printf 'xx' > "$fixture/two.txt"
 }
 
-# The steps run in parallel segments, each in its own subshell with its own
+# Feature suites run in parallel, each in its own subshell with its own
 # fixture and preferences suite. A step that reads or writes the shared
 # pasteboard or Scripts folder runs under `exclusive`.
 lock_dir="$(mktemp -d)/lock"
@@ -175,14 +161,15 @@ exclusive() {
     return "$status"
 }
 
-begin_segment() {
+begin_suite() {
     make_fixture
     export LISTER_SELFTEST_SUITE="dev.abdus.app.lister.selftest.$(exec sh -c "echo \$PPID")"
     trap 'rm -rf "$fixture"; defaults delete "$LISTER_SELFTEST_SUITE" 2>/dev/null || true; rm -f "$HOME/Library/Preferences/$LISTER_SELFTEST_SUITE.plist"' EXIT
 }
 
-run_segments() {
+run_suites() {
     local logs names=("$@") pids=() index status
+    [[ ${#names[@]} -eq 0 ]] && return 0
     logs="$(mktemp -d)"
     for index in "${!names[@]}"; do
         ( "${names[$index]}"; exit $(( failures > 255 ? 255 : failures )) ) >"$logs/$index" 2>&1 &
@@ -193,7 +180,7 @@ run_segments() {
         wait "${pids[$index]}" || status=$?
         cat "$logs/$index"
         if (( status != 0 )); then
-            echo "FAIL - segment ${names[$index]} exited with status $status"
+            echo "FAIL - ${names[$index]} exited with status $status"
         fi
         failures=$((failures + status))
     done
@@ -260,8 +247,9 @@ fi
 #
 # macOS ships bash 3.2, where an empty array trips `set -u`, so expand the
 # capture arguments defensively.
-seg1() {
-    begin_segment
+suite_tabs_and_workspaces() {
+    begin_suite
+if want "opus-commands"; then
 output="$("$BIN" \
     --function "Go /usr/share" \
     --function "Select NONE" \
@@ -351,8 +339,10 @@ refute_last "the active pane was not the one moved" $'\t/\t'
 if [[ "$shots" == "yes" ]]; then
     check "a screenshot was rendered" $'capture\t'"$SHOTS"
 fi
+fi
 
 # Real tab buttons must restore the tab's own folder, history and selection.
+if want "tabs"; then
 output="$("$BIN" \
     --function "Set VIEW=Details" \
     --function "Go $fixture" \
@@ -373,7 +363,9 @@ check "no system tab bar" $'ok\tthe Window menu has no system tab bar command'
 check "clipboard paths in Edit" $'ok\tCopy to Clipboard as Paths lives in the Edit menu'
 check "clipboard paths not in Tools" $'ok\tCopy to Clipboard as Paths is no longer in Tools'
 refute "all tab clicks were found" "not found"
+fi
 
+if want "tab-history"; then
 output="$("$BIN" \
     --function "Go $fixture" \
     --function "Go $fixture/Alpha" \
@@ -394,7 +386,9 @@ check_last "cycling a single left tab leaves the right pane alone" \
     $'state\t'"$fixture/Alpha"$'\t'"$fixture/Beta"
 check_last "closing an inactive tab preserves the active one" "tabs=1,2 activeTabs=1,2"
 refute "all close and select buttons were found" "not found"
+fi
 
+if want "close-tab"; then
 output="$("$BIN" --function "Go $fixture" --function "Go $fixture/Alpha NEWTAB" \
     --verify-close-tab --settle 0.6 2>/dev/null)"
 echo "$output"
@@ -405,7 +399,9 @@ check "reopen restores pane" $'ok\tReopen Closed Tab restores the collapsed pane
 check "reopen restores tab" $'ok\tReopen Closed Tab restores a tab in its pane'
 check "reopened pane clones tab state" $'ok\tthe reopened tab clones the current tab state'
 check "inactive last tab closes its pane" $'ok\tclosing an inactive pane\x27s last tab keeps the source pane'
+fi
 
+if want "workspaces"; then
 output="$("$BIN" --verify-workspaces --settle 0.3 2>/dev/null)"
 echo "$output"
 check "workspace persists" $'ok\tworkspace and default persist'
@@ -427,11 +423,12 @@ check "workspace footer moves up" $'ok\tworkspace footer changes menu order'
 check "workspace footer moves down" $'ok\tworkspace footer moves the selection back'
 check "workspace settings delete" $'ok\tworkspace settings deletes and clears its default'
 check "workspace menu management" $'ok\tworkspace menu links to settings without management submenus'
-
+fi
 }
 
-seg2() {
-    begin_segment
+suite_viewer_and_status() {
+    begin_suite
+if want "hidden-count"; then
 hiddenfix="$(mktemp -d)"
 touch "$hiddenfix/.secret" "$hiddenfix/visible"
 output="$("$BIN" --js "await lister.activePane.go('$hiddenfix')" --verify-hidden-count --settle 0.6 2>/dev/null)"
@@ -439,7 +436,9 @@ rm -rf "$hiddenfix"
 echo "$output"
 check "hidden count clickable" $'ok\tthe hidden count can be clicked'
 check "hidden count toggles per tab" $'ok\tclicking the hidden count shows hidden files in this tab only'
+fi
 
+if want "spinner"; then
 output="$("$BIN" --verify-spinner --settle 0.6 2>/dev/null)"
 echo "$output"
 check "spinner idle" $'ok\tno spinner while idle'
@@ -449,9 +448,11 @@ check "spinner shows" $'ok\tslow work shows the spinner'
 check "spinner overlap" $'ok\toverlapping work keeps the spinner showing'
 check "spinner hides" $'ok\tthe spinner hides when the work ends'
 check "spinner never flashes" $'ok\twork that ends within the delay never shows it'
+fi
 
 # Its own tree, so the folders with contents here do not disturb the counts the
 # earlier checks assert on.
+if want "folder-sizes"; then
 sized="$(mktemp -d)"
 mkdir -p "$sized/Alpha/inner" "$sized/Beta"
 printf 'xx'  > "$sized/Alpha/a.txt"
@@ -467,7 +468,9 @@ check "folder totals can be turned off" $'ok\tturning the option off drops the t
 check "hover totals survive external refresh" $'ok\thover totals survive an external refresh when automatic sizing is off'
 check "sorting by size uses folder totals" $'ok\tsorting by size orders folders by their totals'
 check "the status bar total includes folder totals" $'ok\tthe status bar\'s total includes folder totals'
+fi
 
+if want "batch-rename"; then
 renamed="$(mktemp -d)"
 touch "$renamed/a.bak" "$renamed/b.txt" "$renamed/c.bak"
 output="$("$BIN" --js "await lister.activePane.go('$renamed')" --verify-batch-rename --settle 0.6 2>/dev/null)"
@@ -483,8 +486,10 @@ check "a clean preview allows Rename" $'ok\ta clean preview with changes allows 
 check "a clash disables Rename" $'ok\tnames that would clash disable Rename'
 check "no change disables Rename" $'ok\ta pattern that changes nothing disables Rename'
 check "headless Rename renames nothing" $'ok\ta headless Rename of several items renames nothing'
+fi
 
 # Fresh preferences (the harness uses a scratch suite), so this is the default.
+if want "viewer-pane"; then
 make_viewer_fixture
 output="$("$BIN" --js "await lister.activePane.go('$viewerfix')" --verify-viewer-pane --settle 0.6 2>/dev/null)"
 echo "$output"
@@ -533,13 +538,14 @@ check "viewer zoom reset" $'ok\tactual size goes back to the size from Settings'
 check "viewer zoom settings" $'ok\tchoosing a size in Settings replaces the session zoom'
 check "viewer zoom display" $'ok\twith the file list focused the same keys still zoom the display'
 check "viewer pane hides" $'ok\ttoggling again hides the viewer pane and saves it'
-
+fi
 }
 
-seg3() {
-    begin_segment
+suite_navigation() {
+    begin_suite
 # Start in a temp folder: a debug build has no access to the home folder's
 # protected children, and the read waits on a permission dialog.
+if want "sidebar"; then
 sidebarfix="$(mktemp -d)"
 output="$("$BIN" --js "await lister.activePane.go('$sidebarfix')" --verify-sidebar --settle 1.2 2>/dev/null)"
 echo "$output"
@@ -549,9 +555,11 @@ check "dropping folders adds favourites" $'ok\tfavourites: dropping folders appe
 check "dragging reorders favourites" $'ok\tfavourites: dragging one row past another reorders the list'
 check "favourites show their own icons" $'ok\tfavourites: a row uses the folder\'s own icon'
 check "removing a favourite keeps the rest" $'ok\tfavourites: removing one drops only that entry'
+fi
 
 # Left gets two tabs (so tab exchange is visible) and a folder with a different
 # item count from the right pane's /Applications.
+if want "swap"; then
 output="$("$BIN" --function "Go $fixture" --function "Go $fixture/Alpha NEWTAB" \
     --verify-swap --settle 0.6 2>/dev/null)"
 echo "$output"
@@ -561,21 +569,27 @@ check "swapping exchanges sort orders" $'ok\tswapping exchanges each pane\'s sor
 check "swapping exchanges tabs" $'ok\tswapping exchanges the tabs'
 check "swapping is fast" $'ok\tswapping is a redraw'
 check "swapping twice restores the layout" $'ok\tswapping twice restores the layout'
+fi
 
+if want "friendly-dates"; then
 output="$("$BIN" --js "await lister.activePane.go('$fixture')" --verify-friendly-dates --settle 0.6 2>/dev/null)"
 echo "$output"
 check "FRIENDLYDATES=off keeps ordinary dates" $'ok\tFRIENDLYDATES=off prints the ordinary date'
 check "FRIENDLYDATES=today names today" $'ok\tFRIENDLYDATES=today names today'
 check "FRIENDLYDATES=toggle turns it off" $'ok\tFRIENDLYDATES=toggle turns friendly dates off when on'
 check "FRIENDLYDATES=toggle turns it on" $'ok\tFRIENDLYDATES=toggle turns them on when off'
+fi
 
+if want "flat-view"; then
 output="$("$BIN" --js "await lister.activePane.go('$fixture')" --verify-flat-view --settle 0.6 2>/dev/null)"
 echo "$output"
 check "flat view off shows one level" $'ok\tflat view off shows one level'
 check "flat view lists nested files" $'ok\tflat view shows nested files and no folders'
 check "flat view cycles" $'ok\tthe cycle command leaves Mixed (No Folders) for Off'
 check "flat view restores" $'ok\tturning flat view off restores the folder'
+fi
 
+if want "navigation"; then
 output="$("$BIN" --js "await lister.activePane.go('$fixture')" --verify-navigation --settle 0.6 2>/dev/null)"
 echo "$output"
 check "up selects the child" $'ok\tgoing up selects the folder just left'
@@ -584,11 +598,12 @@ check "forward and back keep it" $'ok\tthe selection survives going forward and 
 check "up from a folder reached another way" $'ok\tgoing up from a folder reached another way selects it too'
 check "recent folders" $'ok\tvisited folders are recorded for the Recent Folders menu'
 check "recent clear" $'ok\tthe Recent Folders menu can be cleared'
-
+fi
 }
 
-seg4() {
-    begin_segment
+suite_scripting() {
+    begin_suite
+if want "debug-log"; then
 output="$(exclusive "$BIN" --verify-debug-log --settle 0.3 2>/dev/null)"
 echo "$output"
 refute "no debug log check fails" $'FAIL\t'
@@ -605,8 +620,10 @@ check "debug log search" $'ok\tdebug log: search looks inside the detail'
 check "debug log copy" $'ok\tdebug log: Copy includes the indented detail'
 check "debug log live" $'ok\tdebug log: new entries appear while it is open'
 check "debug log clear" $'ok\tdebug log: Clear empties the list'
+fi
 
 # The scripting check copies files around, so it gets a fixture of its own.
+if want "scripting"; then
 script_fixture="$(mktemp -d)"
 mkdir -p "$script_fixture/Alpha" "$script_fixture/Beta"
 printf 'x'  > "$script_fixture/one.txt"
@@ -637,7 +654,9 @@ check "script copy" $'ok\tscripting: fs.copy resolves with the job\'s report'
 check "script opus" $'ok\tscripting: lister.opus runs Opus commands'
 check "script prompts" $'ok\tscripting: prompts are answered no in a self-test'
 check "script failure report" $'ok\tscripting: a failed copy reports its failure'
+fi
 
+if want "script-console"; then
 output="$(exclusive "$BIN" --verify-script-console --settle 0.3 2>/dev/null)"
 echo "$output"
 refute "no console check fails" $'FAIL\t'
@@ -661,7 +680,9 @@ check "volume unmount event" $'ok\tconsole: volumeUnmount reports an unmounted v
 check "script inspector" $'ok\tconsole: with debugging allowed, scripts are inspectable under their name'
 check "script inspector off" $'ok\tconsole: scripts are not inspectable by default'
 check "script error lines" $'ok\tconsole: errors give the line in the script'
+fi
 
+if want "script-commands"; then
 output="$(exclusive "$BIN" --verify-script-commands --settle 0.3 2>/dev/null)"
 echo "$output"
 refute "no script command check fails" $'FAIL\t'
@@ -694,7 +715,9 @@ check "scripts palette" $'ok\tscript commands: the command palette finds script 
 check "scripts run" $'ok\tscript commands: running the command acts on the window'
 check "scripts failure" $'ok\tscript commands: a failing command is logged'
 check "scripts changed" $'ok\tscript commands: a changed script must be allowed again'
+fi
 
+if want "navlock"; then
 output="$("$BIN" --verify-navlock --settle 0.3 2>/dev/null)"
 echo "$output"
 refute "no navigation lock check fails" $'FAIL\t'
@@ -709,7 +732,9 @@ check "navlock reset clears" $'ok\tnavlock: reset clears the out-of-sync state'
 check "navlock off" $'ok\tnavlock: Set NAVLOCK=off disables it'
 check "navlock independent" $'ok\tnavlock: navigation is independent after it is off'
 check "navlock single pane" $'ok\tnavlock: single display cannot enable it'
+fi
 
+if want "external-open"; then
 output="$(exclusive "$BIN" --verify-external-open --settle 0.3 2>/dev/null)"
 echo "$output"
 refute "no external open check fails" $'FAIL\t'
@@ -726,11 +751,12 @@ check "dock menu" $'ok\topen: the Dock menu offers a new Lister'
 check "default viewer status" $'ok\topen: Settings shows which app opens folders'
 check "open in lister service" $'ok\topen: the Open in Lister service reveals the file'
 check "service empty" $'ok\topen: the service reports an empty request'
-
+fi
 }
 
-seg5() {
-    begin_segment
+suite_selection_and_palette() {
+    begin_suite
+if want "select-commands"; then
 select_state() {
     "$BIN" --js "await lister.activePane.go('$fixture')" "$@" --settle 0.6 2>/dev/null | grep '^state' | grep -o 'selected=[0-9]*'
 }
@@ -744,7 +770,9 @@ output="$(select_state --function "Select RANGE 1-3")"; check "Select RANGE" "se
 output="$(select_state --function "Select one.txt" --function "Select SIMILAR")"; check "Select SIMILAR" "selected=2"
 output="$(select_state --function "Select one.txt" --function "Select SAVE" --function "Select NONE" --function "Select RESTORE")"; check "Select SAVE and RESTORE" "selected=1"
 output="$(select_state --function "Select FIRST" --function "Select NEXT")"; check "Select FIRST then NEXT" "selected=1"
+fi
 
+if want "select-visibility"; then
 output="$("$BIN" --verify-select-visibility --settle 0.3 2>/dev/null)"
 echo "$output"
 refute "no select visibility check fails" $'FAIL\t'
@@ -759,7 +787,9 @@ check "re-read reveals" $'ok\tselect: re-reading the folder reveals hidden items
 check "NONE clears" $'ok\tselect: NONE clears the selection'
 check "RESELECT" $'ok\tselect: RESELECT restores what the last command deselected'
 check "MAKEVISIBLE" $'ok\tselect: MAKEVISIBLE keeps the selection'
+fi
 
+if want "batch-inline-rename"; then
 output="$("$BIN" --verify-batch-inline-rename --settle 0.3 2>/dev/null)"
 echo "$output"
 refute "no batch inline rename check fails" $'FAIL\t'
@@ -768,7 +798,9 @@ check "batch inline first" $'ok\tbatch rename: the first name is committed'
 check "batch inline advances" $'ok\tbatch rename: the editor advances to the next item'
 check "batch inline all" $'ok\tbatch rename: every item is renamed in order'
 check "batch inline ends" $'ok\tbatch rename: the run ends after the last item'
+fi
 
+if want "inline-rename-keys"; then
 output="$("$BIN" --verify-inline-rename-keys --settle 0.3 2>/dev/null)"
 echo "$output"
 refute "no inline rename key check fails" $'FAIL\t'
@@ -781,13 +813,17 @@ check "inline keys borrow" $'ok\tinline keys: Control-Shift-Down copies the next
 check "inline keys history" $'ok\tinline keys: Control-Up recalls the last typed name'
 check "inline keys escape" $'ok\tinline keys: Escape leaves the other names alone'
 check "inline keys command" $'ok\tinline keys: Rename INLINE=ext selects the extension'
+fi
 
+if want "settings-speed"; then
 output="$("$BIN" --verify-settings-speed --settle 0.3 2>/dev/null)"
 echo "$output"
 refute "no settings speed check fails" $'FAIL\t'
 check "settings unrelated fast" $'ok\ta setting that does not concern the listing applies at once'
 check "settings listing prompt" $'ok\ta listing setting applies promptly'
+fi
 
+if want "checkbox-mode"; then
 output="$("$BIN" --verify-checkbox-mode --settle 0.3 2>/dev/null)"
 echo "$output"
 refute "no checkbox mode check fails" $'FAIL\t'
@@ -810,14 +846,18 @@ check "checkbox icons" $'ok\tcheckbox: icon mode also shows checkboxes'
 check "checkbox icon state" $'ok\tcheckbox: icon mode keeps the checked state'
 check "checkbox many" $'ok\tcheckbox: Space checks a large selection'
 check "checkbox immediate" $'ok\tcheckbox: checking a multi-row selection is immediate'
+fi
 
+if want "popup-focus"; then
 output="$("$BIN" --verify-popup-focus --settle 0.3 2>/dev/null)"
 echo "$output"
 refute "no popup focus check fails" $'FAIL\t'
 check "select pattern focus" $'ok\tSelect by Pattern focuses its first input'
 check "deselect pattern focus" $'ok\tDeselect by Pattern focuses its first input'
 check "confirm focus" $'ok\tInteraction.confirm focuses a prompt input'
+fi
 
+if want "command-palette"; then
 output="$("$BIN" --verify-command-palette --settle 0.3 2>/dev/null)"
 echo "$output"
 refute "no command palette check fails" $'FAIL\t'
@@ -846,11 +886,14 @@ check "palette tag entry" $'ok\tthe palette finds the Red tag'
 check "palette tag target" $'ok\tthe palette tags the file that was selected when it was chosen'
 check "palette tag stays put" $'ok\ta key press while the palette closes does not retarget the tag'
 check "palette tag keeps selection" $'ok\ttagging leaves the selection where it has moved to'
-
+fi
 }
 
-seg6() {
-    begin_segment
+suite_settings_and_menus() {
+    begin_suite
+    hkfix="$(mktemp -d)"
+    echo x > "$hkfix/one.txt"
+if want "rename-presets"; then
 renfix="$(mktemp -d)"
 echo x > "$renfix/one.txt"
 output="$("$BIN" --js "await lister.activePane.go('$renfix')" --verify-rename-presets --settle 0.6 2>/dev/null)"
@@ -861,7 +904,9 @@ check "preset reload" $'ok\ta saved preset loads back'
 check "preset renames" $'ok\ta preset renames the selection without a dialog'
 check "preset result" $'ok\tthe file has its new name'
 check "preset history" $'ok\tthe rename is remembered as the last one'
+fi
 
+if want "evaluator-filter"; then
 evalfix="$(mktemp -d)"
 echo x > "$evalfix/one.txt"; echo y > "$evalfix/two.md"; mkdir "$evalfix/Alpha"
 output="$("$BIN" --js "await lister.activePane.go('$evalfix')" --verify-evaluator-filter --settle 0.6 2>/dev/null)"
@@ -870,7 +915,9 @@ check "eval filter" $'ok\tan = filter runs as an evaluator expression'
 check "saved filter" $'ok\t?name applies a saved filter'
 check "eval empty" $'ok\tan expression nothing matches shows nothing'
 check "eval select" $'ok\tSelect FILTER with an expression selects the matches'
+fi
 
+if want "label-filters"; then
 labelfix="$(mktemp -d)"
 echo x > "$labelfix/fresh.txt"; echo y > "$labelfix/old.txt"
 touch -t "$(date -v-10M +%Y%m%d%H%M.%S)" "$labelfix/fresh.txt"
@@ -886,7 +933,9 @@ check "label background" $'ok\ta background label tints the row'
 check "label within" $'ok\tthe within interval can be edited'
 check "label narrow" $'ok\tnarrowing the interval redraws the listing without the label'
 check "label reset" $'ok\tswitching the filter off removes the label'
+fi
 
+if want "zoom"; then
 zoomfix="$(mktemp -d)"
 echo x > "$zoomfix/fresh.txt"
 output="$("$BIN" --js "await lister.activePane.go('$zoomfix')" --verify-zoom --settle 0.6 2>/dev/null)"
@@ -898,11 +947,15 @@ check "zoom rows" $'ok\tzooming in makes rows taller'
 check "zoom names" $'ok\tzooming in makes names larger'
 check "zoom out" $'ok\tzoom out steps back'
 check "zoom reset" $'ok\tactual size restores the standard rows'
+fi
 
+if want "paste-selection"; then
 output="$(exclusive "$BIN" --verify-paste-selection --settle 0.3 2>/dev/null)"
 echo "$output"
 check "paste selects pasted files" $'ok\tpaste selection: the pasted files are selected'
+fi
 
+if want "folder-format"; then
 formatfix="$(mktemp -d)"
 mkdir -p "$formatfix/Saved/Deep" "$formatfix/Other" "$formatfix/Plain"
 output="$("$BIN" --js "await lister.activePane.go('$formatfix')" --verify-folder-format --settle 0.6 2>/dev/null)"
@@ -919,7 +972,9 @@ check "folder format saved" $'ok\tformat: a sub-folder gets the saved format'
 check "folder format default" $'ok\tformat: a folder with no format of its own uses the default'
 check "folder format reset" $'ok\tformat: Reset to Default goes back to the default'
 check "folder format closes" $'ok\tformat: ⌘J again closes the panel'
+fi
 
+if want "open-with"; then
 openfix="$(mktemp -d)"
 echo hi > "$openfix/note.txt"
 mkdir -p "$openfix/Folder"
@@ -931,8 +986,9 @@ check "open with default first" $'ok\topenWith: the default app comes first'
 check "open by default alternate" $'ok\topenWith: Option turns it into Open by Default With'
 check "open by default icon" $'ok\topenWith: both titles keep the Open With icon'
 check "open by default ticked" $'ok\topenWith: the current default is ticked'
+fi
 
-hkfix="$(mktemp -d)"
+if want "form-tabbing"; then
 output="$("$BIN" --verify-form-tabbing --settle 0.3 2>/dev/null)"
 echo "$output"
 refute "no form tabbing check fails" $'FAIL\t'
@@ -951,12 +1007,18 @@ check "conflict safe default" $'ok\tConflict: Return keeps both rather than repl
 check "conflict rename button" $'ok\tConflict: editing the name turns Replace into Copy as New Name'
 check "conflict apply to all" $'ok\tConflict: a clicked choice can apply to the remaining conflicts'
 check "Synchronize reverse tabbing" $'ok\tSynchronize: Shift-Tab reaches every visible keyboard control'
+fi
+
+if want "context-menus"; then
 output="$(exclusive "$BIN" --verify-context-menus --settle 0.6 2>/dev/null)"
 echo "$output"
 refute "no context menu check fails" $'FAIL\t'
 check "details item menu" $'ok\tdetails: multi-selection menu has batch actions and icons'
 check "icons item menu" $'ok\ticons: unselected right-click targets only that file'
 check "columns archive menu" $'ok\tcolumns: archive context offers extraction'
+fi
+
+if want "locked-tabs"; then
 output="$("$BIN" --verify-locked-tabs --settle 0.6 2>/dev/null)"
 echo "$output"
 refute "no locked tab check fails" $'FAIL\t'
@@ -966,6 +1028,9 @@ check "tab home" $'ok\tclicking the active allow-changes tab restores its home'
 check "background context submenus" $'ok\tbackground context menu offers View and Sort By submenus'
 check "locked tabs resist close commands" $'ok\tLocked blocks keyboard and tab close commands'
 check "unlocking enables close" $'ok\tunlocking enables Close Tab'
+fi
+
+if want "trash-undo"; then
 output="$("$BIN" --verify-trash-undo --settle 0.6 2>/dev/null)"
 echo "$output"
 refute "no Trash undo check fails" $'FAIL\t'
@@ -981,7 +1046,9 @@ check "rename redo" $'ok\tRedo reapplies a rename'
 check "sequential file undo" $'ok\tsequential Undo reaches the preceding rename'
 check "batch rename undo" $'ok\tone Undo restores an entire batch rename'
 check "batch rename redo" $'ok\tRedo reapplies an entire batch rename'
-echo x > "$hkfix/one.txt"
+fi
+
+if want "focus-outline"; then
 output="$("$BIN" --js "await lister.activePane.go('$hkfix')" --verify-focus-outline --settle 0.6 2>/dev/null)"
 echo "$output"
 refute "no focus outline check fails" $'FAIL\t'
@@ -996,6 +1063,9 @@ check "dual pane restores divider" $'ok\tdual pane restores the middle divider'
 check "single pane has no hidden destination" $'ok\tsingle pane has no hidden transfer destination'
 check "dual pane remembers paths" $'ok\tremember restores both pane paths'
 check "dual pane default folder" $'ok\tdual display opens the current folder by default'
+fi
+
+if want "hotkeys"; then
 output="$("$BIN" --js "await lister.activePane.go('$hkfix')" --verify-hotkeys --settle 0.6 2>/dev/null)"
 echo "$output"
 refute "no hotkey check fails" $'FAIL\t'
@@ -1017,7 +1087,9 @@ check "hotkey toast key match" $'ok\tF6 asks for a toast'
 check "hotkey toast other key" $'ok\tanother key does not'
 check "hotkey toast other pane" $'ok\ta move to the other pane names it in the toast'
 check "hotkey toast singular" $'ok\tthe toast counts one item in the singular'
+fi
 
+if want "settings"; then
 output="$("$BIN" --js "await lister.activePane.go('$hkfix')" --verify-settings --settle 0.6 2>/dev/null)"
 echo "$output"
 refute "no settings check fails" $'FAIL\t'
@@ -1039,16 +1111,20 @@ check "settings favourites change folder" $'ok\tfavourites: changing the folder 
 check "settings favourites auto sort" $'ok\tfavourites: new ones are sorted when that is on'
 check "settings cmd-w" $'ok\t⌘W closes Settings'
 check "settings esc" $'ok\tEsc closes Settings'
+fi
 
+if want "settings-layout"; then
 output="$("$BIN" --js "await lister.activePane.go('$hkfix')" --shoot-settings "$(mktemp -d)/s" --settle 0.6 2>/dev/null)"
 echo "$output"
 check "settings pages do not clip" $'settings\tgeneral'
 refute "settings controls fit" $'  clip\t'
+fi
 }
 
-seg7() {
-    begin_segment
+suite_operations_and_remote() {
+    begin_suite
 
+if want "tags"; then
 tagfix="$(mktemp -d)"
 echo x > "$tagfix/one.txt"
 output="$("$BIN" --js "await lister.activePane.go('$tagfix')" --verify-tags --settle 0.6 2>/dev/null)"
@@ -1059,7 +1135,9 @@ check "tag menu" $'ok\tthe context menu offers coloured tags'
 check "tag toggle" $'ok\tchoosing a tag the file has removes it'
 check "tag several" $'ok\tseveral tags can be set at once'
 check "tag clear" $'ok\tClear Tags removes them all'
+fi
 
+if want "attributes"; then
 attrfix="$(mktemp -d)"
 echo x > "$attrfix/one.txt"
 output="$("$BIN" --js "await lister.activePane.go('$attrfix')" --verify-attributes --settle 0.6 2>/dev/null)"
@@ -1071,7 +1149,9 @@ check "attr dialog comment" $'ok\tthe dialog\'s description becomes the request\
 check "attr dialog time" $'ok\ta ticked timestamp is part of the request'
 check "attr dialog untick" $'ok\tan unticked timestamp is left alone'
 check "attr applied" $'ok\tthe dialog\'s request is applied'
+fi
 
+if want "sync"; then
 syncfix="$(mktemp -d)"
 output="$("$BIN" --js "await lister.activePane.go('$syncfix')" --verify-sync --settle 0.6 2>/dev/null)"
 echo "$output"
@@ -1081,7 +1161,9 @@ check "sync summary" $'ok\tthe summary says what will happen'
 check "sync copies" $'ok\tsynchronizing copies the files'
 check "sync deletes" $'ok\tsynchronizing deletes extras when asked'
 check "sync again" $'ok\ta second comparison finds nothing to do'
+fi
 
+if want "jobs"; then
 jobfix="$(mktemp -d)"
 echo x > "$jobfix/one.txt"; echo y > "$jobfix/two.txt"
 output="$("$BIN" --js "await lister.activePane.go('$jobfix')" --verify-jobs --settle 0.6 2>/dev/null)"
@@ -1112,8 +1194,10 @@ check "ghost listed" $'ok\tan item being copied shows in the destination before 
 check "ghost drawn" $'ok\tthe ghosts are drawn dimmed with their progress'
 check "job resumes" $'ok\ta resumed job finishes'
 check "ghost becomes real" $'ok\tthe ghost becomes the real item'
+fi
 
 # Remote folders: a private sshd on localhost, signed in with a throwaway key.
+if want "remote"; then
 remfix="$(mktemp -d)"
 mkdir -p "$remfix/keys" "$remfix/served/inner" "$remfix/local"
 echo r > "$remfix/served/remote.txt"; echo d > "$remfix/served/inner/deep.txt"; echo u > "$remfix/local/up.txt"
@@ -1170,7 +1254,9 @@ check "sftp delete" $'ok\tdeleting on the server removes the item'
 check "sftp up" $'ok\tgoing up stays on the server'
 check "sftp disconnect" $'ok\tdisconnecting returns to a local folder'
 check "sftp sidebar gone" $'ok\ta disconnected server leaves the sidebar'
+fi
 
+if want "archives"; then
 arcfix="$(mktemp -d)"
 mkdir -p "$arcfix/src/sub"; echo a > "$arcfix/src/inside.txt"; echo b > "$arcfix/src/sub/deep.txt"
 (cd "$arcfix/src" && bsdtar -a -cf ../test.zip inside.txt sub); rm -rf "$arcfix/src"
@@ -1185,7 +1271,9 @@ check "archive extract" $'ok\tExtract Here unpacks into a folder named after the
 check "archive add" $'ok\tAdd to Archive creates the archive beside the files'
 check "archive add opens" $'ok\tthe new archive opens and holds the folder'
 check "archive broken" $'ok\ta broken archive reports why and stays put'
+fi
 
+if want "grouping"; then
 grpfix="$(mktemp -d)"
 mkdir -p "$grpfix/Alpha" "$grpfix/Beta"; echo x > "$grpfix/Alpha/inner.txt"; echo x > "$grpfix/one.txt"; echo x > "$grpfix/two.txt"; echo x > "$grpfix/a.md"
 output="$("$BIN" --js "await lister.activePane.go('$grpfix')" --verify-grouping --settle 0.6 2>/dev/null)"
@@ -1205,7 +1293,9 @@ check "arrow expand" $'ok\tRight opens the selected folder'
 check "arrow leaves" $'ok\tRight on an open folder is left for other uses'
 check "arrow parent" $'ok\tLeft on an item inside selects its folder'
 check "arrow collapse" $'ok\tLeft on an open folder closes it'
+fi
 
+if want "clipboard"; then
 clipfix="$(mktemp -d)"
 mkdir -p "$clipfix/Alpha"; echo x > "$clipfix/one.txt"; echo y > "$clipfix/two.txt"
 output="$(exclusive "$BIN" --js "await lister.activePane.go('$clipfix')" --verify-clipboard --settle 0.6 2>/dev/null)"
@@ -1220,11 +1310,12 @@ check "copy cancels cut" $'ok\tcopying something else cancels a pending cut'
 check "copy webdav https" $'ok\tcopying a WebDAV file puts its https address on the pasteboard, without the password'
 check "paste webdav item" $'ok\tLister pastes a server item from its own copy as the server item'
 check "copy replaces webdav" $'ok\tcopying local files after a server item replaces it'
-
+fi
 }
 
-seg8() {
-    begin_segment
+suite_views_and_find() {
+    begin_suite
+if want "columns"; then
 output="$("$BIN" --js "await lister.activePane.go('$fixture')" --verify-columns --settle 0.6 2>/dev/null)"
 echo "$output"
 check "divider found" $'ok\tthe divider after a column is found under the pointer'
@@ -1262,7 +1353,9 @@ check "columns replace" $'ok\tselecting another folder replaces the columns afte
 check "toolbar view" $'ok\tthe toolbar view buttons change the view'
 check "format restored" $'ok\treturning to a folder restores its remembered view'
 check "format lock" $'ok\tthe format lock stops the format changing on navigation'
+fi
 
+if want "find-files"; then
 output="$("$BIN" --js "await lister.activePane.go('$fixture')" --verify-find-files --settle 0.6 2>/dev/null)"
 echo "$output"
 check "find files opens its panel" $'ok\tFind Files opens its panel'
@@ -1280,7 +1373,9 @@ check "find results leave" $'ok\tnavigating away leaves the results'
 check "find path bar says so" $'ok\tthe path bar says the pane shows Find Results'
 check "find path bar recovers" $'ok\tthe path bar goes back to the folder path'
 check "find with spotlight" $'ok\ta Spotlight search finds indexed items'
+fi
 
+if want "find"; then
 output="$("$BIN" --js "await lister.activePane.go('$fixture')" --verify-find --settle 0.6 2>/dev/null)"
 echo "$output"
 check "a colon opens the bar" $'ok\ta colon opens the bar'
@@ -1305,14 +1400,18 @@ check "fayt name not expression" $'ok\ta plain word after the colon is still a n
 check "fayt expression invert" $'ok\tcolon-tilde-equals previews the rest'
 check "fayt expression applies" $'ok\tReturn selects an expression\'s matches'
 check "fayt appearance" $'ok\tthe find bar follows a dark to light appearance change'
+fi
 
+if want "scroll-anchor"; then
 output="$("$BIN" --js "await lister.activePane.go('$fixture')" --verify-scroll-anchor --settle 0.3 2>/dev/null)"
 echo "$output"
 for view in details list icons; do
   check "scroll anchor $view" $'ok\t'"$view: new files keep the selected item in place on screen"
   check "scroll anchor multi $view" $'ok\t'"$view: files arriving between selected items do not move the list"
 done
+fi
 
+if want "quicklook"; then
 output="$("$BIN" --js "await lister.activePane.go('$fixture')" --verify-quicklook --settle 0.6 2>/dev/null)"
 echo "$output"
 check "quick look accepts the panel" $'ok\tthe window controller accepts control of the Quick Look panel'
@@ -1322,7 +1421,9 @@ check "quick look has no item past the end" $'ok\tasking past the end gives no i
 check "quick look needs a selection" $'ok\tnothing is previewed with nothing selected'
 check "quick look keeps an unchanged selection" $'ok\tan unchanged selection does not reload Quick Look'
 check "quick look follows a new selection" $'ok\ta different selection reloads Quick Look'
+fi
 
+if want "filter"; then
 output="$(exclusive "$BIN" --js "await lister.activePane.go('$fixture')" --verify-filter --settle 0.6 2>/dev/null)"
 echo "$output"
 check "filter accepts native clipboard shortcuts" $'ok\tCommand-V pastes and updates the filter'
@@ -1331,7 +1432,9 @@ check "clearing can be undone" $'ok\tCommand-Z undoes clearing the filter'
 check "file shortcuts do not consume text edits" $'ok\tthe trash menu shortcut edits the filter instead of files'
 check "escape clears the filter" $'ok\tEscape clears the filter'
 check "escape returns focus" $'ok\tEscape hands focus back to the file display'
+fi
 
+if want "thumbnails"; then
 output="$("$BIN" --verify-thumbnails --settle 0.3 2>/dev/null)"
 echo "$output"
 refute "no thumbnails checks fail" $'FAIL\t'
@@ -1347,7 +1450,9 @@ check "Right wraps to the next row" $'ok\tthumbnails: Right at the end of a row 
 check "Left wraps to the previous row" $'ok\tthumbnails: Left at the start of a row moves to the previous row'
 check "Shift-Right extends across rows" $'ok\tthumbnails: Shift-Right extends across the row break'
 check "wrapping can be turned off" $'ok\tthumbnails: with wrapping off, Right stops at the row\'s edge'
+fi
 
+if want "links"; then
 output="$("$BIN" --verify-links --settle 0.3 2>/dev/null)"
 echo "$output"
 refute "no link checks fail" $'FAIL\t'
@@ -1357,11 +1462,12 @@ check "make alias in other pane" $'ok\tlinks: Make Alias in Other Pane makes the
 check "make symlink in other pane" $'ok\tlinks: Make Symbolic Link in Other Pane keeps the original\'s name'
 check "Copy MAKELINK" $'ok\tlinks: Copy MAKELINK links into the destination'
 check "show original" $'ok\tlinks: Show Original selects the original'
-
+fi
 }
 
-seg9() {
-    begin_segment
+suite_drag_and_refresh() {
+    begin_suite
+if want "drag-drop"; then
 output="$(exclusive "$BIN" --js "await lister.activePane.go('$fixture')" --verify-drag-drop --settle 0.6 2>/dev/null)"
 echo "$output"
 refute "no drag checks fail" $'FAIL\t'
@@ -1403,7 +1509,9 @@ check "tab reorder is accepted" $'ok\tdrag: reordering a tab is accepted'
 check "reorder keeps the folder" $'ok\tdrag: tabs reorder without changing the selected folder'
 check "folders open as tabs" $'ok\tdrag: folders open in order as tabs in the destination pane and files are ignored'
 check "folder tab drop leaves items in place" $'ok\tdrag: opening folders as tabs does not move the dragged items'
+fi
 
+if want "render-updates"; then
 output="$("$BIN" --verify-render-updates --settle 0.3 2>/dev/null)"
 echo "$output"
 refute "no render update checks fail" $'FAIL\t'
@@ -1414,7 +1522,9 @@ check "mixed row translation" $'ok\trender: mixed edits translate surviving rows
 check "reordered row repaint" $'ok\trender: reordering repaints rows'
 check "duplicate row repaint" $'ok\trender: duplicate metadata repaint'
 check "empty row insertion" $'ok\trender: insertion into empty listing'
+fi
 
+if want "external-refresh"; then
 output="$("$BIN" --verify-external-refresh --settle 0.6 2>/dev/null)"
 echo "$output"
 refute "no external refresh checks fail" $'FAIL\t'
@@ -1439,17 +1549,27 @@ for mode in details list icons thumbnails columns; do
     check "$mode loads on demand" "$(printf 'ok\tnavigation: %s shows the latest folder on demand' "$mode")"
     check "$mode cannot revive old rows" "$(printf 'ok\tnavigation: switching views during %s navigation cannot revive old rows' "$mode")"
 done
+fi
 
+if want "navigation-performance"; then
 output="$("$BIN" --function "Go $fixture/Alpha" --verify-navigation-performance --settle 0.3 2>/dev/null)"
 echo "$output"
 check "navigation benchmark finishes" $'ok\tnavigation: fresh listings finish through layout and display'
+fi
 }
 
-if [[ ${#segments[@]} -gt 0 ]]; then
-    run_segments "${segments[@]}"
-else
-    run_segments seg1 seg2 seg3 seg4 seg5 seg6 seg7 seg8 seg9
-fi
+selected_suites=()
+any_wanted opus-commands tabs tab-history close-tab workspaces && selected_suites+=(suite_tabs_and_workspaces)
+any_wanted hidden-count spinner folder-sizes batch-rename viewer-pane && selected_suites+=(suite_viewer_and_status)
+any_wanted sidebar swap friendly-dates flat-view navigation && selected_suites+=(suite_navigation)
+any_wanted debug-log scripting script-console script-commands navlock external-open && selected_suites+=(suite_scripting)
+any_wanted select-commands select-visibility batch-inline-rename inline-rename-keys settings-speed checkbox-mode popup-focus command-palette && selected_suites+=(suite_selection_and_palette)
+any_wanted rename-presets evaluator-filter label-filters zoom paste-selection folder-format open-with form-tabbing context-menus locked-tabs trash-undo focus-outline hotkeys settings settings-layout && selected_suites+=(suite_settings_and_menus)
+any_wanted tags attributes sync jobs remote archives grouping clipboard && selected_suites+=(suite_operations_and_remote)
+any_wanted columns find-files find scroll-anchor quicklook filter thumbnails links && selected_suites+=(suite_views_and_find)
+any_wanted drag-drop render-updates external-refresh navigation-performance && selected_suites+=(suite_drag_and_refresh)
+
+run_suites ${selected_suites[@]+"${selected_suites[@]}"}
 
 
 echo
