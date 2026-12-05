@@ -340,7 +340,16 @@ final class ScriptEngine {
         func define(_ name: String, _ block: Any) {
             native.setObject(block, forKeyedSubscript: name as NSString)
         }
+        installPaneNatives(define)
+        installInteractionNatives(define)
+        installFileNatives(define)
+        installRegistrationNatives(define)
+        native.setObject(ProcessInfo.processInfo.environment, forKeyedSubscript: "env" as NSString)
+        context.setObject(native, forKeyedSubscript: "__native" as NSString)
+    }
 
+    /// Panes, tabs, selection, sorting and the file operations a script runs on them.
+    private func installPaneNatives(_ define: (String, Any) -> Void) {
         define("activeIndex", { [weak self] () -> Int in
             guard let controller = self?.controller else { return 0 }
             return controller.allPanes().firstIndex { $0 === controller.activePaneRef } ?? 0
@@ -626,6 +635,10 @@ final class ScriptEngine {
             }
         } as @convention(block) (String, [String], String, String) -> JSValue?)
 
+    }
+
+    /// Dialogs, toasts, progress, the clipboard and running other programs.
+    private func installInteractionNatives(_ define: (String, Any) -> Void) {
         define("alert", { (message: String, detail: JSValue?) in
             let alert = NSAlert()
             alert.messageText = message
@@ -758,6 +771,10 @@ final class ScriptEngine {
             self?.progresses.removeValue(forKey: id)?.close()
         } as @convention(block) (Int) -> Void)
 
+    }
+
+    /// Files, bytes, hashes, folder walks and HTTP.
+    private func installFileNatives(_ define: (String, Any) -> Void) {
         define("file", { [weak self] (op: String, path: String, options: [String: Any]) -> JSValue? in
             guard let self, let context = JSContext.current() else { return nil }
             let url = Self.resolve(path, relativeTo: self.localBase)
@@ -943,6 +960,10 @@ final class ScriptEngine {
             }
         } as @convention(block) (String, [String: Any], JSValue?) -> JSValue?)
 
+    }
+
+    /// Logging, and what a script registers: columns, commands and toolbar buttons.
+    private func installRegistrationNatives(_ define: (String, Any) -> Void) {
         define("log", { [weak self] (line: String) in
             if let onLog = self?.onLog {
                 onLog(line)
@@ -990,9 +1011,6 @@ final class ScriptEngine {
         define("toolbarVisible", { (id: String) -> Bool in
             ToolbarRegistry.shared.isVisible(id)
         } as @convention(block) (String) -> Bool)
-
-        native.setObject(ProcessInfo.processInfo.environment, forKeyedSubscript: "env" as NSString)
-        context.setObject(native, forKeyedSubscript: "__native" as NSString)
     }
 
     private func pane(_ index: Int) -> PaneView? {
