@@ -510,18 +510,12 @@ final class PaneView: NSViewController {
             // Only the dimming changes, so touch the cells on screen instead of
             // reloading every view; a reload of thousands of rows stalled cut/paste.
             MainActor.assumeIsolated {
-                self?.detailsView.refreshCutDisplay()
-                self?.listView.refreshCutDisplay()
-                self?.iconsView.refreshCutDisplay()
-                self?.columnsView.refreshCutDisplay()
+                self?.allFileViews.forEach { $0.refreshCutDisplay() }
             }
         }
         NotificationCenter.default.addObserver(forName: .displayZoomChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
-                self?.detailsView.refreshAppearance()
-                self?.listView.refreshAppearance()
-                self?.iconsView.refreshAppearance()
-                self?.columnsView.refreshAppearance()
+                self?.allFileViews.forEach { $0.refreshAppearance() }
             }
         }
         NotificationCenter.default.addObserver(forName: .thumbnailSizeChanged, object: nil, queue: .main) { [weak self] _ in
@@ -540,10 +534,35 @@ final class PaneView: NSViewController {
         if controller?.activePaneRef === self { controller?.refreshViewerPane() }
     }
 
-    private func wire(view: FileDetailsView) {
-        view.tableView.fileDropTarget = dropTarget(on: view.tableView) { [weak view] point in view?.dropLocation(at: point) }
+    private var allFileViews: [any FileDisplayView] {
+        [detailsView, listView, iconsView, columnsView]
+    }
+
+    private var currentFileView: any FileDisplayView {
+        switch viewMode {
+        case .details: return detailsView
+        case .list: return listView
+        case .icons, .thumbnails: return iconsView
+        case .columns: return columnsView
+        }
+    }
+
+    private func wireCommon(_ view: any FileDisplayView) {
         view.onPaneActivate = { [weak self] in self?.activate() }
         view.onOpen = { [weak self] item in self?.open(item) }
+        view.onToggleCheck = { [weak self] item in
+            self?.activate()
+            self?.toggleChecked(item)
+        }
+        view.onContextAction = { [weak self] action, item in
+            self?.activate()
+            self?.perform(action, on: item)
+        }
+    }
+
+    private func wire(view: FileDetailsView) {
+        wireCommon(view)
+        view.tableView.fileDropTarget = dropTarget(on: view.tableView) { [weak view] point in view?.dropLocation(at: point) }
         view.tableView.slowClickColumn = NSUserInterfaceItemIdentifier(DetailsColumn.name.rawValue)
         view.tableView.onSlowClick = { [weak self, weak view] row in
             guard let index = view?.itemIndex(row: row) else { return }
@@ -556,29 +575,12 @@ final class PaneView: NSViewController {
         }
         view.onSortRequested = { [weak self] order in self?.setSortOrder(order) }
         view.onColumnsChanged = { [weak self] in self?.rememberFormat() }
-        view.onToggleCheck = { [weak self] item in
-            self?.activate()
-            self?.toggleChecked(item)
-        }
-        view.onContextAction = { [weak self] action, item in
-            self?.activate()
-            self?.perform(action, on: item)
-        }
     }
 
     private func wire(view: FileListView) {
+        wireCommon(view)
         view.tableView.fileDropTarget = dropTarget(on: view.tableView) { [weak view] point in view?.dropLocation(at: point) }
-        view.onPaneActivate = { [weak self] in self?.activate() }
-        view.onOpen = { [weak self] item in self?.open(item) }
         view.tableView.onSlowClick = { [weak self] row in self?.renameBySlowClick(row) }
-        view.onToggleCheck = { [weak self] item in
-            self?.activate()
-            self?.toggleChecked(item)
-        }
-        view.onContextAction = { [weak self] action, item in
-            self?.activate()
-            self?.perform(action, on: item)
-        }
     }
 
     /// A slow second click on the selected item edits its name, as in Finder.
@@ -588,35 +590,17 @@ final class PaneView: NSViewController {
     }
 
     private func wire(view: FileIconsView) {
+        wireCommon(view)
         view.collectionView.fileDropTarget = dropTarget(on: view.collectionView) { [weak view] point in view?.dropLocation(at: point) }
-        view.onPaneActivate = { [weak self] in self?.activate() }
-        view.onOpen = { [weak self] item in self?.open(item) }
         view.collectionView.onSlowClick = { [weak self] index in self?.renameBySlowClick(index) }
-        view.onToggleCheck = { [weak self] item in
-            self?.activate()
-            self?.toggleChecked(item)
-        }
-        view.onContextAction = { [weak self] action, item in
-            self?.activate()
-            self?.perform(action, on: item)
-        }
     }
 
     private func wire(columns view: FileColumnsView) {
+        wireCommon(view)
         view.onFileDrop = { [weak self] urls, destination, kind in self?.acceptDrop(urls: urls, destination: destination, kind: kind) }
         view.fileDropTarget = dropTarget(on: view) { [weak view] _ in
             guard let view else { return nil }
             return FileDropLocation(url: view.baseURL, rect: view.visibleRect)
-        }
-        view.onPaneActivate = { [weak self] in self?.activate() }
-        view.onOpen = { [weak self] item in self?.open(item) }
-        view.onToggleCheck = { [weak self] item in
-            self?.activate()
-            self?.toggleChecked(item)
-        }
-        view.onContextAction = { [weak self] action, item in
-            self?.activate()
-            self?.perform(action, on: item)
         }
         view.asyncLoader = { [weak self] url, completion in
             guard let self else { completion([]); return }
@@ -1138,12 +1122,7 @@ final class PaneView: NSViewController {
             return
         }
         guard !ghosts.isEmpty else { return }
-        switch viewMode {
-        case .details: detailsView.refreshGhostDisplay()
-        case .list: listView.refreshGhostDisplay()
-        case .columns: columnsView.refreshGhostDisplay()
-        case .icons, .thumbnails: break
-        }
+        currentFileView.refreshGhostDisplay()
     }
 
     // MARK: - Unmounted volumes
@@ -1538,23 +1517,9 @@ final class PaneView: NSViewController {
 
     // MARK: - Selection & opening
 
-    var selectedItems: [FileItem] {
-        switch viewMode {
-        case .details: return detailsView.selectedItems
-        case .list: return listView.selectedItems
-        case .icons, .thumbnails: return iconsView.selectedItems
-        case .columns: return columnsView.selectedItems
-        }
-    }
+    var selectedItems: [FileItem] { currentFileView.selectedItems }
 
-    var selectionCount: Int {
-        switch viewMode {
-        case .details: return detailsView.selectionCount
-        case .list: return listView.selectionCount
-        case .icons, .thumbnails: return iconsView.selectionCount
-        case .columns: return columnsView.selectionCount
-        }
-    }
+    var selectionCount: Int { currentFileView.selectionCount }
 
     var checkedItems: [FileItem] {
         allItems.filter { checkedURLs.contains($0.url) }
@@ -1636,14 +1601,10 @@ final class PaneView: NSViewController {
     }
 
     private func syncCheckboxSettings() {
-        detailsView.showsCheckboxes = checkboxMode
-        detailsView.checkedURLs = checkedURLs
-        listView.showsCheckboxes = checkboxMode
-        listView.checkedURLs = checkedURLs
-        iconsView.showsCheckboxes = checkboxMode
-        iconsView.checkedURLs = checkedURLs
-        columnsView.showsCheckboxes = checkboxMode
-        columnsView.checkedURLs = checkedURLs
+        for view in allFileViews {
+            view.showsCheckboxes = checkboxMode
+            view.checkedURLs = checkedURLs
+        }
     }
 
     /// Repaints checkboxes in the visible view only. The other views already
@@ -1651,22 +1612,10 @@ final class PaneView: NSViewController {
     /// scrolled; reloading all four views made Space wait on hidden icon cells.
     private func refreshCheckboxDisplay(changed urls: Set<URL>? = nil) {
         syncCheckboxSettings()
-        switch viewMode {
-        case .details: detailsView.refreshCheckboxDisplay(for: urls)
-        case .list: listView.refreshCheckboxDisplay(for: urls)
-        case .icons, .thumbnails: iconsView.refreshCheckboxDisplay(for: urls)
-        case .columns: columnsView.refreshCheckboxDisplay(for: urls)
-        }
+        currentFileView.refreshCheckboxDisplay(for: urls)
     }
 
-    var allItems: [FileItem] {
-        switch viewMode {
-        case .details: return detailsView.allItems
-        case .list: return listView.allItems
-        case .icons, .thumbnails: return iconsView.allItems
-        case .columns: return columnsView.allItems
-        }
-    }
+    var allItems: [FileItem] { currentFileView.allItems }
 
     private func open(_ item: FileItem) {
         if item.isBrowsable || ArchiveSupport.isArchive(item.url) && !item.isDirectory && item.url.isFileURL {
@@ -1721,12 +1670,7 @@ final class PaneView: NSViewController {
             refreshCheckboxDisplay()
             return
         }
-        switch viewMode {
-        case .details: detailsView.selectAll()
-        case .list: listView.selectAll()
-        case .icons, .thumbnails: iconsView.selectAll()
-        case .columns: columnsView.selectAll()
-        }
+        currentFileView.selectAll()
     }
 
     func invertSelection() {
@@ -1757,32 +1701,13 @@ final class PaneView: NSViewController {
         }
     }
 
-    func currentScrollAnchor() -> ScrollAnchor? {
-        switch viewMode {
-        case .details: return detailsView.scrollAnchor()
-        case .list: return listView.scrollAnchor()
-        case .icons, .thumbnails: return iconsView.scrollAnchor()
-        case .columns: return columnsView.scrollAnchor()
-        }
-    }
+    func currentScrollAnchor() -> ScrollAnchor? { currentFileView.scrollAnchor() }
 
-    private func restoreScrollAnchor(_ anchor: ScrollAnchor) {
-        switch viewMode {
-        case .details: detailsView.restore(anchor)
-        case .list: listView.restore(anchor)
-        case .icons, .thumbnails: iconsView.restore(anchor)
-        case .columns: columnsView.restore(anchor)
-        }
-    }
+    private func restoreScrollAnchor(_ anchor: ScrollAnchor) { currentFileView.restore(anchor) }
 
     func selectRows(_ indexes: IndexSet) {
         let before = Set(selectedItems.map(\.url))
-        switch viewMode {
-        case .details: detailsView.selectRows(indexes)
-        case .list: listView.selectRows(indexes)
-        case .icons, .thumbnails: iconsView.selectRows(indexes)
-        case .columns: columnsView.selectRows(indexes)
-        }
+        currentFileView.selectRows(indexes)
         lastDeselected = before.subtracting(selectedItems.map(\.url))
     }
 
@@ -1985,14 +1910,7 @@ final class PaneView: NSViewController {
     /// Test access: how many items `Select HIDESEL` / `HIDEUNSEL` are hiding.
     var hiddenSelectionCount: Int { hiddenByUser.count }
 
-    func focusContent() {
-        switch viewMode {
-        case .details: detailsView.focusTable()
-        case .list: listView.focusTable()
-        case .icons, .thumbnails: iconsView.focusCollection()
-        case .columns: columnsView.focusTable()
-        }
-    }
+    func focusContent() { currentFileView.focusContent() }
 
     // MARK: - Find as you type
 
@@ -2079,14 +1997,7 @@ final class PaneView: NSViewController {
         if scrolling, !previewRows.isEmpty { scrollToPreview() }
     }
 
-    private func applyPreview(_ urls: Set<URL>) {
-        switch viewMode {
-        case .details: detailsView.setPreview(urls)
-        case .list: listView.setPreview(urls)
-        case .icons, .thumbnails: iconsView.setPreview(urls)
-        case .columns: columnsView.setPreview(urls)
-        }
-    }
+    private func applyPreview(_ urls: Set<URL>) { currentFileView.setPreview(urls) }
 
     /// Recomputes the bar's preview after the listing was rebuilt underneath it
     /// (an external change arriving while the bar is open, or a new filter).
@@ -2106,14 +2017,7 @@ final class PaneView: NSViewController {
         scrollToRowsForTesting(previewRows)
     }
 
-    func scrollToRowsForTesting(_ rows: IndexSet) {
-        switch viewMode {
-        case .details: detailsView.scrollToRows(rows)
-        case .list: listView.scrollToRows(rows)
-        case .icons, .thumbnails: iconsView.scrollToRows(rows)
-        case .columns: columnsView.scrollToRows(rows)
-        }
-    }
+    func scrollToRowsForTesting(_ rows: IndexSet) { currentFileView.scrollToRows(rows) }
 
     /// Test access: how many rows the find bar is previewing.
     var previewedRowCount: Int { previewRows.count }
@@ -3094,13 +2998,7 @@ final class PaneView: NSViewController {
                     return true
                 })
         }
-        let started: Bool
-        switch viewMode {
-        case .details: started = index.map { detailsView.beginRename(at: $0, commit: commit, cancel: cancel) } ?? false
-        case .list: started = index.map { listView.beginRename(at: $0, commit: commit, cancel: cancel) } ?? false
-        case .icons, .thumbnails: started = index.map { iconsView.beginRename(at: $0, commit: commit, cancel: cancel) } ?? false
-        case .columns: started = columnsView.beginRename(item: item, commit: commit, cancel: cancel)
-        }
+        let started = currentFileView.beginRename(at: index, item: item, commit: commit, cancel: cancel)
         if started { inlineRenameActive = true }
         return started
     }
