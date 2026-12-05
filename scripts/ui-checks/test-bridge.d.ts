@@ -12,6 +12,7 @@ declare namespace ListerTestBridge {
     readonly checkboxMode: boolean;
     readonly checkedCount: number;
     readonly hiddenSelectionCount: number;
+    readonly flatView: string;
     readonly viewMode: string;
   }
 
@@ -51,6 +52,10 @@ declare namespace ListerTestBridge {
     checkboxCell(row: number, side?: PaneSide): CheckboxCellState;
     selectRows(rows: number[], side?: PaneSide): void;
     action(name: string, side?: PaneSide): boolean;
+    setFlatView(mode: string, side?: PaneSide): boolean;
+    saveFilter(name: string): void;
+    removeSavedFilter(name: string): void;
+    selectExpression(expression: string): void;
     getPref(key: string): unknown;
     setPref(key: string, value: unknown): boolean;
     menuKey(selectorName: string): MenuKeyBinding | null;

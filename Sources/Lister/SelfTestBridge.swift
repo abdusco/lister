@@ -73,6 +73,7 @@ extension SelfTest {
                     "checkboxMode": pane.isShowingCheckboxes,
                     "checkedCount": pane.checkedCount,
                     "hiddenSelectionCount": pane.hiddenSelectionCount,
+                    "flatView": pane.flatView.rawValue,
                     "viewMode": pane.viewMode.rawValue,
                 ]
             }
@@ -148,12 +149,41 @@ extension SelfTest {
                     controller.undo(nil)
                 case "showOriginal":
                     pane.perform(.showOriginal, on: nil)
+                case "swapPanes":
+                    controller.swapPanes()
+                case "cycleFlatView":
+                    return NSApp.sendAction(#selector(FileCommandActions.cycleFlatView(_:)), to: controller, from: nil)
                 default:
                     return false
                 }
                 return true
             }
             define("action", action)
+
+            let setFlatView: @convention(block) (String, JSValue?) -> Bool = { raw, sideValue in
+                guard let mode = FlatView(rawValue: raw) else { return false }
+                let side = sideValue?.isString == true ? sideValue!.toString() : nil
+                resolvePane(side).setFlatView(mode)
+                return true
+            }
+            define("setFlatView", setFlatView)
+
+            let saveFilter: @convention(block) (String) -> Void = { name in
+                controller.activePaneRef.saveFilter(named: name)
+            }
+            define("saveFilter", saveFilter)
+
+            let removeSavedFilter: @convention(block) (String) -> Void = { name in
+                var saved = Preferences.shared.savedFilters
+                saved[name] = nil
+                Preferences.shared.savedFilters = saved
+            }
+            define("removeSavedFilter", removeSavedFilter)
+
+            let selectExpression: @convention(block) (String) -> Void = { expr in
+                controller.activePaneRef.selectMatching(expression: expr)
+            }
+            define("selectExpression", selectExpression)
 
             let getPref: @convention(block) (String) -> Any = { key in
                 switch key {

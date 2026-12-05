@@ -79,7 +79,6 @@ enum SelfTest {
         case stressFiles(Int)
         case verifyFolderSizes
         case verifyFriendlyDates
-        case verifyFlatView
         case verifyQuickLook
         case verifyScrollAnchor
         case verifySortRefresh
@@ -100,12 +99,10 @@ enum SelfTest {
         case verifyAttributes
         case verifyTags
         case verifyRenamePresets
-        case verifyEvaluatorFilter
         case verifyLabelFilters
         case verifyFolderFormat
         case verifyOpenWith
         case verifyArchives
-        case verifySwap
         case verifySidebar
         case verifyViewerPane
         case verifyQuickGo
@@ -289,8 +286,6 @@ enum SelfTest {
                 options.steps.append(.verifyNavigation)
             case "--verify-archives":
                 options.steps.append(.verifyArchives)
-            case "--verify-evaluator-filter":
-                options.steps.append(.verifyEvaluatorFilter)
             case "--verify-label-filters":
                 options.steps.append(.verifyLabelFilters)
             case "--verify-folder-format":
@@ -337,13 +332,8 @@ enum SelfTest {
             case "--verify-paste-selection":
                 options.steps.append(.verifyPasteSelection)
                 requested = true
-            case "--verify-flat-view":
-                options.steps.append(.verifyFlatView)
             case "--verify-friendly-dates":
                 options.steps.append(.verifyFriendlyDates)
-                requested = true
-            case "--verify-swap":
-                options.steps.append(.verifySwap)
                 requested = true
             case "--verify-sidebar":
                 options.steps.append(.verifySidebar)
@@ -493,8 +483,6 @@ enum SelfTest {
                 verifyFolderSizes(controller)
             case .verifyArchives:
                 verifyArchives(controller)
-            case .verifyEvaluatorFilter:
-                verifyEvaluatorFilter(controller)
             case .verifyLabelFilters:
                 verifyLabelFilters(controller)
             case .verifyFolderFormat:
@@ -541,12 +529,8 @@ enum SelfTest {
                 verifySortRefresh(controller)
             case .verifyPasteSelection:
                 verifyPasteSelection(controller)
-            case .verifyFlatView:
-                verifyFlatView(controller)
             case .verifyFriendlyDates:
                 verifyFriendlyDates(controller)
-            case .verifySwap:
-                verifySwap(controller)
             case .verifySidebar:
                 verifySidebar(controller)
             case .verifyViewerPane:
@@ -872,46 +856,6 @@ enum SelfTest {
         sidebar.removeFavourite(first)
         check(!Preferences.shared.favourites.contains(first.path),
               "favourites: removing one drops only that entry")
-        if failed { exit(1) }
-    }
-
-    /// Swap Panes must exchange what the panes hold, not navigate both. The
-    /// state is read straight after the swap with no settling, so a pane that
-    /// still has its items proves nothing was re-read from disk.
-    private static func verifySwap(_ controller: MainWindowController) {
-        let left = controller.leftPane!, right = controller.rightPane!
-        // setSortOrder persists to the real preferences, so put them back after.
-        let originalOrder = left.currentSortOrder
-        defer { left.setSortOrder(originalOrder) }
-        _ = OpusRunner(controller: controller).run("Set STATE=Source")
-        left.setSortOrder(ListingSort(key: .size, ascending: false))
-
-        let leftURL = left.currentURL, rightURL = right.currentURL
-        let leftCount = left.allItems.count, rightCount = right.allItems.count
-        let leftOrder = left.currentSortOrder, rightOrder = right.currentSortOrder
-        let before = describe(controller)
-
-        let started = Date()
-        controller.swapPanes()
-        let elapsed = Date().timeIntervalSince(started)
-        let after = describe(controller)
-
-        var failed = false
-        func check(_ condition: Bool, _ message: String) {
-            print("\(condition ? "ok" : "FAIL")\t\(message)")
-            if !condition { failed = true }
-        }
-        check(left.currentURL == rightURL && right.currentURL == leftURL, "swapping exchanges the folders")
-        check(left.allItems.count == rightCount && right.allItems.count == leftCount && leftCount != rightCount,
-              "swapping shows the other listing at once, with no reload")
-        check(left.currentSortOrder == rightOrder && right.currentSortOrder == leftOrder,
-              "swapping exchanges each pane's sort order")
-        check(before.contains("tabs=2,1") && after.contains("tabs=1,2"), "swapping exchanges the tabs")
-        check(elapsed < 0.25, "swapping is a redraw, not a directory read (\(Int(elapsed * 1000)) ms)")
-
-        controller.swapPanes()
-        settle(0.5)
-        check(left.currentURL == leftURL && right.currentURL == rightURL, "swapping twice restores the layout")
         if failed { exit(1) }
     }
 
@@ -1293,38 +1237,6 @@ enum SelfTest {
         (clearMenu.items.first { $0.title == "Tags" }?.view as? TagPillsView)?.pick(7)
         settle()
         check(tags("one.txt").isEmpty, "Clear Tags removes them all")
-        if failed { exit(1) }
-    }
-
-    private static func verifyEvaluatorFilter(_ controller: MainWindowController) {
-        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
-        var failed = false
-        func check(_ condition: Bool, _ message: String) {
-            print("\(condition ? "ok" : "FAIL")\t\(message)")
-            if !condition { failed = true }
-        }
-        func settle() { waitIdle(controller, max: 0.5) }
-        let pane = controller.activePaneRef
-        pane.filterText = "=ext == \"txt\" and size > 0"
-        settle()
-        check(!pane.allItems.isEmpty && pane.allItems.allSatisfy { $0.name.hasSuffix(".txt") }, "an = filter runs as an evaluator expression")
-        pane.saveFilter(named: "texty")
-        pane.filterText = ""
-        settle()
-        let everything = pane.allItems.count
-        pane.filterText = "?texty"
-        settle()
-        check(pane.allItems.count < everything && pane.allItems.allSatisfy { $0.name.hasSuffix(".txt") }, "?name applies a saved filter")
-        pane.filterText = "=name ~< \"zzz\""
-        settle()
-        check(pane.allItems.isEmpty, "an expression nothing matches shows nothing")
-        pane.filterText = ""
-        pane.selectMatching(expression: "ext == \"md\"")
-        check(pane.selectedItems.map(\.name) == pane.allItems.filter { $0.name.hasSuffix(".md") }.map(\.name) && !pane.selectedItems.isEmpty,
-              "Select FILTER with an expression selects the matches")
-        var saved = Preferences.shared.savedFilters
-        saved["texty"] = nil
-        Preferences.shared.savedFilters = saved
         if failed { exit(1) }
     }
 
@@ -2424,31 +2336,6 @@ enum SelfTest {
         let ok = selected() == ["one.txt", "two.txt"]
         print("\(ok ? "ok" : "FAIL")\tpaste selection: the pasted files are selected (\(selected().joined(separator: ", ")))")
         if !ok { exit(1) }
-    }
-
-    private static func verifyFlatView(_ controller: MainWindowController) {
-        let pane = controller.leftPane!
-        func names() -> [String] { pane.allItems.map(\.name).sorted() }
-        func settle(_ seconds: TimeInterval) { waitIdle(controller, max: seconds) }
-        let flat = names()
-        pane.setFlatView(.mixedNoFolders)
-        settle(0.6)
-        let flattened = names()
-        let sent = NSApp.sendAction(#selector(FileCommandActions.cycleFlatView(_:)), to: controller, from: nil)
-        settle(0.6)
-        let cycled = pane.flatView
-        pane.setFlatView(.off)
-        settle(0.6)
-        var failed = false
-        func check(_ condition: Bool, _ message: String) {
-            print("\(condition ? "ok" : "FAIL")\t\(message)")
-            if !condition { failed = true }
-        }
-        check(flat.contains("Alpha") && !flat.contains("inner.txt"), "flat view off shows one level")
-        check(flattened.contains("inner.txt") && !flattened.contains("Alpha"), "flat view shows nested files and no folders")
-        check(sent && cycled == .off, "the cycle command leaves Mixed (No Folders) for Off")
-        check(names() == flat, "turning flat view off restores the folder")
-        if failed { exit(1) }
     }
 
     private static func verifyFriendlyDates(_ controller: MainWindowController) {

@@ -561,7 +561,7 @@ fi
 # item count from the right pane's /Applications.
 if want "swap"; then
 output="$("$BIN" --function "Go $fixture" --function "Go $fixture/Alpha NEWTAB" \
-    --verify-swap --settle 0.6 2>/dev/null)"
+    --script "$ROOT/scripts/ui-checks/swap.js" --settle 0.6 2>/dev/null)"
 echo "$output"
 check "swapping exchanges the folders" $'ok\tswapping exchanges the folders'
 check "swapping redraws from memory" $'ok\tswapping shows the other listing at once, with no reload'
@@ -581,7 +581,7 @@ check "FRIENDLYDATES=toggle turns it on" $'ok\tFRIENDLYDATES=toggle turns them o
 fi
 
 if want "flat-view"; then
-output="$("$BIN" --js "await lister.activePane.go('$fixture')" --verify-flat-view --settle 0.6 2>/dev/null)"
+output="$("$BIN" --js "await lister.activePane.go('$fixture')" --script "$ROOT/scripts/ui-checks/flat-view.js" --settle 0.6 2>/dev/null)"
 echo "$output"
 check "flat view off shows one level" $'ok\tflat view off shows one level'
 check "flat view lists nested files" $'ok\tflat view shows nested files and no folders'
@@ -909,7 +909,7 @@ fi
 if want "evaluator-filter"; then
 evalfix="$(mktemp -d)"
 echo x > "$evalfix/one.txt"; echo y > "$evalfix/two.md"; mkdir "$evalfix/Alpha"
-output="$("$BIN" --js "await lister.activePane.go('$evalfix')" --verify-evaluator-filter --settle 0.6 2>/dev/null)"
+output="$("$BIN" --js "await lister.activePane.go('$evalfix')" --script "$ROOT/scripts/ui-checks/evaluator-filter.js" --settle 0.6 2>/dev/null)"
 echo "$output"
 check "eval filter" $'ok\tan = filter runs as an evaluator expression'
 check "saved filter" $'ok\t?name applies a saved filter'
