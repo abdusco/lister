@@ -348,6 +348,13 @@ final class ScriptEngine {
         context.setObject(native, forKeyedSubscript: "__native" as NSString)
     }
 
+    /// Exposes an extra global object to this context only (used by self-tests for `__test`).
+    func installGlobal(_ name: String, configure: (JSContext, JSValue) -> Void) {
+        let object = JSValue(newObjectIn: context)!
+        configure(context, object)
+        context.setObject(object, forKeyedSubscript: name as NSString)
+    }
+
     /// Panes, tabs, selection, sorting and the file operations a script runs on them.
     private func installPaneNatives(_ define: (String, Any) -> Void) {
         define("activeIndex", { [weak self] () -> Int in

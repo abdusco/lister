@@ -70,14 +70,12 @@ enum SelfTest {
         case verifyExternalRefresh
         case verifyNavigationPerformance
         case verifyRenderUpdates
-        case verifyNavigationLock
         case verifyDebugLog
         case verifyExternalOpen
         case verifySelectVisibility
         case verifyBatchInlineRename
         case verifyInlineRenameKeys
         case verifySettingsSpeed
-        case verifyCheckboxMode
         case verifyCommandPalette
         case verifyPopupFocus
         case stressFiles(Int)
@@ -269,9 +267,6 @@ enum SelfTest {
             case "--verify-render-updates":
                 options.steps.append(.verifyRenderUpdates)
                 requested = true
-            case "--verify-navlock":
-                options.steps.append(.verifyNavigationLock)
-                requested = true
             case "--verify-debug-log":
                 options.steps.append(.verifyDebugLog)
                 requested = true
@@ -289,9 +284,6 @@ enum SelfTest {
                 requested = true
             case "--verify-settings-speed":
                 options.steps.append(.verifySettingsSpeed)
-                requested = true
-            case "--verify-checkbox-mode":
-                options.steps.append(.verifyCheckboxMode)
                 requested = true
             case "--verify-command-palette":
                 options.steps.append(.verifyCommandPalette)
@@ -494,8 +486,6 @@ enum SelfTest {
                 verifyNavigationPerformance(controller)
             case .verifyRenderUpdates:
                 verifyRenderUpdates(controller)
-            case .verifyNavigationLock:
-                verifyNavigationLock(controller)
             case .verifyDebugLog:
                 verifyDebugLog(controller)
             case .verifyExternalOpen:
@@ -508,8 +498,6 @@ enum SelfTest {
                 verifyInlineRenameKeys(controller)
             case .verifySettingsSpeed:
                 verifySettingsSpeed(controller)
-            case .verifyCheckboxMode:
-                verifyCheckboxMode(controller)
             case .verifyCommandPalette:
                 verifyCommandPalette(controller)
             case .verifyPopupFocus:
@@ -651,7 +639,7 @@ enum SelfTest {
     }
 
     /// Clicks the first enabled control carrying `label`, as a person would.
-    private static func click(_ label: String, in controller: MainWindowController) -> String {
+    static func click(_ label: String, in controller: MainWindowController) -> String {
         guard let root = controller.window?.contentView?.superview else { return "no window" }
         if let button = firstButton(labelled: label, in: root) {
             button.performClick(nil)

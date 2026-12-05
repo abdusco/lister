@@ -14,6 +14,7 @@ extension SelfTest {
 
     static func runScript(source: String, name: String, controller: MainWindowController) {
         let engine = ScriptEngine(controller: controller)
+        installTestBridge(into: engine, controller: controller)
         let outcome = engine.runToCompletion(source, name: name)
         if let error = outcome.error {
             print("FAIL\tscript \(name): \(error)")

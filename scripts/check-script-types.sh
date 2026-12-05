@@ -12,6 +12,7 @@ dir="$(mktemp -d)"
 trap 'rm -rf "$dir"' EXIT
 "$BIN" --write-script-types "$dir"
 cp "$ROOT"/scripts/ui-checks/*.js "$dir/"
+for dts in "$ROOT"/scripts/ui-checks/*.d.ts(N); do cp "$dts" "$dir/"; done
 for example in "$ROOT"/docs/script-examples/*.js(N); do cp "$example" "$dir/"; done
 
 if npx --yes -p typescript@5 tsc -p "$dir/jsconfig.json"; then

@@ -81,8 +81,8 @@ focus briefly per picture and writes to `artwork/promo/`. See
 Focused checks are available directly:
 
 ```sh
-build/Lister.app/Contents/MacOS/Lister --verify-checkbox-mode --settle 0.3
-build/Lister.app/Contents/MacOS/Lister --verify-navlock
+build/Lister.app/Contents/MacOS/Lister --script scripts/ui-checks/checkbox-mode.js --settle 0.3
+build/Lister.app/Contents/MacOS/Lister --script scripts/ui-checks/navlock.js
 build/Lister.app/Contents/MacOS/Lister --function "Go /Applications" --verify-lister
 ```
 

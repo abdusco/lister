@@ -718,7 +718,7 @@ check "scripts changed" $'ok\tscript commands: a changed script must be allowed 
 fi
 
 if want "navlock"; then
-output="$("$BIN" --verify-navlock --settle 0.3 2>/dev/null)"
+output="$("$BIN" --script "$ROOT/scripts/ui-checks/navlock.js" --settle 0.3 2>/dev/null)"
 echo "$output"
 refute "no navigation lock check fails" $'FAIL\t'
 check "navlock enables" $'ok\tnavlock: Set NAVLOCK=on enables it'
@@ -824,7 +824,7 @@ check "settings listing prompt" $'ok\ta listing setting applies promptly'
 fi
 
 if want "checkbox-mode"; then
-output="$("$BIN" --verify-checkbox-mode --settle 0.3 2>/dev/null)"
+output="$("$BIN" --script "$ROOT/scripts/ui-checks/checkbox-mode.js" --settle 0.3 2>/dev/null)"
 echo "$output"
 refute "no checkbox mode check fails" $'FAIL\t'
 check "checkbox enables" $'ok\tcheckbox: Set CHECKBOXMODE=on enables it'
