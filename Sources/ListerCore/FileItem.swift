@@ -105,8 +105,25 @@ public struct FileItem: Hashable, Sendable, Identifiable {
         self.added = values.addedToDirectoryDate
         self.kind = kind ?? values.localizedTypeDescription ?? (values.isDirectory == true ? "Folder" : "Document")
         self.contentType = values.typeIdentifier
-        self.extensionName = url.pathExtension.lowercased()
+        self.extensionName = Self.extractExtension(from: self.name)
         self.tags = values.tagNames ?? []
+    }
+
+    private static func extractExtension(from name: String) -> String {
+        let utf8 = name.utf8
+        guard let dot = utf8.lastIndex(of: UInt8(ascii: ".")),
+              dot > utf8.startIndex else { return "" }
+        let start = utf8.index(after: dot)
+        guard start < utf8.endIndex else { return "" }
+        var needsLowercase = false
+        for byte in utf8[start...] {
+            if byte >= 0x80 || (byte >= UInt8(ascii: "A") && byte <= UInt8(ascii: "Z")) {
+                needsLowercase = true
+                break
+            }
+        }
+        let slice = String(name[start...])
+        return needsLowercase ? slice.lowercased() : slice
     }
 
     /// Resource keys required to build a `FileItem`.
@@ -157,9 +174,17 @@ public extension FileItem {
     /// The folder this item is in, relative to `base`, for Flat View's
     /// Location column. Empty for an item directly inside `base`.
     func location(relativeTo base: URL) -> String {
-        let parent = url.deletingLastPathComponent().standardizedFileURL.pathComponents
-        let root = base.standardizedFileURL.pathComponents
-        guard parent.count > root.count, Array(parent.prefix(root.count)) == root else { return "" }
-        return parent.dropFirst(root.count).joined(separator: "/")
+        let rootPath = base.standardizedFileURL.path
+        return location(relativeToStandardizedPath: rootPath)
+    }
+
+    /// Fast variant when the caller already has `base.standardizedFileURL.path`.
+    func location(relativeToStandardizedPath rootPath: String) -> String {
+        let full = url.standardizedFileURL.path
+        guard let lastSlash = full.lastIndex(of: "/") else { return "" }
+        let parent = full[..<lastSlash]
+        let prefix = rootPath.hasSuffix("/") ? rootPath : rootPath + "/"
+        guard parent.count >= prefix.count, parent.hasPrefix(prefix) else { return "" }
+        return String(parent.dropFirst(prefix.count))
     }
 }

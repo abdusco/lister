@@ -75,6 +75,8 @@ public final class DirectoryModel {
     // Do not prefetch descriptions: that would pay for every lookup before
     // consulting the process-wide cache. All other metadata remains per-file.
     private static let readKeys = FileItem.resourceKeys.filter { $0 != .localizedTypeDescriptionKey }
+    private static let readKeySet = Set(readKeys)
+    private static let fastKeySet = Set(FileItem.fastKeys)
 
     private static func item(url: URL, values: URLResourceValues) -> FileItem {
         FileItem(url: url, values: values, kind: DirectoryKindCache.shared.description(for: url, values: values))
@@ -137,20 +139,24 @@ public final class DirectoryModel {
         var changed: [FileItem] = []
         var changedNames = Set<String>()
         var skipped = 0
+        let fastKeySet = Self.fastKeySet
+        let readKeySet = Self.readKeySet
+        let hasInvalidations = !paths.isEmpty
         // Past a quarter of the folder (an unzip, a build, a mass retag) the
         // entries are better read in one enumerated pass than one at a time.
         let changedLimit = max(64, previous.count / 4)
         for child in children {
             let name = child.lastPathComponent
-            guard let values = try? child.resourceValues(forKeys: Set(keys)) else {
+            guard let values = try? child.resourceValues(forKeys: fastKeySet) else {
                 skipped += 1
                 continue
             }
             present.insert(name)
-            if !paths.contains(child.standardizedFileURL.path), let old = known[name], old.matchesFastRead(values) { continue }
+            let invalidated = hasInvalidations && paths.contains(child.standardizedFileURL.path)
+            if !invalidated, let old = known[name], old.matchesFastRead(values) { continue }
             if changed.count >= changedLimit { return Self.read(url: url, order: order, filter: filter) }
             // New or rewritten: read everything the listing shows.
-            if let full = try? child.resourceValues(forKeys: Set(Self.readKeys)) {
+            if let full = try? child.resourceValues(forKeys: readKeySet) {
                 changed.append(Self.item(url: child, values: full))
                 changedNames.insert(name)
             } else if known[name] == nil {
@@ -163,7 +169,7 @@ public final class DirectoryModel {
         // ones go in where they belong; sorting by size cannot do that, because
         // folders are ordered by totals calculated after the read.
         var all = previous.filter { present.contains($0.name) && !changedNames.contains($0.name) }
-        if order.key == .size {
+        if order.key == .size || changed.count > 16 {
             all.append(contentsOf: changed)
             all = FileSorter.sort(all, by: order)
         } else {
@@ -194,19 +200,15 @@ public final class DirectoryModel {
         var skipped = 0
         var failure: String?
 
-        let keys = Self.readKeys
+        let readKeySet = Self.readKeySet
+        let fastKeys = FileItem.fastKeys
+        let fastKeySet = Self.fastKeySet
         // Bulk-prefetch basic records, not tags/UTIs: Foundation resolves those
         // serially during enumeration. The bounded workers below read the
         // remaining metadata before publishing the one complete listing.
-        let prefetchKeys = flat == .off ? FileItem.fastKeys : keys
-        // `contentsOfDirectory` is the right primitive for a single-folder
-        // listing: it returns direct children only, keeps symlinks intact and
-        // never descends into packages. `FileManager.enumerator` with
-        // `.skipsPackageDescendants` silently drops every application bundle,
-        // which is exactly what a file manager must not do.
         guard let children = try? fileManager.contentsOfDirectory(
             at: url,
-            includingPropertiesForKeys: prefetchKeys,
+            includingPropertiesForKeys: fastKeys,
             options: []
         ) else {
             return DirectoryListing(url: url, allItems: [], visibleItems: [], skipped: 0,
@@ -214,24 +216,57 @@ public final class DirectoryModel {
                                      error: "Cannot read folder")
         }
 
+        let targetURLs: [URL]
+        if flat == .off {
+            targetURLs = children
+        } else {
+            var urls: [URL] = []
+            urls.reserveCapacity(children.count)
+            var pending: [[URL]] = [children]
+            while let batch = pending.popLast() {
+                if urls.count >= flatLimit { break }
+                for child in batch {
+                    if urls.count >= flatLimit { break }
+                    guard let fast = try? child.resourceValues(forKeys: fastKeySet) else {
+                        skipped += 1
+                        continue
+                    }
+                    let isDir = fast.isDirectory ?? false
+                    let isPkg = fast.isPackage ?? false
+                    if flat == .mixed || !isDir || isPkg {
+                        urls.append(child)
+                    }
+                    let isBrowsable = isDir && !isPkg
+                    let isSymlink = fast.isSymbolicLink ?? false
+                    let isHidden = fast.isHidden ?? false
+                    guard isBrowsable, !isSymlink,
+                          filter.showHidden || !isHidden,
+                          urls.count < flatLimit,
+                          let inner = try? fileManager.contentsOfDirectory(at: child, includingPropertiesForKeys: fastKeys, options: [])
+                    else { continue }
+                    pending.append(inner)
+                }
+            }
+            targetURLs = urls
+        }
+
         // LaunchServices and extended-attribute lookups dominate a large
         // folder's first read. Each child is independent, so distribute those
         // lookups across a bounded number of workers without publishing a
         // partial listing. The collected items are sorted below.
-        if flat == .off, children.count >= 64 {
-            let keySet = Set(keys)
+        if targetURLs.count >= 64 {
             // More workers contend in native tag/type lookup on large folders.
-            let workers = min(4, ProcessInfo.processInfo.activeProcessorCount, children.count)
+            let workers = min(4, ProcessInfo.processInfo.activeProcessorCount, targetURLs.count)
             let lock = NSLock()
             var batches = Array(repeating: [FileItem](), count: workers)
             var failures = Array(repeating: 0, count: workers)
             DispatchQueue.concurrentPerform(iterations: workers) { worker in
                 var items: [FileItem] = []
-                items.reserveCapacity((children.count + workers - 1) / workers)
+                items.reserveCapacity((targetURLs.count + workers - 1) / workers)
                 var missing = 0
-                for index in stride(from: worker, to: children.count, by: workers) {
-                    let child = children[index]
-                    if let values = try? child.resourceValues(forKeys: keySet) {
+                for index in stride(from: worker, to: targetURLs.count, by: workers) {
+                    let child = targetURLs[index]
+                    if let values = try? child.resourceValues(forKeys: readKeySet) {
                         items.append(Self.item(url: child, values: values))
                     } else {
                         missing += 1
@@ -243,25 +278,14 @@ public final class DirectoryModel {
                 lock.unlock()
             }
             collected = batches.flatMap { $0 }
-            skipped = failures.reduce(0, +)
+            skipped += failures.reduce(0, +)
         } else {
-            var pending: [[URL]] = [children]
-            while let batch = pending.popLast() {
-                for child in batch {
-                    guard let values = try? child.resourceValues(forKeys: Set(keys)) else {
-                        skipped += 1
-                        continue
-                    }
-                    let item = Self.item(url: child, values: values)
-                    if flat == .off || flat == .mixed || !item.isDirectory || item.isPackage {
-                        collected.append(item)
-                    }
-                    guard flat != .off, item.isBrowsable, !item.isSymlink,
-                          filter.showHidden || !item.isHidden,
-                          collected.count < flatLimit,
-                          let inner = try? fileManager.contentsOfDirectory(at: child, includingPropertiesForKeys: keys, options: [])
-                    else { continue }
-                    pending.append(inner)
+            collected.reserveCapacity(targetURLs.count)
+            for child in targetURLs {
+                if let values = try? child.resourceValues(forKeys: readKeySet) {
+                    collected.append(Self.item(url: child, values: values))
+                } else {
+                    skipped += 1
                 }
             }
         }

@@ -6,8 +6,9 @@ import Foundation
 final class DirectoryKindCache: @unchecked Sendable {
     static let shared = DirectoryKindCache()
 
-    private let lock = NSLock()
+    private let condition = NSCondition()
     private var descriptions: [String: String] = [:]
+    private var inFlight: Set<String> = []
     private let capacity: Int
     private let resolve: @Sendable (URL) -> String?
 
@@ -18,21 +19,46 @@ final class DirectoryKindCache: @unchecked Sendable {
         self.resolve = resolve
     }
 
+    private static func hasExtension(_ name: String) -> Bool {
+        let utf8 = name.utf8
+        guard let dot = utf8.lastIndex(of: UInt8(ascii: ".")) else { return false }
+        return dot > utf8.startIndex && utf8.index(after: dot) < utf8.endIndex
+    }
+
     func description(for url: URL, values: URLResourceValues) -> String? {
         // These descriptions can depend on the individual file, not just its UTI.
         guard values.isDirectory == false, values.isSymbolicLink == false,
               values.isPackage != true, values.isAliasFile != true,
-              values.isApplication != true, !url.pathExtension.isEmpty,
+              values.isApplication != true,
+              Self.hasExtension(values.name ?? url.lastPathComponent),
               let type = values.typeIdentifier else { return resolve(url) }
 
-        // Include the miss lookup under the lock: concurrent panes/workers must
-        // not all ask LaunchServices for the same description at startup.
-        lock.lock()
-        defer { lock.unlock() }
-        if let cached = descriptions[type] { return cached }
-        guard let description = resolve(url) else { return nil }
-        if descriptions.count >= capacity { descriptions.removeAll(keepingCapacity: true) }
-        descriptions[type] = description
+        // Coalesce concurrent misses for the same UTI without holding the lock
+        // across LaunchServices IPC for different UTIs.
+        condition.lock()
+        while true {
+            if let cached = descriptions[type] {
+                condition.unlock()
+                return cached
+            }
+            if !inFlight.contains(type) {
+                inFlight.insert(type)
+                condition.unlock()
+                break
+            }
+            condition.wait()
+        }
+
+        let description = resolve(url)
+
+        condition.lock()
+        inFlight.remove(type)
+        if let description {
+            if descriptions.count >= capacity { descriptions.removeAll(keepingCapacity: true) }
+            descriptions[type] = description
+        }
+        condition.broadcast()
+        condition.unlock()
         return description
     }
 }
