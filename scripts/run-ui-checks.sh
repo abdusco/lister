@@ -1106,7 +1106,7 @@ check "job cancelled copies nothing" $'ok\tthe cancelled job copied nothing'
 check "job pauses" $'ok\ta job can be paused'
 check "jobs bar paused" $'ok\tthe jobs bar says the job is paused'
 check "ghost listed" $'ok\tan item being copied shows in the destination before it exists'
-check "ghost drawn" $'ok\tthe ghost is drawn dimmed with its progress'
+check "ghost drawn" $'ok\tthe ghosts are drawn dimmed with their progress'
 check "job resumes" $'ok\ta resumed job finishes'
 check "ghost becomes real" $'ok\tthe ghost becomes the real item'
 
