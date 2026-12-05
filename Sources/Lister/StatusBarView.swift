@@ -20,7 +20,10 @@ final class StatusBarView: NSView {
         var content: Content
         /// The measured width, or a fixed one for icons and bar graphs.
         var width: CGFloat
+        var height: CGFloat
         var origin: CGFloat
+        var elementKind: StatusBarElement.Kind
+        var isHiddenClickTarget: Bool = false
     }
 
     private var slots: [Slot] = []
@@ -68,18 +71,24 @@ final class StatusBarView: NSView {
     // MARK: - Content
 
     func update(definition: StatusBarDefinition, context: StatusBarContext) {
-        plainText = definition.text(context)
-        setAccessibilityLabel(plainText)
-        toolTip = plainText
-        build(definition.resolve(context), context: context)
+        let elements = definition.resolve(context)
+        let text = StatusBarDefinition.text(from: elements)
+        if text != plainText {
+            plainText = text
+            setAccessibilityLabel(plainText)
+            toolTip = plainText
+        }
+        build(elements, context: context)
     }
 
     /// Shows a plain message instead of a definition, for a state a definition
     /// cannot express — an unreadable folder, say.
     func update(message: String) {
-        plainText = message
-        setAccessibilityLabel(message)
-        toolTip = message
+        if message != plainText {
+            plainText = message
+            setAccessibilityLabel(message)
+            toolTip = message
+        }
         build([StatusBarElement(kind: .text(message), style: .error)],
               context: StatusBarContext())
     }
@@ -119,6 +128,43 @@ final class StatusBarView: NSView {
     }
 
     private func build(_ elements: [StatusBarElement], context: StatusBarContext) {
+        // Fast path: reuse existing subviews in place when the element structure
+        // matches (the common case on selection changes and folder-size ticks).
+        if canUpdateInPlace(elements) {
+            var layoutChanged = false
+            for (index, element) in elements.enumerated() {
+                switch element.kind {
+                case .text(let value):
+                    if case .view(let view) = slots[index].content, let field = view as? NSTextField {
+                        let newFont = element.bold ? NSFont.systemFont(ofSize: 11, weight: .semibold)
+                                                   : NSFont.systemFont(ofSize: 11)
+                        if field.stringValue != value {
+                            field.stringValue = value
+                            slots[index].width = 0
+                            slots[index].height = 0
+                            layoutChanged = true
+                        }
+                        if field.font != newFont {
+                            field.font = newFont
+                            slots[index].width = 0
+                            slots[index].height = 0
+                            layoutChanged = true
+                        }
+                        field.textColor = colour(for: element.style)
+                    }
+                case .barGraph(let graph):
+                    if case .view(let view) = slots[index].content, let bar = view as? BarGraphView {
+                        bar.update(graph: graph, context: context)
+                    }
+                case .icon, .gap, .separator, .field:
+                    break
+                }
+                slots[index].elementKind = element.kind
+            }
+            if layoutChanged { needsLayout = true }
+            return
+        }
+
         for slot in slots {
             if case .view(let view) = slot.content { view.removeFromSuperview() }
         }
@@ -126,16 +172,21 @@ final class StatusBarView: NSView {
         slots = elements.compactMap { element in
             switch element.kind {
             case .text(let value):
-                return Slot(content: .view(label(value, element)), width: 0, origin: 0)
+                return Slot(content: .view(label(value, element)), width: 0, height: 0, origin: 0,
+                            elementKind: element.kind, isHiddenClickTarget: value.hasSuffix(" hidden"))
             case .icon(let name):
-                return Slot(content: .view(icon(name)), width: iconWidth, origin: 0)
+                return Slot(content: .view(icon(name)), width: iconWidth, height: 0, origin: 0,
+                            elementKind: element.kind)
             case .barGraph(let graph):
                 let view = BarGraphView(graph: graph, context: context)
-                return Slot(content: .view(view), width: view.preferredWidth, origin: 0)
+                return Slot(content: .view(view), width: view.preferredWidth, height: 10, origin: 0,
+                            elementKind: element.kind)
             case .gap(let gap):
-                return Slot(content: .gap(gap), width: 0, origin: 0)
+                return Slot(content: .gap(gap), width: 0, height: 0, origin: 0,
+                            elementKind: element.kind)
             case .separator:
-                return Slot(content: .separator, width: 0, origin: 0)
+                return Slot(content: .separator, width: 0, height: 0, origin: 0,
+                            elementKind: element.kind)
             case .field:
                 // `resolve` turns every field into text.
                 return nil
@@ -146,6 +197,28 @@ final class StatusBarView: NSView {
             if case .view(let view) = slot.content { addSubview(view) }
         }
         needsLayout = true
+    }
+
+    private func canUpdateInPlace(_ elements: [StatusBarElement]) -> Bool {
+        guard elements.count == slots.count else { return false }
+        for (index, element) in elements.enumerated() {
+            let slot = slots[index]
+            switch (element.kind, slot.elementKind) {
+            case (.text(let value), .text):
+                if value.hasSuffix(" hidden") != slot.isHiddenClickTarget { return false }
+            case (.icon(let a), .icon(let b)):
+                if a != b { return false }
+            case (.barGraph(let a), .barGraph(let b)):
+                if a.width != b.width { return false }
+            case (.gap(let a), .gap(let b)):
+                if a != b { return false }
+            case (.separator, .separator):
+                break
+            default:
+                return false
+            }
+        }
+        return true
     }
 
     private func label(_ value: String, _ element: StatusBarElement) -> NSTextField {
@@ -216,9 +289,11 @@ final class StatusBarView: NSView {
         let available = bounds.width - inset * 2 - reserved
         guard available > 0 else { return }
 
-        for index in slots.indices where slots[index].width == 0 {
+        for index in slots.indices where slots[index].width == 0 || slots[index].height == 0 {
             if case .view(let view) = slots[index].content {
-                slots[index].width = view.fittingSize.width
+                let size = view.fittingSize
+                if slots[index].width == 0 { slots[index].width = size.width }
+                if slots[index].height == 0 { slots[index].height = size.height }
             }
         }
 
@@ -275,7 +350,8 @@ final class StatusBarView: NSView {
         for index in slots.indices {
             slots[index].origin = origin
             if case .view(let view) = slots[index].content {
-                let height = min(max(view.fittingSize.height, 1), bounds.height)
+                let measuredHeight = slots[index].height > 0 ? slots[index].height : view.fittingSize.height
+                let height = min(max(measuredHeight, 1), bounds.height)
                 view.frame = NSRect(x: origin,
                                     y: (bounds.height - height) / 2,
                                     width: sizes[index],
@@ -291,17 +367,29 @@ final class StatusBarView: NSView {
 /// Opus's `{bg}` bar graph. The default definition uses it to show free space,
 /// filling with the used portion so the bar reads as pressure on the volume.
 final class BarGraphView: NSView {
-    private let graph: StatusBarBarGraph
-    private let fraction: CGFloat
+    private var graph: StatusBarBarGraph
+    private var fraction: CGFloat
 
     init(graph: StatusBarBarGraph, context: StatusBarContext) {
         self.graph = graph
-        if let volume = context.volume, volume.total > 0 {
-            self.fraction = CGFloat(Double(volume.used) / Double(volume.total))
-        } else {
-            self.fraction = 0
-        }
+        self.fraction = Self.computeFraction(context)
         super.init(frame: .zero)
+    }
+
+    func update(graph: StatusBarBarGraph, context: StatusBarContext) {
+        let nextFraction = Self.computeFraction(context)
+        if self.graph != graph || self.fraction != nextFraction {
+            self.graph = graph
+            self.fraction = nextFraction
+            needsDisplay = true
+        }
+    }
+
+    private static func computeFraction(_ context: StatusBarContext) -> CGFloat {
+        if let volume = context.volume, volume.total > 0 {
+            return CGFloat(Double(volume.used) / Double(volume.total))
+        }
+        return 0
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }

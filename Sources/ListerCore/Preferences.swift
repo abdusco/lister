@@ -46,9 +46,32 @@ public final class Preferences {
 
     private let defaults: UserDefaults
 
+    // In-memory caches for hot scalar and JSON-backed preferences so scrolling,
+    // keystrokes and menu validation do not re-hit UserDefaults or JSONDecoder.
+    private var cachedQuickGoLocations: [QuickGoLocation]?
+    private var cachedWorkspaces: [Workspace]?
+    private var cachedCommandUsage: CommandUsageBook?
+    private var cachedSavedFormats: SavedFolderFormats?
+    private var cachedDefaultFormatLoaded = false
+    private var cachedDefaultFormat: FolderFormat?
+    private var cachedLabels: LabelBook?
+    private var cachedHotkeys: HotkeyMap?
+    private var cachedToolbarButtons: [ToolbarButton]?
+    private var cachedDisplayZoom: Double?
+    private var cachedThumbnailSize: Int?
+    private var cachedFriendlyDates: FriendlyDates?
+
     public var quickGoLocations: [QuickGoLocation] {
-        get { defaults.data(forKey: "lister.quickGoLocations").flatMap { try? JSONDecoder().decode([QuickGoLocation].self, from: $0) } ?? [] }
-        set { defaults.set(try? JSONEncoder().encode(newValue), forKey: "lister.quickGoLocations") }
+        get {
+            if let cachedQuickGoLocations { return cachedQuickGoLocations }
+            let value = defaults.data(forKey: "lister.quickGoLocations").flatMap { try? JSONDecoder().decode([QuickGoLocation].self, from: $0) } ?? []
+            cachedQuickGoLocations = value
+            return value
+        }
+        set {
+            cachedQuickGoLocations = newValue
+            defaults.set(try? JSONEncoder().encode(newValue), forKey: "lister.quickGoLocations")
+        }
     }
 
     public var quickGoShowsFavourites: Bool {
@@ -57,8 +80,16 @@ public final class Preferences {
     }
 
     public var workspaces: [Workspace] {
-        get { defaults.data(forKey: "lister.workspaces").flatMap { try? JSONDecoder().decode([Workspace].self, from: $0) } ?? [] }
-        set { defaults.set(try? JSONEncoder().encode(newValue), forKey: "lister.workspaces") }
+        get {
+            if let cachedWorkspaces { return cachedWorkspaces }
+            let value = defaults.data(forKey: "lister.workspaces").flatMap { try? JSONDecoder().decode([Workspace].self, from: $0) } ?? []
+            cachedWorkspaces = value
+            return value
+        }
+        set {
+            cachedWorkspaces = newValue
+            defaults.set(try? JSONEncoder().encode(newValue), forKey: "lister.workspaces")
+        }
     }
 
     public var defaultWorkspace: String? {
@@ -310,10 +341,16 @@ public final class Preferences {
     /// scratch suite and never touch real usage.
     public var commandUsage: CommandUsageBook {
         get {
-            defaults.data(forKey: Key.commandUsage)
+            if let cachedCommandUsage { return cachedCommandUsage }
+            let value = defaults.data(forKey: Key.commandUsage)
                 .flatMap { try? JSONDecoder().decode(CommandUsageBook.self, from: $0) } ?? CommandUsageBook()
+            cachedCommandUsage = value
+            return value
         }
-        set { defaults.set(try? JSONEncoder().encode(newValue), forKey: Key.commandUsage) }
+        set {
+            cachedCommandUsage = newValue
+            defaults.set(try? JSONEncoder().encode(newValue), forKey: Key.commandUsage)
+        }
     }
 
     public func recordCommandUsage(_ id: String, at date: Date = Date()) {
@@ -334,19 +371,31 @@ public final class Preferences {
     /// Formats saved for particular folders (Folder Format ▸ Save for This Folder).
     public var savedFormats: SavedFolderFormats {
         get {
-            defaults.data(forKey: Key.savedFormats)
+            if let cachedSavedFormats { return cachedSavedFormats }
+            let value = defaults.data(forKey: Key.savedFormats)
                 .flatMap { try? JSONDecoder().decode(SavedFolderFormats.self, from: $0) } ?? SavedFolderFormats()
+            cachedSavedFormats = value
+            return value
         }
-        set { defaults.set(try? JSONEncoder().encode(newValue), forKey: Key.savedFormats) }
+        set {
+            cachedSavedFormats = newValue
+            defaults.set(try? JSONEncoder().encode(newValue), forKey: Key.savedFormats)
+        }
     }
 
     /// Opus's "User Default" format, used where no other format applies.
     public var defaultFormat: FolderFormat? {
         get {
-            defaults.data(forKey: Key.defaultFormat)
+            if cachedDefaultFormatLoaded { return cachedDefaultFormat }
+            let value = defaults.data(forKey: Key.defaultFormat)
                 .flatMap { try? JSONDecoder().decode(FolderFormat.self, from: $0) }
+            cachedDefaultFormat = value
+            cachedDefaultFormatLoaded = true
+            return value
         }
         set {
+            cachedDefaultFormat = newValue
+            cachedDefaultFormatLoaded = true
             if let newValue {
                 defaults.set(try? JSONEncoder().encode(newValue), forKey: Key.defaultFormat)
             } else {
@@ -358,28 +407,46 @@ public final class Preferences {
     /// Label definitions and filter label assignments (Preferences ▸ Labels).
     public var labels: LabelBook {
         get {
-            defaults.data(forKey: "lister.labels")
+            if let cachedLabels { return cachedLabels }
+            let value = defaults.data(forKey: "lister.labels")
                 .flatMap { try? JSONDecoder().decode(LabelBook.self, from: $0) } ?? .standard
+            cachedLabels = value
+            return value
         }
-        set { defaults.set(try? JSONEncoder().encode(newValue), forKey: "lister.labels") }
+        set {
+            cachedLabels = newValue
+            defaults.set(try? JSONEncoder().encode(newValue), forKey: "lister.labels")
+        }
     }
 
     /// The person's changes to the default hotkeys.
     public var hotkeys: HotkeyMap {
         get {
-            defaults.data(forKey: "lister.hotkeys")
+            if let cachedHotkeys { return cachedHotkeys }
+            let value = defaults.data(forKey: "lister.hotkeys")
                 .flatMap { try? JSONDecoder().decode(HotkeyMap.self, from: $0) } ?? HotkeyMap()
+            cachedHotkeys = value
+            return value
         }
-        set { defaults.set(try? JSONEncoder().encode(newValue), forKey: "lister.hotkeys") }
+        set {
+            cachedHotkeys = newValue
+            defaults.set(try? JSONEncoder().encode(newValue), forKey: "lister.hotkeys")
+        }
     }
 
     /// Buttons the person defined for scripts to bind and show.
     public var toolbarButtons: [ToolbarButton] {
         get {
-            defaults.data(forKey: Key.toolbarButtons)
+            if let cachedToolbarButtons { return cachedToolbarButtons }
+            let value = defaults.data(forKey: Key.toolbarButtons)
                 .flatMap { try? JSONDecoder().decode([ToolbarButton].self, from: $0) } ?? []
+            cachedToolbarButtons = value
+            return value
         }
-        set { defaults.set(try? JSONEncoder().encode(newValue), forKey: Key.toolbarButtons) }
+        set {
+            cachedToolbarButtons = newValue
+            defaults.set(try? JSONEncoder().encode(newValue), forKey: Key.toolbarButtons)
+        }
     }
 
     /// Whether folders can be opened in place in the Details view.
@@ -474,16 +541,34 @@ public final class Preferences {
 
     /// The file display's zoom, one of `DisplayZoom.steps`.
     public var displayZoom: Double {
-        get { defaults.object(forKey: Key.displayZoom) == nil ? DisplayZoom.standard
-              : DisplayZoom.clamp(defaults.double(forKey: Key.displayZoom)) }
-        set { defaults.set(DisplayZoom.clamp(newValue), forKey: Key.displayZoom) }
+        get {
+            if let cachedDisplayZoom { return cachedDisplayZoom }
+            let value = defaults.object(forKey: Key.displayZoom) == nil ? DisplayZoom.standard
+                : DisplayZoom.clamp(defaults.double(forKey: Key.displayZoom))
+            cachedDisplayZoom = value
+            return value
+        }
+        set {
+            let clamped = DisplayZoom.clamp(newValue)
+            cachedDisplayZoom = clamped
+            defaults.set(clamped, forKey: Key.displayZoom)
+        }
     }
 
     /// The Thumbnails view's picture size in points, one of `ThumbnailSize.steps`.
     public var thumbnailSize: Int {
-        get { defaults.object(forKey: Key.thumbnailSize) == nil ? ThumbnailSize.standard
-              : ThumbnailSize.clamp(defaults.integer(forKey: Key.thumbnailSize)) }
-        set { defaults.set(ThumbnailSize.clamp(newValue), forKey: Key.thumbnailSize) }
+        get {
+            if let cachedThumbnailSize { return cachedThumbnailSize }
+            let value = defaults.object(forKey: Key.thumbnailSize) == nil ? ThumbnailSize.standard
+                : ThumbnailSize.clamp(defaults.integer(forKey: Key.thumbnailSize))
+            cachedThumbnailSize = value
+            return value
+        }
+        set {
+            let clamped = ThumbnailSize.clamp(newValue)
+            cachedThumbnailSize = clamped
+            defaults.set(clamped, forKey: Key.thumbnailSize)
+        }
     }
 
     public var calculateFolderSizes: Bool {
@@ -492,8 +577,16 @@ public final class Preferences {
     }
 
     public var friendlyDates: FriendlyDates {
-        get { FriendlyDates(rawValue: defaults.string(forKey: Key.friendlyDates) ?? "") ?? .off }
-        set { defaults.set(newValue.rawValue, forKey: Key.friendlyDates) }
+        get {
+            if let cachedFriendlyDates { return cachedFriendlyDates }
+            let value = FriendlyDates(rawValue: defaults.string(forKey: Key.friendlyDates) ?? "") ?? .off
+            cachedFriendlyDates = value
+            return value
+        }
+        set {
+            cachedFriendlyDates = newValue
+            defaults.set(newValue.rawValue, forKey: Key.friendlyDates)
+        }
     }
 
     public var confirmDelete: Bool {

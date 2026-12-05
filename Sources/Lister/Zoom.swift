@@ -4,9 +4,29 @@ import ListerCore
 /// The file display's zoom (⌘= / ⌘- / ⌘0). Views multiply their base text,
 /// row, icon and tile sizes by `scale` and redraw on `.displayZoomChanged`.
 enum Zoom {
+    private struct FontKey: Hashable {
+        let size: CGFloat
+        let weight: CGFloat
+        let monospacedDigits: Bool
+    }
+
+    private static var fontCache: [FontKey: NSFont] = [:]
+
     static var scale: CGFloat { CGFloat(Preferences.shared.displayZoom) }
 
     static func size(_ base: CGFloat) -> CGFloat { (base * scale).rounded() }
+
+    static func font(ofSize base: CGFloat, weight: NSFont.Weight = .regular, monospacedDigits: Bool = false) -> NSFont {
+        let pointSize = size(base)
+        let key = FontKey(size: pointSize, weight: weight.rawValue, monospacedDigits: monospacedDigits)
+        if let cached = fontCache[key] { return cached }
+        let resolved = monospacedDigits
+            ? NSFont.monospacedDigitSystemFont(ofSize: pointSize, weight: weight)
+            : NSFont.systemFont(ofSize: pointSize, weight: weight)
+        if fontCache.count >= 64 { fontCache.removeAll(keepingCapacity: true) }
+        fontCache[key] = resolved
+        return resolved
+    }
 
     static func set(_ value: Double) {
         guard value != Preferences.shared.displayZoom else { return }

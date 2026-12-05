@@ -78,6 +78,26 @@ public struct StatusBarContext: Sendable {
     /// listing. Empty unless "Show folder sizes" is on.
     public var folderSizes: [URL: Int64]
 
+    public let totalItems: Int
+    public let totalFolders: Int
+    public let totalFiles: Int
+    public let selectedItemsCount: Int
+    public let selectedFolders: Int
+    public let selectedFiles: Int
+    public let hiddenItems: Int
+    public let hiddenFolders: Int
+    public let hiddenFiles: Int
+
+    public let totalFileBytes: Int64
+    public let totalFolderBytes: Int64
+    public var totalBytes: Int64 { totalFileBytes + totalFolderBytes }
+    public let selectedFileBytes: Int64
+    public let selectedFolderBytes: Int64
+    public var selectedBytes: Int64 { selectedFileBytes + selectedFolderBytes }
+    public let hiddenFileBytes: Int64
+    public let hiddenFolderBytes: Int64
+    public var hiddenBytes: Int64 { hiddenFileBytes + hiddenFolderBytes }
+
     public init(allItems: [FileItem] = [],
                 visibleItems: [FileItem] = [],
                 selectedItems: [FileItem] = [],
@@ -96,52 +116,77 @@ public struct StatusBarContext: Sendable {
         self.showEverything = showEverything
         self.formatLock = formatLock
         self.volume = volume
+
+        let hasFolderSizes = !folderSizes.isEmpty
+
+        var vFolders = 0
+        var vFileBytes: Int64 = 0
+        var vFolderBytes: Int64 = 0
+        for item in visibleItems {
+            if item.isDirectory {
+                vFolders += 1
+                if hasFolderSizes, let bytes = folderSizes[item.url] { vFolderBytes += bytes }
+            } else {
+                vFileBytes += item.size
+            }
+        }
+        self.totalItems = visibleItems.count
+        self.totalFolders = vFolders
+        self.totalFiles = visibleItems.count - vFolders
+        self.totalFileBytes = vFileBytes
+        self.totalFolderBytes = vFolderBytes
+
+        var sFolders = 0
+        var sFileBytes: Int64 = 0
+        var sFolderBytes: Int64 = 0
+        for item in selectedItems {
+            if item.isDirectory {
+                sFolders += 1
+                if hasFolderSizes, let bytes = folderSizes[item.url] { sFolderBytes += bytes }
+            } else {
+                sFileBytes += item.size
+            }
+        }
+        self.selectedItemsCount = selectedItems.count
+        self.selectedFolders = sFolders
+        self.selectedFiles = selectedItems.count - sFolders
+        self.selectedFileBytes = sFileBytes
+        self.selectedFolderBytes = sFolderBytes
+
+        if allItems.count == visibleItems.count {
+            self.hiddenItems = 0
+            self.hiddenFolders = 0
+            self.hiddenFiles = 0
+            self.hiddenFileBytes = 0
+            self.hiddenFolderBytes = 0
+        } else {
+            var shown = Set<URL>()
+            shown.reserveCapacity(visibleItems.count)
+            for item in visibleItems { shown.insert(item.url) }
+            var hItems = 0
+            var hFolders = 0
+            var hFileBytes: Int64 = 0
+            var hFolderBytes: Int64 = 0
+            for item in allItems where !shown.contains(item.url) {
+                hItems += 1
+                if item.isDirectory {
+                    hFolders += 1
+                    if hasFolderSizes, let bytes = folderSizes[item.url] { hFolderBytes += bytes }
+                } else {
+                    hFileBytes += item.size
+                }
+            }
+            self.hiddenItems = hItems
+            self.hiddenFolders = hFolders
+            self.hiddenFiles = hItems - hFolders
+            self.hiddenFileBytes = hFileBytes
+            self.hiddenFolderBytes = hFolderBytes
+        }
     }
-
-    // MARK: Counts
-
-    public var totalItems: Int { visibleItems.count }
-    public var totalFolders: Int { visibleItems.lazy.filter(\.isDirectory).count }
-    public var totalFiles: Int { totalItems - totalFolders }
-
-    public var selectedItemsCount: Int { selectedItems.count }
-    public var selectedFolders: Int { selectedItems.lazy.filter(\.isDirectory).count }
-    public var selectedFiles: Int { selectedItemsCount - selectedFolders }
-
-    /// Items hidden by filters: in the full listing but not shown.
-    private var hidden: [FileItem] {
-        let shown = Set(visibleItems.map(\.url))
-        return allItems.filter { !shown.contains($0.url) }
-    }
-    public var hiddenItems: Int { hidden.count }
-    public var hiddenFolders: Int { hidden.lazy.filter(\.isDirectory).count }
-    public var hiddenFiles: Int { hiddenItems - hiddenFolders }
 
     /// Number of groups the listing is broken into; zero when not grouped,
     /// which hides any `{grp}` block.
     public var groupCount: Int = 0
-
-    // MARK: Bytes
-
-    /// Folder sizes are only known when Opus has been told to calculate them, so
-    /// a folder contributes nothing until it has a total in `folderSizes`.
-    private static func fileBytes(_ items: [FileItem]) -> Int64 {
-        items.lazy.filter { !$0.isDirectory }.reduce(Int64(0)) { $0 + $1.size }
-    }
-
-    private func folderBytes(_ items: [FileItem]) -> Int64 {
-        items.lazy.filter(\.isDirectory).reduce(Int64(0)) { $0 + (folderSizes[$1.url] ?? 0) }
-    }
-
-    public var totalFileBytes: Int64 { Self.fileBytes(visibleItems) }
-    public var totalFolderBytes: Int64 { folderBytes(visibleItems) }
-    public var totalBytes: Int64 { totalFileBytes + totalFolderBytes }
-    public var selectedFileBytes: Int64 { Self.fileBytes(selectedItems) }
-    public var selectedFolderBytes: Int64 { folderBytes(selectedItems) }
-    public var selectedBytes: Int64 { selectedFileBytes + selectedFolderBytes }
-    public var hiddenFileBytes: Int64 { Self.fileBytes(hidden) }
-    public var hiddenFolderBytes: Int64 { folderBytes(hidden) }
-    public var hiddenBytes: Int64 { hiddenFileBytes + hiddenFolderBytes }
 
     // MARK: Derived text
 
@@ -599,20 +644,34 @@ public struct StatusBarDefinition: Sendable {
     /// The plain text of a resolved definition, with gaps collapsed. Used for
     /// accessibility and for tests, which cannot measure a drawn bar.
     public func text(_ context: StatusBarContext) -> String {
-        var pieces: [String] = []
-        for element in resolve(context) {
+        Self.text(from: resolve(context))
+    }
+
+    public static func text(from elements: [StatusBarElement]) -> String {
+        var raw = ""
+        for element in elements {
             switch element.kind {
-            case .text(let value): pieces.append(value)
-            case .separator: pieces.append(" | ")
-            case .gap: pieces.append("  ")
-            case .field: break
-            case .icon: break
-            case .barGraph: break
+            case .text(let value): raw.append(value)
+            case .separator: raw.append(" | ")
+            case .gap: raw.append("  ")
+            case .field, .icon, .barGraph: break
             }
         }
-        return pieces.joined()
-            .replacingOccurrences(of: "  +", with: " ", options: .regularExpression)
-            .trimmingCharacters(in: .whitespaces)
+        var collapsed = ""
+        collapsed.reserveCapacity(raw.count)
+        var lastWasSpace = false
+        for ch in raw {
+            if ch == " " {
+                if !lastWasSpace {
+                    collapsed.append(ch)
+                    lastWasSpace = true
+                }
+            } else {
+                collapsed.append(ch)
+                lastWasSpace = false
+            }
+        }
+        return collapsed.trimmingCharacters(in: .whitespaces)
     }
 
     // MARK: Codes
