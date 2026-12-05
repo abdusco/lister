@@ -19,6 +19,7 @@ public enum FolderSize {
     /// Entries that cannot be read are skipped rather than failing the folder.
     public static func compute(_ url: URL, isCancelled: () -> Bool = { false }) -> Result? {
         let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey]
+        let keySet = Set(keys)
         guard let walker = FileManager.default.enumerator(
             at: url,
             includingPropertiesForKeys: keys,
@@ -26,19 +27,33 @@ public enum FolderSize {
             errorHandler: { _, _ in true }) else { return Result(bytes: 0, files: 0, folders: 0) }
 
         var result = Result(bytes: 0, files: 0, folders: 0)
-        for case let entry as URL in walker {
-            if isCancelled() { return nil }
-            guard let values = try? entry.resourceValues(forKeys: Set(keys)) else { continue }
-            if values.isSymbolicLink == true {
-                result.files += 1
-                result.bytes += Int64(values.fileSize ?? 0)
-            } else if values.isDirectory == true {
-                result.folders += 1
-            } else {
-                result.files += 1
-                result.bytes += Int64(values.fileSize ?? 0)
+        var cancelled = false
+        var finished = false
+        while !finished {
+            autoreleasepool {
+                for _ in 0..<512 {
+                    guard let entry = walker.nextObject() as? URL else {
+                        finished = true
+                        return
+                    }
+                    if isCancelled() {
+                        cancelled = true
+                        finished = true
+                        return
+                    }
+                    guard let values = try? entry.resourceValues(forKeys: keySet) else { continue }
+                    if values.isSymbolicLink == true {
+                        result.files += 1
+                        result.bytes += Int64(values.fileSize ?? 0)
+                    } else if values.isDirectory == true {
+                        result.folders += 1
+                    } else {
+                        result.files += 1
+                        result.bytes += Int64(values.fileSize ?? 0)
+                    }
+                }
             }
         }
-        return result
+        return cancelled ? nil : result
     }
 }

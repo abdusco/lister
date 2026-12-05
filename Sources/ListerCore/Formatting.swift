@@ -6,40 +6,88 @@ public enum FriendlyDates: String, Sendable, CaseIterable {
 }
 
 public enum Format {
+    private static func byteFormatter() -> ByteCountFormatter {
+        let key = "dev.lister.format.bytes"
+        if let existing = Thread.current.threadDictionary[key] as? ByteCountFormatter { return existing }
+        let f = ByteCountFormatter()
+        f.countStyle = .file
+        Thread.current.threadDictionary[key] = f
+        return f
+    }
+
     public static func bytes(_ count: Int64) -> String {
         guard count > 0 else { return count == 0 ? "0 bytes" : "" }
-        return ByteCountFormatter.string(fromByteCount: count, countStyle: .file)
+        return byteFormatter().string(fromByteCount: count)
     }
 
     public static func bytesShort(_ count: Int64) -> String {
         guard count > 0 else { return "—" }
-        return ByteCountFormatter.string(fromByteCount: count, countStyle: .file)
+        return byteFormatter().string(fromByteCount: count)
     }
 
-    private static let dateFormatter: DateFormatter = {
+    private static func dateFormatter() -> DateFormatter {
+        let key = "dev.lister.format.date"
+        if let existing = Thread.current.threadDictionary[key] as? DateFormatter { return existing }
         let formatter = DateFormatter()
         formatter.dateStyle = .medium
         formatter.timeStyle = .short
+        Thread.current.threadDictionary[key] = formatter
         return formatter
-    }()
+    }
 
-    private static let relativeFormatter: RelativeDateTimeFormatter = {
+    private static func relativeFormatter() -> RelativeDateTimeFormatter {
+        let key = "dev.lister.format.relative"
+        if let existing = Thread.current.threadDictionary[key] as? RelativeDateTimeFormatter { return existing }
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .full
+        Thread.current.threadDictionary[key] = formatter
         return formatter
-    }()
+    }
 
     public static func date(_ date: Date?) -> String {
         guard let date else { return "—" }
-        return dateFormatter.string(from: date)
+        return dateFormatter().string(from: date)
     }
 
-    private static let timeFormatter: DateFormatter = {
+    private static func timeFormatter() -> DateFormatter {
+        let key = "dev.lister.format.time"
+        if let existing = Thread.current.threadDictionary[key] as? DateFormatter { return existing }
         let formatter = DateFormatter()
         formatter.dateStyle = .none
         formatter.timeStyle = .short
+        Thread.current.threadDictionary[key] = formatter
         return formatter
-    }()
+    }
+
+    private final class DayWindow {
+        let calendarID: Calendar.Identifier
+        let timeZoneID: String
+        let startOfYesterday: Date
+        let startOfToday: Date
+        let startOfTomorrow: Date
+
+        init(now: Date, calendar: Calendar) {
+            calendarID = calendar.identifier
+            timeZoneID = calendar.timeZone.identifier
+            let today = calendar.startOfDay(for: now)
+            startOfToday = today
+            startOfYesterday = calendar.date(byAdding: .day, value: -1, to: today) ?? today.addingTimeInterval(-86400)
+            startOfTomorrow = calendar.date(byAdding: .day, value: 1, to: today) ?? today.addingTimeInterval(86400)
+        }
+    }
+
+    private static func dayWindow(for now: Date, calendar: Calendar) -> DayWindow {
+        let key = "dev.lister.format.dayWindow"
+        if let cached = Thread.current.threadDictionary[key] as? DayWindow,
+           cached.calendarID == calendar.identifier,
+           cached.timeZoneID == calendar.timeZone.identifier,
+           now >= cached.startOfToday && now < cached.startOfTomorrow {
+            return cached
+        }
+        let fresh = DayWindow(now: now, calendar: calendar)
+        Thread.current.threadDictionary[key] = fresh
+        return fresh
+    }
 
     /// A date with recent days named, for `Set FRIENDLYDATES`.
     ///
@@ -54,23 +102,24 @@ public enum Format {
         let name: String?
         if friendly == .off {
             name = nil
-        } else if calendar.isDate(date, inSameDayAs: now) {
-            name = "Today"
-        } else if friendly == .normal,
-                  let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
-                  calendar.isDate(date, inSameDayAs: yesterday) {
-            name = "Yesterday"
         } else {
-            name = nil
+            let window = dayWindow(for: now, calendar: calendar)
+            if date >= window.startOfToday && date < window.startOfTomorrow {
+                name = "Today"
+            } else if friendly == .normal, date >= window.startOfYesterday && date < window.startOfToday {
+                name = "Yesterday"
+            } else {
+                name = nil
+            }
         }
-        guard let name else { return dateFormatter.string(from: date) }
-        return "\(name), \(timeFormatter.string(from: date))"
+        guard let name else { return dateFormatter().string(from: date) }
+        return "\(name), \(timeFormatter().string(from: date))"
     }
 
     public static func relativeDate(_ date: Date?, now: Date = Date()) -> String? {
         guard let date else { return nil }
         guard abs(date.timeIntervalSince(now)) >= 5 else { return "just now" }
-        return relativeFormatter.localizedString(for: date, relativeTo: now)
+        return relativeFormatter().localizedString(for: date, relativeTo: now)
     }
 
     /// An image's aspect ratio as whole terms ("16:9") when they reduce to

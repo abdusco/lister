@@ -41,11 +41,16 @@ public enum FinderTags {
         let wanted = names.compactMap { name in
             standard.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }?.name ?? name
         }
-        let allHave = Set(wanted).filter { name in
-            urls.allSatisfy { tags(of: $0).contains { $0.caseInsensitiveCompare(name) == .orderedSame } }
+        let existing = urls.map { (url: $0, tags: tags(of: $0)) }
+        let allHave: Set<String>
+        if mode == .toggle {
+            allHave = Set(wanted).filter { name in
+                existing.allSatisfy { entry in entry.tags.contains { $0.caseInsensitiveCompare(name) == .orderedSame } }
+            }
+        } else {
+            allHave = []
         }
-        for url in urls {
-            let current = tags(of: url)
+        for (url, current) in existing {
             var result: [String]
             switch mode {
             case .replace: result = wanted
