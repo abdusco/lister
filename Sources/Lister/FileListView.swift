@@ -337,6 +337,12 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         }
     }
 
+    func refreshGhostDisplay() {
+        tableView.enumerateAvailableRowViews { rowView, _ in
+            for case let cell as FileNameCell in rowView.subviews { cell.applyGhost() }
+        }
+    }
+
     /// Repaints the checkboxes on visible rows without rebuilding the table.
     /// Checkbox state is cheap, and a full reload here made a multi-row Space
     /// press wait on icon and cell creation.
@@ -369,6 +375,17 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
     func setFolderSize(_ bytes: Int64, for url: URL) {
         guard folderSizes[url] != bytes else { return }
         folderSizes[url] = bytes
+        relativeMaxima = nil
+        refreshVisibleSizeCells()
+    }
+
+    func addFolderSizes(_ additions: [URL: Int64]) {
+        var changed = false
+        for (url, bytes) in additions where folderSizes[url] != bytes {
+            folderSizes[url] = bytes
+            changed = true
+        }
+        guard changed else { return }
         relativeMaxima = nil
         refreshVisibleSizeCells()
     }
@@ -1453,9 +1470,6 @@ final class FileNameCell: NSTableCellView {
         disclosure.action = #selector(disclosureClicked(_:))
         disclosure.translatesAutoresizingMaskIntoConstraints = false
         disclosure.isHidden = true
-        jobsObserver = NotificationCenter.default.addObserver(forName: .jobsChanged, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.applyGhost() }
-        }
         addSubview(disclosure)
         disclosureLeading = disclosure.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2)
         iconLeading = icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 3)
@@ -1480,12 +1494,6 @@ final class FileNameCell: NSTableCellView {
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
-
-    private var jobsObserver: NSObjectProtocol?
-
-    deinit {
-        if let jobsObserver { NotificationCenter.default.removeObserver(jobsObserver) }
-    }
 
     private let disclosure = NSButton()
     /// Built on first use: a checkbox is slow to create and most panes never show one.
@@ -1644,7 +1652,7 @@ final class FileNameCell: NSTableCellView {
     private(set) var ghostFraction: Double?
 
     /// Items still being copied are dimmed, with a thin bar under the name.
-    private func applyGhost() {
+    func applyGhost() {
         guard let item else { return }
         let fraction = JobQueue.shared.ghostFraction(for: item.url)
         guard fraction != ghostFraction else { return }

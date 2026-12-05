@@ -323,6 +323,14 @@ final class FileColumnsView: NSView, PaneActivating {
         }
     }
 
+    func refreshGhostDisplay() {
+        for column in columns {
+            column.table.enumerateAvailableRowViews { rowView, _ in
+                for case let cell as FileNameCell in rowView.subviews { cell.applyGhost() }
+            }
+        }
+    }
+
     func refreshCheckboxDisplay(for urls: Set<URL>? = nil) {
         for column in columns {
             column.table.enumerateAvailableRowViews { [weak self] rowView, row in

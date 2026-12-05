@@ -811,13 +811,18 @@ final class PaneView: NSViewController {
 
     /// Re-applies an already-loaded listing without touching the filesystem,
     /// used when only sorting or filtering changed.
-    private func reFilterLocally() {
+    private func reFilterLocally(forceSort: Bool = false) {
         guard let listing, listing.url == currentURL else {
             reload()
             return
         }
-        let sorted = FileSorter.sort(listing.allItems, by: sortOrder, folderSizes: folderSizes)
-        appliedOrder = sortOrder
+        let sorted: [FileItem]
+        if forceSort || appliedOrder != sortOrder || sortOrder.key == .size {
+            sorted = FileSorter.sort(listing.allItems, by: sortOrder, folderSizes: folderSizes)
+            appliedOrder = sortOrder
+        } else {
+            sorted = listing.allItems
+        }
         if pendingSelection == nil { pendingSelection = Set(selectedItems.map(\.url)) }
         let visible = filter.apply(to: sorted, flat: flatView != .off)
         self.listing = DirectoryListing(url: listing.url,
@@ -895,15 +900,32 @@ final class PaneView: NSViewController {
         sizingJob = job
         let folder = currentURL
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            for url in pending {
-                guard let total = FolderSize.compute(url, isCancelled: { job.isCancelled }) else { return }
+            var pendingBatch: [URL: Int64] = [:]
+            var lastFlush = ProcessInfo.processInfo.systemUptime
+            func flush(_ batch: [URL: Int64]) {
+                guard !batch.isEmpty else { return }
                 DispatchQueue.main.async {
                     guard let self, !job.isCancelled, self.currentURL == folder else { return }
-                    self.folderSizes[url] = total.bytes
-                    self.folderSizesToRecalculate.remove(url)
-                    self.detailsView.setFolderSize(total.bytes, for: url)
+                    for (url, bytes) in batch {
+                        self.folderSizes[url] = bytes
+                        self.folderSizesToRecalculate.remove(url)
+                    }
+                    self.detailsView.addFolderSizes(batch)
                     self.refreshStatusBar()
                 }
+            }
+            for url in pending {
+                guard let total = FolderSize.compute(url, isCancelled: { job.isCancelled }) else { return }
+                pendingBatch[url] = total.bytes
+                let now = ProcessInfo.processInfo.systemUptime
+                if now - lastFlush >= 0.12 {
+                    flush(pendingBatch)
+                    pendingBatch.removeAll(keepingCapacity: true)
+                    lastFlush = now
+                }
+            }
+            if !pendingBatch.isEmpty {
+                flush(pendingBatch)
             }
             // Sorting by size is only right once every total is in. Doing it
             // here, once, rather than per folder, because re-applying the
@@ -911,7 +933,8 @@ final class PaneView: NSViewController {
             DispatchQueue.main.async {
                 guard let self, !job.isCancelled, self.currentURL == folder,
                       self.sortOrder.key == .size else { return }
-                self.reFilterLocally()            }
+                self.reFilterLocally(forceSort: true)
+            }
         }
     }
 
@@ -1022,15 +1045,18 @@ final class PaneView: NSViewController {
         // so recompute it against the listing now on screen.
         if sameFolder { reapplyFind() }
 
-        // Reading the volume is a filesystem call, so it is done once per folder
-        // rather than on every selection change.
-        let volumeFolder = currentURL
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let info = VolumeInfo.read(for: volumeFolder)
-            DispatchQueue.main.async {
-                guard let self, self.currentURL == volumeFolder else { return }
-                self.volume = info
-                self.refreshStatusBar()
+        // Reading the volume is a filesystem call, so only refresh it when the
+        // folder changed or we have no volume info yet.
+        if !sameFolder || volume == nil {
+            let volumeFolder = currentURL
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                let info = VolumeInfo.read(for: volumeFolder)
+                DispatchQueue.main.async {
+                    guard let self, self.currentURL == volumeFolder else { return }
+                    guard self.volume != info else { return }
+                    self.volume = info
+                    self.refreshStatusBar()
+                }
             }
         }
 
@@ -1078,14 +1104,23 @@ final class PaneView: NSViewController {
         return FileSorter.sort(items + extra, by: sortOrder)
     }
 
-    /// Rebuilds the listing when ghosts arrive in, or leave, this folder.
-    /// Progress alone is drawn by the cells themselves.
+    /// Rebuilds the listing when ghosts arrive in, or leave, this folder, and
+    /// repaints progress on visible cells when active ghosts remain.
     private func jobsDidChange() {
         guard listing != nil, !isShowingCollection else { return }
         let ghosts = Set(JobQueue.shared.ghosts(in: currentURL).map { PathUtil.identity($0.target) })
-        guard ghosts != shownGhosts else { return }
-        if ghosts.isEmpty { ghostSources.removeAll() }
-        applyListing()
+        if ghosts != shownGhosts {
+            if ghosts.isEmpty { ghostSources.removeAll() }
+            applyListing()
+            return
+        }
+        guard !ghosts.isEmpty else { return }
+        switch viewMode {
+        case .details: detailsView.refreshGhostDisplay()
+        case .list: listView.refreshGhostDisplay()
+        case .columns: columnsView.refreshGhostDisplay()
+        case .icons, .thumbnails: break
+        }
     }
 
     // MARK: - Unmounted volumes
@@ -1234,10 +1269,17 @@ final class PaneView: NSViewController {
             return
         }
         let shown = listing.visibleItems
-        var base = listing.allItems
-        if !filter.showHidden { base = base.filter { !$0.isHidden } }
-        let hiddenFiles = base.filter { !$0.isDirectory }.count - shown.filter { !$0.isDirectory }.count
-        let hiddenFolders = base.filter(\.isDirectory).count - shown.filter(\.isDirectory).count
+        var baseFiles = 0, baseFolders = 0
+        for item in listing.allItems {
+            if !filter.showHidden && item.isHidden { continue }
+            if item.isDirectory { baseFolders += 1 } else { baseFiles += 1 }
+        }
+        var shownFiles = 0, shownFolders = 0
+        for item in shown {
+            if item.isDirectory { shownFolders += 1 } else { shownFiles += 1 }
+        }
+        let hiddenFiles = baseFiles - shownFiles
+        let hiddenFolders = baseFolders - shownFolders
         var parts: [String] = []
         if hiddenFiles > 0 { parts.append("\(hiddenFiles) file\(hiddenFiles == 1 ? "" : "s")") }
         if hiddenFolders > 0 { parts.append("\(hiddenFolders) folder\(hiddenFolders == 1 ? "" : "s")") }
@@ -2186,20 +2228,25 @@ final class PaneView: NSViewController {
         reFilterLocally()
     }
 
-    /// Labels: tags the files, then redraws with the same files selected.
+    /// Labels: tags the files off the main thread, then redraws with the same files selected.
     func applyTags(_ names: [String], mode: FinderTags.Mode, to urls: [URL]) {
         guard !urls.isEmpty else { return }
-        let failed = FinderTags.apply(names, mode: mode, to: urls)
-        // Redraw with what is selected now rather than the tagged files: a
-        // command chosen in the palette tags the files it was chosen with, and
-        // an arrow key pressed as the palette closed may have moved on.
-        pendingSelection = Set(selectedItems.map(\.url))
-        reload()
-        if !failed.isEmpty, Interaction.automaticAnswer == nil {
-            let alert = NSAlert()
-            alert.messageText = "Some tags could not be changed"
-            alert.informativeText = failed.map(\.lastPathComponent).joined(separator: "\n")
-            alert.runModal()
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let failed = FinderTags.apply(names, mode: mode, to: urls)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                // Redraw with what is selected now rather than the tagged files: a
+                // command chosen in the palette tags the files it was chosen with, and
+                // an arrow key pressed as the palette closed may have moved on.
+                self.pendingSelection = Set(self.selectedItems.map(\.url))
+                self.reload()
+                if !failed.isEmpty, Interaction.automaticAnswer == nil {
+                    let alert = NSAlert()
+                    alert.messageText = "Some tags could not be changed"
+                    alert.informativeText = failed.map(\.lastPathComponent).joined(separator: "\n")
+                    alert.runModal()
+                }
+            }
         }
     }
 
@@ -2556,10 +2603,20 @@ final class PaneView: NSViewController {
 
     var currentSortOrder: ListingSort { sortOrder }
 
+    private var filterDebounceWork: DispatchWorkItem?
+
     @objc private func filterChanged() {
-        guard filter.pattern != Self.resolvedFilter(filterField.stringValue) else { return }
-        filter.pattern = Self.resolvedFilter(filterField.stringValue)
-        reFilterLocally()
+        let resolved = Self.resolvedFilter(filterField.stringValue)
+        guard filter.pattern != resolved else { return }
+        filter.pattern = resolved
+        filterDebounceWork?.cancel()
+        if (listing?.allItems.count ?? 0) > 1000 {
+            let work = DispatchWorkItem { [weak self] in self?.reFilterLocally() }
+            filterDebounceWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: work)
+        } else {
+            reFilterLocally()
+        }
     }
 
     /// `?name` stands for the saved filter of that name, as a quick filter does

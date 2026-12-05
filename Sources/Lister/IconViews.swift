@@ -235,6 +235,12 @@ final class FileListView: NSView, NSTableViewDataSource, NSTableViewDelegate, Pa
         }
     }
 
+    func refreshGhostDisplay() {
+        tableView.enumerateAvailableRowViews { rowView, _ in
+            for case let cell as FileNameCell in rowView.subviews { cell.applyGhost() }
+        }
+    }
+
     func refreshCheckboxDisplay(for urls: Set<URL>? = nil) {
         for (row, item) in items.enumerated() {
             if let urls, !urls.contains(item.url) { continue }
