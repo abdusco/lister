@@ -10,11 +10,12 @@
 set -euo pipefail
 
 CLEAN=0
+MODE=release
 FLAGS=(-O)
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --clean) CLEAN=1 ;;
-        --debug) FLAGS=(-Onone) ;;
+        --debug) MODE=debug; FLAGS=(-Onone) ;;
         *) echo "usage: ./build.sh [--clean] [--debug]" >&2; exit 2 ;;
     esac
     shift
@@ -23,13 +24,17 @@ done
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BUILD="$ROOT/build"
 APP="$BUILD/Lister.app"
-MOD="$BUILD/module"
+MOD="$BUILD/module-$MODE"
+OBJ="$BUILD/obj-$MODE"
 BIN="$APP/Contents/MacOS/Lister"
+JOBS="$(sysctl -n hw.ncpu 2>/dev/null || echo 4)"
 
 # Deployment target: keep it a couple of majors below the installed SDK so the
 # app runs on a normal modern Mac. Set LISTER_ARCH=x86_64 for an Intel build.
 TARGET="${LISTER_ARCH:-arm64}-apple-macos14.0"
 SDK="$(xcrun --show-sdk-path)"
+SWIFTC_VERSION="$(swiftc --version 2>&1)"
+SIGN_IDENTITY="${LISTER_SIGN_IDENTITY:-Lister Development}"
 
 if ! command -v swiftc >/dev/null 2>&1; then
     echo "error: swiftc not found. Install the Command Line Tools: xcode-select --install" >&2
@@ -39,34 +44,61 @@ fi
 if [[ $CLEAN == 1 ]]; then
     rm -rf "$BUILD"
 fi
-rm -rf "$APP"
-mkdir -p "$MOD" "$APP/Contents/MacOS" "$APP/Contents/Resources"
+mkdir -p "$MOD" "$OBJ/core" "$OBJ/app"
+
+# Invalidate incremental object caches when compiler, SDK, target, or flags change.
+ENV_HASH="$(printf '%s\n' "$SWIFTC_VERSION" "$SDK" "$TARGET" "${FLAGS[*]}" | shasum -a 256 | awk '{print $1}')"
+if [[ ! -f "$OBJ/.env-hash" || "$(cat "$OBJ/.env-hash")" != "$ENV_HASH" ]]; then
+    rm -rf "$OBJ/core" "$OBJ/app"
+    mkdir -p "$OBJ/core" "$OBJ/app"
+    printf '%s' "$ENV_HASH" > "$OBJ/.env-hash"
+fi
+
+write_output_file_map() {
+    local map_path="$1"
+    local dir="$2"
+    shift 2
+    {
+        printf '{\n  "": { "swift-dependencies": "%s/master.swiftdeps" }' "$dir"
+        local src base
+        for src in "$@"; do
+            base="$(basename "$src")"
+            printf ',\n  "%s": { "object": "%s/%s.o", "dependencies": "%s/%s.d", "swift-dependencies": "%s/%s.swiftdeps" }' \
+                "$src" "$dir" "$base" "$dir" "$base" "$dir" "$base"
+        done
+        printf '\n}\n'
+    } > "$map_path"
+}
 
 # Build the app people run with optimisation; --debug trades runtime speed for
-# a shorter edit/build cycle. --clean is for starting over after a stale build.
+# a shorter edit/build cycle using incremental per-file compilation.
 
 # ---------------------------------------------------------------- ListerCore
 # Compiled as a real module so the UI layer imports it the same way SwiftPM would.
 CORE_SOURCES=("$ROOT"/Sources/ListerCore/*.swift)
 
-core_hash() {
+CORE_HASH="$(
     {
         find "$ROOT/Sources/ListerCore" -name '*.swift' -exec shasum -a 256 {} + | LC_ALL=C sort
-        swiftc --version 2>&1
-        echo "$SDK"
-        echo "$TARGET"
-        echo "${FLAGS[*]}"
+        printf '%s\n' "$ENV_HASH"
     } | shasum -a 256 | awk '{print $1}'
-}
+)"
 
-CORE_HASH="$(core_hash)"
-if [[ -f "$MOD/.core-hash" && -f "$MOD/ListerCore.swiftmodule" \
+if [[ -f "$MOD/.core-hash" && -f "$MOD/ListerCore.swiftmodule" && -f "$MOD/libListerCore.a" \
       && "$(cat "$MOD/.core-hash")" == "$CORE_HASH" ]]; then
     echo "ListerCore unchanged"
 else
+    CORE_EXTRA=()
+    if [[ "$MODE" == debug ]]; then
+        CORE_MAP="$OBJ/core/output-file-map.json"
+        write_output_file_map "$CORE_MAP" "$OBJ/core" "${CORE_SOURCES[@]}"
+        CORE_EXTRA=(-incremental -output-file-map "$CORE_MAP")
+    fi
     swiftc \
+        -j "$JOBS" \
         -target "$TARGET" -sdk "$SDK" \
         "${FLAGS[@]}" \
+        ${CORE_EXTRA[@]+"${CORE_EXTRA[@]}"} \
         -module-name ListerCore \
         -emit-module -emit-module-path "$MOD/ListerCore.swiftmodule" \
         -emit-library -static -o "$MOD/libListerCore.a" \
@@ -77,9 +109,37 @@ fi
 # -------------------------------------------------------------------- Lister
 APP_SOURCES=("$ROOT"/Sources/Lister/*.swift)
 
+APP_HASH="$(
+    {
+        find "$ROOT/Sources/Lister" -name '*.swift' -exec shasum -a 256 {} + | LC_ALL=C sort
+        shasum -a 256 "$ROOT/Resources/Info.plist"
+        if [[ -f "$ROOT/Resources/AppIcon.icns" ]]; then
+            shasum -a 256 "$ROOT/Resources/AppIcon.icns"
+        fi
+        printf '%s\n' "$CORE_HASH" "$SIGN_IDENTITY"
+    } | shasum -a 256 | awk '{print $1}'
+)"
+
+if [[ -x "$BIN" && -f "$BUILD/.app-hash" && "$(cat "$BUILD/.app-hash")" == "$APP_HASH" ]]; then
+    echo "Lister unchanged ($MODE)"
+    exit 0
+fi
+
+rm -rf "$APP"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+
+APP_EXTRA=()
+if [[ "$MODE" == debug ]]; then
+    APP_MAP="$OBJ/app/output-file-map.json"
+    write_output_file_map "$APP_MAP" "$OBJ/app" "${APP_SOURCES[@]}"
+    APP_EXTRA=(-incremental -output-file-map "$APP_MAP")
+fi
+
 swiftc \
+    -j "$JOBS" \
     -target "$TARGET" -sdk "$SDK" \
     "${FLAGS[@]}" \
+    ${APP_EXTRA[@]+"${APP_EXTRA[@]}"} \
     -module-name Lister \
     -I "$MOD" -L "$MOD" -lListerCore \
     -framework AppKit -framework Quartz -framework QuickLookUI -framework JavaScriptCore \
@@ -95,7 +155,6 @@ fi
 # Ad-hoc signatures are based on the changing binary hash, so every rebuild
 # looks like a new app and prompts again. A stable identity keeps the same
 # requirement across builds. Set LISTER_SIGN_IDENTITY to use another identity.
-SIGN_IDENTITY="${LISTER_SIGN_IDENTITY:-Lister Development}"
 BUNDLE_ID="dev.abdus.app.lister"
 if security find-identity -v -p codesigning 2>/dev/null | grep -F "\"$SIGN_IDENTITY\"" >/dev/null; then
     codesign --force --sign "$SIGN_IDENTITY" --identifier "$BUNDLE_ID" \
@@ -126,4 +185,5 @@ else
     fi
 fi
 
+printf '%s' "$APP_HASH" > "$BUILD/.app-hash"
 echo "built $APP"
