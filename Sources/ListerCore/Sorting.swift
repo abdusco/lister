@@ -101,6 +101,8 @@ public struct FileFilter: Equatable, Sendable {
         if showEverything { return items }
         let matcher = matcher()
         let expression = Self.expression(in: pattern)
+        let compiledExpression = expression.map { ItemEvaluation.compile($0) }
+        let now = expression != nil ? Date() : Date.distantPast
         let typeMatcher = types.isEmpty ? nil : FileTypes.makeMatcher(for: types)
         let exemptFolders = flat && !filterFoldersInFlatView
         return items.filter { item in
@@ -111,7 +113,9 @@ public struct FileFilter: Equatable, Sendable {
             if let typeMatcher, !item.isDirectory && !typeMatcher(item) {
                 return false
             }
-            if let expression { return ItemEvaluation.matches(expression, item) }
+            if let compiledExpression {
+                return compiledExpression?(item, now) ?? false
+            }
             if let matcher, !matcher(item.name) { return false }
             return true
         }

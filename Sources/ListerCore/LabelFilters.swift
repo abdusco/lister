@@ -247,22 +247,129 @@ public struct LabelBook: Codable, Hashable, Sendable {
         definitions.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }
     }
 
+    /// Pre-compiled label assignments for fast repeated per-item evaluation.
+    public func compiled() -> CompiledLabelBook {
+        CompiledLabelBook(book: self)
+    }
+
     /// The labels an item gets, applied in assignment order. Earlier labels
     /// take priority: a later one only fills in what they left unset.
     public func style(for item: FileItem, now: Date = Date()) -> LabelStyle? {
+        compiled().style(for: item, now: now)
+    }
+}
+
+/// Pre-compiled `LabelBook` that resolves definitions, standardized folder roots,
+/// glob regexes, and evaluator programs once instead of per item.
+public final class CompiledLabelBook: @unchecked Sendable {
+    private struct CompiledRule {
+        let definition: LabelDefinition
+        let stopOnMatch: Bool
+        let folders: [(root: String, prefix: String)]
+        let includeSubfolders: Bool
+        let scope: LabelFilter.Scope
+        let namePattern: OpusPathPattern.CompiledPattern?
+        let within: LabelFilter.Within?
+        let minSize: Int64?
+        let maxSize: Int64?
+        let hasExpression: Bool
+        let expression: (@Sendable (FileItem, Date) -> Bool)?
+
+        func applies(parentPath: String?) -> Bool {
+            guard !folders.isEmpty else { return true }
+            guard let parentPath else { return false }
+            for folder in folders {
+                if parentPath == folder.root { return true }
+                if includeSubfolders && parentPath.hasPrefix(folder.prefix) { return true }
+            }
+            return false
+        }
+
+        func matches(_ item: FileItem, now: Date) -> Bool {
+            switch scope {
+            case .both: break
+            case .files: if item.isDirectory { return false }
+            case .folders: if !item.isDirectory { return false }
+            }
+            if let namePattern, !namePattern.matches(item.name) { return false }
+            if let within {
+                let stamp: Date?
+                switch within.field {
+                case .modified: stamp = item.modified
+                case .created: stamp = item.created
+                case .accessed: stamp = item.accessed
+                }
+                guard let stamp, now.timeIntervalSince(stamp) <= within.seconds else { return false }
+            }
+            if let minSize, item.isDirectory || item.size < minSize { return false }
+            if let maxSize, item.isDirectory || item.size > maxSize { return false }
+            if hasExpression {
+                guard let expression, expression(item, now) else { return false }
+            }
+            return true
+        }
+    }
+
+    private let rules: [CompiledRule]
+    private let needsFolderPath: Bool
+
+    public var hasActiveAssignments: Bool { !rules.isEmpty }
+
+    public init(book: LabelBook) {
+        var defByLower: [String: LabelDefinition] = [:]
+        defByLower.reserveCapacity(book.definitions.count)
+        for def in book.definitions {
+            let key = def.name.lowercased()
+            if defByLower[key] == nil { defByLower[key] = def }
+        }
+        var compiled: [CompiledRule] = []
+        var usesFolders = false
+        for assignment in book.assignments where assignment.enabled {
+            guard let def = defByLower[assignment.label.lowercased()] else { continue }
+            let folders: [(String, String)] = assignment.folders.map { folder in
+                let root = URL(fileURLWithPath: (folder as NSString).expandingTildeInPath).standardizedFileURL.path
+                let prefix = root == "/" ? "/" : root + "/"
+                return (root, prefix)
+            }
+            if !folders.isEmpty { usesFolders = true }
+            let trimmedPattern = assignment.filter.namePattern?.trimmingCharacters(in: .whitespaces)
+            let namePattern = (trimmedPattern?.isEmpty == false) ? OpusPathPattern.compile(anyOf: trimmedPattern!) : nil
+            let trimmedExpr = assignment.filter.expression?.trimmingCharacters(in: .whitespaces)
+            let hasExpression = trimmedExpr?.isEmpty == false
+            let expression = hasExpression ? ItemEvaluation.compile(trimmedExpr!) : nil
+            compiled.append(CompiledRule(
+                definition: def,
+                stopOnMatch: assignment.stopOnMatch,
+                folders: folders,
+                includeSubfolders: assignment.includeSubfolders,
+                scope: assignment.filter.scope,
+                namePattern: namePattern,
+                within: assignment.filter.within,
+                minSize: assignment.filter.minSize,
+                maxSize: assignment.filter.maxSize,
+                hasExpression: hasExpression,
+                expression: expression
+            ))
+        }
+        self.rules = compiled
+        self.needsFolderPath = usesFolders
+    }
+
+    public func style(for item: FileItem, now: Date = Date()) -> LabelStyle? {
+        guard !rules.isEmpty else { return nil }
+        let parentPath = needsFolderPath ? item.url.deletingLastPathComponent().standardizedFileURL.path : nil
         var style = LabelStyle()
         var bold: Bool?
         var italic: Bool?
-        for assignment in assignments where assignment.enabled {
-            guard let definition = definition(named: assignment.label),
-                  assignment.applies(inFolderOf: item),
-                  assignment.filter.matches(item, now: now) else { continue }
-            style.labels.append(definition.name)
-            style.textColor = style.textColor ?? definition.textColor
-            style.backgroundColor = style.backgroundColor ?? definition.backgroundColor
-            bold = bold ?? definition.bold
-            italic = italic ?? definition.italic
-            if assignment.stopOnMatch { break }
+        for rule in rules {
+            guard rule.applies(parentPath: parentPath),
+                  rule.matches(item, now: now) else { continue }
+            style.labels.append(rule.definition.name)
+            style.textColor = style.textColor ?? rule.definition.textColor
+            style.backgroundColor = style.backgroundColor ?? rule.definition.backgroundColor
+            bold = bold ?? rule.definition.bold
+            italic = italic ?? rule.definition.italic
+            if rule.stopOnMatch { break }
         }
         guard !style.labels.isEmpty else { return nil }
         style.bold = bold ?? false

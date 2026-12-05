@@ -34,8 +34,17 @@ public enum EvalValue: Equatable {
         case .number(let n): return n == n.rounded() && abs(n) < 1e15 ? String(Int64(n)) : String(n)
         case .string(let s): return s
         case .date(let d):
-            let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH:mm:ss"; return f.string(from: d)
+            return Self.dateStringFormatter().string(from: d)
         }
+    }
+
+    private static func dateStringFormatter() -> DateFormatter {
+        let key = "dev.lister.eval.dateStringFormatter"
+        if let existing = Thread.current.threadDictionary[key] as? DateFormatter { return existing }
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        Thread.current.threadDictionary[key] = f
+        return f
     }
 
     var isNumeric: Bool { if case .number = self { return true }; return false }
@@ -47,23 +56,52 @@ public struct EvalError: Error, LocalizedError {
 }
 
 public final class Evaluator {
-    private enum Token: Equatable {
+    fileprivate enum Token: Equatable, Sendable {
         case number(Double), string(String), ident(String), op(String), end
+    }
+
+    /// Pre-tokenized program that can be evaluated repeatedly against different
+    /// items without re-tokenizing the source string.
+    public struct CompiledProgram: Sendable {
+        fileprivate let tokens: [Token]
     }
 
     private var tokens: [Token] = []
     private var position = 0
     public var variables: [String: EvalValue]
+    private var lookup: ((String) -> EvalValue?)?
     private var steps = 0
 
     public init(variables: [String: EvalValue] = [:]) {
-        self.variables = Dictionary(uniqueKeysWithValues: variables.map { ($0.key.lowercased(), $0.value) })
+        if variables.isEmpty {
+            self.variables = [:]
+        } else {
+            self.variables = Dictionary(uniqueKeysWithValues: variables.map { ($0.key.lowercased(), $0.value) })
+        }
+        self.lookup = nil
+    }
+
+    /// Creates an evaluator that resolves variables lazily via `lookup` (key is
+    /// already lowercased), avoiding eager dictionary construction per item.
+    public init(lookup: @escaping (String) -> EvalValue?) {
+        self.variables = [:]
+        self.lookup = lookup
+    }
+
+    /// Tokenizes a program once for repeated evaluation.
+    public static func compile(_ source: String) throws -> CompiledProgram {
+        CompiledProgram(tokens: try tokenize(source))
     }
 
     /// Evaluates a program; the result is the `return` value, or the value of the
     /// last expression.
     public func evaluate(_ source: String) throws -> EvalValue {
-        tokens = try Self.tokenize(source)
+        try evaluate(Self.compile(source))
+    }
+
+    /// Evaluates a pre-compiled program.
+    public func evaluate(_ program: CompiledProgram) throws -> EvalValue {
+        tokens = program.tokens
         position = 0
         steps = 0
         var last = EvalValue.bool(false)
@@ -78,8 +116,10 @@ public final class Evaluator {
 
     // MARK: Tokenizer
 
-    private static let operators = ["??=", "&&", "||", "==", "!=", "<>", ">=", "<=", "+=", "-=", "*=", "/=", "~<", "~>", "~~", "~!",
-                                    "$=", "$<", "$~", "??", "+", "-", "*", "/", "(", ")", "?", ":", ",", ";", "{", "}", "=", ">", "<", "!", "&", "|", "^", "~"]
+    private static let operators: [(text: String, chars: [Character])] = [
+        "??=", "&&", "||", "==", "!=", "<>", ">=", "<=", "+=", "-=", "*=", "/=", "~<", "~>", "~~", "~!",
+        "$=", "$<", "$~", "??", "+", "-", "*", "/", "(", ")", "?", ":", ",", ";", "{", "}", "=", ">", "<", "!", "&", "|", "^", "~",
+    ].map { ($0, Array($0)) }
 
     private static func tokenize(_ text: String) throws -> [Token] {
         var result: [Token] = []
@@ -120,12 +160,23 @@ public final class Evaluator {
                 result.append(.ident(s))
                 continue
             }
-            if let op = operators.first(where: { op in
-                let o = Array(op)
-                return i + o.count <= chars.count && Array(chars[i..<(i + o.count)]) == o
-            }) {
-                result.append(.op(op))
-                i += op.count
+            var matchedOp: (text: String, count: Int)?
+            for op in operators {
+                let count = op.chars.count
+                guard i + count <= chars.count, chars[i] == op.chars[0] else { continue }
+                var match = true
+                for offset in 1..<count where chars[i + offset] != op.chars[offset] {
+                    match = false
+                    break
+                }
+                if match {
+                    matchedOp = (op.text, count)
+                    break
+                }
+            }
+            if let matchedOp {
+                result.append(.op(matchedOp.text))
+                i += matchedOp.count
                 continue
             }
             throw EvalError(message: "Unexpected character “\(c)”")
@@ -233,7 +284,7 @@ public final class Evaluator {
             let value = try assignment(run)
             guard run else { return value }
             let key = name.lowercased()
-            let old = variables[key]
+            let old = variables[key] ?? lookup?(key)
             switch op {
             case "=": variables[key] = value
             case "+=": variables[key] = try Self.binary("+", old ?? .number(0), value)
@@ -351,7 +402,7 @@ public final class Evaluator {
                 }
                 return run ? try EvalFunctions.call(lower, args) : .bool(false)
             }
-            if let value = variables[lower] { return value }
+            if let value = variables[lower] ?? lookup?(lower) { return value }
             return run ? .string("") : .bool(false)
         default:
             throw EvalError(message: "Unexpected input")

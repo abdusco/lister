@@ -62,10 +62,42 @@ public enum ItemEvaluation {
         return FileItem(url: URL(fileURLWithPath: "/probe.txt"), values: values)
     }
 
+    /// Lazily resolves a single lowercased variable name for `item`.
+    static func value(named name: String, for item: FileItem, now: Date) -> EvalValue? {
+        switch name {
+        case "name", "file_name", "file": return .string(item.name)
+        case "stem": return .string((item.name as NSString).deletingPathExtension)
+        case "ext", "fileext": return .string(item.isDirectory ? "" : item.extensionName)
+        case "size": return .number(Double(item.size))
+        case "is_dir", "isdir": return .bool(item.isDirectory)
+        case "hidden": return .bool(item.isHidden)
+        case "kind", "type": return .string(item.kind)
+        case "path": return .string(item.url.path)
+        case "tags": return .string(item.tags.joined(separator: ","))
+        case "subfolder": return .bool(false)
+        case "quick_filter": return .bool(true)
+        case "modified", "date": return item.modified.map(EvalValue.date)
+        case "age": return item.modified.map { .number(now.timeIntervalSince($0) / 86400) }
+        case "created": return item.created.map(EvalValue.date)
+        case "accessed": return item.accessed.map(EvalValue.date)
+        default: return nil
+        }
+    }
+
+    /// Pre-compiles an evaluator expression for repeated per-item matching.
+    public static func compile(_ expression: String) -> (@Sendable (FileItem, Date) -> Bool)? {
+        guard let program = try? Evaluator.compile(expression) else { return nil }
+        return { item, now in
+            let evaluator = Evaluator { key in value(named: key, for: item, now: now) }
+            return (try? evaluator.evaluate(program))?.asBool ?? false
+        }
+    }
+
     /// Whether the expression is true for the item. An expression that fails to
     /// evaluate matches nothing, so a typo shows an empty list rather than everything.
     public static func matches(_ expression: String, _ item: FileItem) -> Bool {
-        (try? Evaluator(variables: variables(for: item)).evaluate(expression))?.asBool ?? false
+        guard let matcher = compile(expression) else { return false }
+        return matcher(item, Date())
     }
 
     /// The error an expression gives, for showing next to a filter field.

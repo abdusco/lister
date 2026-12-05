@@ -3,13 +3,45 @@ import Foundation
 /// The evaluator's built-in functions (a subset of the reference pages).
 enum EvalFunctions {
 
-    static func parseDate(_ text: String) -> Date? {
-        let formats = ["yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm", "yyyy-MM-dd", "yyyyMMdd", "yyyy/MM/dd"]
-        for format in formats {
+    private static let dateFormats = ["yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm", "yyyy-MM-dd", "yyyyMMdd", "yyyy/MM/dd"]
+
+    private static func dateFormatters() -> [DateFormatter] {
+        let key = "dev.lister.eval.parseDateFormatters"
+        if let existing = Thread.current.threadDictionary[key] as? [DateFormatter] { return existing }
+        let posix = Locale(identifier: "en_US_POSIX")
+        let built = dateFormats.map { format -> DateFormatter in
             let f = DateFormatter()
             f.dateFormat = format
-            f.locale = Locale(identifier: "en_US_POSIX")
-            if let d = f.date(from: text.trimmingCharacters(in: .whitespaces)) { return d }
+            f.locale = posix
+            return f
+        }
+        Thread.current.threadDictionary[key] = built
+        return built
+    }
+
+    private static let regexLock = NSLock()
+    private static var regexCache: [String: NSRegularExpression] = [:]
+
+    private static func cachedRegex(_ pattern: String) -> NSRegularExpression? {
+        regexLock.lock()
+        if let cached = regexCache[pattern] {
+            regexLock.unlock()
+            return cached
+        }
+        regexLock.unlock()
+
+        guard let re = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return nil }
+        regexLock.lock()
+        if regexCache.count >= 128 { regexCache.removeAll(keepingCapacity: true) }
+        regexCache[pattern] = re
+        regexLock.unlock()
+        return re
+    }
+
+    static func parseDate(_ text: String) -> Date? {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        for f in dateFormatters() {
+            if let d = f.date(from: trimmed) { return d }
         }
         return nil
     }
@@ -50,7 +82,7 @@ enum EvalFunctions {
         case "match": try need(2); return .bool(OpusPathPattern.matches(s(0), glob: s(1)))
         case "regex", "regexs":
             try need(2)
-            guard let expression = try? NSRegularExpression(pattern: s(1), options: [.caseInsensitive]) else {
+            guard let expression = cachedRegex(s(1)) else {
                 throw EvalError(message: "Bad regular expression")
             }
             let text = s(0)
@@ -103,15 +135,15 @@ enum EvalFunctions {
         case "datepart":
             try need(2)
             guard case .date(let d) = a[0] else { return .number(0) }
-            let c = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second, .weekday], from: d)
+            let cal = Calendar.current
             switch s(1).lowercased() {
-            case "year", "y": return .number(Double(c.year ?? 0))
-            case "month", "m": return .number(Double(c.month ?? 0))
-            case "day", "d": return .number(Double(c.day ?? 0))
-            case "hour": return .number(Double(c.hour ?? 0))
-            case "minute": return .number(Double(c.minute ?? 0))
-            case "second": return .number(Double(c.second ?? 0))
-            case "weekday": return .number(Double((c.weekday ?? 1) - 1))
+            case "year", "y": return .number(Double(cal.component(.year, from: d)))
+            case "month", "m": return .number(Double(cal.component(.month, from: d)))
+            case "day", "d": return .number(Double(cal.component(.day, from: d)))
+            case "hour": return .number(Double(cal.component(.hour, from: d)))
+            case "minute": return .number(Double(cal.component(.minute, from: d)))
+            case "second": return .number(Double(cal.component(.second, from: d)))
+            case "weekday": return .number(Double(cal.component(.weekday, from: d) - 1))
             default: throw EvalError(message: "Unknown date part")
             }
         case "datediff":

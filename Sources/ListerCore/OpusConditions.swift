@@ -18,29 +18,67 @@ import Foundation
 /// folder itself" rather than "anything under the Desktop".
 public enum OpusPathPattern {
 
-    /// Whether `path` matches a comma-separated pattern list.
-    ///
-    /// The whole list is negated by a single leading `!`.
-    public static func matches(_ path: String, anyOf list: String) -> Bool {
+    public struct CompiledPattern: @unchecked Sendable {
+        let expressions: [NSRegularExpression]
+        let negate: Bool
+
+        public func matches(_ path: String) -> Bool {
+            let range = NSRange(path.startIndex..<path.endIndex, in: path)
+            let hit = expressions.contains { $0.firstMatch(in: path, range: range) != nil }
+            return negate ? !hit : hit
+        }
+    }
+
+    private static let regexCacheLock = NSLock()
+    private static var regexCache: [String: NSRegularExpression] = [:]
+
+    private static func cachedRegex(for glob: String) -> NSRegularExpression? {
+        regexCacheLock.lock()
+        if let cached = regexCache[glob] {
+            regexCacheLock.unlock()
+            return cached
+        }
+        regexCacheLock.unlock()
+
+        guard let expression = try? NSRegularExpression(
+            pattern: regularExpression(for: glob),
+            options: [.caseInsensitive]) else {
+            return nil
+        }
+
+        regexCacheLock.lock()
+        if regexCache.count >= 256 { regexCache.removeAll(keepingCapacity: true) }
+        regexCache[glob] = expression
+        regexCacheLock.unlock()
+        return expression
+    }
+
+    /// Pre-compiles a comma-separated pattern list for repeated matching.
+    public static func compile(anyOf list: String) -> CompiledPattern {
         var text = list.trimmingCharacters(in: .whitespaces)
         var negate = false
         if text.hasPrefix("!") {
             negate = true
             text = String(text.dropFirst())
         }
-
-        let result = text.split(separator: ",").contains { alternative in
+        let expressions = text.split(separator: ",").compactMap { alternative -> NSRegularExpression? in
             let pattern = alternative.trimmingCharacters(in: .whitespaces)
-            return !pattern.isEmpty && matches(path, glob: pattern)
+            guard !pattern.isEmpty else { return nil }
+            return cachedRegex(for: pattern)
         }
-        return negate ? !result : result
+        return CompiledPattern(expressions: expressions, negate: negate)
+    }
+
+    /// Whether `path` matches a comma-separated pattern list.
+    ///
+    /// The whole list is negated by a single leading `!`.
+    public static func matches(_ path: String, anyOf list: String) -> Bool {
+        compile(anyOf: list).matches(path)
     }
 
     /// Whether `path` matches a single glob.
     public static func matches(_ path: String, glob: String) -> Bool {
-        guard let expression = try? NSRegularExpression(
-            pattern: regularExpression(for: glob),
-            options: [.caseInsensitive]) else {
+        guard let expression = cachedRegex(for: glob) else {
             // An unparseable pattern matches nothing rather than everything, so
             // that a broken condition skips the function instead of running it.
             return false
