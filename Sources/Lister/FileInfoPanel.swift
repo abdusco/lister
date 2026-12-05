@@ -135,13 +135,8 @@ final class FileInfoPanel: NSWindowController, NSTableViewDataSource, NSTableVie
         details.drawsBackground = false
         details.documentView = summary
 
-        for (id, title, width) in [("name", "Name", 180.0), ("kind", "Kind", 110.0),
-                                    ("size", "Size", 80.0), ("path", "Path", 300.0)] {
-            let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(id))
-            column.title = title
-            column.width = width
-            table.addTableColumn(column)
-        }
+        table.addColumns([("name", "Name", 180), ("kind", "Kind", 110),
+                          ("size", "Size", 80), ("path", "Path", 300)])
         table.delegate = self
         table.dataSource = self
         table.usesAlternatingRowBackgroundColors = false

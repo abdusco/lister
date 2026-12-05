@@ -118,9 +118,7 @@ final class DebugLogWindow: NSWindowController, NSTableViewDataSource, NSTableVi
         let copy = NSButton(title: "Copy", target: self, action: #selector(copyEntries))
         copy.toolTip = "Copy the selected entries, or every shown entry"
         let clear = NSButton(title: "Clear", target: self, action: #selector(clearLog))
-        let bar = NSStackView(views: [levelPopup, categoryPopup, searchField, countLabel, copy, clear])
-        bar.spacing = 8
-        bar.alignment = .centerY
+        let bar = NSStackView.hstack([levelPopup, categoryPopup, searchField, countLabel, copy, clear])
         countLabel.setContentHuggingPriority(.required, for: .vertical)
         // The list, not the filter bar, takes any spare height.
         bar.setHuggingPriority(.required, for: .vertical)

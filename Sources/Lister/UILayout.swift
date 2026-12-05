@@ -13,12 +13,27 @@ extension NSStackView {
     }
 
     static func hstack(_ views: [NSView], spacing: CGFloat = 8,
-                       alignment: NSLayoutConstraint.Attribute = .centerY) -> NSStackView {
+                       alignment: NSLayoutConstraint.Attribute = .centerY,
+                       distribution: NSStackView.Distribution = .gravityAreas) -> NSStackView {
         let stack = NSStackView(views: views)
         stack.orientation = .horizontal
         stack.alignment = alignment
         stack.spacing = spacing
+        stack.distribution = distribution
         return stack
+    }
+}
+
+extension NSGridView {
+    static func formGrid(_ rows: [[NSView]], rowSpacing: CGFloat = 8, columnSpacing: CGFloat = 10) -> NSGridView {
+        let grid = NSGridView(views: rows)
+        grid.rowSpacing = rowSpacing
+        grid.columnSpacing = columnSpacing
+        grid.column(at: 0).xPlacement = .trailing
+        grid.column(at: 1).xPlacement = .fill
+        for index in 0..<grid.numberOfRows { grid.row(at: index).yPlacement = .center }
+        grid.translatesAutoresizingMaskIntoConstraints = false
+        return grid
     }
 }
 

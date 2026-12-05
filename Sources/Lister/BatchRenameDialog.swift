@@ -167,13 +167,7 @@ final class BatchRenameDialog: NSObject, NSTableViewDataSource, NSTableViewDeleg
         startField.widthAnchor.constraint(equalToConstant: 56).isActive = true
         stepField.widthAnchor.constraint(equalToConstant: 56).isActive = true
 
-        func row(_ views: [NSView]) -> NSStackView {
-            let stack = NSStackView(views: views)
-            stack.orientation = .horizontal
-            stack.spacing = 8
-            stack.alignment = .centerY
-            return stack
-        }
+        func row(_ views: [NSView]) -> NSStackView { NSStackView.hstack(views) }
         func label(_ text: String) -> NSTextField {
             let field = NSTextField(labelWithString: text)
             field.setContentHuggingPriority(.required, for: .horizontal)
@@ -203,14 +197,7 @@ final class BatchRenameDialog: NSObject, NSTableViewDataSource, NSTableViewDeleg
         replaceField.setAccessibilityLabel("Replace")
         replaceRow.isHidden = true
 
-        let nameColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("old"))
-        nameColumn.title = "Current Name"
-        nameColumn.width = 230
-        let newColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("new"))
-        newColumn.title = "New Name"
-        newColumn.width = 230
-        table.addTableColumn(nameColumn)
-        table.addTableColumn(newColumn)
+        table.addColumns([("old", "Current Name", 230), ("new", "New Name", 230)])
         table.dataSource = self
         table.delegate = self
         table.rowHeight = 18

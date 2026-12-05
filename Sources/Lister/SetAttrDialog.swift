@@ -64,12 +64,9 @@ final class SetAttrDialog: NSObject, NSWindowDelegate {
         commentHint.font = .systemFont(ofSize: 11)
         let hasFolders = items.contains { (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true }
         recurseCheck.isHidden = !hasFolders
-        let stack = NSStackView(views: [title, hint, lockedCheck, hiddenCheck,
-                                       createdCheck, createdPicker, modifiedCheck, modifiedPicker,
-                                       commentCheck, commentField, commentHint, recurseCheck])
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 10
+        let stack = NSStackView.vstack([title, hint, lockedCheck, hiddenCheck,
+                                        createdCheck, createdPicker, modifiedCheck, modifiedPicker,
+                                        commentCheck, commentField, commentHint, recurseCheck], spacing: 10)
         for view in [title, hint, commentField, commentHint] {
             view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         }

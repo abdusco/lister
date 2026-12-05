@@ -127,13 +127,7 @@ final class FindPanelController: NSView {
         // A two-column grid: right-aligned labels, and a content column that
         // takes the rest of the width. Inputs fill it, so resizing the window
         // stretches them and keeps both side margins equal.
-        func row(_ views: [NSView]) -> NSStackView {
-            let stack = NSStackView(views: views)
-            stack.orientation = .horizontal
-            stack.spacing = 8
-            stack.distribution = .fill
-            return stack
-        }
+        func row(_ views: [NSView]) -> NSStackView { NSStackView.hstack(views, distribution: .fill) }
         func fill(_ view: NSView) { view.setContentHuggingPriority(.defaultLow, for: .horizontal) }
         let fixed: [NSView] = [modePopup, kindPopup, datePopup, sizePopup, caseCheck, partialCheck,
                                textCaseCheck, subfoldersCheck, hiddenCheck, spotlightCheck]
@@ -149,19 +143,9 @@ final class FindPanelController: NSView {
         // Rows with a spare trailing space so the leading controls keep their size.
         func options(_ views: [NSView]) -> NSStackView { row(views + [NSView()]) }
 
-        func makeGrid(_ rows: [[NSView]]) -> NSGridView {
-            let grid = NSGridView(views: rows)
-            grid.rowSpacing = 8
-            grid.columnSpacing = 10
-            grid.column(at: 0).xPlacement = .trailing
-            grid.column(at: 1).xPlacement = .fill
-            for index in 0..<grid.numberOfRows { grid.row(at: index).yPlacement = .center }
-            grid.translatesAutoresizingMaskIntoConstraints = false
-            return grid
-        }
         // As in Opus, the criteria sit on the left and the options common to
         // both modes (where, subfolders, exclude, buttons) on the right.
-        let criteria = makeGrid([
+        let criteria = NSGridView.formGrid([
             [label("Name"), nameField],
             [NSView(), options([modePopup, caseCheck, partialCheck])],
             [label("Text"), textField],
@@ -170,17 +154,14 @@ final class FindPanelController: NSView {
             [label("Date"), options([datePopup, datePicker1, datePicker2, daysField])],
             [label("Size"), options([sizePopup, sizeField1, sizeField2])],
         ])
-        let common = makeGrid([
+        let common = NSGridView.formGrid([
             [label("Find in"), locationField],
             [NSView(), options([subfoldersCheck, hiddenCheck])],
             [NSView(), options([spotlightCheck])],
             [label("Exclude"), excludeField],
         ])
         let buttons = row([status, resetButton, refineButton, findButton])
-        let right = NSStackView(views: [common, NSView(), buttons])
-        right.orientation = .vertical
-        right.alignment = .leading
-        right.spacing = 8
+        let right = NSStackView.vstack([common, NSView(), buttons])
         right.translatesAutoresizingMaskIntoConstraints = false
         common.setContentHuggingPriority(.defaultLow, for: .horizontal)
         for view in [common, buttons] { view.trailingAnchor.constraint(equalTo: right.trailingAnchor).isActive = true }
@@ -206,11 +187,7 @@ final class FindPanelController: NSView {
         rule.translatesAutoresizingMaskIntoConstraints = false
 
         // Both halves share the width equally and stretch with the Lister.
-        let columns = NSStackView(views: [criteria, right])
-        columns.orientation = .horizontal
-        columns.alignment = .top
-        columns.distribution = .fillEqually
-        columns.spacing = 24
+        let columns = NSStackView.hstack([criteria, right], spacing: 24, alignment: .top, distribution: .fillEqually)
         columns.translatesAutoresizingMaskIntoConstraints = false
 
         bodyView.translatesAutoresizingMaskIntoConstraints = false

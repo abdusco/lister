@@ -106,23 +106,7 @@ final class SyncPanelController: NSView, NSTableViewDataSource, NSTableViewDeleg
         let browseLeft = NSButton(title: "Browse…", target: self, action: #selector(browseLeft))
         let browseRight = NSButton(title: "Browse…", target: self, action: #selector(browseRight))
 
-        func row(_ views: [NSView]) -> NSStackView {
-            let stack = NSStackView(views: views)
-            stack.orientation = .horizontal
-            stack.spacing = 8
-            stack.distribution = .fill
-            return stack
-        }
-        func grid(_ rows: [[NSView]]) -> NSGridView {
-            let grid = NSGridView(views: rows)
-            grid.rowSpacing = 6
-            grid.columnSpacing = 10
-            grid.column(at: 0).xPlacement = .trailing
-            grid.column(at: 1).xPlacement = .fill
-            for index in 0..<grid.numberOfRows { grid.row(at: index).yPlacement = .center }
-            grid.translatesAutoresizingMaskIntoConstraints = false
-            return grid
-        }
+        func row(_ views: [NSView]) -> NSStackView { NSStackView.hstack(views, distribution: .fill) }
         for popup in [directionPopup, methodPopup] { popup.setContentHuggingPriority(.required, for: .horizontal) }
         for field in [leftField, rightField, filterField, excludeField] {
             field.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -130,30 +114,25 @@ final class SyncPanelController: NSView, NSTableViewDataSource, NSTableViewDeleg
         for button in [browseLeft, browseRight, swap] { button.setContentHuggingPriority(.required, for: .horizontal) }
 
         func padded(_ views: [NSView]) -> NSStackView { row(views + [NSView()]) }
-        let options = NSStackView(views: [
+        let options = NSStackView.vstack([
             padded([directionPopup]),
             padded([methodPopup]),
             padded([deleteExtrasCheck]),
             padded([deleteFirstCheck, trashCheck]),
             padded([hourCheck, secondsCheck]),
             padded([existingCheck, hideSameCheck]),
-        ])
-        options.orientation = .vertical
-        options.alignment = .leading
-        options.spacing = 6
+        ], spacing: 6)
 
-        let places = grid([
+        let places = NSGridView.formGrid([
             [label("Left"), row([leftField, browseLeft])],
             [label("Right"), row([rightField, browseRight, swap])],
             [label("Filter"), filterField],
             [label("Exclude"), excludeField],
             [NSView(), padded([subfoldersCheck])],
             [NSView(), padded([hiddenCheck])],
-        ])
+        ], rowSpacing: 6)
 
-        let left = NSStackView(views: [options])
-        left.orientation = .vertical
-        left.alignment = .leading
+        let left = NSStackView.vstack([options])
 
         // The plan: what would happen to each file.
         let actionColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("action"))
@@ -182,10 +161,7 @@ final class SyncPanelController: NSView, NSTableViewDataSource, NSTableViewDeleg
         scroll.heightAnchor.constraint(equalToConstant: 110).isActive = true
 
         let buttons = row([status, compareButton, syncButton])
-        let right = NSStackView(views: [places, scroll, buttons])
-        right.orientation = .vertical
-        right.alignment = .leading
-        right.spacing = 8
+        let right = NSStackView.vstack([places, scroll, buttons])
         right.translatesAutoresizingMaskIntoConstraints = false
         for view in [places, scroll, buttons] { view.trailingAnchor.constraint(equalTo: right.trailingAnchor).isActive = true }
 
@@ -207,11 +183,7 @@ final class SyncPanelController: NSView, NSTableViewDataSource, NSTableViewDeleg
         rule.boxType = .separator
         rule.translatesAutoresizingMaskIntoConstraints = false
 
-        let columns = NSStackView(views: [left, right])
-        columns.orientation = .horizontal
-        columns.alignment = .top
-        columns.distribution = .fillEqually
-        columns.spacing = 24
+        let columns = NSStackView.hstack([left, right], spacing: 24, alignment: .top, distribution: .fillEqually)
         columns.translatesAutoresizingMaskIntoConstraints = false
 
         bodyView.translatesAutoresizingMaskIntoConstraints = false

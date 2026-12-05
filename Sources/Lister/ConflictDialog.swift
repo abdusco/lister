@@ -112,10 +112,7 @@ final class ConflictDialog: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         let buttons = NSStackView(views: [cancel, spacer, skip, renameOld, keepNewer, keepBothButton, replaceButton])
         buttons.spacing = 8
 
-        let stack = NSStackView(views: [title, subtitle, grid, nameRow, applyAllCheck, buttons])
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 12
+        let stack = NSStackView.vstack([title, subtitle, grid, nameRow, applyAllCheck, buttons], spacing: 12)
         stack.setCustomSpacing(4, after: title)
         stack.setCustomSpacing(18, after: grid)
         stack.setCustomSpacing(20, after: applyAllCheck)

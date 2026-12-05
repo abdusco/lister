@@ -223,30 +223,14 @@ final class FolderFormatPanel: NSWindowController {
         // overlap the path and each other.
         let titles = ["View:", "Sort by:", "Order:", "Group by:"].map(label)
         let popups = [viewPopup, sortPopup, orderPopup, groupPopup]
-        var rows: [NSView] = zip(titles, popups).map { title, popup in
-            let row = NSStackView(views: [title, popup])
-            row.orientation = .horizontal
-            row.alignment = .centerY
-            row.spacing = 8
-            return row
-        }
+        var rows: [NSView] = zip(titles, popups).map { NSStackView.hstack([$0, $1]) }
         let indent = NSView()
         indent.translatesAutoresizingMaskIntoConstraints = false
-        let checkRow = NSStackView(views: [indent, foldersGroup])
-        checkRow.orientation = .horizontal
-        checkRow.spacing = 8
-        rows.append(checkRow)
+        rows.append(NSStackView.hstack([indent, foldersGroup]))
         let thumbnailsTitle = label("Rows:")
-        let thumbnailsRow = NSStackView(views: [thumbnailsTitle, thumbnails])
-        thumbnailsRow.orientation = .horizontal
-        thumbnailsRow.alignment = .centerY
-        thumbnailsRow.spacing = 8
         thumbnails.toolTip = "Pictures of file contents in the Details and List views"
-        rows.append(thumbnailsRow)
-        let grid = NSStackView(views: rows)
-        grid.orientation = .vertical
-        grid.alignment = .leading
-        grid.spacing = 10
+        rows.append(NSStackView.hstack([thumbnailsTitle, thumbnails]))
+        let grid = NSStackView.vstack(rows, spacing: 10)
         for title in titles.dropFirst().map({ $0 as NSView }) + [indent, thumbnailsTitle] {
             title.widthAnchor.constraint(equalTo: titles[0].widthAnchor).isActive = true
         }
