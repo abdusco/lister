@@ -192,6 +192,9 @@ run_segments() {
         status=0
         wait "${pids[$index]}" || status=$?
         cat "$logs/$index"
+        if (( status != 0 )); then
+            echo "FAIL - segment ${names[$index]} exited with status $status"
+        fi
         failures=$((failures + status))
     done
     rm -rf "$logs"
