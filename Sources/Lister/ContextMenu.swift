@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 
 /// Actions a pane can perform on an item, shared by the context menu, the
 /// toolbar and keyboard shortcuts so behaviour cannot drift between them.
@@ -85,45 +86,28 @@ enum ContextMenuBuilder {
         let canPaste = NSPasteboard.general.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
             || NSPasteboard.general.data(forType: FileClipboard.remoteItemsType) != nil
 
-        func appItem(_ title: String, _ app: URL?, _ action: PaneAction) -> NSMenuItem {
-            let item = NSMenuItem(title: title, action: #selector(MenuTarget.fire(_:)), keyEquivalent: "")
-            item.target = MenuTarget.shared
-            item.representedObject = ActionBox(action: action, handler: handler)
-            if let app { item.image = OpenWithApps.icon(app) }
-            return item
-        }
-
         // Open With lists the apps for the files; holding Option turns it into
         // Open by Default With, which changes the app for the whole file type.
-        func addOpenWith(_ urls: [URL]) {
-            let apps = OpenWithApps.applications(for: urls)
-            let preferred = OpenWithApps.defaultApplication(for: urls)?.standardizedFileURL
+        // Both submenus populate lazily via `OpenWithMenuDelegate` when opened,
+        // avoiding Launch Services queries on every right-click.
+        func addOpenWith(_ fileItems: [FileItem]) {
+            let urls = fileItems.map(\.url)
+            let commonType = OpenWithApps.commonType(of: fileItems)
+            let delegate = OpenWithMenuDelegate(urls: urls, commonType: commonType, handler: handler)
+
             let open = NSMenu(title: "Open With")
             open.autoenablesItems = false
-            for (index, app) in apps.enumerated() {
-                let isDefault = app.standardizedFileURL == preferred
-                open.addItem(appItem(OpenWithApps.displayName(app) + (isDefault ? " (default)" : ""), app, .openWithApp(app)))
-                if index == 0 && isDefault && apps.count > 1 { open.addItem(.separator()) }
-            }
-            if !apps.isEmpty { open.addItem(.separator()) }
-            open.addItem(appItem("Other…", nil, .openWith))
+            open.delegate = delegate
+            objc_setAssociatedObject(open, &OpenWithMenuDelegate.key, delegate, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
             let openItem = NSMenuItem(title: "Open With", action: nil, keyEquivalent: "")
             openItem.submenu = open
             destination.addItem(openItem)
 
-            guard let type = OpenWithApps.commonType(of: urls) else { return }
+            guard commonType != nil else { return }
             let always = NSMenu(title: "Open by Default With")
             always.autoenablesItems = false
-            let note = NSMenuItem(title: "For all \(OpenWithApps.typeName(type)) files", action: nil, keyEquivalent: "")
-            note.isEnabled = false
-            always.addItem(note)
-            for app in apps {
-                let item = appItem(OpenWithApps.displayName(app), app, .setDefaultApp(app))
-                item.state = app.standardizedFileURL == preferred ? .on : .off
-                always.addItem(item)
-            }
-            always.addItem(.separator())
-            always.addItem(appItem("Other…", nil, .chooseDefaultApp))
+            always.delegate = delegate
+            objc_setAssociatedObject(always, &OpenWithMenuDelegate.key, delegate, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
             let alwaysItem = NSMenuItem(title: "Open by Default With", action: nil, keyEquivalent: "")
             alwaysItem.submenu = always
             alwaysItem.isAlternate = true
@@ -175,7 +159,7 @@ enum ContextMenuBuilder {
             if !items.isEmpty && items.allSatisfy(\.isDirectory) {
                 add("Open in New Tab", .openInNewTab)
             }
-            if !onServer, items.contains(where: { !$0.isDirectory }) { addOpenWith(items.map(\.url)) }
+            if !onServer, items.contains(where: { !$0.isDirectory }) { addOpenWith(items) }
             menu.addItem(.separator())
             if !onServer {
                 add("Get Info", .getInfo)
@@ -252,6 +236,69 @@ enum ContextMenuBuilder {
         return menu
     }
 
+}
+
+/// Populates "Open With" and "Open by Default With" submenus only when opened,
+/// sharing one Launch Services query across both submenus.
+private final class OpenWithMenuDelegate: NSObject, NSMenuDelegate {
+    nonisolated(unsafe) static var key: UInt8 = 0
+    private let urls: [URL]
+    private let commonType: UTType?
+    private let handler: (PaneAction) -> Void
+    private var resolvedApps: [URL]?
+    private var resolvedPreferred: URL?
+    private var populated = Set<ObjectIdentifier>()
+
+    init(urls: [URL], commonType: UTType?, handler: @escaping (PaneAction) -> Void) {
+        self.urls = urls
+        self.commonType = commonType
+        self.handler = handler
+    }
+
+    private func appItem(_ title: String, _ app: URL?, _ action: PaneAction) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: #selector(MenuTarget.fire(_:)), keyEquivalent: "")
+        item.target = MenuTarget.shared
+        item.representedObject = ActionBox(action: action, handler: handler)
+        if let app { item.image = OpenWithApps.icon(app) }
+        return item
+    }
+
+    private func ensureResolved() -> (apps: [URL], preferred: URL?) {
+        if let apps = resolvedApps { return (apps, resolvedPreferred) }
+        let preferred = OpenWithApps.defaultApplication(for: urls, commonType: commonType)?.standardizedFileURL
+        let apps = OpenWithApps.applications(for: urls, preferred: preferred, computePreferred: false)
+        resolvedApps = apps
+        resolvedPreferred = preferred
+        return (apps, preferred)
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        let id = ObjectIdentifier(menu)
+        guard populated.insert(id).inserted else { return }
+        let (apps, preferred) = ensureResolved()
+        if menu.title == "Open by Default With" {
+            if let type = commonType {
+                let note = NSMenuItem(title: "For all \(OpenWithApps.typeName(type)) files", action: nil, keyEquivalent: "")
+                note.isEnabled = false
+                menu.addItem(note)
+            }
+            for app in apps {
+                let item = appItem(OpenWithApps.displayName(app), app, .setDefaultApp(app))
+                item.state = app.standardizedFileURL == preferred ? .on : .off
+                menu.addItem(item)
+            }
+            menu.addItem(.separator())
+            menu.addItem(appItem("Other…", nil, .chooseDefaultApp))
+        } else {
+            for (index, app) in apps.enumerated() {
+                let isDefault = app.standardizedFileURL == preferred
+                menu.addItem(appItem(OpenWithApps.displayName(app) + (isDefault ? " (default)" : ""), app, .openWithApp(app)))
+                if index == 0 && isDefault && apps.count > 1 { menu.addItem(.separator()) }
+            }
+            if !apps.isEmpty { menu.addItem(.separator()) }
+            menu.addItem(appItem("Other…", nil, .openWith))
+        }
+    }
 }
 
 /// Small box that carries a closure through `representedObject`.

@@ -22,6 +22,7 @@ extension SelfTest {
         let open = menu.items.first { $0.title == "Open With" }
         let always = menu.items.first { $0.title == "Open by Default With" }
         check(open?.submenu != nil && !(open?.isAlternate ?? true), "Open With is a submenu")
+        if let sub = open?.submenu { sub.delegate?.menuNeedsUpdate?(sub) }
         check(open?.submenu?.items.first?.title.hasSuffix("(default)") == true, "the default app comes first")
         check(open?.submenu?.items.last?.title == "Other…", "Other… chooses any app")
         check(always?.isAlternate == true && always?.keyEquivalentModifierMask == .option, "Option turns it into Open by Default With")
@@ -30,6 +31,7 @@ extension SelfTest {
         if let index = open.flatMap(menu.items.firstIndex(of:)) {
             check(menu.items.indices.contains(index + 1) && menu.items[index + 1] === always, "the alternate sits right after Open With")
         }
+        if let sub = always?.submenu { sub.delegate?.menuNeedsUpdate?(sub) }
         check(always?.submenu?.items.first?.title.hasPrefix("For all ") == true, "the default submenu names the file type")
         check(always?.submenu?.items.contains { $0.state == NSControl.StateValue.on } == true, "the current default is ticked")
 

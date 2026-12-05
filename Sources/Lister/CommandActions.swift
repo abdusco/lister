@@ -134,15 +134,27 @@ private func currentController(sender: Any?) -> MainWindowController? {
 }
 
 extension MainWindowController: NSMenuItemValidation {
+    private static let viewModeSelectors: [Selector: ViewMode] = [
+        #selector(FileCommandActions.viewDetails(_:)): .details,
+        #selector(FileCommandActions.viewList(_:)): .list,
+        #selector(FileCommandActions.viewIcons(_:)): .icons,
+        #selector(FileCommandActions.viewColumns(_:)): .columns,
+        #selector(FileCommandActions.viewThumbnails(_:)): .thumbnails,
+    ]
+
+    private static let sortKeySelectors: [Selector: SortKey] = [
+        #selector(FileCommandActions.sortByName(_:)): .name,
+        #selector(FileCommandActions.sortByExtension(_:)): .extensionName,
+        #selector(FileCommandActions.sortBySize(_:)): .size,
+        #selector(FileCommandActions.sortByDate(_:)): .modified,
+        #selector(FileCommandActions.sortByKind(_:)): .kind,
+    ]
+
     /// Updates checkmarks and enabled state for every menu command against the
     /// active pane, window mode, and selection.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         guard let action = item.action else { return true }
         let pane = activePaneRef
-        let targets = pane.checkboxMode ? pane.checkedItems : pane.selectedItems
-        let hasTargets = !targets.isEmpty
-        let onServer = targets.contains { RemotePath.isRemote($0.url) } || RemotePath.isRemote(pane.directoryURL)
-        let isEditingText = (window?.firstResponder as? NSTextView)?.isEditable == true
 
         // Tab belongs to inline rename while a name is being edited.
         if action == #selector(FileCommandActions.goToOtherPane(_:)) {
@@ -155,28 +167,14 @@ extension MainWindowController: NSMenuItemValidation {
         }
 
         // View modes
-        let viewModes: [(Selector, ViewMode)] = [
-            (#selector(FileCommandActions.viewDetails(_:)), .details),
-            (#selector(FileCommandActions.viewList(_:)), .list),
-            (#selector(FileCommandActions.viewIcons(_:)), .icons),
-            (#selector(FileCommandActions.viewColumns(_:)), .columns),
-            (#selector(FileCommandActions.viewThumbnails(_:)), .thumbnails),
-        ]
-        if let match = viewModes.first(where: { $0.0 == action }) {
-            item.state = pane.viewMode == match.1 ? .on : .off
+        if let mode = Self.viewModeSelectors[action] {
+            item.state = pane.viewMode == mode ? .on : .off
             return true
         }
 
         // Sort order
-        let sortKeys: [(Selector, SortKey)] = [
-            (#selector(FileCommandActions.sortByName(_:)), .name),
-            (#selector(FileCommandActions.sortByExtension(_:)), .extensionName),
-            (#selector(FileCommandActions.sortBySize(_:)), .size),
-            (#selector(FileCommandActions.sortByDate(_:)), .modified),
-            (#selector(FileCommandActions.sortByKind(_:)), .kind),
-        ]
-        if let match = sortKeys.first(where: { $0.0 == action }) {
-            item.state = pane.currentSortOrder.key == match.1 ? .on : .off
+        if let sortKey = Self.sortKeySelectors[action] {
+            item.state = pane.currentSortOrder.key == sortKey ? .on : .off
             return true
         }
         if action == #selector(FileCommandActions.reverseSort(_:)) {
@@ -256,75 +254,12 @@ extension MainWindowController: NSMenuItemValidation {
         if action == #selector(FileCommandActions.closeTab(_:)) { return canCloseCurrentTab }
         if action == #selector(FileCommandActions.reopenClosedTab(_:)) { return canReopenClosedTab }
 
-        // Dual-pane commands
+        // Dual-pane commands that don't inspect selection
         if action == #selector(FileCommandActions.swapPanes(_:))
             || action == #selector(FileCommandActions.selectUnmatched(_:))
             || action == #selector(FileCommandActions.selectNewer(_:))
             || action == #selector(FileCommandActions.selectDifferent(_:)) {
             return isDualPane
-        }
-        if action == #selector(FileCommandActions.copyToOtherPane(_:))
-            || action == #selector(FileCommandActions.moveToOtherPane(_:)) {
-            return isDualPane && hasTargets
-        }
-        if action == #selector(FileCommandActions.makeAliasInOtherPane(_:))
-            || action == #selector(FileCommandActions.makeSymbolicLinkInOtherPane(_:)) {
-            return isDualPane && !onServer && hasTargets
-        }
-
-        // Selection & server-aware item commands
-        if action == #selector(FileCommandActions.showOriginal(_:)) {
-            return !onServer && targets.count == 1 && (targets[0].isSymlink || targets[0].isAlias)
-        }
-        if action == #selector(FileCommandActions.openWith(_:)) {
-            return !onServer && targets.contains { !$0.isDirectory }
-        }
-        if action == #selector(FileCommandActions.makeAlias(_:))
-            || action == #selector(FileCommandActions.makeSymbolicLink(_:))
-            || action == #selector(FileCommandActions.getInfo(_:))
-            || action == #selector(FileCommandActions.changeAttributes(_:))
-            || action == #selector(FileCommandActions.tagSelection(_:))
-            || action == #selector(FileCommandActions.clearTags(_:))
-            || action == #selector(FileCommandActions.addToArchive(_:))
-            || action == #selector(MainWindowController.toggleQuickLook(_:)) {
-            return !onServer && hasTargets
-        }
-        if action == #selector(FileCommandActions.revealInFinder(_:))
-            || action == #selector(FileCommandActions.openInTerminal(_:)) {
-            return !onServer
-        }
-        if action == #selector(FileCommandActions.extractHere(_:)) {
-            return !onServer && hasTargets && targets.allSatisfy { !$0.isDirectory && ArchiveSupport.isArchive($0.url) }
-        }
-        if action == #selector(FileCommandActions.extractToOtherPane(_:)) {
-            return isDualPane && !onServer && hasTargets && targets.allSatisfy { !$0.isDirectory && ArchiveSupport.isArchive($0.url) }
-        }
-        if action == #selector(FileCommandActions.ejectSelection(_:)) {
-            return !onServer && targets.contains { VolumeEjector.ejectableVolume($0.url) != nil }
-        }
-        if action == #selector(FileCommandActions.pasteIntoFolder(_:)) {
-            let canPaste = NSPasteboard.general.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
-                || NSPasteboard.general.data(forType: FileClipboard.remoteItemsType) != nil
-            return targets.count == 1 && targets[0].isDirectory && canPaste
-        }
-        if action == #selector(FileCommandActions.openSelection(_:))
-            || action == #selector(FileCommandActions.renameSelection(_:))
-            || action == #selector(FileCommandActions.renameInlineSelection(_:))
-            || action == #selector(FileCommandActions.duplicateSelection(_:))
-            || action == #selector(FileCommandActions.moveToFolder(_:)) {
-            return hasTargets
-        }
-        if action == #selector(FileCommandActions.trashSelection(_:)) {
-            return isEditingText || (!onServer && hasTargets)
-        }
-        if action == #selector(FileCommandActions.deleteSelection(_:)) {
-            return isEditingText || hasTargets
-        }
-        if action == #selector(FileCommandActions.selectionToCheckboxes(_:)) {
-            return !pane.selectedItems.isEmpty
-        }
-        if action == #selector(FileCommandActions.checkboxesToSelection(_:)) {
-            return pane.checkboxMode && pane.checkedCount > 0
         }
 
         // Zoom & thumbnails
@@ -333,16 +268,14 @@ extension MainWindowController: NSMenuItemValidation {
             if action == #selector(FileCommandActions.zoomOut(_:)) { return viewerPaneController.canChangeTextSize(by: -1) }
             if action == #selector(FileCommandActions.zoomReset(_:)) { return viewerPaneController.canResetTextSize }
         }
-        let zoom = Preferences.shared.displayZoom
-        if action == #selector(FileCommandActions.zoomIn(_:)) { return zoom < DisplayZoom.steps.last! }
-        if action == #selector(FileCommandActions.zoomOut(_:)) { return zoom > DisplayZoom.steps.first! }
-        if action == #selector(FileCommandActions.zoomReset(_:)) { return zoom != DisplayZoom.standard }
-        let thumbnails = Preferences.shared.thumbnailSize
+        if action == #selector(FileCommandActions.zoomIn(_:)) { return Preferences.shared.displayZoom < DisplayZoom.steps.last! }
+        if action == #selector(FileCommandActions.zoomOut(_:)) { return Preferences.shared.displayZoom > DisplayZoom.steps.first! }
+        if action == #selector(FileCommandActions.zoomReset(_:)) { return Preferences.shared.displayZoom != DisplayZoom.standard }
         if action == #selector(FileCommandActions.largerThumbnails(_:)) {
-            return pane.viewMode == .thumbnails && thumbnails < ThumbnailSize.steps.last!
+            return pane.viewMode == .thumbnails && Preferences.shared.thumbnailSize < ThumbnailSize.steps.last!
         }
         if action == #selector(FileCommandActions.smallerThumbnails(_:)) {
-            return pane.viewMode == .thumbnails && thumbnails > ThumbnailSize.steps.first!
+            return pane.viewMode == .thumbnails && Preferences.shared.thumbnailSize > ThumbnailSize.steps.first!
         }
 
         // Undo / redo
@@ -353,6 +286,97 @@ extension MainWindowController: NSMenuItemValidation {
         if action == Selector(("redo:")) {
             item.title = fileUndo.manager.redoMenuItemTitle
             return fileUndo.manager.canRedo && JobQueue.shared.jobs.isEmpty
+        }
+
+        if action == #selector(FileCommandActions.selectionToCheckboxes(_:)) {
+            return pane.selectionCount > 0
+        }
+        if action == #selector(FileCommandActions.checkboxesToSelection(_:)) {
+            return pane.checkboxMode && pane.checkedCount > 0
+        }
+
+        // Only actions below need selection/target inspection.
+        let targetCount = pane.checkboxMode ? pane.checkedCount : pane.selectionCount
+        let hasTargets = targetCount > 0
+        if action == #selector(FileCommandActions.copyToOtherPane(_:))
+            || action == #selector(FileCommandActions.moveToOtherPane(_:)) {
+            return isDualPane && hasTargets
+        }
+        if action == #selector(FileCommandActions.openSelection(_:))
+            || action == #selector(FileCommandActions.renameSelection(_:))
+            || action == #selector(FileCommandActions.renameInlineSelection(_:))
+            || action == #selector(FileCommandActions.duplicateSelection(_:))
+            || action == #selector(FileCommandActions.moveToFolder(_:)) {
+            return hasTargets
+        }
+        if action == #selector(FileCommandActions.deleteSelection(_:)) {
+            return (window?.firstResponder as? NSTextView)?.isEditable == true || hasTargets
+        }
+
+        let directoryIsRemote = RemotePath.isRemote(pane.directoryURL)
+        if action == #selector(FileCommandActions.revealInFinder(_:))
+            || action == #selector(FileCommandActions.openInTerminal(_:)) {
+            if directoryIsRemote { return false }
+            let targets = pane.checkboxMode ? pane.checkedItems : pane.selectedItems
+            return !targets.contains { RemotePath.isRemote($0.url) }
+        }
+        if action == #selector(FileCommandActions.trashSelection(_:)) {
+            if (window?.firstResponder as? NSTextView)?.isEditable == true { return true }
+            guard hasTargets, !directoryIsRemote else { return false }
+            let targets = pane.checkboxMode ? pane.checkedItems : pane.selectedItems
+            return !targets.contains { RemotePath.isRemote($0.url) }
+        }
+
+        // Everything below requires `targets` (and returns false immediately when empty).
+        if action == #selector(FileCommandActions.makeAliasInOtherPane(_:))
+            || action == #selector(FileCommandActions.makeSymbolicLinkInOtherPane(_:)) {
+            guard isDualPane, hasTargets, !directoryIsRemote else { return false }
+            let targets = pane.checkboxMode ? pane.checkedItems : pane.selectedItems
+            return !targets.contains { RemotePath.isRemote($0.url) }
+        }
+        if action == #selector(FileCommandActions.makeAlias(_:))
+            || action == #selector(FileCommandActions.makeSymbolicLink(_:))
+            || action == #selector(FileCommandActions.getInfo(_:))
+            || action == #selector(FileCommandActions.changeAttributes(_:))
+            || action == #selector(FileCommandActions.tagSelection(_:))
+            || action == #selector(FileCommandActions.clearTags(_:))
+            || action == #selector(FileCommandActions.addToArchive(_:))
+            || action == #selector(MainWindowController.toggleQuickLook(_:)) {
+            guard hasTargets, !directoryIsRemote else { return false }
+            let targets = pane.checkboxMode ? pane.checkedItems : pane.selectedItems
+            return !targets.contains { RemotePath.isRemote($0.url) }
+        }
+        if action == #selector(FileCommandActions.showOriginal(_:)) {
+            guard targetCount == 1, !directoryIsRemote else { return false }
+            let targets = pane.checkboxMode ? pane.checkedItems : pane.selectedItems
+            return targets.count == 1 && !RemotePath.isRemote(targets[0].url) && (targets[0].isSymlink || targets[0].isAlias)
+        }
+        if action == #selector(FileCommandActions.openWith(_:)) {
+            guard hasTargets, !directoryIsRemote else { return false }
+            let targets = pane.checkboxMode ? pane.checkedItems : pane.selectedItems
+            return !targets.contains { RemotePath.isRemote($0.url) } && targets.contains { !$0.isDirectory }
+        }
+        if action == #selector(FileCommandActions.extractHere(_:)) {
+            guard hasTargets, !directoryIsRemote else { return false }
+            let targets = pane.checkboxMode ? pane.checkedItems : pane.selectedItems
+            return !targets.contains { RemotePath.isRemote($0.url) } && targets.allSatisfy { !$0.isDirectory && ArchiveSupport.isArchive($0.url) }
+        }
+        if action == #selector(FileCommandActions.extractToOtherPane(_:)) {
+            guard isDualPane, hasTargets, !directoryIsRemote else { return false }
+            let targets = pane.checkboxMode ? pane.checkedItems : pane.selectedItems
+            return !targets.contains { RemotePath.isRemote($0.url) } && targets.allSatisfy { !$0.isDirectory && ArchiveSupport.isArchive($0.url) }
+        }
+        if action == #selector(FileCommandActions.ejectSelection(_:)) {
+            guard hasTargets, !directoryIsRemote else { return false }
+            let targets = pane.checkboxMode ? pane.checkedItems : pane.selectedItems
+            return !targets.contains { RemotePath.isRemote($0.url) } && targets.contains { VolumeEjector.ejectableVolume($0.url) != nil }
+        }
+        if action == #selector(FileCommandActions.pasteIntoFolder(_:)) {
+            guard targetCount == 1 else { return false }
+            let targets = pane.checkboxMode ? pane.checkedItems : pane.selectedItems
+            guard targets.count == 1, targets[0].isDirectory else { return false }
+            return NSPasteboard.general.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
+                || NSPasteboard.general.data(forType: FileClipboard.remoteItemsType) != nil
         }
         return true
     }
