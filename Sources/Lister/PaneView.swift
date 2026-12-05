@@ -2038,11 +2038,17 @@ final class PaneView: NSViewController {
             findBar.setHint(body.isEmpty ? "e.g. 5-10, +10, -5" : "\(previewRows.count) selected")
         }
         let urls = Set(previewRows.compactMap { items.indices.contains($0) ? items[$0].url : nil })
-        detailsView.setPreview(urls)
-        listView.setPreview(urls)
-        iconsView.setPreview(urls)
-        columnsView.setPreview(urls)
+        applyPreview(urls)
         if scrolling, !previewRows.isEmpty { scrollToPreview() }
+    }
+
+    private func applyPreview(_ urls: Set<URL>) {
+        switch viewMode {
+        case .details: detailsView.setPreview(urls)
+        case .list: listView.setPreview(urls)
+        case .icons, .thumbnails: iconsView.setPreview(urls)
+        case .columns: columnsView.setPreview(urls)
+        }
     }
 
     /// Recomputes the bar's preview after the listing was rebuilt underneath it
@@ -2055,11 +2061,7 @@ final class PaneView: NSViewController {
 
     private func clearPreview() {
         previewRows = IndexSet()
-        let empty = Set<URL>()
-        detailsView.setPreview(empty)
-        listView.setPreview(empty)
-        iconsView.setPreview(empty)
-        columnsView.setPreview(empty)
+        applyPreview([])
     }
 
     private func scrollToPreview() {

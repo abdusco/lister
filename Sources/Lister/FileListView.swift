@@ -349,13 +349,14 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
     func refreshCheckboxDisplay(for urls: Set<URL>? = nil) {
         let nameColumn = tableView.column(withIdentifier: NSUserInterfaceItemIdentifier(DetailsColumn.name.rawValue))
         guard nameColumn >= 0 else { return }
-        for (itemIndex, item) in items.enumerated() {
-            if let urls, !urls.contains(item.url) { continue }
-            guard let row = itemRows[itemIndex],
-                  let cell = tableView.view(atColumn: nameColumn, row: row, makeIfNecessary: false) as? FileNameCell else {
-                continue
+        tableView.enumerateAvailableRowViews { [weak self] _, row in
+            guard let self, let itemIndex = self.itemIndex(row: row) else { return }
+            let item = self.items[itemIndex]
+            if let urls, !urls.contains(item.url) { return }
+            guard let cell = self.tableView.view(atColumn: nameColumn, row: row, makeIfNecessary: false) as? FileNameCell else {
+                return
             }
-            cell.setCheckbox(visible: showsCheckboxes, checked: checkedURLs.contains(item.url)) { [weak self] in
+            cell.setCheckbox(visible: self.showsCheckboxes, checked: self.checkedURLs.contains(item.url)) { [weak self] in
                 self?.onToggleCheck?(item)
             }
         }
@@ -426,7 +427,7 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         } else {
             var built: [String: (files: Int64, folders: Int64)] = [:]
             for other in items {
-                let parent = other.url.deletingLastPathComponent().standardizedFileURL.path
+                let parent = other.url.deletingLastPathComponent().path
                 var entry = built[parent] ?? (0, 0)
                 if other.isDirectory {
                     entry.folders = max(entry.folders, folderSizes[other.url] ?? 0)
@@ -438,7 +439,7 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
             relativeMaxima = built
             maxima = built
         }
-        let parent = item.url.deletingLastPathComponent().standardizedFileURL.path
+        let parent = item.url.deletingLastPathComponent().path
         guard let entry = maxima[parent] else { return nil }
         let separate = graphsSeparate
         if item.isDirectory {
@@ -1023,10 +1024,28 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
     /// (double-clicking the divider after it in the header).
     func fitColumn(_ tableColumn: NSTableColumn) {
         guard let column = DetailsColumn(rawValue: tableColumn.identifier.rawValue) else { return }
-        let bodyFont = NSFont.systemFont(ofSize: Zoom.size(column == .name ? 12 : 11))
-        let boldFont = NSFont.systemFont(ofSize: Zoom.size(12), weight: .medium)
+        let bodyFont = Zoom.font(ofSize: column == .name ? 12 : 11)
+        let boldFont = Zoom.font(ofSize: 12, weight: .medium)
+        // On huge folders, measure visible rows + longest-named items instead of
+        // running CoreText layout on every single row synchronously.
+        let candidates: [FileItem]
+        if items.count <= 400 {
+            candidates = items
+        } else {
+            var picked: [FileItem] = []
+            picked.reserveCapacity(400)
+            let visible = tableView.rows(in: tableView.visibleRect)
+            if visible.length > 0 {
+                for row in visible.location..<(visible.location + visible.length) {
+                    if let idx = itemIndex(row: row) { picked.append(items[idx]) }
+                }
+            }
+            let byLength = items.sorted { $0.name.count > $1.name.count }
+            picked.append(contentsOf: byLength.prefix(200))
+            candidates = picked
+        }
         var widest: CGFloat = 0
-        for item in items {
+        for item in candidates {
             let font = column == .name && item.isDirectory ? boldFont : bodyFont
             let width = (cellText(column, item).0 as NSString).size(withAttributes: [.font: font]).width
             widest = max(widest, width)
@@ -1176,10 +1195,10 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
 
     func setPreview(_ urls: Set<URL>) {
         previewURLs = urls
-        for row in 0..<tableView.numberOfRows {
-            guard let view = tableView.rowView(atRow: row, makeIfNecessary: false) as? TintedTableRowView,
-                  let itemRow = itemIndex(row: row) else { continue }
-            view.isPreviewed = urls.contains(items[itemRow].url)
+        tableView.enumerateAvailableRowViews { [weak self] rowView, row in
+            guard let self, let view = rowView as? TintedTableRowView,
+                  let itemRow = self.itemIndex(row: row) else { return }
+            view.isPreviewed = urls.contains(self.items[itemRow].url)
         }
     }
 
@@ -1214,7 +1233,10 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         if case .header(let group)? = row < rows.count ? rows[row] : nil {
-            let header = GroupHeaderView()
+            let headerID = NSUserInterfaceItemIdentifier("groupHeader")
+            let header = (tableView.makeView(withIdentifier: headerID, owner: self) as? GroupHeaderView)
+                ?? GroupHeaderView()
+            header.identifier = headerID
             let info = groups[group]
             header.configure(title: info.title, count: info.range.count, collapsed: collapsed.contains(info.title))
             header.onToggle = { [weak self] in self?.toggleGroup(group) }
@@ -1223,13 +1245,14 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         }
         guard let tableColumn, let itemRow = itemIndex(row: row) else { return nil }
         let item = items[itemRow]
-        if let script = ScriptColumns.shared.column(tableColumn.identifier.rawValue) {
+        if ScriptColumns.isScriptColumn(tableColumn.identifier.rawValue),
+           let script = ScriptColumns.shared.column(tableColumn.identifier.rawValue) {
             let cell = textCell(NSUserInterfaceItemIdentifier("cell.script"))
             let url = item.url, identifier = script.identifier
             cell.textField?.stringValue = ScriptColumns.shared.text(script, for: item) { [weak self] in
                 self?.scriptValueArrived(for: url, column: identifier)
             }
-            cell.textField?.font = .systemFont(ofSize: Zoom.size(11))
+            cell.textField?.font = Zoom.font(ofSize: 11)
             cell.textField?.alignment = script.alignment
             cell.normalTextColor = LabelRendering.textColor(for: LabelRendering.style(for: item),
                                                             default: item.isHidden ? .tertiaryLabelColor : .secondaryLabelColor)
@@ -1276,7 +1299,7 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
 
         let (text, alignment) = cellText(column, item)
         cell.textField?.stringValue = text
-        cell.textField?.font = .systemFont(ofSize: Zoom.size(11))
+        cell.textField?.font = Zoom.font(ofSize: 11)
         cell.textField?.alignment = alignment
         cell.normalTextColor = LabelRendering.textColor(for: LabelRendering.style(for: item),
                                                         default: item.isHidden ? .tertiaryLabelColor : .secondaryLabelColor)
@@ -1521,9 +1544,11 @@ final class FileNameCell: NSTableCellView {
     private func applyIndent() {
         let base = 2 + CGFloat(expansionDepth) * 16
         let checkboxShift: CGFloat = showsCheckbox ? 18 : 0
-        checkboxLeading?.constant = base
-        disclosureLeading.constant = base + checkboxShift
-        iconLeading.constant = 3 + checkboxShift + (expansionReserve ? 16 : 0) + CGFloat(expansionDepth) * 16
+        if let checkboxLeading, checkboxLeading.constant != base { checkboxLeading.constant = base }
+        let discConst = base + checkboxShift
+        if disclosureLeading.constant != discConst { disclosureLeading.constant = discConst }
+        let iconConst = 3 + checkboxShift + (expansionReserve ? 16 : 0) + CGFloat(expansionDepth) * 16
+        if iconLeading.constant != iconConst { iconLeading.constant = iconConst }
     }
 
     /// Shows or hides the checkbox without disturbing the item's name.
@@ -1616,26 +1641,44 @@ final class FileNameCell: NSTableCellView {
         return "\(item.name)\nSize: \(Format.bytes(bytes))"
     }
 
+    private var hasFolderToolTip = false
+    private var thumbnailToken: FileIconProvider.ThumbnailToken?
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        thumbnailToken?.cancel()
+        thumbnailToken = nil
+    }
+
     func configure(item: FileItem, thumbnails: Bool = false, folderSize: @escaping (URL) -> Int64? = { _ in nil }, requestSize: @escaping (URL) -> Void = { _ in }) {
+        thumbnailToken?.cancel()
+        thumbnailToken = nil
         self.item = item
         self.folderSize = folderSize
         self.requestSize = requestSize
-        removeAllToolTips()
-        if item.isDirectory { addToolTip(NSRect(x: 0, y: 0, width: 10_000, height: 200), owner: self, userData: nil) }
+        if item.isDirectory {
+            if !hasFolderToolTip {
+                addToolTip(NSRect(x: 0, y: 0, width: 10_000, height: 200), owner: self, userData: nil)
+                hasFolderToolTip = true
+            }
+        } else if hasFolderToolTip {
+            removeAllToolTips()
+            hasFolderToolTip = false
+        }
         label.stringValue = item.name
         let style = LabelRendering.style(for: item)
         labelStyle = style
         normalTextColor = LabelRendering.textColor(for: style, default: item.isHidden ? .tertiaryLabelColor : .labelColor)
         applyTextColor()
-        label.font = LabelRendering.font(.systemFont(ofSize: Zoom.size(12), weight: item.isDirectory ? .medium : .regular), style: style)
+        label.font = LabelRendering.font(Zoom.font(ofSize: 12, weight: item.isDirectory ? .medium : .regular), style: style)
         let iconSize = Zoom.size(16)
-        iconWidth.constant = iconSize
-        iconHeight.constant = iconSize
+        if iconWidth.constant != iconSize { iconWidth.constant = iconSize }
+        if iconHeight.constant != iconSize { iconHeight.constant = iconSize }
         icon.image = FileIconProvider.icon(for: item, size: iconSize)
         icon.alphaValue = item.isHidden ? 0.5 : 1.0
         if thumbnails, FileIconProvider.wantsRowThumbnail(item) {
             // Twice the row icon's size, so the picture stays sharp.
-            FileIconProvider.thumbnail(for: item.url, size: iconSize * 2) { [weak self] image in
+            thumbnailToken = FileIconProvider.thumbnail(for: item.url, size: iconSize * 2) { [weak self] image in
                 guard let self, let image, self.item?.url == item.url else { return }
                 self.icon.image = image
             }

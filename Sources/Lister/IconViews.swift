@@ -9,7 +9,29 @@ import UniformTypeIdentifiers
 /// documents look exactly like they do in Finder. Results are cached because
 /// icon lookup is comparatively expensive and listings can be huge.
 enum FileIconProvider {
-    private static let cache = NSCache<NSString, NSImage>()
+    /// Cancellable handle returned by `thumbnail(for:size:completion:)`.
+    final class ThumbnailToken {
+        fileprivate let key: String
+        fileprivate let id: Int
+        fileprivate var cancelled = false
+
+        fileprivate init(key: String, id: Int) {
+            self.key = key
+            self.id = id
+        }
+
+        func cancel() {
+            guard !cancelled else { return }
+            cancelled = true
+            FileIconProvider.cancelThumbnail(key: key, id: id)
+        }
+    }
+
+    private static let cache: NSCache<NSString, NSImage> = {
+        let c = NSCache<NSString, NSImage>()
+        c.countLimit = 4096
+        return c
+    }()
 
     static func icon(for item: FileItem, size: CGFloat) -> NSImage? {
         // The destination may not exist yet. Never cache its placeholder icon
@@ -34,6 +56,9 @@ enum FileIconProvider {
     static func resetCaches() {
         cache.removeAllObjects()
         typeCache.removeAllObjects()
+        thumbnails.removeAllObjects()
+        negativeThumbnails.removeAll()
+        OpenWithApps.resetCache()
     }
 
     /// Icons can change without any file changing: an app is installed, a
@@ -55,27 +80,22 @@ enum FileIconProvider {
 
     /// Plain files share one icon per content type, so a folder of mp3s costs
     /// one lookup instead of one per file. Folders, apps, packages, aliases and
-    /// files carrying a custom icon still resolve per path. A `dyn.` type is one
-    /// the system could not name; its generic icon must not stick to every file
-    /// of that type if a handler registers later, so those resolve per path too.
-    private static let typeCache = NSCache<NSString, NSImage>()
+    /// files with `dyn.` types still resolve per path.
+    private static let typeCache: NSCache<NSString, NSImage> = {
+        let c = NSCache<NSString, NSImage>()
+        c.countLimit = 512
+        return c
+    }()
 
     private static func typeIcon(for item: FileItem) -> NSImage? {
         guard !item.isDirectory, !item.isPackage, !item.isApplication, !item.isAlias, !item.isSymlink,
-              let identifier = item.contentType, !identifier.hasPrefix("dyn."), let type = UTType(identifier),
-              !hasCustomIcon(item.url) else { return nil }
+              let identifier = item.contentType, !identifier.hasPrefix("dyn."), let type = UTType(identifier)
+        else { return nil }
         let key = identifier as NSString
         if let cached = typeCache.object(forKey: key) { return cached.copy() as? NSImage }
         let image = NSWorkspace.shared.icon(for: type)
         typeCache.setObject(image, forKey: key)
         return image.copy() as? NSImage
-    }
-
-    private static func hasCustomIcon(_ url: URL) -> Bool {
-        // The Finder "custom icon" flag lives in bit 0x04 of FinderInfo byte 8.
-        var info = [UInt8](repeating: 0, count: 32)
-        let read = getxattr(url.path, "com.apple.FinderInfo", &info, 32, 0, XATTR_NOFOLLOW)
-        return read == 32 && info[8] & 0x04 != 0
     }
 
     static func icon(for url: URL, size: CGFloat) -> NSImage? {
@@ -111,29 +131,73 @@ enum FileIconProvider {
         return network
     }
 
-    private static let thumbnails = NSCache<NSString, NSImage>()
+    private static let thumbnails: NSCache<NSString, NSImage> = {
+        let c = NSCache<NSString, NSImage>()
+        c.totalCostLimit = 96 * 1024 * 1024 // 96 MB of decoded bitmap cost
+        c.countLimit = 2048
+        return c
+    }()
+    private static var negativeThumbnails: Set<String> = []
+    private static var nextThumbnailID = 0
+    private static var inFlightThumbnails: [String: (request: QLThumbnailGenerator.Request, waiters: [(id: Int, completion: (NSImage?) -> Void)])] = [:]
+
+    private static func cancelThumbnail(key: String, id: Int) {
+        guard var entry = inFlightThumbnails[key] else { return }
+        entry.waiters.removeAll { $0.id == id }
+        if entry.waiters.isEmpty {
+            QLThumbnailGenerator.shared.cancel(entry.request)
+            inFlightThumbnails.removeValue(forKey: key)
+        } else {
+            inFlightThumbnails[key] = entry
+        }
+    }
 
     /// A picture of the file's contents (a photo, a video frame, a PDF page),
     /// as Finder shows in its previews. Calls back on the main thread, with
     /// `nil` when the file has none, so the caller keeps its type icon.
-    static func thumbnail(for url: URL, size: CGFloat, completion: @escaping (NSImage?) -> Void) {
-        let key = "\(url.path)|\(Int(size))" as NSString
+    @discardableResult
+    static func thumbnail(for url: URL, size: CGFloat, completion: @escaping (NSImage?) -> Void) -> ThumbnailToken? {
+        let keyString = "\(url.path)|\(Int(size))"
+        let key = keyString as NSString
         if let cached = thumbnails.object(forKey: key) {
             completion(cached)
-            return
+            return nil
+        }
+        if negativeThumbnails.contains(keyString) {
+            completion(nil)
+            return nil
+        }
+        nextThumbnailID += 1
+        let id = nextThumbnailID
+        let token = ThumbnailToken(key: keyString, id: id)
+        if var existing = inFlightThumbnails[keyString] {
+            existing.waiters.append((id, completion))
+            inFlightThumbnails[keyString] = existing
+            return token
         }
         let scale = NSScreen.main?.backingScaleFactor ?? 2
         let request = QLThumbnailGenerator.Request(fileAt: url, size: CGSize(width: size, height: size),
                                                    scale: scale, representationTypes: .thumbnail)
+        inFlightThumbnails[keyString] = (request, [(id, completion)])
         QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { representation, _ in
             // Quick Look picks its reader from the extension, so a mislabelled
             // file (a WebP named .jpeg) gets nothing; ImageIO sniffs the bytes.
             let image = representation?.nsImage ?? imageIOThumbnail(for: url, size: size, scale: scale)
             DispatchQueue.main.async {
-                if let image { thumbnails.setObject(image, forKey: key) }
-                completion(image)
+                if let image {
+                    let pixels = Int(image.size.width * scale) * Int(image.size.height * scale)
+                    thumbnails.setObject(image, forKey: key, cost: max(pixels * 4, 1024))
+                } else {
+                    if negativeThumbnails.count >= 4096 { negativeThumbnails.removeAll(keepingCapacity: true) }
+                    negativeThumbnails.insert(keyString)
+                }
+                let waiters = inFlightThumbnails.removeValue(forKey: keyString)?.waiters ?? []
+                for waiter in waiters {
+                    waiter.completion(image)
+                }
             }
         }
+        return token
     }
 
     private static func imageIOThumbnail(for url: URL, size: CGFloat, scale: CGFloat) -> NSImage? {
@@ -242,12 +306,12 @@ final class FileListView: NSView, NSTableViewDataSource, NSTableViewDelegate, Pa
     }
 
     func refreshCheckboxDisplay(for urls: Set<URL>? = nil) {
-        for (row, item) in items.enumerated() {
-            if let urls, !urls.contains(item.url) { continue }
-            guard let cell = tableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? FileNameCell else {
-                continue
-            }
-            cell.setCheckbox(visible: showsCheckboxes, checked: checkedURLs.contains(item.url)) { [weak self] in
+        tableView.enumerateAvailableRowViews { [weak self] rowView, row in
+            guard let self, row < self.items.count else { return }
+            let item = self.items[row]
+            if let urls, !urls.contains(item.url) { return }
+            guard let cell = rowView.view(atColumn: 0) as? FileNameCell else { return }
+            cell.setCheckbox(visible: self.showsCheckboxes, checked: self.checkedURLs.contains(item.url)) { [weak self] in
                 self?.onToggleCheck?(item)
             }
         }
@@ -349,21 +413,26 @@ final class FileListView: NSView, NSTableViewDataSource, NSTableViewDelegate, Pa
     }
 
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-        let view = TintedTableRowView()
+        let identifier = NSUserInterfaceItemIdentifier("listRow")
+        let view = (tableView.makeView(withIdentifier: identifier, owner: self) as? TintedTableRowView)
+            ?? TintedTableRowView()
+        view.identifier = identifier
         view.index = row
         if row < items.count {
             view.isPreviewed = previewURLs.contains(items[row].url)
             view.labelBackground = LabelRendering.background(for: items[row])
+        } else {
+            view.isPreviewed = false
+            view.labelBackground = nil
         }
         return view
     }
 
     func setPreview(_ urls: Set<URL>) {
         previewURLs = urls
-        for row in 0..<tableView.numberOfRows {
-            guard let view = tableView.rowView(atRow: row, makeIfNecessary: false) as? TintedTableRowView,
-                  row < items.count else { continue }
-            view.isPreviewed = urls.contains(items[row].url)
+        tableView.enumerateAvailableRowViews { [weak self] rowView, row in
+            guard let self, let view = rowView as? TintedTableRowView, row < self.items.count else { return }
+            view.isPreviewed = urls.contains(self.items[row].url)
         }
     }
 
@@ -426,9 +495,11 @@ final class FileIconsView: NSView, NSCollectionViewDataSource, NSCollectionViewD
 
     func setPreview(_ urls: Set<URL>) {
         previewURLs = urls
-        let selection = collectionView.selectionIndexPaths
-        collectionView.reloadData()
-        collectionView.selectionIndexPaths = selection
+        for case let view as IconItem in collectionView.visibleItems() {
+            guard let indexPath = collectionView.indexPath(for: view),
+                  indexPath.item < items.count else { continue }
+            view.setPreviewed(urls.contains(items[indexPath.item].url))
+        }
     }
 
     func scrollToRows(_ rows: IndexSet) {
@@ -506,10 +577,11 @@ final class FileIconsView: NSView, NSCollectionViewDataSource, NSCollectionViewD
     }
 
     func refreshCheckboxDisplay(for urls: Set<URL>? = nil) {
-        for (index, item) in items.enumerated() {
+        for case let cell as IconItem in collectionView.visibleItems() {
+            guard let indexPath = collectionView.indexPath(for: cell),
+                  indexPath.item < items.count else { continue }
+            let item = items[indexPath.item]
             if let urls, !urls.contains(item.url) { continue }
-            let path = IndexPath(item: index, section: 0)
-            guard let cell = collectionView.item(at: path) as? IconItem else { continue }
             cell.setCheckbox(visible: showsCheckboxes, checked: checkedURLs.contains(item.url)) { [weak self] in
                 self?.onToggleCheck?(item)
             }
@@ -775,23 +847,32 @@ final class IconItem: NSCollectionViewItem {
     private var labelStyle: LabelStyle?
     private var labelBackground: NSColor?
     private var isHiddenItem = false
+    private var thumbnailToken: FileIconProvider.ThumbnailToken?
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        thumbnailToken?.cancel()
+        thumbnailToken = nil
+    }
 
     func configure(item: FileItem, thumbnailSize: CGFloat? = nil) {
+        thumbnailToken?.cancel()
+        thumbnailToken = nil
         label.stringValue = item.name
         labelStyle = LabelRendering.style(for: item)
-        labelBackground = LabelRendering.background(for: item)
+        labelBackground = LabelRendering.background(for: labelStyle)
         isHiddenItem = item.isHidden
-        label.font = LabelRendering.font(.systemFont(ofSize: Zoom.size(11)), style: labelStyle)
+        label.font = LabelRendering.font(Zoom.font(ofSize: 11), style: labelStyle)
         let side = thumbnailSize ?? Zoom.size(52)
-        iconWidth.constant = side
-        iconHeight.constant = side
+        if iconWidth.constant != side { iconWidth.constant = side }
+        if iconHeight.constant != side { iconHeight.constant = side }
         icon.alphaValue = item.isHidden ? 0.5 : 1.0
         icon.image = FileIconProvider.icon(for: item, size: side)
         shownURL = item.url
         if !item.isDirectory && item.url.isFileURL {
             // Icons ask for twice their size so a small picture stays sharp;
             // thumbnails are already large.
-            FileIconProvider.thumbnail(for: item.url, size: thumbnailSize ?? Zoom.size(104)) { [weak self] image in
+            thumbnailToken = FileIconProvider.thumbnail(for: item.url, size: thumbnailSize ?? Zoom.size(104)) { [weak self] image in
                 guard let self, let image, self.shownURL == item.url else { return }
                 self.icon.image = image
             }

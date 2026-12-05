@@ -18,6 +18,8 @@ final class PathBar: ActivatingView, NSTextFieldDelegate {
     private var problem: String?
     private var searching = false
     private var suggestionRelayoutPending = false
+    private var choiceButtons: [(button: NSButton, title: NSTextField, path: NSTextField)] = []
+    private var cachedParentDir: (path: String, names: [String])?
     var onFinishEditing: (() -> Void)?
     var onSaveLocation: (() -> Void)?
 
@@ -149,6 +151,8 @@ final class PathBar: ActivatingView, NSTextFieldDelegate {
         editor.toolTip = nil
         problem = nil
         searching = false
+        cachedParentDir = nil
+        choiceButtons.removeAll(keepingCapacity: true)
         suggestions.removeFromSuperview()
         if restoreFocus { onFinishEditing?() }
     }
@@ -187,6 +191,7 @@ final class PathBar: ActivatingView, NSTextFieldDelegate {
         }
         let visibleCount = 8
         var group: String?
+        choiceButtons.removeAll(keepingCapacity: true)
         var selectedButton: NSButton?
         for index in choices.indices {
             let choice = choices[index]
@@ -230,6 +235,7 @@ final class PathBar: ActivatingView, NSTextFieldDelegate {
                 path.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 1),
             ])
             suggestionStack.addArrangedSubview(button)
+            choiceButtons.append((button, title, path))
             if selectedChoice == index { selectedButton = button }
         }
         let count = min(visibleCount, choices.count)
@@ -299,23 +305,52 @@ final class PathBar: ActivatingView, NSTextFieldDelegate {
         let parent = text.hasSuffix("/") ? absolute : (absolute as NSString).deletingLastPathComponent
         let prefix = text.hasSuffix("/") ? "" : (absolute as NSString).lastPathComponent
         let showHidden = Preferences.shared.showHidden || prefix.hasPrefix(".")
+        if let cached = cachedParentDir, cached.path == parent {
+            applyDirectoryMatches(cached.names, parent: parent, prefix: prefix, showHidden: showHidden)
+            return
+        }
         searching = true
         // Keep the existing suggestions in place while a directory read is in
         // flight; shrinking it to a loading row on every keystroke flickers.
         if suggestions.superview == nil { displayChoices() }
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let urls = (try? FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: parent), includingPropertiesForKeys: [.isDirectoryKey], options: [])) ?? []
-            let matches: [(title: String, path: String)] = urls.filter { url in
-                (showHidden || !url.lastPathComponent.hasPrefix(".")) && (prefix.isEmpty || url.lastPathComponent.range(of: prefix, options: [.anchored, .caseInsensitive]) != nil) && ((try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true)
-            }.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }.prefix(50).map { (title: $0.lastPathComponent, path: (parent as NSString).appendingPathComponent($0.lastPathComponent) + "/") }
+            let dirNames = urls.compactMap { url -> String? in
+                ((try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true) ? url.lastPathComponent : nil
+            }.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.editingPath, self.generation == request else { return }
-                self.choices = matches
-                self.selectedChoice = prefix.isEmpty ? nil : matches.firstIndex { $0.title.caseInsensitiveCompare(prefix) == .orderedSame }
-                if self.selectedChoice == nil && matches.count == 1 { self.selectedChoice = 0 }
-                self.searching = false
-                self.displayChoices()
+                self.cachedParentDir = (parent, dirNames)
+                self.applyDirectoryMatches(dirNames, parent: parent, prefix: prefix, showHidden: showHidden)
             }
+        }
+    }
+
+    private func applyDirectoryMatches(_ dirNames: [String], parent: String, prefix: String, showHidden: Bool) {
+        let matches: [(title: String, path: String)] = dirNames.lazy.filter { name in
+            (showHidden || !name.hasPrefix(".")) && (prefix.isEmpty || name.range(of: prefix, options: [.anchored, .caseInsensitive]) != nil)
+        }.prefix(50).map { (title: $0, path: (parent as NSString).appendingPathComponent($0) + "/") }
+        choices = matches
+        selectedChoice = prefix.isEmpty ? nil : matches.firstIndex { $0.title.caseInsensitiveCompare(prefix) == .orderedSame }
+        if selectedChoice == nil && matches.count == 1 { selectedChoice = 0 }
+        searching = false
+        displayChoices()
+    }
+
+    private func updateChoiceHighlight(from old: Int?, to new: Int?) {
+        if let old, choiceButtons.indices.contains(old) {
+            let entry = choiceButtons[old]
+            entry.button.layer?.backgroundColor = NSColor.clear.cgColor
+            entry.title.textColor = .labelColor
+            entry.path.textColor = .secondaryLabelColor
+        }
+        if let new, choiceButtons.indices.contains(new) {
+            let entry = choiceButtons[new]
+            entry.button.layer?.backgroundColor = NSColor.selectedContentBackgroundColor.cgColor
+            entry.title.textColor = .alternateSelectedControlTextColor
+            entry.path.textColor = .alternateSelectedControlTextColor
+            suggestionStack.scrollToVisible(entry.button.frame)
+            suggestionScroll.reflectScrolledClipView(suggestionScroll.contentView)
         }
     }
 
@@ -326,8 +361,15 @@ final class PathBar: ActivatingView, NSTextFieldDelegate {
         case #selector(NSResponder.moveDown(_:)), #selector(NSResponder.moveUp(_:)):
             guard !choices.isEmpty else { return true }
             let delta = selector == #selector(NSResponder.moveDown(_:)) ? 1 : -1
-            selectedChoice = min(max((selectedChoice ?? (delta > 0 ? -1 : choices.count)) + delta, 0), choices.count - 1)
-            displayChoices(); return true
+            let previous = selectedChoice
+            let next = min(max((selectedChoice ?? (delta > 0 ? -1 : choices.count)) + delta, 0), choices.count - 1)
+            selectedChoice = next
+            if choiceButtons.count == choices.count {
+                updateChoiceHighlight(from: previous, to: next)
+            } else {
+                displayChoices()
+            }
+            return true
         case #selector(NSResponder.insertTab(_:)):
             if let index = selectedChoice, choices.indices.contains(index) { replaceEditorText(choices[index].path) }
             else if choices.count == 1 { replaceEditorText(choices[0].path) }

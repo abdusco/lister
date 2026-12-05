@@ -114,72 +114,62 @@ final class FolderTabBar: NSView {
         tabURLs = urls
         selectedIndex = selected
         addButton.setAccessibilityLabel("New tab in \(side) pane")
-        for child in stack.arrangedSubviews {
-            stack.removeArrangedSubview(child)
-            child.removeFromSuperview()
-        }
-        for (index, url) in urls.enumerated() {
-            let name = url.lastPathComponent.isEmpty ? url.path : url.lastPathComponent
-            let button = FolderTabButton(title: name, target: self, action: #selector(selectTab(_:)))
-            button.tag = index
-            button.bezelStyle = .inline
-            button.isBordered = false
-            button.font = .systemFont(ofSize: 11)
-            button.contentTintColor = .labelColor
-            let mode = locks.indices.contains(index) ? locks[index] : .unlocked
-            button.image = Symbol.image(mode == .unlocked ? "folder" : "lock.fill", size: 12)
-            button.imagePosition = .imageLeading
-            button.imageHugsTitle = true
-            button.lineBreakMode = .byTruncatingMiddle
-            button.toolTip = "\(url.path)\n\(mode.title)"
-            button.setAccessibilityLabel("\(side.capitalized) tab \(index + 1): \(name)")
-            button.translatesAutoresizingMaskIntoConstraints = false
-            button.setAccessibilityValue(index == selected ? "selected" : "")
-            let close = NSButton(image: Symbol.image("xmark", size: 9, weight: .semibold) ?? NSImage(),
-                                 target: self, action: #selector(closeTab(_:)))
-            close.translatesAutoresizingMaskIntoConstraints = false
-            close.isBordered = false
-            close.bezelStyle = .inline
-            close.imageScaling = .scaleNone
-            close.contentTintColor = .secondaryLabelColor
-            close.setAccessibilityLabel("Close \(side) tab \(index + 1)")
-            close.tag = index
-            close.isEnabled = mode == .unlocked && (urls.count > 1 || canCloseLast)
-            close.isHidden = mode != .unlocked
-            close.toolTip = "Close Tab"
-            let group = FolderTabItem(titleButton: button, closeButton: close,
-                                      selected: index == selected, source: source,
-                                      index: index, dragEnabled: urls.count > 1)
-            group.sourceBar = self
-            let menu = NSMenu()
-            func entry(_ title: String, _ action: Selector, tag: Int = index) -> NSMenuItem {
-                let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
-                item.target = self
-                item.tag = tag
-                return item
+        if stack.arrangedSubviews.count == urls.count {
+            for (index, url) in urls.enumerated() {
+                guard let group = stack.arrangedSubviews[index] as? FolderTabItem else { continue }
+                let name = url.lastPathComponent.isEmpty ? url.path : url.lastPathComponent
+                let mode = locks.indices.contains(index) ? locks[index] : .unlocked
+                let canClose = mode == .unlocked && (urls.count > 1 || canCloseLast)
+                group.update(name: name, path: url.path, mode: mode, index: index,
+                             selected: index == selected, source: source, side: side,
+                             canClose: canClose, dragEnabled: urls.count > 1)
             }
-            menu.autoenablesItems = false
-            menu.addItem(entry("New Tab", #selector(newTab)))
-            menu.addItem(entry("Duplicate Tab", #selector(duplicateTab(_:))))
-            menu.addItem(.separator())
-            let lockMenu = NSMenu()
-            for lock in PaneView.TabLock.allCases {
-                let item = entry(lock.title, #selector(lockTab(_:)), tag: index * 4 + lock.rawValue)
-                item.state = mode == lock ? .on : .off
-                lockMenu.addItem(item)
+        } else {
+            for child in stack.arrangedSubviews {
+                stack.removeArrangedSubview(child)
+                child.removeFromSuperview()
             }
-            let lockItem = NSMenuItem(title: "Lock Tab", action: nil, keyEquivalent: "")
-            lockItem.submenu = lockMenu
-            menu.addItem(lockItem)
-            menu.addItem(.separator())
-            let closeItem = entry("Close Tab", #selector(closeMenuTab(_:)))
-            closeItem.isEnabled = close.isEnabled
-            menu.addItem(closeItem)
-            MenuIcons.apply(to: menu)
-            group.menu = menu
-            button.menu = menu
-            close.menu = menu
-            stack.addArrangedSubview(group)
+            for (index, url) in urls.enumerated() {
+                let name = url.lastPathComponent.isEmpty ? url.path : url.lastPathComponent
+                let button = FolderTabButton(title: name, target: self, action: #selector(selectTab(_:)))
+                button.tag = index
+                button.bezelStyle = .inline
+                button.isBordered = false
+                button.font = .systemFont(ofSize: 11)
+                button.contentTintColor = .labelColor
+                let mode = locks.indices.contains(index) ? locks[index] : .unlocked
+                button.image = Symbol.image(mode == .unlocked ? "folder" : "lock.fill", size: 12)
+                button.imagePosition = .imageLeading
+                button.imageHugsTitle = true
+                button.lineBreakMode = .byTruncatingMiddle
+                button.toolTip = "\(url.path)\n\(mode.title)"
+                button.setAccessibilityLabel("\(side.capitalized) tab \(index + 1): \(name)")
+                button.translatesAutoresizingMaskIntoConstraints = false
+                button.setAccessibilityValue(index == selected ? "selected" : "")
+                let close = NSButton(image: Symbol.image("xmark", size: 9, weight: .semibold) ?? NSImage(),
+                                     target: self, action: #selector(closeTab(_:)))
+                close.translatesAutoresizingMaskIntoConstraints = false
+                close.isBordered = false
+                close.bezelStyle = .inline
+                close.imageScaling = .scaleNone
+                close.contentTintColor = .secondaryLabelColor
+                close.setAccessibilityLabel("Close \(side) tab \(index + 1)")
+                close.tag = index
+                close.isEnabled = mode == .unlocked && (urls.count > 1 || canCloseLast)
+                close.isHidden = mode != .unlocked
+                close.toolTip = "Close Tab"
+                let group = FolderTabItem(titleButton: button, closeButton: close,
+                                          selected: index == selected, source: source,
+                                          index: index, dragEnabled: urls.count > 1)
+                group.sourceBar = self
+                let menu = NSMenu()
+                menu.autoenablesItems = false
+                menu.delegate = self
+                group.menu = menu
+                button.menu = menu
+                close.menu = menu
+                stack.addArrangedSubview(group)
+            }
         }
         applyDropAppearance()
         layoutSubtreeIfNeeded()
@@ -413,13 +403,45 @@ private final class FolderTabButton: NSButton {
 
 /// A macOS tab is one surface with an inset leading close control. The close
 /// control appears on hover; it is not another toolbar button beside the tab.
+extension FolderTabBar: NSMenuDelegate {
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        guard let tabIndex = stack.arrangedSubviews.firstIndex(where: { $0.menu === menu }) else { return }
+        let mode = locks.indices.contains(tabIndex) ? locks[tabIndex] : .unlocked
+        let canClose = mode == .unlocked && (tabURLs.count > 1 || (shown?.canCloseLast ?? false))
+        func entry(_ title: String, _ action: Selector, tag: Int = tabIndex) -> NSMenuItem {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+            item.target = self
+            item.tag = tag
+            return item
+        }
+        menu.addItem(entry("New Tab", #selector(newTab)))
+        menu.addItem(entry("Duplicate Tab", #selector(duplicateTab(_:))))
+        menu.addItem(.separator())
+        let lockMenu = NSMenu()
+        for lock in PaneView.TabLock.allCases {
+            let item = entry(lock.title, #selector(lockTab(_:)), tag: tabIndex * 4 + lock.rawValue)
+            item.state = mode == lock ? .on : .off
+            lockMenu.addItem(item)
+        }
+        let lockItem = NSMenuItem(title: "Lock Tab", action: nil, keyEquivalent: "")
+        lockItem.submenu = lockMenu
+        menu.addItem(lockItem)
+        menu.addItem(.separator())
+        let closeItem = entry("Close Tab", #selector(closeMenuTab(_:)))
+        closeItem.isEnabled = canClose
+        menu.addItem(closeItem)
+        MenuIcons.apply(to: menu)
+    }
+}
+
 private final class FolderTabItem: NSView {
     private let titleButton: FolderTabButton
     private let closeButton: NSButton
-    private let selected: Bool
-    private let source: Bool
-    private let index: Int
-    private let dragEnabled: Bool
+    private var selected: Bool
+    private var source: Bool
+    private(set) var index: Int
+    private var dragEnabled: Bool
     weak var sourceBar: FolderTabBar?
     private var tracking: NSTrackingArea?
     var isDropTarget = false {
@@ -427,6 +449,25 @@ private final class FolderTabItem: NSView {
             guard isDropTarget != oldValue else { return }
             updateColors()
         }
+    }
+
+    func update(name: String, path: String, mode: PaneView.TabLock, index: Int,
+                selected: Bool, source: Bool, side: String, canClose: Bool, dragEnabled: Bool) {
+        self.index = index
+        self.selected = selected
+        self.source = source
+        self.dragEnabled = dragEnabled
+        if titleButton.title != name { titleButton.title = name }
+        titleButton.tag = index
+        titleButton.image = Symbol.image(mode == .unlocked ? "folder" : "lock.fill", size: 12)
+        titleButton.toolTip = "\(path)\n\(mode.title)"
+        titleButton.setAccessibilityLabel("\(side.capitalized) tab \(index + 1): \(name)")
+        titleButton.setAccessibilityValue(selected ? "selected" : "")
+        closeButton.tag = index
+        closeButton.setAccessibilityLabel("Close \(side) tab \(index + 1)")
+        closeButton.isEnabled = canClose
+        closeButton.isHidden = mode != .unlocked
+        updateColors()
     }
 
     init(titleButton: FolderTabButton, closeButton: NSButton, selected: Bool, source: Bool,
