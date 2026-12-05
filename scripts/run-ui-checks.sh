@@ -24,19 +24,28 @@ SHOTS="$ROOT/.shots"
 shots=no
 build_mode=release
 group=all
+segments=()
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --shots) shots=yes ;;
         --debug) [[ "$build_mode" != reuse ]] || { echo "--debug and --no-build cannot be combined" >&2; exit 2; }; build_mode=debug ;;
         --no-build) [[ "$build_mode" != debug ]] || { echo "--debug and --no-build cannot be combined" >&2; exit 2; }; build_mode=reuse ;;
         --group) [[ $# -gt 1 ]] || { echo "--group requires a name" >&2; exit 2; }; group="$2"; shift ;;
+        --segment)
+            [[ $# -gt 1 ]] || { echo "--segment requires seg1..seg9" >&2; exit 2; }
+            case "$2" in seg[1-9]) segments+=("$2") ;; *) echo "unknown segment: $2 (expected seg1..seg9)" >&2; exit 2 ;; esac
+            shift ;;
         --list-groups) printf '%s\n' all workspaces tabs navlock viewer quickgo drag jobs settings folderformat columns foldersizes; exit 0 ;;
-        *) echo "usage: $0 [--shots] [--debug | --no-build] [--group all|workspaces|tabs|navlock|viewer|quickgo|drag|jobs|settings|folderformat|columns|foldersizes] [--list-groups]" >&2; exit 2 ;;
+        *) echo "usage: $0 [--shots] [--debug | --no-build] [--group all|workspaces|tabs|navlock|viewer|quickgo|drag|jobs|settings|folderformat|columns|foldersizes] [--segment seg1..seg9]... [--list-groups]" >&2; exit 2 ;;
     esac
     shift
 done
 case "$group" in all|workspaces|tabs|navlock|viewer|quickgo|drag|jobs|settings|folderformat|columns|foldersizes) ;; *) echo "unknown UI group: $group" >&2; exit 2 ;; esac
-if [[ "$shots" == yes && "$group" != all ]]; then
+if [[ "$group" != all && ${#segments[@]} -gt 0 ]]; then
+    echo "--group and --segment cannot be combined" >&2
+    exit 2
+fi
+if [[ "$shots" == yes && ( "$group" != all || ${#segments[@]} -gt 0 ) ]]; then
     echo "--shots requires the full UI suite" >&2
     exit 2
 fi
@@ -133,11 +142,13 @@ if [[ "$group" != all ]]; then
 fi
 mkdir -p "$SHOTS"
 
-output="$("$BIN" --verify-quick-go --settle 0.3 2>/dev/null)"
-if grep -qF $'FAIL\t' <<<"$output" || ! grep -qF $'ok\tquick go checks passed' <<<"$output"; then
-    printf '%s\n' "$output"
-    echo "Quick Go checks failed" >&2
-    exit 1
+if [[ ${#segments[@]} -eq 0 ]]; then
+    output="$("$BIN" --verify-quick-go --settle 0.3 2>/dev/null)"
+    if grep -qF $'FAIL\t' <<<"$output" || ! grep -qF $'ok\tquick go checks passed' <<<"$output"; then
+        printf '%s\n' "$output"
+        echo "Quick Go checks failed" >&2
+        exit 1
+    fi
 fi
 
 # A folder with known contents, so the status bar checks assert on real counts
@@ -1431,7 +1442,11 @@ echo "$output"
 check "navigation benchmark finishes" $'ok\tnavigation: fresh listings finish through layout and display'
 }
 
-run_segments seg1 seg2 seg3 seg4 seg5 seg6 seg7 seg8 seg9
+if [[ ${#segments[@]} -gt 0 ]]; then
+    run_segments "${segments[@]}"
+else
+    run_segments seg1 seg2 seg3 seg4 seg5 seg6 seg7 seg8 seg9
+fi
 
 
 echo
