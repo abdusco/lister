@@ -777,7 +777,11 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         updateTitle()
     }
 
+    private var appliedInitialGeometry = false
+
     func windowDidBecomeKey(_ notification: Notification) {
+        guard !appliedInitialGeometry else { return }
+        appliedInitialGeometry = true
         applySavedGeometry()
     }
 
@@ -845,7 +849,8 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
             }
             return
         }
-        guard view === splitView, isDualPane, !changingPaneMode, splitView.bounds.width > 0 else { return }
+        guard view === splitView, isDualPane, !changingPaneMode, splitView.bounds.width > 0,
+              NSApp.currentEvent?.type == .leftMouseDragged else { return }
         Preferences.shared.splitFraction = Double(splitView.arrangedSubviews[0].frame.width / splitView.bounds.width)
     }
 

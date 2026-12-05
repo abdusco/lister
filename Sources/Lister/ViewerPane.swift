@@ -293,12 +293,47 @@ final class ViewerPaneController: NSViewController {
         }
     }
 
+    private final class SummaryProcessBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private var process: Process?
+
+        func replace(_ next: Process?) {
+            lock.lock()
+            let previous = process
+            process = next
+            lock.unlock()
+            if let previous, previous !== next, previous.isRunning { previous.terminate() }
+        }
+    }
+
+    private var pendingThumbnailRequest: QLThumbnailGenerator.Request?
+    private let summaryProcess = SummaryProcessBox()
+
+    private func cancelPendingPreviewWork() {
+        if let request = pendingThumbnailRequest {
+            QLThumbnailGenerator.shared.cancel(request)
+            pendingThumbnailRequest = nil
+        }
+        summaryProcess.replace(nil)
+    }
+
+    private static let knownNonSQLiteExtensions: Set<String> = [
+        "jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "tiff", "tif", "bmp", "svg", "ico",
+        "pdf", "mp4", "mov", "m4v", "mp3", "m4a", "wav", "aiff", "aac", "rtf", "html", "htm", "txt", "md",
+        "zip", "gz", "tar", "7z", "rar", "dmg", "pkg", "docx", "xlsx", "pptx", "pages", "numbers", "key",
+    ]
+
     /// The read happens off the main thread; what the bytes are decides the view.
     private func load(_ url: URL, sniffText: Bool, generation current: Int) {
         guard url != previewedURL else { return }
+        cancelPendingPreviewWork()
+        let ext = url.pathExtension.lowercased()
+        if !sniffText && Self.knownNonSQLiteExtensions.contains(ext) {
+            showQuickLook(url)
+            return
+        }
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            // A database is recognised by its header, whatever its type says.
-            let loaded = Self.loadSchema(url) ?? (sniffText ? Self.loadText(url) : nil)
+            let loaded = Self.loadTextOrSchema(url, sniffText: sniffText)
             DispatchQueue.main.async {
                 guard let self, self.generation == current else { return }
                 if let loaded {
@@ -310,24 +345,17 @@ final class ViewerPaneController: NSViewController {
         }
     }
 
-    /// A SQLite file's schema, or nil for any other file.
-    private static func loadSchema(_ url: URL) -> (text: String, truncated: Bool)? {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
-        let head = try? handle.read(upToCount: SQLiteSignature.header.count)
-        try? handle.close()
-        guard let head, SQLiteSignature.matches(prefix: head),
-              let schema = SQLiteSchema.text(of: url) else { return nil }
-        return schema.count > textLimit ? (String(schema.prefix(textLimit)), true) : (schema, false)
-    }
-
-    /// The start of the file as text, or nil when it is binary or unreadable.
-    private static func loadText(_ url: URL) -> (text: String, truncated: Bool)? {
+    /// Reads the file once: checks SQLite header first, and if `sniffText` is
+    /// true reuses the same prefix buffer for text detection.
+    private static func loadTextOrSchema(_ url: URL, sniffText: Bool) -> (text: String, truncated: Bool)? {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
-        // Sniff the first 8 KB before reading more, so a large video that gets
-        // here by its extension costs one small read.
-        guard var data = try? handle.read(upToCount: TextSniffer.prefixLength),
-              TextSniffer.isText(prefix: data) else { return nil }
+        let readLen = sniffText ? TextSniffer.prefixLength : SQLiteSignature.header.count
+        guard var data = try? handle.read(upToCount: readLen), !data.isEmpty else { return nil }
+        if SQLiteSignature.matches(prefix: data), let schema = SQLiteSchema.text(of: url) {
+            return schema.count > textLimit ? (String(schema.prefix(textLimit)), true) : (schema, false)
+        }
+        guard sniffText, TextSniffer.isText(prefix: data) else { return nil }
         if data.count == TextSniffer.prefixLength,
            let rest = try? handle.read(upToCount: textLimit + 1 - data.count) {
             data.append(rest)
@@ -367,14 +395,20 @@ final class ViewerPaneController: NSViewController {
     /// for one). Asking for a real thumbnail finds that out; it errors when
     /// there is none. The preview shows meanwhile, so normal files don't wait.
     private func checkPreviewable(_ url: URL) {
+        if let previous = pendingThumbnailRequest {
+            QLThumbnailGenerator.shared.cancel(previous)
+            pendingThumbnailRequest = nil
+        }
         let current = generation
         let request = QLThumbnailGenerator.Request(
             fileAt: url, size: CGSize(width: 128, height: 128), scale: 1,
             representationTypes: .thumbnail)
+        pendingThumbnailRequest = request
         QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { [weak self] _, error in
-            guard error != nil else { return }
             DispatchQueue.main.async {
-                guard let self, self.generation == current else { return }
+                guard let self else { return }
+                if self.pendingThumbnailRequest === request { self.pendingThumbnailRequest = nil }
+                guard error != nil, self.generation == current else { return }
                 self.showUnsupported(url)
             }
         }
@@ -388,8 +422,11 @@ final class ViewerPaneController: NSViewController {
         placeholder.stringValue = Self.unsupportedMessage
         showOnly(.placeholder)
         let current = generation
+        let box = summaryProcess
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let lines = FileSummary.lines(for: url)
+            let lines = FileSummary.lines(for: url) { process in
+                box.replace(process)
+            }
             guard !lines.isEmpty else { return }
             DispatchQueue.main.async {
                 guard let self, self.generation == current else { return }
@@ -461,6 +498,7 @@ final class ViewerPaneController: NSViewController {
     /// Releases the preview's render process and the text while the pane is hidden.
     func clear() {
         pending?.cancel()
+        cancelPendingPreviewWork()
         generation += 1
         previewedURL = nil
         previewView?.close()

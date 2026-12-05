@@ -132,6 +132,7 @@ extension SelfTest {
               && viewer.infoDetails.contains(Format.bytes(2)),
               "the info strip shows the file name and size")
         select("dot.png")
+        waitUntil { viewer.infoDetails.contains("1 × 1") }
         check(viewer.infoDetails.contains("1 × 1"), "the info strip shows an image's pixel size")
         pane.selectMatching("*", action: .remove)
         waitUntil { !viewer.isShowingInfo }

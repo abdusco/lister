@@ -23,7 +23,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         AppMenu.install()
         NSApp.servicesProvider = self
-        NSUpdateDynamicServices()
         if pendingOpen.isEmpty {
             if let name = Preferences.shared.defaultWorkspace,
                let workspace = Preferences.shared.workspaces.first(where: { $0.name == name }) {
@@ -38,12 +37,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         NSApp.activate(ignoringOtherApps: true)
         FullDiskAccess.offerIfNeeded()
-        if Preferences.shared.scriptsLoadAtStartup {
-            ScriptLibrary.shared.load()
-            ScriptEngine.emitToAll("appStart")
-        } else {
-            // Only the menu, so Reload Scripts can load them later.
-            ScriptLibrary.shared.installMenu()
+        // Defer dynamic services registration and script loading until after the
+        // first window is presented so launch reaches an interactive frame fast.
+        DispatchQueue.main.async {
+            NSUpdateDynamicServices()
+            if Preferences.shared.scriptsLoadAtStartup {
+                ScriptLibrary.shared.load()
+                ScriptEngine.emitToAll("appStart")
+            } else {
+                // Only the menu, so Reload Scripts can load them later.
+                ScriptLibrary.shared.installMenu()
+            }
         }
     }
 

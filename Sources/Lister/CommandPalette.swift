@@ -238,8 +238,17 @@ final class CommandPalette: NSViewController, NSTableViewDataSource, NSTableView
         view = root
         preferredContentSize = root.frame.size
         catalog = controller.map { CommandCatalog.build(for: $0) } ?? []
+        searchIndex = CommandSearch.CompiledIndex(items: catalog.map {
+            CommandSearchItem(id: $0.id, title: $0.title, detail: $0.detail, keywords: $0.keywords)
+        })
+        catalogByID = Dictionary(uniqueKeysWithValues: catalog.map { ($0.id, $0) })
+        lastQuery = nil
         rebuildResults()
     }
+
+    private var searchIndex = CommandSearch.CompiledIndex(items: [])
+    private var catalogByID: [String: CommandPaletteEntry] = [:]
+    private var lastQuery: String?
 
     override func viewDidAppear() {
         super.viewDidAppear()
@@ -276,14 +285,11 @@ final class CommandPalette: NSViewController, NSTableViewDataSource, NSTableView
     }
 
     private func rebuildResults() {
-        let items = catalog.map {
-            CommandSearchItem(id: $0.id, title: $0.title, detail: $0.detail, keywords: $0.keywords)
-        }
-        let ranked = CommandSearch.rank(items,
-                                        query: searchField.stringValue,
-                                        usage: Preferences.shared.commandUsage)
-        let byID = Dictionary(uniqueKeysWithValues: catalog.map { ($0.id, $0) })
-        shownEntries = ranked.compactMap { byID[$0.item.id] }
+        let query = searchField.stringValue
+        guard query != lastQuery else { return }
+        lastQuery = query
+        let ranked = searchIndex.rank(query: query, usage: Preferences.shared.commandUsage)
+        shownEntries = ranked.compactMap { catalogByID[$0.item.id] }
         table.reloadData()
         if shownEntries.isEmpty {
             table.deselectAll(nil)
@@ -351,9 +357,12 @@ final class CommandPalette: NSViewController, NSTableViewDataSource, NSTableView
     }
 
     private func updateSelectionAppearance() {
-        for row in 0..<shownEntries.count {
+        let visible = table.rows(in: table.visibleRect)
+        guard visible.length > 0 else { return }
+        let selected = table.selectedRow
+        for row in visible.location..<min(visible.location + visible.length, shownEntries.count) {
             guard let cell = table.view(atColumn: 0, row: row, makeIfNecessary: false) as? CommandRowView else { continue }
-            cell.setSelected(row == table.selectedRow)
+            cell.setSelected(row == selected)
         }
     }
 

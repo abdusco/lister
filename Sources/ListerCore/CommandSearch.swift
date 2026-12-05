@@ -72,45 +72,80 @@ public struct CommandSearchResult: Equatable, Sendable {
 /// count as a match ("ss" finds "Select All"). Frequency is a tie-breaker
 /// rather than a way for an old command to beat a clearly better match.
 public enum CommandSearch {
-    public static func rank(_ items: [CommandSearchItem],
-                            query: String,
-                            usage: CommandUsageBook = CommandUsageBook()) -> [CommandSearchResult] {
-        let tokens = folded(query).split(whereSeparator: \.isWhitespace).map(String.init)
-        var results: [CommandSearchResult] = []
-
-        for item in items {
-            let title = folded(item.title)
-            let detail = folded(item.detail)
-            let keywords = folded(item.keywords)
-            guard let score = score(tokens: tokens, title: title, detail: detail, keywords: keywords) else {
-                continue
-            }
-            results.append(CommandSearchResult(item: item, score: score))
+    /// Pre-folded command catalog for fast per-keystroke ranking without
+    /// repeating Unicode folding or initials extraction on every keystroke.
+    public struct CompiledIndex: Sendable {
+        fileprivate struct Entry: Sendable {
+            let item: CommandSearchItem
+            let title: String
+            let titleInitials: String
+            let detail: String
+            let detailInitials: String
+            let keywords: String
+            let keywordsInitials: String
         }
 
-        return results.sorted { left, right in
-            if left.score != right.score { return left.score > right.score }
-            let a = usage.usage(for: left.item.id)
-            let b = usage.usage(for: right.item.id)
-            if a.count != b.count { return a.count > b.count }
-            let aDate = a.lastUsed ?? .distantPast
-            let bDate = b.lastUsed ?? .distantPast
-            if aDate != bDate { return aDate > bDate }
-            return left.item.title.localizedStandardCompare(right.item.title) == .orderedAscending
+        private let entries: [Entry]
+
+        public init(items: [CommandSearchItem]) {
+            self.entries = items.map { item in
+                let title = CommandSearch.folded(item.title)
+                let detail = CommandSearch.folded(item.detail)
+                let keywords = CommandSearch.folded(item.keywords)
+                return Entry(
+                    item: item,
+                    title: title,
+                    titleInitials: CommandSearch.initials(title),
+                    detail: detail,
+                    detailInitials: CommandSearch.initials(detail),
+                    keywords: keywords,
+                    keywordsInitials: CommandSearch.initials(keywords)
+                )
+            }
+        }
+
+        public func rank(query: String, usage: CommandUsageBook = CommandUsageBook()) -> [CommandSearchResult] {
+            let tokens = CommandSearch.folded(query).split(whereSeparator: \.isWhitespace).map(String.init)
+            var results: [CommandSearchResult] = []
+            results.reserveCapacity(entries.count)
+
+            for entry in entries {
+                guard let score = CommandSearch.score(tokens: tokens, entry: entry) else {
+                    continue
+                }
+                results.append(CommandSearchResult(item: entry.item, score: score))
+            }
+
+            return results.sorted { left, right in
+                if left.score != right.score { return left.score > right.score }
+                let a = usage.usage(for: left.item.id)
+                let b = usage.usage(for: right.item.id)
+                if a.count != b.count { return a.count > b.count }
+                let aDate = a.lastUsed ?? .distantPast
+                let bDate = b.lastUsed ?? .distantPast
+                if aDate != bDate { return aDate > bDate }
+                return left.item.title.localizedStandardCompare(right.item.title) == .orderedAscending
+            }
         }
     }
 
-    private static func folded(_ text: String) -> String {
+    public static func rank(_ items: [CommandSearchItem],
+                            query: String,
+                            usage: CommandUsageBook = CommandUsageBook()) -> [CommandSearchResult] {
+        CompiledIndex(items: items).rank(query: query, usage: usage)
+    }
+
+    fileprivate static func folded(_ text: String) -> String {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive],
                      locale: .current)
             .lowercased()
     }
 
-    private static func score(tokens: [String], title: String, detail: String, keywords: String) -> Int? {
+    private static func score(tokens: [String], entry: CompiledIndex.Entry) -> Int? {
         guard !tokens.isEmpty else { return 0 }
         var total = 0
         for token in tokens {
-            guard let tokenScore = score(token: token, title: title, detail: detail, keywords: keywords) else {
+            guard let tokenScore = score(token: token, entry: entry) else {
                 return nil
             }
             total += tokenScore
@@ -118,21 +153,21 @@ public enum CommandSearch {
         return total
     }
 
-    private static func score(token: String, title: String, detail: String, keywords: String) -> Int? {
-        if let exact = directScore(token, in: title) { return exact }
-        if let partial = directScore(token, in: detail) { return partial * 3 / 5 }
-        if let partial = directScore(token, in: keywords) { return partial * 2 / 5 }
+    private static func score(token: String, entry: CompiledIndex.Entry) -> Int? {
+        if let exact = directScore(token, in: entry.title, initials: entry.titleInitials) { return exact }
+        if let partial = directScore(token, in: entry.detail, initials: entry.detailInitials) { return partial * 3 / 5 }
+        if let partial = directScore(token, in: entry.keywords, initials: entry.keywordsInitials) { return partial * 2 / 5 }
         return nil
     }
 
     /// Score one query token against one string. A direct match beats a
     /// subsequence match, and a match at the start of a word beats one buried
     /// in the middle.
-    private static func directScore(_ token: String, in text: String) -> Int? {
+    private static func directScore(_ token: String, in text: String, initials: String) -> Int? {
         guard !token.isEmpty, !text.isEmpty else { return nil }
         if text == token { return 1200 }
         if text.hasPrefix(token) { return 1000 - min(token.count, 50) }
-        if initials(text) == token || initials(text).hasPrefix(token) { return 900 }
+        if initials.hasPrefix(token) { return 900 }
 
         if let range = text.range(of: token) {
             return (isWordStart(range.lowerBound, in: text) ? 760 : 620) - min(token.count, 50)

@@ -26,6 +26,22 @@ struct FileMetadata {
     var rating = ""
     var comments = ""
 
+    private static let spotlightKeys: CFArray = [
+        kMDItemLastUsedDate,
+        kMDItemPixelWidth,
+        kMDItemPixelHeight,
+        kMDItemDurationSeconds,
+        kMDItemCodecs,
+        kMDItemTitle,
+        kMDItemAlbum,
+        kMDItemAuthors,
+        kMDItemRecordingYear,
+        kMDItemMusicalGenre,
+        kMDItemAudioTrackNumber,
+        kMDItemStarRating,
+        kMDItemFinderComment,
+    ] as CFArray
+
     static func read(_ url: URL) -> FileMetadata {
         var meta = FileMetadata()
         if let attributes = try? FileManager.default.attributesOfItem(atPath: url.path) {
@@ -36,11 +52,12 @@ struct FileMetadata {
                 meta.permissions = permissionString(mode, directory: type == .typeDirectory, link: type == .typeSymbolicLink)
             }
         }
-        guard let item = MDItemCreateWithURL(nil, url as CFURL) else {
+        guard let item = MDItemCreateWithURL(nil, url as CFURL),
+              let raw = MDItemCopyAttributes(item, spotlightKeys) as? [String: Any] else {
             meta.readImageSizeIfMissing(url)
             return meta
         }
-        func value(_ key: CFString) -> Any? { MDItemCopyAttribute(item, key) }
+        func value(_ key: CFString) -> Any? { raw[key as String] }
         func text(_ key: CFString) -> String {
             switch value(key) {
             case let string as String: return string
@@ -119,7 +136,13 @@ final class FileMetadataCache {
     private var cache: [Key: FileMetadata] = [:]
     private var pending: Set<Key> = []
     private var waiters: [Key: [() -> Void]] = [:]
-    private let queue = DispatchQueue(label: "lister.metadata", qos: .utility, attributes: .concurrent)
+    private let queue: OperationQueue = {
+        let q = OperationQueue()
+        q.name = "lister.metadata"
+        q.qualityOfService = .utility
+        q.maxConcurrentOperationCount = 4
+        return q
+    }()
 
     /// The metadata if already read; otherwise starts reading it and calls
     /// `ready` on the main thread once it is available.
@@ -128,7 +151,7 @@ final class FileMetadataCache {
         if let hit = cache[key] { return hit }
         waiters[key, default: []].append(ready)
         guard pending.insert(key).inserted else { return nil }
-        queue.async {
+        queue.addOperation {
             let meta = FileMetadata.read(item.url)
             DispatchQueue.main.async {
                 if self.cache.count > 20_000 { self.cache.removeAll() }
