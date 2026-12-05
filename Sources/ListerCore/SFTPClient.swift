@@ -524,15 +524,9 @@ final class LockedText: @unchecked Sendable {
     private let lock = NSLock()
     private var data = Data()
 
-    func append(_ chunk: Data) { lock.lock(); data.append(chunk); lock.unlock() }
+    func append(_ chunk: Data) { lock.withLock { data.append(chunk) } }
 
-    var raw: Data {
-        lock.lock(); defer { lock.unlock() }
-        return data
-    }
+    var raw: Data { lock.withLock { data } }
 
-    var text: String {
-        lock.lock(); defer { lock.unlock() }
-        return String(decoding: data, as: UTF8.self)
-    }
+    var text: String { lock.withLock { String(decoding: data, as: UTF8.self) } }
 }

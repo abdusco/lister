@@ -112,18 +112,17 @@ final class WebDAVClient: NSObject, RemoteFileSystem, URLSessionDataDelegate {
     private var transfers: [Int: Transfer] = [:]
 
     private func transfer(for task: URLSessionTask) -> Transfer? {
-        transferLock.lock(); defer { transferLock.unlock() }
-        return transfers[task.taskIdentifier]
+        transferLock.withLock { transfers[task.taskIdentifier] }
     }
 
     /// Runs a task to the end and returns its answer, throwing for a stop, a
     /// network failure or a status that is not 2xx.
     @discardableResult
     private func run(_ task: URLSessionTask, _ transfer: Transfer, path: String) throws -> HTTPURLResponse {
-        transferLock.lock(); transfers[task.taskIdentifier] = transfer; transferLock.unlock()
+        transferLock.withLock { transfers[task.taskIdentifier] = transfer }
         task.resume()
         transfer.done.wait()
-        transferLock.lock(); transfers[task.taskIdentifier] = nil; transferLock.unlock()
+        transferLock.withLock { transfers[task.taskIdentifier] = nil }
         if transfer.stopped { throw RemoteError.cancelled }
         if let error = transfer.error { throw Self.remoteError(error, path: path) }
         guard let response = transfer.response else { throw RemoteError.disconnected }

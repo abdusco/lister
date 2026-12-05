@@ -298,10 +298,11 @@ final class ViewerPaneController: NSViewController {
         private var process: Process?
 
         func replace(_ next: Process?) {
-            lock.lock()
-            let previous = process
-            process = next
-            lock.unlock()
+            let previous = lock.withLock {
+                let previous = process
+                process = next
+                return previous
+            }
             if let previous, previous !== next, previous.isRunning { previous.terminate() }
         }
     }

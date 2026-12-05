@@ -1,6 +1,11 @@
 import CryptoKit
 import Foundation
 
+extension Sequence where Element == UInt8 {
+    /// Lower-case hexadecimal text, as a digest is usually shown.
+    public var hexString: String { map { String(format: "%02x", $0) }.joined() }
+}
+
 /// File helpers behind the scripting API that run off the main thread.
 public enum ScriptFiles {
 
@@ -48,13 +53,13 @@ public enum ScriptFiles {
         while let chunk = try handle.read(upToCount: 1 << 20), !chunk.isEmpty {
             hasher.update(data: chunk)
         }
-        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        return hasher.finalize().hexString
     }
 
     private static func digest<H: HashFunction>(_ data: Data, _ hasher: H) -> String {
         var hasher = hasher
         hasher.update(data: data)
-        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        return hasher.finalize().hexString
     }
 
     /// Everything below a folder, depth first in name order. Symbolic links

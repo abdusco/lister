@@ -162,17 +162,17 @@ public final class PauseGate: @unchecked Sendable {
 
     public init() {}
 
-    public var isPaused: Bool {
-        condition.lock(); defer { condition.unlock() }
-        return paused
-    }
+    public var isPaused: Bool { condition.withLock { paused } }
 
     public func pause() {
-        condition.lock(); paused = true; condition.unlock()
+        condition.withLock { paused = true }
     }
 
     public func resume() {
-        condition.lock(); paused = false; condition.broadcast(); condition.unlock()
+        condition.withLock {
+            paused = false
+            condition.broadcast()
+        }
     }
 
     public func waitWhilePaused(isCancelled: () -> Bool) {

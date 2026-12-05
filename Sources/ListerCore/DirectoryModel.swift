@@ -261,10 +261,10 @@ public final class DirectoryModel {
                         missing += 1
                     }
                 }
-                lock.lock()
-                batches[worker] = items
-                failures[worker] = missing
-                lock.unlock()
+                lock.withLock {
+                    batches[worker] = items
+                    failures[worker] = missing
+                }
             }
             collected = batches.flatMap { $0 }
             skipped += failures.reduce(0, +)

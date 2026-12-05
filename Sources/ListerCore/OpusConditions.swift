@@ -33,12 +33,7 @@ public enum OpusPathPattern {
     private static var regexCache: [String: NSRegularExpression] = [:]
 
     private static func cachedRegex(for glob: String) -> NSRegularExpression? {
-        regexCacheLock.lock()
-        if let cached = regexCache[glob] {
-            regexCacheLock.unlock()
-            return cached
-        }
-        regexCacheLock.unlock()
+        if let cached = regexCacheLock.withLock({ regexCache[glob] }) { return cached }
 
         guard let expression = try? NSRegularExpression(
             pattern: regularExpression(for: glob),
@@ -46,10 +41,10 @@ public enum OpusPathPattern {
             return nil
         }
 
-        regexCacheLock.lock()
-        if regexCache.count >= 256 { regexCache.removeAll(keepingCapacity: true) }
-        regexCache[glob] = expression
-        regexCacheLock.unlock()
+        regexCacheLock.withLock {
+            if regexCache.count >= 256 { regexCache.removeAll(keepingCapacity: true) }
+            regexCache[glob] = expression
+        }
         return expression
     }
 

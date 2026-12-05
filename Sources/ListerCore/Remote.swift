@@ -340,20 +340,17 @@ public final class RemoteSessions: @unchecked Sendable {
     /// Remembers how to sign in to `endpoint` and drops any open connection,
     /// so the next request uses the new details.
     public func setCredentials(_ value: RemoteCredentials, for endpoint: RemoteEndpoint) {
-        lock.lock()
-        credentials[endpoint.key] = value
-        let old = browsing.removeValue(forKey: endpoint.key)
-        lock.unlock()
+        let old = lock.withLock {
+            credentials[endpoint.key] = value
+            return browsing.removeValue(forKey: endpoint.key)
+        }
         old?.close()
     }
 
     /// The sign-in details given this run, else a keychain password, else
     /// the SSH config (SFTP) or an anonymous login (FTP).
     public func credentials(for endpoint: RemoteEndpoint) -> RemoteCredentials {
-        lock.lock()
-        let known = credentials[endpoint.key]
-        lock.unlock()
-        if let known { return known }
+        if let known = lock.withLock({ credentials[endpoint.key] }) { return known }
         if let password = RemoteKeychain.password(for: endpoint) {
             return RemoteCredentials(auth: .password, password: password)
         }
@@ -376,19 +373,18 @@ public final class RemoteSessions: @unchecked Sendable {
     /// Runs `body` on the shared browsing connection, reconnecting once when
     /// the old connection has dropped.
     public func withConnection<T>(_ endpoint: RemoteEndpoint, _ body: (RemoteFileSystem) throws -> T) throws -> T {
-        lock.lock()
-        let gate = browseLocks[endpoint.key] ?? NSLock()
-        browseLocks[endpoint.key] = gate
-        lock.unlock()
+        let gate = lock.withLock {
+            let gate = browseLocks[endpoint.key] ?? NSLock()
+            browseLocks[endpoint.key] = gate
+            return gate
+        }
         gate.lock()
         defer { gate.unlock() }
         for attempt in 0..<2 {
-            lock.lock()
-            let existing = browsing[endpoint.key]
-            lock.unlock()
+            let existing = lock.withLock { browsing[endpoint.key] }
             let connection = try existing ?? makeConnection(endpoint)
             if existing == nil {
-                lock.lock(); browsing[endpoint.key] = connection; lock.unlock()
+                lock.withLock { browsing[endpoint.key] = connection }
             }
             do {
                 let result = try body(connection)
@@ -396,7 +392,7 @@ public final class RemoteSessions: @unchecked Sendable {
                 return result
             } catch RemoteError.disconnected where attempt == 0 && existing != nil {
                 DebugLog.shared.warning("Remote", "Lost the connection to \(endpoint.key); reconnecting")
-                lock.lock(); browsing[endpoint.key] = nil; lock.unlock()
+                lock.withLock { browsing[endpoint.key] = nil }
                 connection.close()
             } catch RemoteError.cancelled {
                 throw RemoteError.cancelled
@@ -430,10 +426,11 @@ public final class RemoteSessions: @unchecked Sendable {
     }
 
     private func markConnected(_ endpoint: RemoteEndpoint) {
-        lock.lock()
-        let isNew = !connectedOrder.contains(endpoint)
-        if isNew { connectedOrder.append(endpoint) }
-        lock.unlock()
+        let isNew = lock.withLock {
+            let isNew = !connectedOrder.contains(endpoint)
+            if isNew { connectedOrder.append(endpoint) }
+            return isNew
+        }
         if isNew { NotificationCenter.default.post(name: .remoteServersChanged, object: nil) }
     }
 
@@ -446,11 +443,9 @@ public final class RemoteSessions: @unchecked Sendable {
             _ = try withConnection(endpoint) { _ in true }
             return endpoint.url(path: RemotePath.normalize(path))
         }
-        lock.lock()
-        let cached = homes[endpoint.key]
-        lock.unlock()
+        let cached = lock.withLock { homes[endpoint.key] }
         let home = try cached ?? withConnection(endpoint) { try $0.home() }
-        lock.lock(); homes[endpoint.key] = home; lock.unlock()
+        lock.withLock { homes[endpoint.key] = home }
         if cached == nil { NotificationCenter.default.post(name: .remoteServersChanged, object: nil) }
         return endpoint.url(path: RemotePath.normalize(home))
     }
@@ -459,10 +454,10 @@ public final class RemoteSessions: @unchecked Sendable {
     /// servers. Panes showing it are told through `remoteServerDisconnected`.
     public func disconnect(_ endpoint: RemoteEndpoint) {
         DebugLog.shared.info("Remote", "Disconnected from \(endpoint.key)")
-        lock.lock()
-        let old = browsing.removeValue(forKey: endpoint.key)
-        connectedOrder.removeAll { $0 == endpoint }
-        lock.unlock()
+        let old = lock.withLock {
+            connectedOrder.removeAll { $0 == endpoint }
+            return browsing.removeValue(forKey: endpoint.key)
+        }
         old?.close()
         NotificationCenter.default.post(name: .remoteServerDisconnected, object: nil, userInfo: ["endpoint": endpoint.key])
         NotificationCenter.default.post(name: .remoteServersChanged, object: nil)

@@ -61,20 +61,20 @@ public final class DebugLog: @unchecked Sendable {
 
     /// Oldest first.
     public var entries: [LogEntry] {
-        lock.lock(); defer { lock.unlock() }
-        return buffer
+        lock.withLock { buffer }
     }
 
     @discardableResult
     public func log(_ level: LogLevel, _ category: String, _ message: String, detail: String? = nil, date: Date = Date()) -> LogEntry {
         let detail = detail?.trimmingCharacters(in: .whitespacesAndNewlines)
-        lock.lock()
-        let entry = LogEntry(id: nextID, date: date, level: level, category: category, message: message,
-                             detail: detail?.isEmpty == false ? detail : nil)
-        nextID += 1
-        buffer.append(entry)
-        if buffer.count > capacity { buffer.removeFirst(buffer.count - capacity) }
-        lock.unlock()
+        let entry = lock.withLock {
+            let entry = LogEntry(id: nextID, date: date, level: level, category: category, message: message,
+                                 detail: detail?.isEmpty == false ? detail : nil)
+            nextID += 1
+            buffer.append(entry)
+            if buffer.count > capacity { buffer.removeFirst(buffer.count - capacity) }
+            return entry
+        }
         if self === DebugLog.shared {
             let text = "\(category): \(message)"
             switch level {
@@ -94,9 +94,7 @@ public final class DebugLog: @unchecked Sendable {
     public func error(_ category: String, _ message: String, detail: String? = nil) { log(.error, category, message, detail: detail) }
 
     public func clear() {
-        lock.lock()
-        buffer.removeAll()
-        lock.unlock()
+        lock.withLock { buffer.removeAll() }
         NotificationCenter.default.post(name: .debugLogChanged, object: self)
     }
 

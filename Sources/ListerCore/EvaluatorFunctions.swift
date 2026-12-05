@@ -23,18 +23,13 @@ enum EvalFunctions {
     private static var regexCache: [String: NSRegularExpression] = [:]
 
     private static func cachedRegex(_ pattern: String) -> NSRegularExpression? {
-        regexLock.lock()
-        if let cached = regexCache[pattern] {
-            regexLock.unlock()
-            return cached
-        }
-        regexLock.unlock()
+        if let cached = regexLock.withLock({ regexCache[pattern] }) { return cached }
 
         guard let re = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return nil }
-        regexLock.lock()
-        if regexCache.count >= 128 { regexCache.removeAll(keepingCapacity: true) }
-        regexCache[pattern] = re
-        regexLock.unlock()
+        regexLock.withLock {
+            if regexCache.count >= 128 { regexCache.removeAll(keepingCapacity: true) }
+            regexCache[pattern] = re
+        }
         return re
     }
 

@@ -64,9 +64,7 @@ public enum Duplicates {
             for index in stride(from: worker, to: items.count, by: workers) {
                 if let d = compute(items[index]) { local.append((index, d)) }
             }
-            lock.lock()
-            for (index, d) in local { output[index] = d }
-            lock.unlock()
+            lock.withLock { for (index, d) in local { output[index] = d } }
         }
         return output
     }
