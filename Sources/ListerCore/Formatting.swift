@@ -134,11 +134,6 @@ public enum Format {
         return ratio >= 1 ? String(format: "%.2f:1", ratio) : String(format: "1:%.2f", 1 / ratio)
     }
 
-    /// Compact, human-oriented abstraction of a byte count for the status bar.
-    public static func itemCount(_ count: Int, noun: String = "item") -> String {
-        "\(count) \(noun)\(count == 1 ? "" : "s")"
-    }
-
     public static func abbreviatedPath(_ url: URL, homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser) -> String {
         let path = url.path
         let home = homeDirectory.path

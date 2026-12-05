@@ -107,10 +107,6 @@ enum FileIconProvider {
         return image
     }
 
-    static func genericFolder(size: CGFloat) -> NSImage? {
-        Symbol.image("folder", size: size)
-    }
-
     /// Whether a Details or List row may show a picture of the file. Folders
     /// keep their icon, and nothing is read from a server or a network volume
     /// just to draw a 16 pt row.
@@ -828,7 +824,6 @@ final class IconItem: NSCollectionViewItem {
     /// Test access: the checkbox state drawn on this icon.
     var checkboxVisibleForTesting: Bool { !checkButton.isHidden }
     var checkboxCheckedForTesting: Bool { checkButton.state == .on }
-    var previewedForTesting: Bool { !previewEdge.isHidden }
     var iconSideForTesting: CGFloat { iconWidth.constant }
 
     override var isSelected: Bool {

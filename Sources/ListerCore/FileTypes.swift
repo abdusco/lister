@@ -19,25 +19,12 @@ public enum FileTypes {
         ("Source Code", .sourceCode),
     ]
 
-    private static let groupByToken: [String: UTType] = Dictionary(
-        uniqueKeysWithValues: groups.map { (groupToken($0.name), $0.type) }
-    )
-
     private static let groupBitByToken: [String: UInt8] = Dictionary(
         uniqueKeysWithValues: groups.enumerated().map { (groupToken($0.element.name), UInt8(1 << $0.offset)) }
     )
 
     public static func groupToken(_ name: String) -> String { "group:\(name)" }
     public static func extensionToken(_ ext: String) -> String { "ext:\(ext.lowercased())" }
-
-    public static func matches(_ item: FileItem, token: String) -> Bool {
-        if token.hasPrefix("ext:") {
-            return item.extensionName == token.dropFirst(4)
-        }
-        guard let groupType = groupByToken[token],
-              let type = type(of: item) else { return false }
-        return type.conforms(to: groupType)
-    }
 
     /// Returns a fast per-listing matcher for a set of file-type tokens, caching
     /// `UTType` conformance bitmasks per distinct content type / extension.

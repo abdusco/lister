@@ -241,8 +241,6 @@ public struct LabelBook: Codable, Hashable, Sendable {
                             enabled: false),
         ])
 
-    public var hasActiveAssignments: Bool { assignments.contains { $0.enabled } }
-
     public func definition(named name: String) -> LabelDefinition? {
         definitions.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }
     }

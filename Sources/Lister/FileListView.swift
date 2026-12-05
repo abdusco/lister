@@ -233,8 +233,6 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
     var onSortRequested: ((ListingSort) -> Void)?
     /// Fired for context-menu actions; the pane resolves the target.
     var onContextAction: ((PaneAction, FileItem) -> Void)?
-    /// Fired when the filter field text changes.
-    var onFilterChanged: ((String) -> Void)?
     var showsCheckboxes = false
     var checkedURLs: Set<URL> = []
     var onToggleCheck: ((FileItem) -> Void)?
@@ -813,7 +811,6 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
 
     func collapseAllGroups() { collapsed = Set(groups.map(\.title)); relayoutKeepingSelection() }
     func expandAllGroups() { collapsed = []; relayoutKeepingSelection() }
-    var collapsedGroupCount: Int { collapsed.count }
 
     private func relayoutKeepingSelection() {
         let selected = Set(selectedItems.map(\.url))

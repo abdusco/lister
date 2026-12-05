@@ -252,19 +252,6 @@ final class ToolbarsSettingsViewController: NSViewController, NSTableViewDataSou
         alert.addButton(withTitle: "OK")
         _ = Interaction.confirm(alert)
     }
-
-    // MARK: - Test hooks
-
-    var buttonsForTesting: [ToolbarButton] { Preferences.shared.toolbarButtons }
-
-    func addForTesting(id: String, title: String? = nil, symbol: String = "command") {
-        var all = ToolbarRegistry.shared.allDefinitions
-        guard ToolbarButton.isValidID(id), !all.contains(where: { $0.id == id }) else { return }
-        all.append(ToolbarButton(id: id, title: title, symbol: symbol))
-        buttons = all
-        ToolbarRegistry.shared.setDefinitions(all)
-        reload(selecting: id)
-    }
 }
 
 /// The small editor shown when a toolbar button row is double-clicked.

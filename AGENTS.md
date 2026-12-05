@@ -137,8 +137,7 @@ target, matching Opus's source pane. New menu commands normally need:
 1. a selector in the `FileCommandActions` protocol,
 2. an implementation in the `MainWindowController` extension,
 3. a menu item in `AppMenu.swift`,
-4. a fallback no-op in `CommandFallback`,
-5. a focused or self-test check.
+4. a focused or self-test check.
 
 Commands with no menu item (pane keys, expand/collapse, find next) live in
 `PaneKeys`/`HotkeyRegistry`.

@@ -489,9 +489,4 @@ final class HotkeysViewController: NSViewController, NSTableViewDataSource, NSTa
         search.stringValue = text
         reloadRows()
     }
-
-    func selectRow(titled title: String, key: String? = nil) {
-        guard let row = rows.firstIndex(where: { $0.title == title && (key == nil || $0.chord?.display == key) }) else { return }
-        table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
-    }
 }

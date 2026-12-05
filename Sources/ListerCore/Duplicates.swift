@@ -104,8 +104,4 @@ public enum Duplicates {
         }
         return Data(hasher.finalize())
     }
-
-    static func digest(of url: URL) -> String? {
-        rawDigest(of: url)?.map { String(format: "%02x", $0) }.joined()
-    }
 }

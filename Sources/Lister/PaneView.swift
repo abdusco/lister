@@ -72,7 +72,6 @@ final class PaneView: NSViewController {
     private var folderSizesToRecalculate: Set<URL> = []
     private var sizedFolder: URL?
     private var sizingJob: FolderSizingJob?
-    private var historyCursorInvoked = false
     private var loadGeneration = 0
     /// True while a directory read is in flight. External-change events that
     /// arrive meanwhile are coalesced into one refresh after it finishes,
@@ -245,9 +244,9 @@ final class PaneView: NSViewController {
     }
     /// The current folder's volume, read once per folder for the status bar.
     private var volume: VolumeInfo?
-    /// The parsed status bar definition, re-read when the preference changes so
-    /// the bar is not re-parsed on every selection change.
-    private var statusBarDefinition = StatusBarDefinition(Preferences.shared.statusBarDefinition)
+    /// The parsed status bar definition, so the bar is not re-parsed on every
+    /// selection change.
+    private let statusBarDefinition = StatusBarDefinition(Preferences.shared.statusBarDefinition)
 
     /// Set by the window: resolves where "other pane" points.
     var otherPaneProvider: (() -> PaneView?)?
@@ -1431,13 +1430,6 @@ final class PaneView: NSViewController {
             folderSizes: folderSizes)
         context.groupCount = groups.count
         statusBar.update(definition: statusBarDefinition, context: context)
-    }
-
-    /// Re-reads the status bar definition. Called when the preference changes,
-    /// which is Opus's `Set STATUSBAR`.
-    func reloadStatusBarDefinition() {
-        statusBarDefinition = StatusBarDefinition(Preferences.shared.statusBarDefinition)
-        refreshStatusBar()
     }
 
     /// The status bar's text as one string. Used by the UI checks, which cannot

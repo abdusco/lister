@@ -46,7 +46,6 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
     private(set) var navigationLockDesynced = false
     private var navigationLockAlertVisible = false
 
-    private let operations = FileOperations()
     let fileUndo = FileUndo()
     let fileInfo = FileInfoPanel()
     private(set) lazy var folderFormat = FolderFormatPanel { [weak self] in self?.activePaneRef }
@@ -856,13 +855,7 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
 
     // MARK: - Commands invoked by the controller layer
 
-    func activePane() -> PaneView { activePaneRef }
-
     func allPanes() -> [PaneView] { [leftPane, rightPane] }
-
-    func perform(_ action: PaneAction) {
-        activePaneRef.perform(action, on: nil)
-    }
 
     func otherPane(besides pane: PaneView) -> PaneView {
         pane === leftPane ? rightPane : leftPane

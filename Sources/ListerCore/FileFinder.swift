@@ -51,6 +51,8 @@ public enum FileFinder {
     private static let readKeys = FileItem.resourceKeys.filter { $0 != .localizedTypeDescriptionKey }
     private static let readKeySet = Set(readKeys)
 
+    /// Opus's Exclude syntax: a full path matches itself and its contents,
+    /// a plain name matches that name anywhere, and wildcards are auto-detected.
     private struct CompiledExclude {
         enum Rule {
             case regex(NSRegularExpression)
@@ -276,12 +278,6 @@ public enum FileFinder {
             if matcher.matches(item, isCancelled: isCancelled) { results.append(item) }
         }
         return results
-    }
-
-    /// Opus's Exclude syntax: a full path matches itself and its contents,
-    /// a plain name matches that name anywhere, and wildcards are auto-detected.
-    static func isExcluded(_ url: URL, _ rules: [String]) -> Bool {
-        CompiledExclude(rules).matches(url)
     }
 
     struct Matcher {

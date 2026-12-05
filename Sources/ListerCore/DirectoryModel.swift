@@ -23,16 +23,6 @@ public struct DirectoryListing: Sendable {
         self.error = error
     }
 
-    /// Re-derives a listing after sorting or filtering changed, without
-    /// touching the filesystem again.
-    public func replacing(allItems: [FileItem], visibleItems: [FileItem]) -> DirectoryListing {
-        DirectoryListing(url: url,
-                         allItems: allItems,
-                         visibleItems: visibleItems,
-                         skipped: skipped,
-                         duration: duration,
-                         error: error)
-    }
 }
 
 /// Reads directories off the main thread and produces sorted, filtered listings.
@@ -68,7 +58,6 @@ public enum FlatView: String, CaseIterable, Sendable {
 
 public final class DirectoryModel {
     private let queue = DispatchQueue(label: "dev.lister.directory", qos: .userInitiated)
-    private let fileManager = FileManager.default
 
     public init() {}
 

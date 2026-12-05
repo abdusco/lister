@@ -345,36 +345,9 @@ final class ActivatingCollectionView: NSCollectionView, PaneActivating {
     }
 }
 
-/// Text field that reports activation on click and supports a focus hook.
-final class ActivatingTextField: NSTextField, PaneActivating {
-    var onPaneActivate: (() -> Void)?
-    var onFocus: (() -> Void)?
-
-    override var acceptsFirstResponder: Bool { isEditable }
-
-    override func mouseDown(with event: NSEvent) {
-        onPaneActivate?()
-        super.mouseDown(with: event)
-    }
-
-    override func becomeFirstResponder() -> Bool {
-        onPaneActivate?()
-        onFocus?()
-        return super.becomeFirstResponder()
-    }
-}
-
 // MARK: - Separators
 
 enum Separator {
-    static func vertical() -> NSBox {
-        let box = NSBox()
-        box.boxType = .separator
-        box.translatesAutoresizingMaskIntoConstraints = false
-        box.heightAnchor.constraint(equalToConstant: 18).isActive = true
-        return box
-    }
-
     static func horizontal() -> NSBox {
         let box = NSBox()
         box.boxType = .separator

@@ -96,10 +96,6 @@ final class InlineRenamer: NSObject, NSTextFieldDelegate {
         }
     }
 
-    /// Whether `client` is the label this renamer is editing; the window asks
-    /// before handing out the rename field editor.
-    func owns(_ client: Any?) -> Bool { !finished && client as AnyObject? === field }
-
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
         // Keys the window did not offer to us first (Tab moves the key view)
         // are still rename keys.

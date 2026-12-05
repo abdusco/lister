@@ -123,7 +123,6 @@ public final class Preferences {
         static let runFunctionUsesOpus = "lister.runFunctionUsesOpus"
         static let scriptDebugging = "lister.scriptDebugging"
         static let serverCommands = "lister.serverCommands"
-        static let useTrash = "lister.useTrash"
         static let favourites = "lister.favourites"
         static let favouriteNames = "lister.favouriteNames"
         static let sortNewFavourites = "lister.sortNewFavourites"
@@ -163,7 +162,6 @@ public final class Preferences {
             Key.splitFraction: 0.5,
             Key.calculateFolderSizes: false,
             Key.confirmDelete: true,
-            Key.useTrash: true,
             Key.graphsSeparateFilesFolders: true,
             Key.sizeGraphsBehindSize: false,
             Key.iconArrowsWrap: true,
@@ -639,11 +637,6 @@ public final class Preferences {
     public var serverCommands: Bool {
         get { defaults.bool(forKey: Key.serverCommands) }
         set { defaults.set(newValue, forKey: Key.serverCommands) }
-    }
-
-    public var useTrash: Bool {
-        get { defaults.bool(forKey: Key.useTrash) }
-        set { defaults.set(newValue, forKey: Key.useTrash) }
     }
 
     public var favourites: [String] {

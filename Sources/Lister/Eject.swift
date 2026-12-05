@@ -69,8 +69,3 @@ final class EjectButton: NSButton {
     var volume: URL?
     var server: RemoteEndpoint?
 }
-
-extension Notification.Name {
-    /// A volume was mounted or unmounted.
-    static let volumesChanged = Notification.Name("lister.volumesChanged")
-}

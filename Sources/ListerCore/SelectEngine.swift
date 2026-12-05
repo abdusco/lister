@@ -52,9 +52,6 @@ public struct SelectRequest: Equatable, Sendable {
 
     public init() {}
 
-    /// True when something other than the listing's own items is needed.
-    public var needsOtherPane: Bool { relation != nil }
-
     // MARK: Decoding
 
     static let valueKeywords: Set<String> = ["DATE", "SIZE", "RANGE", "TYPE", "PATH"]

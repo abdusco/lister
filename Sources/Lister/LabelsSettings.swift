@@ -466,8 +466,6 @@ final class LabelsSettingsViewController: NSViewController, NSTableViewDataSourc
 
     // MARK: Test hooks
 
-    var bookForTesting: LabelBook { _ = view; return book }
-
     /// Switches an assignment on or off as its checkbox would.
     func setAssignmentEnabled(_ index: Int, _ enabled: Bool) {
         _ = view
