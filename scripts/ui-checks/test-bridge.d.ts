@@ -11,7 +11,24 @@ declare namespace ListerTestBridge {
   interface PaneState {
     readonly checkboxMode: boolean;
     readonly checkedCount: number;
+    readonly hiddenSelectionCount: number;
     readonly viewMode: string;
+  }
+
+  interface MenuKeyBinding {
+    readonly key: string;
+    readonly modifiers: readonly string[];
+  }
+
+  interface DetailsMetrics {
+    readonly rowHeight: number;
+    readonly fontSize: number;
+  }
+
+  interface FileInfo {
+    readonly isAlias: boolean;
+    readonly symlinkTarget: string | null;
+    readonly realPath: string;
   }
 
   interface CheckboxCellState {
@@ -34,7 +51,11 @@ declare namespace ListerTestBridge {
     checkboxCell(row: number, side?: PaneSide): CheckboxCellState;
     selectRows(rows: number[], side?: PaneSide): void;
     action(name: string, side?: PaneSide): boolean;
+    getPref(key: string): unknown;
     setPref(key: string, value: unknown): boolean;
+    menuKey(selectorName: string): MenuKeyBinding | null;
+    detailsMetrics(itemName?: string): DetailsMetrics;
+    fileInfo(path: string): FileInfo;
     probeCheckboxButton(): CheckboxProbeResult;
   }
 }

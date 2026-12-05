@@ -773,7 +773,7 @@ output="$(select_state --function "Select FIRST" --function "Select NEXT")"; che
 fi
 
 if want "select-visibility"; then
-output="$("$BIN" --verify-select-visibility --settle 0.3 2>/dev/null)"
+output="$("$BIN" --script "$ROOT/scripts/ui-checks/select-visibility.js" --settle 0.3 2>/dev/null)"
 echo "$output"
 refute "no select visibility check fails" $'FAIL\t'
 check "HIDESEL" $'ok\tselect: HIDESEL hides the selection'
@@ -938,7 +938,7 @@ fi
 if want "zoom"; then
 zoomfix="$(mktemp -d)"
 echo x > "$zoomfix/fresh.txt"
-output="$("$BIN" --js "await lister.activePane.go('$zoomfix')" --verify-zoom --settle 0.6 2>/dev/null)"
+output="$("$BIN" --js "await lister.activePane.go('$zoomfix')" --script "$ROOT/scripts/ui-checks/zoom.js" --settle 0.6 2>/dev/null)"
 echo "$output"
 check "zoom keys" $'ok\tzoom is on ⌘= ⌘- ⌘0'
 check "pattern keys" $'ok\tselect and deselect by pattern are on ⌥= ⌥-'
@@ -1459,7 +1459,7 @@ check "wrapping can be turned off" $'ok\tthumbnails: with wrapping off, Right st
 fi
 
 if want "links"; then
-output="$("$BIN" --verify-links --settle 0.3 2>/dev/null)"
+output="$("$BIN" --script "$ROOT/scripts/ui-checks/links.js" --settle 0.3 2>/dev/null)"
 echo "$output"
 refute "no link checks fail" $'FAIL\t'
 check "make alias beside" $'ok\tlinks: Make Alias puts a Finder alias beside the file'

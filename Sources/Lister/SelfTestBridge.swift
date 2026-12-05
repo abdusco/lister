@@ -72,6 +72,7 @@ extension SelfTest {
                 return [
                     "checkboxMode": pane.isShowingCheckboxes,
                     "checkedCount": pane.checkedCount,
+                    "hiddenSelectionCount": pane.hiddenSelectionCount,
                     "viewMode": pane.viewMode.rawValue,
                 ]
             }
@@ -127,12 +128,86 @@ extension SelfTest {
                     pane.selectionToCheckboxes()
                 case "resetNavigationLockSync":
                     controller.resetNavigationLockSync()
+                case "filterSelection":
+                    NSApp.sendAction(#selector(FileCommandActions.filterSelection(_:)), to: controller, from: nil)
+                case "zoomIn":
+                    controller.zoomIn(nil)
+                case "zoomOut":
+                    controller.zoomOut(nil)
+                case "zoomReset":
+                    controller.zoomReset(nil)
+                case "makeAlias":
+                    controller.makeAlias(nil)
+                case "makeSymbolicLink":
+                    controller.makeSymbolicLink(nil)
+                case "makeAliasInOtherPane":
+                    controller.makeAliasInOtherPane(nil)
+                case "makeSymbolicLinkInOtherPane":
+                    controller.makeSymbolicLinkInOtherPane(nil)
+                case "undo":
+                    controller.undo(nil)
+                case "showOriginal":
+                    pane.perform(.showOriginal, on: nil)
                 default:
                     return false
                 }
                 return true
             }
             define("action", action)
+
+            let getPref: @convention(block) (String) -> Any = { key in
+                switch key {
+                case "displayZoom": return Preferences.shared.displayZoom
+                default: return NSNull()
+                }
+            }
+            define("getPref", getPref)
+
+            let menuKey: @convention(block) (String) -> Any = { selectorName in
+                if NSApp.mainMenu == nil { AppMenu.install() }
+                let target = NSSelectorFromString(selectorName)
+                func search(_ menu: NSMenu) -> NSMenuItem? {
+                    for item in menu.items {
+                        if item.action == target { return item }
+                        if let sub = item.submenu, let found = search(sub) { return found }
+                    }
+                    return nil
+                }
+                guard let item = NSApp.mainMenu.flatMap(search) else { return NSNull() }
+                let flags = item.keyEquivalentModifierMask
+                var mods: [String] = []
+                if flags.contains(.control) { mods.append("control") }
+                if flags.contains(.option) { mods.append("option") }
+                if flags.contains(.shift) { mods.append("shift") }
+                if flags.contains(.command) { mods.append("command") }
+                return ["key": item.keyEquivalent, "modifiers": mods]
+            }
+            define("menuKey", menuKey)
+
+            let detailsMetrics: @convention(block) (JSValue?) -> [String: Any] = { nameValue in
+                let details = controller.activePaneRef.detailsView!
+                let name = nameValue?.isString == true ? nameValue!.toString()! : ""
+                let fontSize = name.isEmpty ? 0.0
+                    : Double(details.labelAppearance(named: name)?.cell.nameFontForTesting?.pointSize ?? 0)
+                return [
+                    "rowHeight": Double(details.rowHeightForTesting),
+                    "fontSize": fontSize,
+                ]
+            }
+            define("detailsMetrics", detailsMetrics)
+
+            let fileInfo: @convention(block) (String) -> [String: Any] = { path in
+                let url = URL(fileURLWithPath: path)
+                let isAlias = (try? url.resourceValues(forKeys: [.isAliasFileKey]))?.isAliasFile == true
+                let target = (try? FileManager.default.destinationOfSymbolicLink(atPath: path))
+                    .map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path }
+                return [
+                    "isAlias": isAlias,
+                    "symlinkTarget": target ?? NSNull(),
+                    "realPath": url.resolvingSymlinksInPath().path,
+                ]
+            }
+            define("fileInfo", fileInfo)
 
             let setPref: @convention(block) (String, JSValue?) -> Bool = { key, value in
                 switch key {

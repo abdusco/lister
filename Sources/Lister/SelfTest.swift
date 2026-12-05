@@ -65,14 +65,12 @@ enum SelfTest {
         case verifyContextMenus
         case verifyFormTabbing
         case verifyDragDrop
-        case verifyLinks
         case verifyThumbnails
         case verifyExternalRefresh
         case verifyNavigationPerformance
         case verifyRenderUpdates
         case verifyDebugLog
         case verifyExternalOpen
-        case verifySelectVisibility
         case verifyBatchInlineRename
         case verifyInlineRenameKeys
         case verifySettingsSpeed
@@ -104,7 +102,6 @@ enum SelfTest {
         case verifyRenamePresets
         case verifyEvaluatorFilter
         case verifyLabelFilters
-        case verifyZoom
         case verifyFolderFormat
         case verifyOpenWith
         case verifyArchives
@@ -252,9 +249,6 @@ enum SelfTest {
             case "--verify-drag-drop":
                 options.steps.append(.verifyDragDrop)
                 requested = true
-            case "--verify-links":
-                options.steps.append(.verifyLinks)
-                requested = true
             case "--verify-thumbnails":
                 options.steps.append(.verifyThumbnails)
                 requested = true
@@ -272,9 +266,6 @@ enum SelfTest {
                 requested = true
             case "--verify-external-open":
                 options.steps.append(.verifyExternalOpen)
-                requested = true
-            case "--verify-select-visibility":
-                options.steps.append(.verifySelectVisibility)
                 requested = true
             case "--verify-batch-inline-rename":
                 options.steps.append(.verifyBatchInlineRename)
@@ -302,8 +293,6 @@ enum SelfTest {
                 options.steps.append(.verifyEvaluatorFilter)
             case "--verify-label-filters":
                 options.steps.append(.verifyLabelFilters)
-            case "--verify-zoom":
-                options.steps.append(.verifyZoom)
             case "--verify-folder-format":
                 options.steps.append(.verifyFolderFormat)
                 requested = true
@@ -476,8 +465,6 @@ enum SelfTest {
                 verifyFormTabbing(controller)
             case .verifyDragDrop:
                 verifyDragDrop(controller)
-            case .verifyLinks:
-                verifyLinks(controller)
             case .verifyThumbnails:
                 verifyThumbnails(controller)
             case .verifyExternalRefresh:
@@ -490,8 +477,6 @@ enum SelfTest {
                 verifyDebugLog(controller)
             case .verifyExternalOpen:
                 verifyExternalOpen(controller, delegate: delegate)
-            case .verifySelectVisibility:
-                verifySelectVisibility(controller)
             case .verifyBatchInlineRename:
                 verifyBatchInlineRename(controller)
             case .verifyInlineRenameKeys:
@@ -512,8 +497,6 @@ enum SelfTest {
                 verifyEvaluatorFilter(controller)
             case .verifyLabelFilters:
                 verifyLabelFilters(controller)
-            case .verifyZoom:
-                verifyZoom(controller)
             case .verifyFolderFormat:
                 verifyFolderFormat(controller)
             case .verifyOpenWith:
