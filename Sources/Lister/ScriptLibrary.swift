@@ -148,7 +148,7 @@ final class ScriptLibrary: NSObject {
     /// Watches the folder while automatic reloading is on, once scripts have loaded.
     func updateWatcher() {
         guard hasLoaded, Preferences.shared.scriptsReloadAutomatically else { watcher.stop(); return }
-        watcher.onChange = { [weak self] _, _ in self?.folderChanged() }
+        watcher.onChange = { [weak self] _, _, _ in self?.folderChanged() }
         watcher.watch(Self.folder)
     }
 

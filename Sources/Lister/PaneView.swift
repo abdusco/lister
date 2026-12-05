@@ -271,7 +271,9 @@ final class PaneView: NSViewController {
     // MARK: - View
 
     override func loadView() {
-        directoryWatcher.onChange = { [weak self] paths, rescan in self?.directoryDidChange(paths: paths, rescan: rescan) }
+        directoryWatcher.onChange = { [weak self] changedPaths, metadataPaths, rescan in
+            self?.directoryDidChange(changedPaths: changedPaths, metadataPaths: metadataPaths, rescan: rescan)
+        }
         let container = ActivatingView()
         container.wantsLayer = true
         container.onPaneActivate = { [weak self] in self?.activate() }
@@ -1111,15 +1113,58 @@ final class PaneView: NSViewController {
         directoryWatcher.watch(currentURL)
     }
 
-    private func directoryDidChange(paths: Set<String>, rescan: Bool) {
+    private func directoryDidChange(changedPaths: Set<String>, metadataPaths: Set<String>, rescan: Bool) {
         // The watcher keeps watching the previous folder until a listing of the
         // new one arrives, so a change on the Mac can land while the pane is
         // already showing a server. It says nothing about that folder.
         guard currentURL.isFileURL else { return }
-        pendingMetadataPaths.formUnion(paths)
+        // FSEvents streams are always recursive. When not in Flat View or Columns
+        // view, ignore deep descendant writes (e.g. ~/Library/Caches when viewing ~)
+        // unless they touch the watched folder directly or an expanded subfolder.
+        if !rescan, flatView == .off, viewMode != .columns, !changedPaths.isEmpty,
+           let watched = directoryWatcher.watchedPath,
+           let resolved = directoryWatcher.resolvedWatchedPath {
+            let expandedResolved: Set<String> = expandedFolders.isEmpty ? [] : Set(expandedFolders.flatMap { path -> [String] in
+                let r = DirectoryWatcher.canonicalPath(for: path)
+                return r == path ? [path] : [path, r]
+            })
+            let relevant = changedPaths.contains { eventPath in
+                if eventPath == watched || eventPath == resolved { return true }
+                let parent = Self.parentPath(of: eventPath)
+                if parent == watched || parent == resolved { return true }
+                if !expandedResolved.isEmpty && (expandedResolved.contains(eventPath) || expandedResolved.contains(parent)) {
+                    return true
+                }
+                return false
+            }
+            guard relevant else { return }
+        }
+        // Map resolved metadata paths back to watchedPath prefix when symlinked (e.g. /var vs /private/var).
+        if !metadataPaths.isEmpty {
+            if let watched = directoryWatcher.watchedPath,
+               let resolved = directoryWatcher.resolvedWatchedPath,
+               watched != resolved {
+                let prefix = resolved == "/" ? "/" : resolved + "/"
+                let mappedPrefix = watched == "/" ? "/" : watched + "/"
+                for path in metadataPaths {
+                    pendingMetadataPaths.insert(path)
+                    if path.hasPrefix(prefix) {
+                        pendingMetadataPaths.insert(mappedPrefix + path.dropFirst(prefix.count))
+                    }
+                }
+            } else {
+                pendingMetadataPaths.formUnion(metadataPaths)
+            }
+        }
         pendingFullRescan = pendingFullRescan || rescan
         externalRefreshPending = true
         scheduleExternalRefresh()
+    }
+
+    private static func parentPath(of path: String) -> String {
+        guard let slash = path.lastIndex(of: "/") else { return "" }
+        if slash == path.startIndex { return "/" }
+        return String(path[..<slash])
     }
 
     /// Waits for a quiet 0.25 s so a burst of changes (an unzip, a build)
