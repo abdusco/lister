@@ -16,15 +16,16 @@ SWIFTC_VERSION="$(swiftc --version 2>&1)"
 SDK_VERSION="$(xcrun --show-sdk-version)"
 JOBS="$(sysctl -n hw.ncpu 2>/dev/null || echo 4)"
 REBUILD=0
-ONLY=()
+ARGS=()
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --rebuild) REBUILD=1; shift ;;
+        --fast) ARGS+=(--fast); shift ;;
         --only)
             [[ $# -ge 2 ]] || { echo "--only needs a section name" >&2; exit 2; }
-            ONLY+=(--only "$2"); shift 2 ;;
+            ARGS+=(--only "$2"); shift 2 ;;
         *)
-            echo "usage: $0 [--rebuild] [--only <section text>]..." >&2
+            echo "usage: $0 [--rebuild] [--fast] [--only <section text>]..." >&2
             exit 2 ;;
     esac
 done
@@ -79,4 +80,4 @@ else
     echo "ListerCore tests unchanged; reusing executable"
 fi
 
-"$BUILD/ListerCoreTests" ${ONLY[@]+"${ONLY[@]}"}
+"$BUILD/ListerCoreTests" ${ARGS[@]+"${ARGS[@]}"}

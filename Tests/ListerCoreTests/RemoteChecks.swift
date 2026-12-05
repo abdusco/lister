@@ -318,7 +318,7 @@ func runRemoteChecks() {
     // MARK: - WebDAV against a private server
 
 
-    if want("WebDAV against a private server") {
+    if want("WebDAV against a private server", slow: true) {
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent("dav-\(UUID().uuidString)")
         try? fm.createDirectory(at: root.appendingPathComponent("my docs/sub"), withIntermediateDirectories: true)
@@ -487,7 +487,7 @@ func runRemoteChecks() {
 
     // MARK: - SFTP against a private sshd
 
-    if want("SFTP against a private sshd") {
+    if want("SFTP against a private sshd", slow: true) {
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent("sftp-\(UUID().uuidString)")
         try? fm.createDirectory(at: root, withIntermediateDirectories: true)
@@ -581,7 +581,7 @@ func runRemoteChecks() {
 
                 let ops = FileOperations()
                 var updates: [FileOperationProgress] = []
-                let copyUp = ops.perform(FileOperationRequest(kind: .copy, sources: [local, tree], destination: remoteBase)) { updates.append($0) }
+                let copyUp = ops.perform(FileOperationRequest(kind: .copy, sources: [local, tree], destination: remoteBase), progress: { updates.append($0) })
                 check(copyUp.failures.isEmpty && fm.fileExists(atPath: base + "/payload.bin") && fm.fileExists(atPath: base + "/tree/inner/deep.txt"),
                       "sftp: copying to the server")
                 check(updates.contains { $0.bytesCompleted >= Int64(payload.count) }, "sftp: copies report bytes")

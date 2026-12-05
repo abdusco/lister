@@ -11,23 +11,28 @@
 
 import Foundation
 
+let checkLock = NSLock()
 var failures = 0
 var checks = 0
 
 func check(_ condition: Bool, _ message: String) {
+    checkLock.lock()
     checks += 1
     if !condition {
         failures += 1
         print("FAIL: \(message)")
     }
+    checkLock.unlock()
 }
 
 func checkEqual<T: Equatable>(_ actual: T, _ expected: T, _ message: String) {
+    checkLock.lock()
     checks += 1
     if actual != expected {
         failures += 1
         print("FAIL: \(message)\n      expected: \(expected)\n      actual:   \(actual)")
     }
+    checkLock.unlock()
 }
 
 typealias Opus = OpusCommandLanguage
@@ -38,18 +43,30 @@ let sectionFilters: [String] = {
     return arguments.indices.dropLast().filter { arguments[$0] == "--only" }.map { arguments[$0 + 1].lowercased() }
 }()
 
-func want(_ section: String) -> Bool {
-    sectionFilters.isEmpty || sectionFilters.contains { section.lowercased().contains($0) }
+/// `--fast` skips slow subprocess/network integration sections (SFTP, WebDAV, Archives).
+let fastMode = CommandLine.arguments.contains("--fast")
+
+func want(_ section: String, slow: Bool = false) -> Bool {
+    if fastMode && slow && sectionFilters.isEmpty { return false }
+    return sectionFilters.isEmpty || sectionFilters.contains { section.lowercased().contains($0) }
 }
 
-runLanguageChecks()
-runListingChecks()
-runFindingChecks()
-runDisplayChecks()
-runFileOperationChecks()
-runSettingsChecks()
-runRemoteChecks()
-runMiscChecks()
+let suites: [@Sendable () -> Void] = [
+    { runLanguageChecks() },
+    { runListingChecks() },
+    { runFindingChecks() },
+    { runDisplayChecks() },
+    { runFileOperationChecks() },
+    { runSettingsChecks() },
+    { runRemoteChecks() },
+    { runMiscChecks() },
+]
+
+let suiteGroup = DispatchGroup()
+for suite in suites {
+    DispatchQueue.global(qos: .userInitiated).async(group: suiteGroup, execute: suite)
+}
+suiteGroup.wait()
 
 // MARK: - Summary
 print("\(checks - failures)/\(checks) checks passed")

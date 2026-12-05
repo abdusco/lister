@@ -42,7 +42,7 @@ func runFileOperationChecks() {
         let request = FileOperationRequest(kind: .copy, sources: [big, folder], destination: target)
         checkEqual(request.plannedTargets.map(\.target.lastPathComponent), ["big.bin", "folder"], "ghosts: planned targets")
         var updates: [FileOperationProgress] = []
-        let report = FileOperations().perform(request) { updates.append($0) }
+        let report = FileOperations().perform(request, progress: { updates.append($0) })
         check(report.succeeded.count == 2 && report.failures.isEmpty, "copy progress: copies a file and a folder")
         checkEqual(fm.contents(atPath: target.appendingPathComponent("folder/inner/a").path)?.count, 1000, "copy progress: folder contents arrive")
         let totals = updates.filter { $0.bytesTotal > 0 }
@@ -94,7 +94,7 @@ func runFileOperationChecks() {
 
     // MARK: - Archives
 
-    if want("Archives") {
+    if want("Archives", slow: true) {
         check(ArchiveSupport.isArchive(URL(fileURLWithPath: "/x/a.zip")), "zip is an archive")
         check(ArchiveSupport.isArchive(URL(fileURLWithPath: "/x/a.TAR.GZ")), "tar.gz is an archive")
         check(ArchiveSupport.isArchive(URL(fileURLWithPath: "/x/a.7z")), "7z is an archive")
