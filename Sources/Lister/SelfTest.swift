@@ -2189,6 +2189,40 @@ enum SelfTest {
         pane.selectMatching("two", action: .select)
         pane.beginFind(initial: ":")
         pane.typeIntoFindBar(":one")
+        pane.focusContent()
+        check(press("\u{1b}", code: 53) && !pane.isFinding,
+              "Escape in the files closes a find whose field lost focus")
+        check(selected() == ["two.txt"], "Escape in the files leaves the earlier selection untouched")
+        check(!press("\u{1b}", code: 53), "Escape with no bar open is left to the file display")
+
+        pane.beginFind(initial: "o")
+        pane.typeIntoFindBar("one")
+        pane.focusContent()
+        // The button-up is queued first: a table's mouseDown tracks until it.
+        func click(at point: NSPoint) {
+            func mouse(_ type: NSEvent.EventType) -> NSEvent? {
+                NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                                   timestamp: ProcessInfo.processInfo.systemUptime,
+                                   windowNumber: controller.window?.windowNumber ?? 0, context: nil,
+                                   eventNumber: 0, clickCount: 1, pressure: 1)
+            }
+            guard let window = controller.window, let down = mouse(.leftMouseDown),
+                  let up = mouse(.leftMouseUp) else { return }
+            window.postEvent(up, atStart: false)
+            NSApp.sendEvent(down)
+        }
+        let barFrame = pane.findBarForTesting.convert(pane.findBarForTesting.bounds, to: nil)
+        click(at: NSPoint(x: barFrame.midX, y: barFrame.midY))
+        check(pane.isFinding, "clicking the find bar itself keeps it open")
+        let listFrame = pane.view.convert(pane.view.bounds, to: nil)
+        click(at: NSPoint(x: listFrame.midX, y: listFrame.maxY - 80))
+        check(!pane.isFinding, "clicking in the files closes the find bar")
+        check(pane.listingBottomInset == 0, "the listing takes the space back after a click")
+
+        pane.deselectAll()
+        pane.selectMatching("two", action: .select)
+        pane.beginFind(initial: ":")
+        pane.typeIntoFindBar(":one")
         settle()
         check(selected() == ["two.txt"], "the old selection stays while the preview is shown")
         pane.commitFind(modifiers: .shift)

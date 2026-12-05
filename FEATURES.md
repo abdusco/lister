@@ -379,6 +379,10 @@ press **Return**, so your old selection stays put if you change your mind.
 **Shift-Return** adds the matches to the selection and
 **Option-Shift-Return** removes them.
 
+**Escape** closes the bar even after you have clicked into the file list, and
+clicking anywhere outside the bar closes it too, leaving the item you clicked
+selected.
+
 Files that other apps add, rename or remove keep appearing while the bar is
 open: the pane refreshes the listing underneath it, keeps what you typed, and
 recalculates the matches and highlights.

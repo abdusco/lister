@@ -232,6 +232,13 @@ enum PaneKeys {
         let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
         let pane = controller.activePaneRef
 
+        // The bar's own field handles Escape while it has focus; this is for
+        // when focus has moved to the files.
+        if modifiers.isEmpty, event.keyCode == 53, pane.isFinding {
+            pane.cancelFind()
+            return true
+        }
+
         // Keys the person has bound (or the defaults) run their command; a
         // command that declines, like an arrow key with nothing to expand,
         // leaves the key to the view.

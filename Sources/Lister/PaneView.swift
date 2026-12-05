@@ -32,6 +32,7 @@ final class PaneView: NSViewController {
     private var findSnapshot: Set<URL> = []
     private var lastFind = ""
     private var findMovedSelection = false
+    private var findClickMonitor: Any?
     private var findMatches: [Int] = []
     /// Rows the find bar would select. They are previewed with a left edge
     /// until Return commits them, so the real selection is never lost while
@@ -265,6 +266,7 @@ final class PaneView: NSViewController {
         NotificationCenter.default.removeObserver(self)
         externalRefreshWork?.cancel()
         directoryWatcher.stop()
+        if let findClickMonitor { NSEvent.removeMonitor(findClickMonitor) }
     }
 
     // MARK: - View
@@ -2004,7 +2006,28 @@ final class PaneView: NSViewController {
         findSnapshot = Set(selectedItems.map(\.url))
         setFindBarSpace(true)
         findBar.show(text: initial)
+        watchClicksForFind()
         findTextChanged(initial)
+    }
+
+    /// A click anywhere but the bar itself ends the search: once focus has left
+    /// the field the bar can no longer be typed into, and its highlights would
+    /// describe a selection the click is about to replace.
+    private func watchClicksForFind() {
+        stopWatchingClicksForFind()
+        findClickMonitor = NSEvent.addLocalMonitorForEvents(
+            matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        ) { [weak self] event in
+            guard let self, self.isFinding, let window = self.view.window, event.window === window else { return event }
+            let point = self.findBar.convert(event.locationInWindow, from: nil)
+            if !self.findBar.bounds.contains(point) { self.endFind(keepingSelection: false) }
+            return event
+        }
+    }
+
+    private func stopWatchingClicksForFind() {
+        if let findClickMonitor { NSEvent.removeMonitor(findClickMonitor) }
+        findClickMonitor = nil
     }
 
     private func findTextChanged(_ text: String, keepingSelection: Bool = false, scrolling: Bool = true) {
@@ -2100,6 +2123,7 @@ final class PaneView: NSViewController {
     /// selection, Option-Shift removes it, and Escape leaves the selection
     /// exactly as it was when the bar opened.
     private func endFind(keepingSelection keep: Bool, modifiers: NSEvent.ModifierFlags = []) {
+        stopWatchingClicksForFind()
         findBar.hide()
         setFindBarSpace(false)
         let wasFinding = FindAsYouType.parse(findBar.text).mode == .find
