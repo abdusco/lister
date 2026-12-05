@@ -101,13 +101,14 @@ public struct FileFilter: Equatable, Sendable {
         if showEverything { return items }
         let matcher = matcher()
         let expression = Self.expression(in: pattern)
+        let typeMatcher = types.isEmpty ? nil : FileTypes.makeMatcher(for: types)
         let exemptFolders = flat && !filterFoldersInFlatView
         return items.filter { item in
             if !showHidden && item.isHidden { return false }
             if hideFiles && !item.isDirectory { return false }
             if hideFolders && item.isDirectory { return false }
             if item.isDirectory && exemptFolders { return true }
-            if !types.isEmpty && !item.isDirectory && !types.contains(where: { FileTypes.matches(item, token: $0) }) {
+            if let typeMatcher, !item.isDirectory && !typeMatcher(item) {
                 return false
             }
             if let expression { return ItemEvaluation.matches(expression, item) }
@@ -141,8 +142,10 @@ public struct FileFilter: Equatable, Sendable {
     private func globMatcher(_ trimmed: String) -> ((String) -> Bool)? {
         let hasWildcards = trimmed.contains("*") || trimmed.contains("?")
         if !hasWildcards {
-            let needle = fold(trimmed)
-            return { fold($0).contains(needle) }
+            var options: String.CompareOptions = [.caseInsensitive, .widthInsensitive]
+            if ignoreDiacritics { options.insert(.diacriticInsensitive) }
+            let locale = Locale.current
+            return { $0.range(of: trimmed, options: options, locale: locale) != nil }
         }
 
         // Translate the glob into an anchored regular expression.
@@ -182,11 +185,19 @@ public struct FileFilter: Equatable, Sendable {
         let partial = partialMatching
         let required2 = required.map(fold), excluded2 = excluded.map(fold), optional2 = optional.map(fold)
         let fold = self.fold
+        if partial {
+            return { name in
+                let text = fold(name)
+                if !required2.allSatisfy({ text.contains($0) }) { return false }
+                if excluded2.contains(where: { text.contains($0) }) { return false }
+                return optional2.isEmpty || optional2.contains(where: { text.contains($0) })
+            }
+        }
         return { name in
             let text = fold(name)
-            let words = text.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
+            let words = text.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
             func has(_ word: String) -> Bool {
-                partial ? text.contains(word) : words.contains(word)
+                words.contains { $0 == word }
             }
             if !required2.allSatisfy(has) { return false }
             if excluded2.contains(where: has) { return false }
@@ -215,24 +226,139 @@ public enum FileSorter {
     public static func sort(_ items: [FileItem],
                             by order: ListingSort,
                             folderSizes: [URL: Int64] = [:]) -> [FileItem] {
-        // Folding is locale-dependent and much more expensive than comparing.
-        // Do it once per distinct string, not twice for every sort comparison.
-        // Keep this local to a sort so locale changes need no cache invalidation.
-        var folded: [String: String] = [:]
-        if !order.caseSensitive, [.name, .extensionName, .kind].contains(order.key) {
-            folded.reserveCapacity(items.count)
-            for item in items {
-                if folded[item.name] == nil { folded[item.name] = FileFilter.fold(item.name) }
-                let primary: String?
-                switch order.key {
-                case .extensionName: primary = item.extensionKey
-                case .kind: primary = item.kind
-                default: primary = nil
-                }
-                if let primary, folded[primary] == nil { folded[primary] = FileFilter.fold(primary) }
-            }
+        guard items.count > 1 else { return items }
+        // Precompute compact sort keys once in O(n) (Schwarzian transform) so
+        // O(n log n) comparisons avoid dictionary lookups, Swift→NSString bridging,
+        // and swapping 160-byte FileItem structs.
+        let key = order.key
+        let caseSensitive = order.caseSensitive
+        let foldersFirst = order.foldersFirst
+        let ascending = order.ascending
+
+        var foldedCache: [String: NSString] = [:]
+        func foldedNS(_ value: String) -> NSString {
+            if caseSensitive { return value as NSString }
+            if let cached = foldedCache[value] { return cached }
+            let result = FileFilter.fold(value) as NSString
+            foldedCache[value] = result
+            return result
         }
-        return items.sorted { increasing($0, $1, by: order, folderSizes: folderSizes, folded: folded) }
+
+        struct SortEntry {
+            let index: Int
+            let isDirectory: Bool
+            let rawName: NSString
+            let nameKey: NSString
+            let primaryString: NSString?
+            let sizeValue: Int64
+            let hasSize: Bool
+            let dateValue: TimeInterval
+            let hasDate: Bool
+        }
+
+        if !caseSensitive, key == .extensionName || key == .kind {
+            foldedCache.reserveCapacity(min(items.count, 512))
+        }
+
+        var entries: [SortEntry] = []
+        entries.reserveCapacity(items.count)
+        for (i, item) in items.enumerated() {
+            let rawName = item.name as NSString
+            let nameKey: NSString
+            if key == .name || key == .extensionName || key == .kind {
+                nameKey = caseSensitive ? rawName : (FileFilter.fold(item.name) as NSString)
+            } else {
+                nameKey = rawName
+            }
+            let primaryString: NSString?
+            switch key {
+            case .extensionName: primaryString = foldedNS(item.extensionKey)
+            case .kind: primaryString = foldedNS(item.kind)
+            default: primaryString = nil
+            }
+            let sizeValue: Int64
+            let hasSize: Bool
+            if key == .size {
+                if item.isDirectory {
+                    if let folderBytes = folderSizes[item.url] {
+                        sizeValue = folderBytes
+                        hasSize = true
+                    } else {
+                        sizeValue = item.size
+                        hasSize = false
+                    }
+                } else {
+                    sizeValue = item.size
+                    hasSize = true
+                }
+            } else {
+                sizeValue = 0
+                hasSize = false
+            }
+            let date: Date?
+            switch key {
+            case .modified: date = item.modified
+            case .created: date = item.created
+            case .added: date = item.added
+            default: date = nil
+            }
+            entries.append(SortEntry(
+                index: i,
+                isDirectory: item.isDirectory,
+                rawName: rawName,
+                nameKey: nameKey,
+                primaryString: primaryString,
+                sizeValue: sizeValue,
+                hasSize: hasSize,
+                dateValue: date?.timeIntervalSinceReferenceDate ?? 0,
+                hasDate: date != nil
+            ))
+        }
+
+        entries.sort { lhs, rhs in
+            if foldersFirst, lhs.isDirectory != rhs.isDirectory {
+                return lhs.isDirectory
+            }
+            let result: ComparisonResult
+            switch key {
+            case .name:
+                result = lhs.nameKey.localizedStandardCompare(rhs.nameKey as String)
+            case .extensionName, .kind:
+                let a = lhs.primaryString!.localizedStandardCompare(rhs.primaryString! as String)
+                result = a != .orderedSame ? a : lhs.nameKey.localizedStandardCompare(rhs.nameKey as String)
+            case .size:
+                if lhs.isDirectory, rhs.isDirectory, !lhs.hasSize || !rhs.hasSize {
+                    result = .orderedSame
+                } else if lhs.sizeValue == rhs.sizeValue {
+                    result = .orderedSame
+                } else {
+                    result = lhs.sizeValue < rhs.sizeValue ? .orderedAscending : .orderedDescending
+                }
+            case .modified, .created, .added:
+                switch (lhs.hasDate, rhs.hasDate) {
+                case (false, false): result = .orderedSame
+                case (false, true): result = .orderedAscending
+                case (true, false): result = .orderedDescending
+                case (true, true):
+                    if lhs.dateValue == rhs.dateValue {
+                        result = .orderedSame
+                    } else {
+                        result = lhs.dateValue < rhs.dateValue ? .orderedAscending : .orderedDescending
+                    }
+                }
+            }
+            if result == .orderedSame {
+                return lhs.rawName.localizedStandardCompare(rhs.rawName as String) == .orderedAscending
+            }
+            return ascending ? result == .orderedAscending : result == .orderedDescending
+        }
+
+        var sorted: [FileItem] = []
+        sorted.reserveCapacity(items.count)
+        for entry in entries {
+            sorted.append(items[entry.index])
+        }
+        return sorted
     }
 
     /// Where `sort` would put `lhs` against `rhs`. Sorting a folder costs a
@@ -260,11 +386,17 @@ public enum FileSorter {
 
     /// Puts one item in its place in an already sorted listing.
     public static func insert(_ item: FileItem, into items: inout [FileItem], by order: ListingSort) {
+        var folded: [String: String] = [:]
+        if !order.caseSensitive, order.key == .name || order.key == .extensionName || order.key == .kind {
+            folded[item.name] = FileFilter.fold(item.name)
+            if order.key == .extensionName { folded[item.extensionKey] = FileFilter.fold(item.extensionKey) }
+            if order.key == .kind { folded[item.kind] = FileFilter.fold(item.kind) }
+        }
         var low = 0
         var high = items.count
         while low < high {
             let mid = (low + high) / 2
-            if areInIncreasingOrder(items[mid], item, by: order) { low = mid + 1 } else { high = mid }
+            if increasing(items[mid], item, by: order, folderSizes: [:], folded: folded) { low = mid + 1 } else { high = mid }
         }
         items.insert(item, at: low)
     }

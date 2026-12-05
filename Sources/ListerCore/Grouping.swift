@@ -43,15 +43,42 @@ public struct ItemGroup: Equatable, Sendable {
 }
 
 public enum FileGrouper {
+    private static let sizeSteps: [(Int64, String)] = [
+        (1, "Empty"), (16 * 1024, "Tiny"), (1 << 20, "Small"),
+        (128 << 20, "Medium"), (1 << 30, "Large"),
+    ]
+
+    private struct DateThresholds {
+        let today: Date
+        let yesterday: Date
+        let thisWeek: Date
+        let lastWeek: Date
+        let thisMonth: Date
+        let thisYear: Date
+
+        init(now: Date, calendar: Calendar) {
+            let start = calendar.startOfDay(for: now)
+            today = start
+            yesterday = calendar.date(byAdding: .day, value: -1, to: start) ?? start
+            thisWeek = calendar.date(byAdding: .day, value: -6, to: start) ?? start
+            lastWeek = calendar.date(byAdding: .day, value: -13, to: start) ?? start
+            thisMonth = calendar.date(byAdding: .day, value: -30, to: start) ?? start
+            thisYear = calendar.date(byAdding: .day, value: -364, to: start) ?? start
+        }
+    }
+
     /// Gathers the items of each group together, keeping the incoming (sorted)
     /// order inside every group. Groups are ordered by their own key; the
     /// folders group, when asked for, always comes first.
     public static func arrange(_ items: [FileItem], by grouping: Grouping,
                                now: Date = Date(), calendar: Calendar = .current) -> (items: [FileItem], groups: [ItemGroup]) {
         struct Bucket { var title: String; var order: Int; var sortText: String; var items: [FileItem] }
+        let thresholds = (grouping.key == .modified || grouping.key == .created)
+            ? DateThresholds(now: now, calendar: calendar)
+            : nil
         var buckets: [String: Bucket] = [:]
         for item in items {
-            let (title, order, text) = bucket(for: item, grouping, now, calendar)
+            let (title, order, text) = bucket(for: item, grouping, thresholds)
             buckets[title, default: Bucket(title: title, order: order, sortText: text, items: [])].items.append(item)
         }
         let isFolders: (Bucket) -> Bool = { $0.order == -1 }
@@ -62,7 +89,9 @@ public enum FileGrouper {
             return grouping.ascending ? cmp == .orderedAscending : cmp == .orderedDescending
         }
         var arranged: [FileItem] = []
+        arranged.reserveCapacity(items.count)
         var groups: [ItemGroup] = []
+        groups.reserveCapacity(ordered.count)
         for bucket in ordered {
             groups.append(ItemGroup(title: bucket.title, range: arranged.count..<(arranged.count + bucket.items.count)))
             arranged += bucket.items
@@ -70,7 +99,7 @@ public enum FileGrouper {
         return (arranged, groups)
     }
 
-    private static func bucket(for item: FileItem, _ grouping: Grouping, _ now: Date, _ calendar: Calendar)
+    private static func bucket(for item: FileItem, _ grouping: Grouping, _ thresholds: DateThresholds?)
         -> (title: String, order: Int, text: String) {
         if grouping.foldersOwnGroup && item.isDirectory { return ("Folders", -1, "") }
         switch grouping.key {
@@ -79,35 +108,30 @@ public enum FileGrouper {
             let letter = first.first?.isLetter == true ? first : "#"
             return (letter, 0, letter == "#" ? "\u{0}" : letter)
         case .extensionName:
-            let ext = item.extensionName.lowercased()
+            let ext = item.extensionName
             return (ext.isEmpty ? "No extension" : ext, 0, ext.isEmpty ? "\u{0}" : ext)
         case .kind:
             return (item.kind, 0, item.kind)
         case .size:
-            let steps: [(Int64, String)] = [(1, "Empty"), (16 * 1024, "Tiny"), (1 << 20, "Small"),
-                                            (128 << 20, "Medium"), (1 << 30, "Large")]
             if item.isDirectory { return ("Folders", -1, "") }
-            let index = steps.firstIndex { item.size < $0.0 } ?? steps.count
-            return (index < steps.count ? steps[index].1 : "Huge", index, "")
+            let index = sizeSteps.firstIndex { item.size < $0.0 } ?? sizeSteps.count
+            return (index < sizeSteps.count ? sizeSteps[index].1 : "Huge", index, "")
         case .modified:
-            return dateBucket(item.modified, now, calendar)
+            return dateBucket(item.modified, thresholds!)
         case .created:
-            return dateBucket(item.created, now, calendar)
+            return dateBucket(item.created, thresholds!)
         }
     }
 
     /// Older dates have the lower order, so ascending lists the oldest first.
-    private static func dateBucket(_ date: Date?, _ now: Date, _ calendar: Calendar) -> (String, Int, String) {
+    private static func dateBucket(_ date: Date?, _ thresholds: DateThresholds) -> (String, Int, String) {
         guard let date else { return ("Unknown", 0, "") }
-        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day ?? 0
-        switch days {
-        case ..<1: return ("Today", 7, "")
-        case 1: return ("Yesterday", 6, "")
-        case 2..<7: return ("Earlier this week", 5, "")
-        case 7..<14: return ("Last week", 4, "")
-        case 14..<31: return ("Earlier this month", 3, "")
-        case 31..<365: return ("Earlier this year", 2, "")
-        default: return ("A long time ago", 1, "")
-        }
+        if date >= thresholds.today { return ("Today", 7, "") }
+        if date >= thresholds.yesterday { return ("Yesterday", 6, "") }
+        if date >= thresholds.thisWeek { return ("Earlier this week", 5, "") }
+        if date >= thresholds.lastWeek { return ("Last week", 4, "") }
+        if date >= thresholds.thisMonth { return ("Earlier this month", 3, "") }
+        if date >= thresholds.thisYear { return ("Earlier this year", 2, "") }
+        return ("A long time ago", 1, "")
     }
 }
