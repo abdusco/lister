@@ -43,7 +43,6 @@ public struct SelectRequest: Equatable, Sendable {
     public var size: SizeSpec?
     public var range: String?
     public var similar = false
-    public var trueExtension = false
     public var similarBase = false
     /// `SOURCETODEST` / `DESTTOSOURCE`: which items of the target match names in
     /// the other pane, optionally ignoring extensions.
@@ -93,8 +92,9 @@ public struct SelectRequest: Equatable, Sendable {
                 else if value.lowercased() == "dirs" { request.scope = .dirs }
             case "RANGE": request.range = value
             case "SIMILAR":
+                // `trueext` asks for the last dot-separated part, which is what
+                // the extension always is here, so the option changes nothing.
                 request.similar = true
-                request.trueExtension = rest(value).contains { $0.lowercased() == "trueext" }
             case "SIMILARBASE": request.similarBase = true
             case "SOURCETODEST", "DESTTOSOURCE":
                 let options = rest(value).map { $0.lowercased() }
@@ -276,7 +276,7 @@ public enum SelectEngine {
         }
         if let size = request.size { candidates = candidates.filter { matches(size, items[$0], in: items, within: candidates) }.asIndexSet }
         if let date = request.date { candidates = applyDate(date, items, candidates, context) }
-        if request.similar { candidates = candidates.intersection(similar(request, context)) }
+        if request.similar { candidates = candidates.intersection(similar(context)) }
         if request.similarBase { candidates = candidates.intersection(similarBase(context)) }
         if let relation = request.relation { candidates = candidates.intersection(related(request, relation, context)) }
 
@@ -362,17 +362,10 @@ public enum SelectEngine {
         })
     }
 
-    /// The extension compared by `SIMILAR`. Extensions here are always the last
-    /// dot-separated part, which is what `trueext` asks for, so the option
-    /// changes nothing.
-    private static func key(_ item: FileItem, trueExtension: Bool) -> String {
-        item.extensionKey
-    }
-
-    private static func similar(_ request: SelectRequest, _ context: SelectContext) -> IndexSet {
+    private static func similar(_ context: SelectContext) -> IndexSet {
         let items = context.items
-        let wanted = Set(context.selection.map { key(items[$0], trueExtension: request.trueExtension).lowercased() })
-        return IndexSet(items.indices.filter { !items[$0].isDirectory && wanted.contains(key(items[$0], trueExtension: request.trueExtension).lowercased()) })
+        let wanted = Set(context.selection.map { items[$0].extensionKey.lowercased() })
+        return IndexSet(items.indices.filter { !items[$0].isDirectory && wanted.contains(items[$0].extensionKey.lowercased()) })
     }
 
     private static func baseName(_ item: FileItem) -> String {

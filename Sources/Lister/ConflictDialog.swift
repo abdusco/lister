@@ -139,7 +139,7 @@ final class ConflictDialog: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             stack.bottomAnchor.constraint(equalTo: content.bottomAnchor),
             content.widthAnchor.constraint(equalToConstant: 660),
         ])
-        updateDefaultButton(in: panel)
+        updateDefaultButton()
         panel.initialFirstResponder = nameField
         let previews = [existingPreview, incomingPreview].compactMap { $0 }
         FormKeyLoop.install(in: content, order: previews + [nameField, applyAllCheck, cancel, skip, renameOld,
@@ -265,12 +265,12 @@ final class ConflictDialog: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     }
 
     func controlTextDidChange(_ obj: Notification) {
-        if let panel { updateDefaultButton(in: panel) }
+        updateDefaultButton()
     }
 
     /// Opus turns Replace into Rename once the name is edited. Otherwise
     /// Return keeps both, so the default never overwrites anything.
-    private func updateDefaultButton(in panel: NSPanel) {
+    private func updateDefaultButton() {
         let renaming = typedName != nil
         replaceButton.title = renaming ? (isMove ? "Move as New Name" : "Copy as New Name") : "Replace"
         replaceButton.keyEquivalent = renaming ? "\r" : ""

@@ -973,7 +973,7 @@ final class PaneView: NSViewController {
         updatePathBar()
 
         detailsView.setLocationVisible(flatView != .off || isShowingCollection)
-        var items = withGhosts(listing.visibleItems.filter { !hiddenByUser.contains($0.url) }, listing: listing)
+        var items = withGhosts(listing.visibleItems.filter { !hiddenByUser.contains($0.url) })
         groups = []
         if let grouping {
             let arranged = FileGrouper.arrange(items, by: grouping)
@@ -1083,7 +1083,7 @@ final class PaneView: NSViewController {
 
     /// Adds placeholders for items still being copied into this folder, in
     /// their sorted place, unless the real item is already listed.
-    private func withGhosts(_ items: [FileItem], listing: DirectoryListing) -> [FileItem] {
+    private func withGhosts(_ items: [FileItem]) -> [FileItem] {
         let ghosts = isShowingCollection || flatView != .off ? [] : JobQueue.shared.ghosts(in: currentURL)
         shownGhosts = Set(ghosts.map { PathUtil.identity($0.target) })
         guard !ghosts.isEmpty else { return items }
@@ -3102,7 +3102,7 @@ final class PaneView: NSViewController {
     /// Renames the selection with a saved preset, without opening the dialog
     /// (Opus's `Rename PRESET=`). Returns how many items changed.
     @discardableResult
-    func renameWithPreset(_ job: BatchRename, items: [FileItem]? = nil, wait: Bool = false,
+    func renameWithPreset(_ job: BatchRename, items: [FileItem]? = nil,
                           completion: ((FileOperationReport?) -> Void)? = nil) -> Int {
         let targets = items ?? selectedItems
         guard !targets.isEmpty else { completion?(nil); return 0 }
@@ -3264,7 +3264,7 @@ final class PaneView: NSViewController {
                request.policy == .stop || request.policy == .replace {
                 let conflict = report.failures.contains { $0.message.contains("already exists") }
                 if conflict {
-                    let policy = self.askConflictPolicy(request: request)
+                    let policy = self.askConflictPolicy()
                     if let policy {
                         var retry = request
                         retry.policy = policy
@@ -3373,7 +3373,7 @@ final class PaneView: NSViewController {
         return request
     }
 
-    private func askConflictPolicy(request: FileOperationRequest) -> ConflictPolicy? {
+    private func askConflictPolicy() -> ConflictPolicy? {
         let alert = NSAlert()
         alert.messageText = "An item with the same name already exists"
         alert.informativeText = "Choose how to handle conflicting names in the destination."
