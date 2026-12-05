@@ -51,11 +51,13 @@ and a `case` arm with the self-test flag and its final `ok` line (see `viewer`,
 which also builds a fixture folder). Develop against that group; run the full
 suite once at the end of a larger change, not after every edit. Focused groups
 do not replace the full UI suite. The full run executes its steps in nine
-parallel segments (`seg1` to `seg9`). Each segment has its own fixture and
+parallel segments (`seg1` to `seg9`); use `--segment seg3 --debug` (repeatable)
+to run specific segments when a check has no focused group. Each segment has its own fixture and
 preferences suite. Put a new step in a segment, and start it with `exclusive`
 if it uses the pasteboard or the Scripts folder. The UI runner reports build
 and test time. `run-tests.sh` caches its executable when its sources and compiler
-inputs are unchanged; use `--rebuild` to force a fresh compilation. Use
+inputs are unchanged; use `--rebuild` to force a fresh compilation, `--fast` to
+skip slow network/archive integration sections during tight edit loops, or
 `--only "Flat view"` to run only the sections whose name contains that text.
 You can repeat `--only`. Start a new section with `if want("Name") { ... }`,
 not with `do`. Do not run
