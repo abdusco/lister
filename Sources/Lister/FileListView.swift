@@ -427,7 +427,7 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         } else {
             var built: [String: (files: Int64, folders: Int64)] = [:]
             for other in items {
-                let parent = other.url.deletingLastPathComponent().path
+                let parent = other.url.deletingLastPathComponent().standardizedFileURL.path
                 var entry = built[parent] ?? (0, 0)
                 if other.isDirectory {
                     entry.folders = max(entry.folders, folderSizes[other.url] ?? 0)
@@ -439,7 +439,7 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
             relativeMaxima = built
             maxima = built
         }
-        let parent = item.url.deletingLastPathComponent().path
+        let parent = item.url.deletingLastPathComponent().standardizedFileURL.path
         guard let entry = maxima[parent] else { return nil }
         let separate = graphsSeparate
         if item.isDirectory {
