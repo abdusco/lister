@@ -72,9 +72,7 @@ final class HotkeysViewController: NSViewController, NSTableViewDataSource, NSTa
         search.delegate = self
         search.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
-        let top = NSStackView(views: [categoryPopup, search])
-        top.orientation = .horizontal
-        top.spacing = 8
+        let top = NSStackView.hstack([categoryPopup, search])
         top.translatesAutoresizingMaskIntoConstraints = false
 
         func column(_ id: String, _ title: String, _ width: CGFloat, min: CGFloat = 20, flexible: Bool = false) -> NSTableColumn {
@@ -129,17 +127,12 @@ final class HotkeysViewController: NSViewController, NSTableViewDataSource, NSTa
         let spacer = NSView()
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
-        let buttons = NSStackView(views: [addButton, removeButton, resetButton, spacer, resetAll, importButton, export])
-        buttons.orientation = .horizontal
-        buttons.spacing = 8
+        let buttons = NSStackView.hstack([addButton, removeButton, resetButton, spacer, resetAll, importButton, export])
         buttons.translatesAutoresizingMaskIntoConstraints = false
         status.translatesAutoresizingMaskIntoConstraints = false
 
         let feedbackNote = SettingsLayout.note("Tick Toast for a key to show a short message when that key's file operation finishes, such as “Moved 3 items to the other pane” after F6.")
-        let feedback = NSStackView(views: [feedbackNote])
-        feedback.orientation = .vertical
-        feedback.alignment = .leading
-        feedback.spacing = 6
+        let feedback = NSStackView.vstack([feedbackNote], spacing: 6)
         feedback.translatesAutoresizingMaskIntoConstraints = false
         feedbackNote.widthAnchor.constraint(equalTo: feedback.widthAnchor).isActive = true
 

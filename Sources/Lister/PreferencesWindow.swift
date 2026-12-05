@@ -334,20 +334,18 @@ enum SettingsLayout {
         return label
     }
 
-    static func note(_ text: String) -> NSTextField {
+    static func note(_ text: String, width: CGFloat? = nil) -> NSTextField {
         let label = NSTextField(wrappingLabelWithString: text)
         label.font = .systemFont(ofSize: 11)
         label.textColor = .secondaryLabelColor
+        if let width { label.preferredMaxLayoutWidth = width }
         return label
     }
 
     /// A page: the views stacked from the top with equal side padding, the width
     /// following the window.
     static func page(_ views: [NSView], size: NSSize) -> NSView {
-        let stack = NSStackView(views: views)
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 8
+        let stack = NSStackView.vstack(views, spacing: 8)
         stack.translatesAutoresizingMaskIntoConstraints = false
         for (index, view) in views.enumerated() where index > 0 {
             if let label = view as? NSTextField, label.font == .boldSystemFont(ofSize: 13) {
@@ -401,46 +399,23 @@ final class GeneralSettingsViewController: NSViewController {
         renameSelection.addItems(withTitles: InlineRenameSelection.allCases.map(\.title))
         renameSelection.target = self
         renameSelection.action = #selector(apply)
-        let renameRow = NSStackView(views: [renameSelectionLabel, renameSelection])
-        renameRow.orientation = .horizontal
-        renameRow.alignment = .firstBaseline
-        renameRow.spacing = 8
+        let renameRow = NSStackView.hstack([renameSelectionLabel, renameSelection], alignment: .firstBaseline)
         renameRetain.toolTip = "Keep the cursor offset when moving to the next or previous file during inline rename."
-        let renaming = NSStackView(views: [renameRow, renameRetain])
-        renaming.orientation = .vertical
-        renaming.alignment = .leading
-        renaming.spacing = 6
+        let renaming = NSStackView.vstack([renameRow, renameRetain], spacing: 6)
         checkboxExit.addItems(withTitles: CheckboxModeExit.allCases.map(\.title))
         checkboxExit.target = self
         checkboxExit.action = #selector(apply)
-        let checkboxRow = NSStackView(views: [checkboxExitLabel, checkboxExit])
-        checkboxRow.orientation = .horizontal
-        checkboxRow.alignment = .firstBaseline
-        checkboxRow.spacing = 8
+        let checkboxRow = NSStackView.hstack([checkboxExitLabel, checkboxExit], alignment: .firstBaseline)
         expandable.toolTip = "Open folders in place inside the Details view."
         graphsSeparate.toolTip = "Scale relative size bars for files and folders independently."
-        let listing = NSStackView(views: [showHidden, foldersFirst, caseSensitive, folderSizes, expandable,
-                                          graphsSeparate, graphsBehindSize])
-        listing.orientation = .vertical
-        listing.alignment = .leading
-        listing.spacing = 6
-        let serverNote = SettingsLayout.note("Deletes and copies whole folders with rm -rf and cp -Rp on the server. Faster, but runs commands through your SSH login. Off: item by item over SFTP.")
-        serverNote.preferredMaxLayoutWidth = 460
-        let operations = NSStackView(views: [confirmDelete])
-        operations.orientation = .vertical
-        operations.alignment = .leading
-        let servers = NSStackView(views: [serverCommands, serverNote])
-        servers.orientation = .vertical
-        servers.alignment = .leading
-        servers.spacing = 4
-        let arrowsNote = SettingsLayout.note("In the Icons and Thumbnails views, Left and Right go on to the previous or next row instead of stopping at its edge.")
-        arrowsNote.preferredMaxLayoutWidth = 460
-        let thumbnailsNote = SettingsLayout.note("Replaces the small icon of photos, videos, PDFs and similar files with a picture of their contents. Files on network volumes and servers keep their icon.")
-        thumbnailsNote.preferredMaxLayoutWidth = 460
-        let grid = NSStackView(views: [arrowsWrap, arrowsNote, listThumbnails, thumbnailsNote])
-        grid.orientation = .vertical
-        grid.alignment = .leading
-        grid.spacing = 4
+        let listing = NSStackView.vstack([showHidden, foldersFirst, caseSensitive, folderSizes, expandable,
+                                          graphsSeparate, graphsBehindSize], spacing: 6)
+        let serverNote = SettingsLayout.note("Deletes and copies whole folders with rm -rf and cp -Rp on the server. Faster, but runs commands through your SSH login. Off: item by item over SFTP.", width: 460)
+        let operations = NSStackView.vstack([confirmDelete])
+        let servers = NSStackView.vstack([serverCommands, serverNote], spacing: 4)
+        let arrowsNote = SettingsLayout.note("In the Icons and Thumbnails views, Left and Right go on to the previous or next row instead of stopping at its edge.", width: 460)
+        let thumbnailsNote = SettingsLayout.note("Replaces the small icon of photos, videos, PDFs and similar files with a picture of their contents. Files on network volumes and servers keep their icon.", width: 460)
+        let grid = NSStackView.vstack([arrowsWrap, arrowsNote, listThumbnails, thumbnailsNote], spacing: 4)
         let size = NSSize(width: 520, height: 620)
         let page = SettingsLayout.page([SettingsLayout.header("File Displays"), listing,
                                         SettingsLayout.header("Icons and Thumbnails"), grid,
@@ -523,14 +498,9 @@ final class ViewerSettingsViewController: NSViewController {
             control.target = self
             control.action = #selector(apply)
         }
-        let sizeRow = NSStackView(views: [textSizeLabel, textSize])
-        sizeRow.orientation = .horizontal
-        sizeRow.alignment = .firstBaseline
-        sizeRow.spacing = 8
-        let infoNote = SettingsLayout.note("The strip above the preview names the file and shows its kind, size and date.")
-        infoNote.preferredMaxLayoutWidth = 460
-        let plainNote = SettingsLayout.note("Plain text (.txt, .log, .md) is otherwise previewed by Quick Look. The text view is monospaced, selectable, and shows the first 1 MB of a large file. Source code and other text files always use the text view.")
-        plainNote.preferredMaxLayoutWidth = 460
+        let sizeRow = NSStackView.hstack([textSizeLabel, textSize], alignment: .firstBaseline)
+        let infoNote = SettingsLayout.note("The strip above the preview names the file and shows its kind, size and date.", width: 460)
+        let plainNote = SettingsLayout.note("Plain text (.txt, .log, .md) is otherwise previewed by Quick Look. The text view is monospaced, selectable, and shows the first 1 MB of a large file. Source code and other text files always use the text view.", width: 460)
         let size = NSSize(width: 520, height: 330)
         view = SettingsLayout.page([SettingsLayout.header("Text"), sizeRow, plainText, plainNote,
                                     SettingsLayout.header("File Info"), showInfo, infoNote,
@@ -597,10 +567,7 @@ final class SystemSettingsViewController: NSViewController {
         fileViewer.action = #selector(toggleFileViewer)
         launchAtLogin.target = self
         launchAtLogin.action = #selector(toggleLaunchAtLogin)
-        let defaultRow = NSStackView(views: [defaultStatus, defaultButton])
-        defaultRow.orientation = .horizontal
-        defaultRow.alignment = .centerY
-        defaultRow.spacing = 12
+        let defaultRow = NSStackView.hstack([defaultStatus, defaultButton], spacing: 12)
         openTarget.addItems(withTitles: ExternalOpenTarget.allCases.map(\.title))
         openTarget.target = self
         openTarget.action = #selector(apply)
@@ -608,16 +575,9 @@ final class SystemSettingsViewController: NSViewController {
         keepRunning.action = #selector(apply)
         newWindowInSpace.target = self
         newWindowInSpace.action = #selector(apply)
-        let applicationNote = SettingsLayout.note("Spotlight, Alfred and the Dock open a new Lister when every window is in another Space, and bring the existing one forward when it is already in this Space. The Dock icon also opens a Lister when none is open.")
-        applicationNote.preferredMaxLayoutWidth = 460
-        let application = NSStackView(views: [keepRunning, newWindowInSpace, launchAtLogin, applicationNote])
-        application.orientation = .vertical
-        application.alignment = .leading
-        application.spacing = 6
-        let openRow = NSStackView(views: [openTargetLabel, openTarget])
-        openRow.orientation = .horizontal
-        openRow.alignment = .firstBaseline
-        openRow.spacing = 8
+        let applicationNote = SettingsLayout.note("Spotlight, Alfred and the Dock open a new Lister when every window is in another Space, and bring the existing one forward when it is already in this Space. The Dock icon also opens a Lister when none is open.", width: 460)
+        let application = NSStackView.vstack([keepRunning, newWindowInSpace, launchAtLogin, applicationNote], spacing: 6)
+        let openRow = NSStackView.hstack([openTargetLabel, openTarget], alignment: .firstBaseline)
         let size = NSSize(width: 520, height: 455)
         view = SettingsLayout.page([SettingsLayout.header("Default File Manager"), defaultRow, fileViewer,
                                     SettingsLayout.note("Folders opened anywhere in macOS go to the default folder viewer. The Desktop, the Trash, Open and Save panels, and apps that call Finder directly stay with Finder."),
@@ -720,12 +680,7 @@ final class FavouritesSettingsViewController: NSViewController, NSTableViewDataS
     private static let rowType = NSPasteboard.PasteboardType("dev.abdus.lister.favourite-row")
 
     override func loadView() {
-        for (id, title, width) in [("name", "Name", 170.0), ("path", "Folder", 300.0)] {
-            let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(id))
-            column.title = title
-            column.width = width
-            table.addTableColumn(column)
-        }
+        table.addColumns([("name", "Name", 170), ("path", "Folder", 300)])
         table.rowHeight = 22
         table.allowsMultipleSelection = true
         table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
@@ -753,9 +708,7 @@ final class FavouritesSettingsViewController: NSViewController, NSTableViewDataS
             button.target = self
             button.action = action
         }
-        let buttons = NSStackView(views: [changeButton, NSView(), sortButton])
-        buttons.orientation = .horizontal
-        buttons.spacing = 8
+        let buttons = NSStackView.hstack([changeButton, NSView(), sortButton])
         buttons.translatesAutoresizingMaskIntoConstraints = false
 
         addChild(quickLocations)
@@ -1084,9 +1037,7 @@ final class SavedSettingsViewController: NSViewController {
         clearFormats.action = #selector(forgetFormats)
         formatsLabel.textColor = .secondaryLabelColor
         formatsLabel.font = .systemFont(ofSize: 11)
-        let formats = NSStackView(views: [clearFormats, clearDefault, formatsLabel])
-        formats.orientation = .horizontal
-        formats.spacing = 10
+        let formats = NSStackView.hstack([clearFormats, clearDefault, formatsLabel], spacing: 10)
         let size = NSSize(width: 520, height: 560)
         view = SettingsLayout.page([filters.view, presets.view,
                                     SettingsLayout.header("Folder formats"), savedFormats.view, formats,
@@ -1155,16 +1106,14 @@ final class NameListView: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         scroll.translatesAutoresizingMaskIntoConstraints = false
         scroll.heightAnchor.constraint(equalToConstant: 90).isActive = true
         let list = SettingsLayout.listWithFooter(scroll, buttons: [removeButton])
-        view = NSStackView(views: (title.isEmpty ? [] : [SettingsLayout.header(title)]) + [list, SettingsLayout.note(note)])
+        view = NSStackView.vstack((title.isEmpty ? [] : [SettingsLayout.header(title)]) + [list, SettingsLayout.note(note)],
+                                  spacing: 6)
         super.init()
         table.dataSource = self
         table.delegate = self
         removeButton.target = self
         removeButton.action = #selector(removeSelected)
         removeButton.isEnabled = false
-        view.orientation = .vertical
-        view.alignment = .leading
-        view.spacing = 6
         list.trailingAnchor.constraint(equalTo: view.trailingAnchor).isActive = true
     }
 
@@ -1173,18 +1122,10 @@ final class NameListView: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { !names.isEmpty }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        let label = NSTextField(labelWithString: names.isEmpty ? "None saved" : names[row])
-        label.font = .systemFont(ofSize: 12)
-        label.textColor = names.isEmpty ? .tertiaryLabelColor : .labelColor
-        label.translatesAutoresizingMaskIntoConstraints = false
-        let cell = NSTableCellView()
-        cell.addSubview(label)
-        NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 4),
-            label.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -4),
-            label.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
-        ])
-        return cell
+        NSTableCellView.textCell(names.isEmpty ? "None saved" : names[row]) { label in
+            label.font = .systemFont(ofSize: 12)
+            label.textColor = names.isEmpty ? .tertiaryLabelColor : .labelColor
+        }
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) { removeButton.isEnabled = table.selectedRow >= 0 }

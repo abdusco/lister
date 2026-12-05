@@ -167,11 +167,7 @@ final class LabelsSettingsViewController: NSViewController, NSTableViewDataSourc
     }
 
     private func row(_ views: [NSView]) -> NSStackView {
-        let stack = NSStackView(views: views)
-        stack.orientation = .horizontal
-        stack.alignment = .centerY
-        stack.spacing = 8
-        return stack
+        NSStackView.hstack(views)
     }
 
     private func table(_ table: NSTableView, columns: [(String, String, CGFloat)], height: CGFloat) -> NSScrollView {

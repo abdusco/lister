@@ -15,12 +15,7 @@ final class ToolbarsSettingsViewController: NSViewController, NSTableViewDataSou
     private let customizeButton = NSButton(title: "Customize Toolbar…", target: nil, action: nil)
 
     override func loadView() {
-        for (id, title, width) in [("icon", "Icon", 40.0), ("title", "Button", 230.0), ("id", "ID", 190.0)] {
-            let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(id))
-            column.title = title
-            column.width = width
-            table.addTableColumn(column)
-        }
+        table.addColumns([("icon", "Icon", 40), ("title", "Button", 230), ("id", "ID", 190)])
         table.rowHeight = 24
         table.allowsMultipleSelection = false
         table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
@@ -44,9 +39,7 @@ final class ToolbarsSettingsViewController: NSViewController, NSTableViewDataSou
 
         customizeButton.target = self
         customizeButton.action = #selector(customizeClicked)
-        let actions = NSStackView(views: [customizeButton, NSView()])
-        actions.orientation = .horizontal
-        actions.spacing = 8
+        let actions = NSStackView.hstack([customizeButton, NSView()])
         actions.translatesAutoresizingMaskIntoConstraints = false
 
         let size = NSSize(width: 560, height: 480)
@@ -119,17 +112,7 @@ final class ToolbarsSettingsViewController: NSViewController, NSTableViewDataSou
             return cell
         }
         let text = tableColumn?.identifier.rawValue == "id" ? button.id : button.displayTitle
-        let label = NSTextField(labelWithString: text)
-        label.font = .systemFont(ofSize: 12)
-        label.lineBreakMode = .byTruncatingTail
-        label.translatesAutoresizingMaskIntoConstraints = false
-        cell.addSubview(label)
-        NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 4),
-            label.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -4),
-            label.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
-        ])
-        return cell
+        return NSTableCellView.textCell(text) { $0.font = .systemFont(ofSize: 12) }
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) {
@@ -309,11 +292,8 @@ private final class ToolbarButtonEditorViewController: NSViewController, NSTextF
             let label = NSTextField(labelWithString: title)
             label.alignment = .right
             label.widthAnchor.constraint(equalToConstant: 58).isActive = true
-            let row = NSStackView(views: [label, control])
-            row.orientation = .horizontal
-            row.alignment = .centerY
+            let row = NSStackView.hstack([label, control])
             row.distribution = .fill
-            row.spacing = 8
             return row
         }
         let idValue = NSTextField(labelWithString: button.id)
@@ -325,10 +305,7 @@ private final class ToolbarButtonEditorViewController: NSViewController, NSTextF
             row("Tooltip", tooltipField),
             row("Icon", symbolField),
         ]
-        let form = NSStackView(views: rows)
-        form.orientation = .vertical
-        form.alignment = .width
-        form.spacing = 8
+        let form = NSStackView.vstack(rows, alignment: .width)
         form.translatesAutoresizingMaskIntoConstraints = false
         for row in rows {
             row.widthAnchor.constraint(equalTo: form.widthAnchor).isActive = true
@@ -336,9 +313,7 @@ private final class ToolbarButtonEditorViewController: NSViewController, NSTextF
 
         let done = NSButton(title: "Done", target: self, action: #selector(doneClicked))
         done.keyEquivalent = "\r"
-        let actions = NSStackView(views: [NSView(), done])
-        actions.orientation = .horizontal
-        actions.spacing = 8
+        let actions = NSStackView.hstack([NSView(), done])
         actions.translatesAutoresizingMaskIntoConstraints = false
 
         let root = NSView(frame: NSRect(origin: .zero, size: preferredContentSize))

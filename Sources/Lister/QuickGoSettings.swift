@@ -8,12 +8,7 @@ final class QuickGoSettingsViewController: NSViewController, NSTableViewDataSour
     private var keyViews: [NSView] = []
 
     override func loadView() {
-        for (id, title, width) in [("name", "Name", 150.0), ("alias", "Alias", 100.0), ("path", "Folder", 300.0)] {
-            let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(id))
-            column.title = title
-            column.width = width
-            table.addTableColumn(column)
-        }
+        table.addColumns([("name", "Name", 150), ("alias", "Alias", 100), ("path", "Folder", 300)])
         table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
         table.rowHeight = 22
         table.dataSource = self
@@ -32,12 +27,9 @@ final class QuickGoSettingsViewController: NSViewController, NSTableViewDataSour
         list.heightAnchor.constraint(equalToConstant: 184).isActive = true
         showFavourites.target = self
         showFavourites.action = #selector(changeFavourites)
-        let stack = NSStackView(views: [SettingsLayout.header("Quick Locations"),
-                                       SettingsLayout.note("Double-click a name, alias or folder to edit it. Type @ followed by an alias in the location bar to jump there. Aliases must be unique and use letters, numbers, hyphens or underscores."),
-                                       list, showFavourites])
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 8
+        let stack = NSStackView.vstack([SettingsLayout.header("Quick Locations"),
+                                        SettingsLayout.note("Double-click a name, alias or folder to edit it. Type @ followed by an alias in the location bar to jump there. Aliases must be unique and use letters, numbers, hyphens or underscores."),
+                                        list, showFavourites])
         list.trailingAnchor.constraint(equalTo: stack.trailingAnchor).isActive = true
         view = stack
         preferredContentSize = NSSize(width: 560, height: 290)
@@ -66,22 +58,13 @@ final class QuickGoSettingsViewController: NSViewController, NSTableViewDataSour
         case "alias": text = item.alias.map { "@" + $0 } ?? ""
         default: text = item.path
         }
-        let cell = NSTableCellView()
-        let field = NSTextField(labelWithString: text)
-        field.isEditable = true
-        field.delegate = self
-        field.identifier = id
-        field.tag = row
-        field.lineBreakMode = .byTruncatingMiddle
-        field.translatesAutoresizingMaskIntoConstraints = false
-        cell.addSubview(field)
-        cell.textField = field
-        NSLayoutConstraint.activate([
-            field.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 4),
-            field.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -4),
-            field.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
-        ])
-        return cell
+        return NSTableCellView.textCell(text) { field in
+            field.isEditable = true
+            field.delegate = self
+            field.identifier = id
+            field.tag = row
+            field.lineBreakMode = .byTruncatingMiddle
+        }
     }
 
     func controlTextDidEndEditing(_ notification: Notification) {

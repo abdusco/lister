@@ -61,9 +61,7 @@ final class WorkspaceSettingsViewController: NSViewController, NSTableViewDataSo
         summaryScroll.heightAnchor.constraint(equalToConstant: 160).isActive = true
         startup.target = self
         startup.action = #selector(startupChanged)
-        let startupRow = NSStackView(views: [NSTextField(labelWithString: "At startup:"), startup])
-        startupRow.orientation = .horizontal
-        startupRow.spacing = 8
+        let startupRow = NSStackView.hstack([NSTextField(labelWithString: "At startup:"), startup])
         let size = NSSize(width: 560, height: 660)
         view = SettingsLayout.page([
             SettingsLayout.header("Workspaces"),
@@ -155,18 +153,9 @@ final class WorkspaceSettingsViewController: NSViewController, NSTableViewDataSo
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         guard workspaces.indices.contains(row) else { return nil }
-        let cell = NSTableCellView()
         let name = workspaces[row].name
-        let label = NSTextField(labelWithString: name == Preferences.shared.defaultWorkspace ? "\(name)  —  Default" : name)
-        label.lineBreakMode = .byTruncatingTail
-        label.translatesAutoresizingMaskIntoConstraints = false
-        cell.addSubview(label)
-        NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 6),
-            label.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -6),
-            label.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
-        ])
-        return cell
+        return NSTableCellView.textCell(name == Preferences.shared.defaultWorkspace ? "\(name)  —  Default" : name,
+                                        inset: 6)
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) { updateButtons() }

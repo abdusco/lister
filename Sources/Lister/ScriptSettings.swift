@@ -24,10 +24,7 @@ final class ScriptSettingsViewController: NSViewController {
             button.target = self
             button.action = action
         }
-        let folderRow = NSStackView(views: [folderPath, chooseButton, resetButton])
-        folderRow.orientation = .horizontal
-        folderRow.alignment = .centerY
-        folderRow.spacing = 8
+        let folderRow = NSStackView.hstack([folderPath, chooseButton, resetButton])
 
         let size = NSSize(width: 560, height: 530)
         view = SettingsLayout.page([
