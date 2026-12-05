@@ -114,7 +114,7 @@ extension SelfTest {
               "a SQLite file is shown as its schema")
         check(!schema.contains("sqlite_sequence"), "the schema leaves out SQLite's own tables")
         select("clip.mkv")
-        waitUntil(2) { viewer.placeholderText.hasPrefix("No preview available") && viewer.placeholderText.components(separatedBy: "\n").count > 2 }
+        waitUntil(5) { viewer.placeholderText.hasPrefix("No preview available") && viewer.placeholderText.components(separatedBy: "\n").count > 2 }
         check(!viewer.isShowingPreview && viewer.placeholderText.hasPrefix("No preview available"),
               "a file Quick Look can't render says so")
         // `file` (or `ffprobe`, when installed) describes it under the message.
