@@ -595,11 +595,13 @@ final class PaneView: NSViewController {
             self?.activate()
             self?.perform(action, on: item)
         }
-        view.loader = { [weak self] url in
-            guard let self else { return [] }
+        view.asyncLoader = { [weak self] url, completion in
+            guard let self else { completion([]); return }
             var filter = self.filter
             filter.pattern = ""
-            return DirectoryModel.read(url: url, order: self.sortOrder, filter: filter, flat: .off).visibleItems
+            self.model.load(url: url, order: self.sortOrder, filter: filter, flat: .off) { listing in
+                completion(listing.visibleItems)
+            }
         }
     }
 
@@ -689,6 +691,7 @@ final class PaneView: NSViewController {
         clearNavigationFilter()
         flatView = .off
         expandedFolders = []
+        invalidateExpandedCache()
         pendingSelection = []
         applyRememberedFormat()
         reload()
@@ -742,6 +745,7 @@ final class PaneView: NSViewController {
 
     func reload(preservingFolderSizes: Bool = false) {
         externalRefreshPending = false
+        invalidateExpandedCache()
         let metadataPaths = pendingMetadataPaths
         let fullRescan = pendingFullRescan
         pendingMetadataPaths.removeAll()
@@ -2281,20 +2285,42 @@ final class PaneView: NSViewController {
     /// contents indented beneath them.
     var expandableFolders = Preferences.shared.expandableFolders
     private(set) var expandedFolders: Set<String> = []
+    private var expandedCache: [String: [FileItem]] = [:]
+    private var expandedLoading: Set<String> = []
+    private var expandedGeneration = 0
+
+    private func invalidateExpandedCache() {
+        expandedGeneration += 1
+        expandedCache.removeAll(keepingCapacity: true)
+        expandedLoading.removeAll(keepingCapacity: true)
+    }
 
     private func expanding(_ items: [FileItem]) -> ([FileItem], [String: Int]) {
         var result: [FileItem] = []
         var depths: [String: Int] = [:]
         var childFilter = filter
         childFilter.pattern = ""
+        let generation = expandedGeneration
         func add(_ list: [FileItem], depth: Int) {
             for item in list {
                 result.append(item)
                 let path = item.url.standardizedFileURL.path
                 depths[path] = depth
                 guard item.isBrowsable, item.isDirectory, expandedFolders.contains(path) else { continue }
-                let children = DirectoryModel.read(url: item.url, order: sortOrder, filter: childFilter, flat: .off).visibleItems
-                add(children, depth: depth + 1)
+                if let cached = expandedCache[path] {
+                    add(cached, depth: depth + 1)
+                } else if !expandedLoading.contains(path) {
+                    expandedLoading.insert(path)
+                    model.load(url: item.url, order: sortOrder, filter: childFilter, flat: .off) { [weak self] listing in
+                        guard let self else { return }
+                        self.expandedLoading.remove(path)
+                        guard self.expandedGeneration == generation else { return }
+                        self.expandedCache[path] = listing.visibleItems
+                        if self.expandedFolders.contains(path) {
+                            self.applyListing()
+                        }
+                    }
+                }
             }
         }
         add(items, depth: 0)
@@ -2306,7 +2332,7 @@ final class PaneView: NSViewController {
         if !expandedFolders.insert(path).inserted {
             expandedFolders = expandedFolders.filter { $0 != path && !$0.hasPrefix(path + "/") }
         }
-        reFilterLocally()
+        applyListing()
     }
 
     /// Left and Right in the Details view, as in Finder's list: Right opens the
@@ -2350,7 +2376,10 @@ final class PaneView: NSViewController {
 
     func setExpandableFolders(_ on: Bool) {
         expandableFolders = on
-        if !on { expandedFolders = [] }
+        if !on {
+            expandedFolders = []
+            invalidateExpandedCache()
+        }
         reFilterLocally()
     }
 

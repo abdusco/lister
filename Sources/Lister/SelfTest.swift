@@ -1934,7 +1934,10 @@ enum SelfTest {
         check(columns.columnCount == 1, "column view starts with one column")
         columns.selectItem(named: "Alpha", inColumn: 0)
         check(columns.columnCount == 2 && pane.selectedItems.map(\.name) == ["Alpha"], "selecting a folder opens its column")
-        columns.selectItem(named: "inner.txt", inColumn: 1)
+        let columnDeadline = Date(timeIntervalSinceNow: 2)
+        while !columns.selectItem(named: "inner.txt", inColumn: 1), Date() < columnDeadline {
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
+        }
         check(columns.columnCount == 2 && columns.hasPreview && pane.selectedItems.map(\.name) == ["inner.txt"], "selecting a file shows a preview")
         pane.selectRows(IndexSet(integer: 0))
         check(columns.columnCount == 2 && pane.allItems.map(\.name) == ["inner.txt"] && pane.selectedItems.map(\.name) == ["inner.txt"],

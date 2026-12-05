@@ -76,11 +76,17 @@ final class FileColumnsView: NSView, PaneActivating {
         func numberOfRows(in tableView: NSTableView) -> Int { items.count }
 
         func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-            let view = TintedTableRowView()
+            let identifier = NSUserInterfaceItemIdentifier("columnRow")
+            let view = (tableView.makeView(withIdentifier: identifier, owner: self) as? TintedTableRowView)
+                ?? TintedTableRowView()
+            view.identifier = identifier
             view.index = row
             if row < items.count {
                 view.isPreviewed = owner.previewURLs.contains(items[row].url)
                 view.labelBackground = LabelRendering.background(for: items[row])
+            } else {
+                view.isPreviewed = false
+                view.labelBackground = nil
             }
             return view
         }
@@ -166,8 +172,8 @@ final class FileColumnsView: NSView, PaneActivating {
     var checkedURLs: Set<URL> = []
     var onToggleCheck: ((FileItem) -> Void)?
     var previewURLs: Set<URL> = []
-    /// How a folder's contents are listed for a new column.
-    var loader: ((URL) -> [FileItem])?
+    /// How a folder's contents are listed asynchronously for a new column.
+    var asyncLoader: ((URL, @escaping @MainActor @Sendable ([FileItem]) -> Void) -> Void)?
 
     private let scroll = NSScrollView()
     private let canvas = FlippedView()
@@ -176,6 +182,9 @@ final class FileColumnsView: NSView, PaneActivating {
     private var preview: NSView?
     private var previewURL: URL?
     private(set) var baseURL = PathUtil.normalize(URL(fileURLWithPath: NSHomeDirectory()))
+    private var columnLoadGeneration = 0
+    private var pendingRestorePath: [[String]] = []
+    private var suppressSelectionNotification = false
     var fileDropTarget: FileDropTarget?
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { fileDropTarget?.update(sender) ?? [] }
@@ -247,19 +256,53 @@ final class FileColumnsView: NSView, PaneActivating {
 
     /// Shows `items` as the first column. A reload keeps the selected path.
     func update(items: [FileItem], baseURL: URL) {
-        let path = columns.map { $0.selectedItems.map(\.url.standardizedFileURL.path) }
         let sameFolder = self.baseURL == baseURL
+        if sameFolder, let first = columns.first {
+            let selectedPaths = Set(first.selectedItems.map(\.url.standardizedFileURL.path))
+            let rows = IndexSet(items.indices.filter { selectedPaths.contains(items[$0].url.standardizedFileURL.path) })
+            first.items = items
+            suppressSelectionNotification = true
+            first.table.reloadData()
+            first.table.selectRowIndexes(rows, byExtendingSelection: false)
+            suppressSelectionNotification = false
+            // If the selected folder in column 0 still matches column 1, keep deeper columns
+            // intact and refresh them asynchronously instead of tearing down and re-reading synchronously.
+            let selected = first.selectedItems
+            if selected.count == 1, let chosen = selected.first, chosen.isBrowsable,
+               columns.count > 1, columns[1].url.standardizedFileURL == chosen.url.standardizedFileURL {
+                for index in 1..<columns.count {
+                    refreshColumnAsync(columns[index], at: index)
+                }
+            } else if selected.count == 1, let chosen = selected.first, !chosen.isBrowsable,
+                      columns.count == 1, previewURL?.standardizedFileURL == chosen.url.standardizedFileURL {
+                // Keep existing file preview intact.
+            } else {
+                selectionChanged(in: first)
+            }
+            return
+        }
         self.baseURL = baseURL
+        columnLoadGeneration += 1
+        pendingRestorePath = []
         removeColumns(from: 0)
         appendColumn(url: baseURL, items: items)
-        if sameFolder { restore(path: path) }
     }
 
-    private func restore(path: [[String]]) {
-        for (index, paths) in path.enumerated() where index < columns.count && !paths.isEmpty {
-            let wanted = Set(paths)
-            let rows = IndexSet(columns[index].items.indices.filter { wanted.contains(columns[index].items[$0].url.standardizedFileURL.path) })
-            columns[index].table.selectRowIndexes(rows, byExtendingSelection: false)
+    private func refreshColumnAsync(_ column: Column, at index: Int) {
+        let generation = columnLoadGeneration
+        let targetURL = column.url
+        asyncLoader?(targetURL) { [weak self, weak column] loaded in
+            guard let self, let column,
+                  self.columnLoadGeneration == generation,
+                  self.columns.indices.contains(index),
+                  self.columns[index] === column else { return }
+            let selectedPaths = Set(column.selectedItems.map(\.url.standardizedFileURL.path))
+            let rows = IndexSet(loaded.indices.filter { selectedPaths.contains(loaded[$0].url.standardizedFileURL.path) })
+            column.items = loaded
+            self.suppressSelectionNotification = true
+            column.table.reloadData()
+            column.table.selectRowIndexes(rows, byExtendingSelection: false)
+            self.suppressSelectionNotification = false
         }
     }
 
@@ -282,24 +325,26 @@ final class FileColumnsView: NSView, PaneActivating {
 
     func refreshCheckboxDisplay(for urls: Set<URL>? = nil) {
         for column in columns {
-            for (row, item) in column.items.enumerated() {
-                if let urls, !urls.contains(item.url) { continue }
-                guard let cell = column.table.view(atColumn: 0, row: row, makeIfNecessary: false) as? FileNameCell else {
-                    continue
-                }
-                cell.setCheckbox(visible: showsCheckboxes, checked: checkedURLs.contains(item.url)) { [weak self] in
+            column.table.enumerateAvailableRowViews { [weak self] rowView, row in
+                guard let self, row < column.items.count else { return }
+                let item = column.items[row]
+                if let urls, !urls.contains(item.url) { return }
+                guard let cell = rowView.view(atColumn: 0) as? FileNameCell else { return }
+                cell.setCheckbox(visible: self.showsCheckboxes, checked: self.checkedURLs.contains(item.url)) { [weak self] in
                     self?.onToggleCheck?(item)
                 }
             }
         }
     }
 
-    private func appendColumn(url: URL, items: [FileItem]) {
+    @discardableResult
+    private func appendColumn(url: URL, items: [FileItem]) -> Column {
         let column = Column(url: url, items: items, owner: self)
         columns.append(column)
         canvas.addSubview(column.scroll)
         layoutColumns()
         scrollToEnd()
+        return column
     }
 
     private func removeColumns(from index: Int) {
@@ -338,14 +383,24 @@ final class FileColumnsView: NSView, PaneActivating {
     // MARK: Selection
 
     private func selectionChanged(in column: Column) {
+        guard !suppressSelectionNotification else { return }
         guard let index = columns.firstIndex(where: { $0 === column }) else { return }
         active = index
+        columnLoadGeneration += 1
+        let generation = columnLoadGeneration
         removeColumns(from: index + 1)
         active = index
         let selected = column.selectedItems
         if selected.count == 1, let item = selected.first {
             if item.isBrowsable {
-                appendColumn(url: item.url, items: loader?(item.url) ?? [])
+                let child = appendColumn(url: item.url, items: [])
+                asyncLoader?(item.url) { [weak self, weak child] loaded in
+                    guard let self, let child,
+                          self.columnLoadGeneration == generation,
+                          self.columns.contains(where: { $0 === child }) else { return }
+                    child.items = loaded
+                    child.table.reloadData()
+                }
             } else {
                 showPreview(for: item)
             }
@@ -432,9 +487,9 @@ final class FileColumnsView: NSView, PaneActivating {
     func setPreview(_ urls: Set<URL>) {
         previewURLs = urls
         for column in columns {
-            for row in 0..<column.table.numberOfRows {
-                guard let view = column.table.rowView(atRow: row, makeIfNecessary: false) as? TintedTableRowView,
-                      row < column.items.count else { continue }
+            column.table.enumerateAvailableRowViews { rowView, row in
+                guard let view = rowView as? TintedTableRowView,
+                      row < column.items.count else { return }
                 view.isPreviewed = urls.contains(column.items[row].url)
             }
         }
@@ -469,9 +524,11 @@ final class FileColumnsView: NSView, PaneActivating {
     var hasPreview: Bool { preview != nil }
     /// How many preview panels are in the view; there must never be more than one.
     var previewCount: Int { canvas.subviews.filter { $0 !== preview && !($0 is NSScrollView) }.count + (preview == nil ? 0 : 1) }
-    func selectItem(named name: String, inColumn index: Int) {
-        guard index < columns.count, let row = columns[index].items.firstIndex(where: { $0.name == name }) else { return }
+    @discardableResult
+    func selectItem(named name: String, inColumn index: Int) -> Bool {
+        guard index < columns.count, let row = columns[index].items.firstIndex(where: { $0.name == name }) else { return false }
         columns[index].table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        return true
     }
 }
 
