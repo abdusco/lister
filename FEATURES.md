@@ -447,8 +447,9 @@ enough information is available. Waiting jobs are collapsed into a count;
 click it to expand the queue and cancel individual waiting jobs. Long queues
 scroll within the expanded list. For a copy or move of multiple items, click
 the disclosure arrow beside the job to see the selected items and their
-individual status; this also works for waiting jobs. Folders appear as single
-items, and long item lists scroll. Click the pause
+individual status; this also works for waiting jobs. The item being copied
+has its own progress bar and percentage. Folders appear as single items, and
+long item lists scroll. Click the pause
 button to pause a job, even in the middle of a big file, and click it again
 to resume. The cross cancels it; a file that was only partly copied is
 removed. A brief message confirms the cancellation and notes any items that

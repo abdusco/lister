@@ -1055,10 +1055,13 @@ enum SelfTest {
         check(controller.jobsBar.itemDetailTexts.first == ["one.txt: Waiting", "two.txt: Waiting"],
               "expanded active job lists its selected items")
         var itemUpdate = FileOperationProgress(completed: 0, total: 2, currentName: "one.txt")
+        itemUpdate.itemFraction = 0.4
         queue.togglePause(activeMulti)
         activeMulti.apply(itemUpdate)
         check(activeMulti.itemStatus(at: 0) == "Copying" && activeMulti.itemStatus(at: 1) == "Waiting",
               "job item states identify the active file")
+        check(controller.jobsBar.itemBarValues.first == [0.4, nil],
+              "the active file shows its own progress bar, waiting files none")
         queue.togglePause(activeMulti)
         itemUpdate.itemOutcome = .skipped
         activeMulti.apply(itemUpdate)
@@ -1070,6 +1073,7 @@ enum SelfTest {
         itemUpdate.itemOutcome = .completed
         activeMulti.apply(itemUpdate)
         check(activeMulti.itemStatus(at: 1) == "Done", "job item states show completed files")
+        check(controller.jobsBar.itemBarValues.first == [nil, nil], "finished files drop their progress bar")
         controller.jobsBar.toggleExpandedForTest()
         controller.jobsBar.toggleItemsForTest(waitingMulti)
         check(controller.jobsBar.itemDetailTexts.count == 2 && controller.jobsBar.itemDetailTexts[1] == ["one.txt: Waiting", "two.txt: Waiting"],

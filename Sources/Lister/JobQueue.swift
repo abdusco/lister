@@ -32,7 +32,16 @@ final class Job {
     var isPaused: Bool { pause.isPaused }
     private(set) var itemOutcomes: [Int: FileOperationItemOutcome] = [:]
     private(set) var currentIndex: Int?
+    /// How far along the item at `currentIndex` is.
+    private(set) var currentItemFraction: Double = 0
     var hasItemDetails: Bool { request.sources.count > 1 && (request.kind == .copy || request.kind == .move) }
+
+    /// How far along the item at `index` is while it is being written; nil
+    /// for an item that is waiting or finished.
+    func itemFraction(at index: Int) -> Double? {
+        guard isRunning, currentIndex == index, itemOutcomes[index] == nil else { return nil }
+        return currentItemFraction
+    }
 
     func itemStatus(at index: Int) -> String {
         if let outcome = itemOutcomes[index] {
@@ -97,6 +106,7 @@ final class Job {
         bytesTotal = update.bytesTotal
         if request.sources.indices.contains(update.completed), !update.currentName.isEmpty {
             currentIndex = update.completed
+            currentItemFraction = update.itemFraction
             if let outcome = update.itemOutcome { itemOutcomes[update.completed] = outcome }
         } else {
             currentIndex = nil
@@ -389,6 +399,8 @@ final class JobsBar: NSStackView {
     var itemDetailTexts: [[String]] { itemViews.map { view in
         view.job.request.sources.indices.map { "\(view.job.request.sources[$0].lastPathComponent): \(view.job.itemStatus(at: $0))" }
     } }
+    /// Test hook: per expanded job, the bar value shown for each item.
+    var itemBarValues: [[Double?]] { itemViews.map { $0.update(); return $0.itemBarValues } }
     var queueCanScroll: Bool {
         layoutSubtreeIfNeeded()
         guard let scroll = arrangedSubviews.compactMap({ $0 as? NSScrollView }).first,
@@ -557,9 +569,9 @@ private final class JobItemsView: NSScrollView, NSTableViewDataSource, NSTableVi
         name.resizingMask = .autoresizingMask
         let state = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("state"))
         state.title = "Status"
-        state.width = 90
-        state.minWidth = 90
-        state.maxWidth = 90
+        state.width = 150
+        state.minWidth = 150
+        state.maxWidth = 150
         table.addTableColumn(name)
         table.addTableColumn(state)
         table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
@@ -574,17 +586,85 @@ private final class JobItemsView: NSScrollView, NSTableViewDataSource, NSTableVi
     func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
         guard let column else { return nil }
         let id = column.identifier
+        if id.rawValue == "state" {
+            let cell = tableView.makeView(withIdentifier: id, owner: nil) as? JobItemStatusView ?? JobItemStatusView()
+            cell.identifier = id
+            cell.show(status: job.itemStatus(at: row), fraction: job.itemFraction(at: row), paused: job.isPaused)
+            return cell
+        }
         let field = tableView.makeView(withIdentifier: id, owner: nil) as? NSTextField ?? NSTextField(labelWithString: "")
         field.identifier = id
         field.font = .systemFont(ofSize: 11)
         field.lineBreakMode = .byTruncatingMiddle
-        if id.rawValue == "name" {
-            field.stringValue = "    " + job.request.sources[row].lastPathComponent
-            field.textColor = .labelColor
-        } else {
-            field.stringValue = job.itemStatus(at: row)
-            field.textColor = .secondaryLabelColor
-        }
+        field.stringValue = "    " + job.request.sources[row].lastPathComponent
+        field.textColor = .labelColor
         return field
+    }
+
+    /// Test hook: the bar shown for each item, nil where the item shows only its status.
+    var itemBarValues: [Double?] {
+        (0..<table.numberOfRows).map { row in
+            (table.view(atColumn: 1, row: row, makeIfNecessary: true) as? JobItemStatusView)?.barValue
+        }
+    }
+}
+
+/// An item's status in the job's item list: a bar for the file being written,
+/// otherwise its state in words.
+private final class JobItemStatusView: NSView {
+    private let label = NSTextField(labelWithString: "")
+    private let bar = NSProgressIndicator()
+    private var percentWidth: NSLayoutConstraint!
+    private var barBeforeLabel: NSLayoutConstraint!
+    private var fullWidth: NSLayoutConstraint!
+
+    var barValue: Double? { bar.isHidden ? nil : bar.doubleValue }
+
+    init() {
+        super.init(frame: .zero)
+        label.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+        label.textColor = .secondaryLabelColor
+        label.lineBreakMode = .byTruncatingTail
+        bar.style = .bar
+        bar.controlSize = .small
+        bar.isIndeterminate = false
+        bar.minValue = 0
+        bar.maxValue = 1
+        for view in [bar, label] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(view)
+        }
+        NSLayoutConstraint.activate([
+            bar.leadingAnchor.constraint(equalTo: leadingAnchor),
+            bar.centerYAnchor.constraint(equalTo: centerYAnchor),
+            label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
+            label.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+        percentWidth = label.widthAnchor.constraint(equalToConstant: 44)
+        barBeforeLabel = bar.trailingAnchor.constraint(equalTo: label.leadingAnchor, constant: -6)
+        fullWidth = label.leadingAnchor.constraint(equalTo: leadingAnchor)
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    func show(status: String, fraction: Double?, paused: Bool) {
+        if let fraction {
+            bar.isHidden = false
+            bar.doubleValue = fraction
+            label.alignment = .right
+            label.stringValue = paused ? "Paused" : "\(Int((fraction * 100).rounded(.down)))%"
+        } else {
+            bar.isHidden = true
+            label.alignment = .left
+            label.stringValue = status
+        }
+        // Deactivate before activating so the two layouts never conflict.
+        if fraction == nil {
+            NSLayoutConstraint.deactivate([percentWidth, barBeforeLabel])
+            fullWidth.isActive = true
+        } else {
+            fullWidth.isActive = false
+            NSLayoutConstraint.activate([percentWidth, barBeforeLabel])
+        }
     }
 }
