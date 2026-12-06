@@ -3,6 +3,84 @@ import Foundation
 final class CancelBox: @unchecked Sendable { var value = false }
 
 func runFileOperationChecks() {
+    // MARK: - Job queues
+
+    if want("Job queues") {
+        let devices: [String: StorageDevice] = [
+            "/int": StorageDevice(device: "disk3", volume: "/", isFixed: true),
+            "/int2": StorageDevice(device: "disk3", volume: "/System/Volumes/Data", isFixed: true),
+            "/ext": StorageDevice(device: "disk4", volume: "/Volumes/FIVER", isFixed: false),
+            "/usb": StorageDevice(device: "disk5", volume: "/Volumes/USB", isFixed: false),
+        ]
+        func device(_ url: URL) -> StorageDevice? {
+            devices.first { url.path == $0.key || url.path.hasPrefix($0.key + "/") }?.value
+        }
+        func url(_ path: String) -> URL { URL(fileURLWithPath: path) }
+        func lane(_ request: FileOperationRequest, _ others: [(FileOperationRequest, JobLane)] = []) -> JobLane {
+            JobLanes.lane(for: request, others: others.map { (request: $0.0, lane: $0.1) }, device: device)
+        }
+        let copyToExt = FileOperationRequest(kind: .copy, sources: [url("/int/a/big.mkv")], destination: url("/ext/v"))
+        checkEqual(lane(copyToExt), .queue("disk4"), "a copy to an external drive queues on that drive")
+        checkEqual(lane(FileOperationRequest(kind: .copy, sources: [url("/ext/v/b")], destination: url("/int/x"))),
+                   .queue("disk4"), "a copy from an external drive to the internal one queues on the external drive")
+        checkEqual(lane(FileOperationRequest(kind: .copy, sources: [url("/int/a")], destination: url("/int2/x"))),
+                   .queue("disk3"), "copies within the internal disk share its queue across volumes")
+        checkEqual(lane(FileOperationRequest(kind: .copy, sources: [url("/int/a")], destination: url("/usb/x"))),
+                   .queue("disk5"), "a copy to another external drive gets its own queue")
+        checkEqual(lane(FileOperationRequest(kind: .move, sources: [url("/int/a/c")], destination: url("/int/b"))),
+                   .immediate, "a move within one volume runs at once")
+        checkEqual(lane(FileOperationRequest(kind: .move, sources: [url("/int/a/c")], destination: url("/ext/b"))),
+                   .queue("disk4"), "a move across volumes queues like a copy")
+        for kind in [FileOperationKind.trash, .delete, .rename, .newFolder, .alias, .symlink] {
+            checkEqual(lane(FileOperationRequest(kind: kind, sources: [url("/int/a/other")], destination: url("/int/a"))),
+                       .immediate, "\(kind) does not wait for copies")
+        }
+        checkEqual(lane(FileOperationRequest(kind: .trash, sources: [url("/int/a/big.mkv")]), [(copyToExt, .queue("disk4"))]),
+                   .queue("disk4"), "trashing a file a queued copy reads waits behind that copy")
+        checkEqual(lane(FileOperationRequest(kind: .trash, sources: [url("/int/a")]), [(copyToExt, .queue("disk4"))]),
+                   .queue("disk4"), "trashing the folder holding a queued copy's source waits behind it")
+        checkEqual(lane(FileOperationRequest(kind: .trash, sources: [url("/int/a/big")]), [(copyToExt, .queue("disk4"))]),
+                   .immediate, "a look-alike name does not wait")
+        checkEqual(lane(FileOperationRequest(kind: .delete, sources: [url("/ext/v/big.mkv")]), [(copyToExt, .queue("disk4"))]),
+                   .queue("disk4"), "deleting a queued copy's target waits behind it")
+
+        typealias Slot = JobLanes.Slot
+        let a = JobLane.queue("disk4"), b = JobLane.queue("disk5")
+        checkEqual(JobLanes.ready([Slot(lane: a, started: false, paused: false), Slot(lane: a, started: false, paused: false),
+                                   Slot(lane: b, started: false, paused: false)]), [0, 2],
+                   "one job per queue starts, queues run side by side")
+        checkEqual(JobLanes.ready([Slot(lane: a, started: true, paused: false), Slot(lane: .immediate, started: false, paused: false)]),
+                   [1], "an immediate job starts while a copy runs")
+        checkEqual(JobLanes.ready([Slot(lane: a, started: true, paused: true), Slot(lane: a, started: false, paused: false)]),
+                   [1], "a paused job hands its queue to the next job")
+        let resumed = [Slot(lane: a, started: true, paused: true, wantsResume: true), Slot(lane: a, started: true, paused: false),
+                       Slot(lane: a, started: false, paused: false)]
+        checkEqual(JobLanes.ready(resumed), [], "a resumed job waits while its queue is busy")
+        check(JobLanes.resumeMustWait(0, in: resumed), "resuming in a busy queue has to wait")
+        checkEqual(JobLanes.ready([resumed[0], Slot(lane: a, started: false, paused: false)]), [0],
+                   "a resumed job goes before jobs queued after it")
+        check(!JobLanes.resumeMustWait(0, in: [Slot(lane: a, started: true, paused: true)]), "resuming in a free queue does not wait")
+        checkEqual(JobLanes.ready([Slot(lane: a, started: false, paused: true), Slot(lane: a, started: false, paused: false)]),
+                   [0, 1], "a job queued paused starts paused without holding its queue")
+        checkEqual(JobLanes.ready([Slot(lane: a, started: true, paused: true),
+                                   Slot(lane: a, started: false, paused: false, blocked: true),
+                                   Slot(lane: .immediate, started: false, paused: false, blocked: true)]),
+                   [], "a job using a paused job's files waits for it")
+        let trashSource = FileOperationRequest(kind: .trash, sources: [url("/int/a/big.mkv")])
+        let unrelated = FileOperationRequest(kind: .copy, sources: [url("/int/z")], destination: url("/usb/z"))
+        checkEqual(JobLanes.holders(for: trashSource, others: [unrelated, copyToExt]), [1],
+                   "the job reading a file holds it")
+        checkEqual(JobLanes.holders(for: FileOperationRequest(kind: .trash, sources: [url("/int/a/big.mkv2")]), others: [copyToExt]), [],
+                   "a look-alike name is not held")
+        checkEqual(JobLanes.holders(for: FileOperationRequest(kind: .trash, sources: [url("/ext/v")]), others: [copyToExt]), [0],
+                   "the folder a copy writes into is held")
+        checkEqual(StorageDevice.wholeDisk("/dev/disk4s1"), "disk4", "a partition belongs to its whole disk")
+        checkEqual(StorageDevice.wholeDisk("/dev/rdisk12s3s1"), "disk12", "a raw APFS snapshot belongs to its disk")
+        checkEqual(StorageDevice.wholeDisk("map auto_home"), nil, "a non-disk mount has no whole disk")
+        check(StorageDevice.of(FileManager.default.temporaryDirectory.appendingPathComponent("missing/child")) != nil,
+              "a missing path resolves through its nearest existing folder")
+    }
+
     // MARK: - Cancelling operations
 
     if want("Cancelling operations") {

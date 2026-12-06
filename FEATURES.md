@@ -439,22 +439,31 @@ with the same name, unless the policy is Keep Both or Skip or you type a new
 name. It reports the refusal and changes nothing.
 
 ### Copy progress, pause and ghost files
-Copies and moves wait their turn in one queue, shown in the jobs bar at the
-bottom of the window. Each job shows the item it's working on, how much has
-been copied so far ("1.2 GB of 4 GB") and a progress bar. During a transfer,
-the bar also shows the current speed and an estimated time remaining when
-enough information is available. Waiting jobs are collapsed into a count;
-click it to expand the queue and cancel individual waiting jobs. Long queues
-scroll within the expanded list. For a copy or move of multiple items, click
-the disclosure arrow beside the job to see the selected items and their
-individual status; this also works for waiting jobs. The item being copied
-has its own progress bar and percentage. Folders appear as single items, and
-long item lists scroll. Click the pause
-button to pause a job, even in the middle of a big file, and click it again
-to resume. The cross cancels it; a file that was only partly copied is
-removed. A brief message confirms the cancellation and notes any items that
-finished first. Errors are still reported separately. Cancellations and error
-details are also recorded in **Window → Debug Log** (**Option-Cmd-L**).
+Copies and moves that carry data to or from a disk wait their turn in a queue
+for that disk, shown in the jobs bar at the bottom of the window. Copies to
+different disks run side by side, and an external or network drive gets its
+own queue. Trashing, deleting, renaming, new folders, links and moves within
+one volume never wait for a copy; they run straight away. The exception is an
+operation on files a queued or paused copy is still reading or writing: it
+waits for that copy to finish. Each job shows the item it's working on, how
+much has been copied so far ("1.2 GB of 4 GB") and a progress bar. During a
+transfer, the bar also shows the current speed and an estimated time
+remaining when enough information is available. Waiting jobs are collapsed
+into a count; click it to expand the queue and cancel individual waiting
+jobs, or click **Run Now** to start one immediately, alongside the running
+job. Long queues scroll within the expanded list. For a copy or move of
+multiple items, click the disclosure arrow beside the job to see the selected
+items and their individual status; this also works for waiting jobs. The item
+being copied has its own progress bar and percentage. Folders appear as
+single items, and long item lists scroll. Click the pause button to pause a
+job, even in the middle of a big file; the next job in its queue starts
+meanwhile. Click it again to resume: if another job in that queue is running,
+the paused one says **Resuming next** and continues as soon as that job ends,
+or click **Run Now** to resume it at once. The cross cancels it; a file that
+was only partly copied is removed. A brief message confirms the cancellation
+and notes any items that finished first. Errors are still reported
+separately. Cancellations and error details are also recorded in
+**Window → Debug Log** (**Option-Cmd-L**).
 
 While a copy runs, the items it's bringing in already appear in the
 destination folder, dimmed, with a thin progress bar under each name. They

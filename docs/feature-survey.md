@@ -91,7 +91,7 @@ compare-with-other-pane commands are menu-only; Opus's equivalents are
 | ------- | ------ | --------------- | ----- |
 | Copy, move, delete, new folder | done | | [Copy, move, delete, new folder](../FEATURES.md#copy-move-delete-new-folder) |
 | Drag and drop | done | In-pane server items can be dropped into local panes; folders dropped on empty tab-strip space open as tabs; customisable file-type drop menus missing | [Drag and drop](../FEATURES.md#drag-and-drop) |
-| Copy queues, ghost files, jobs bar | done | Serial queue, compact expandable jobs bar with per-item transfer status, byte progress, transfer speed, estimated time and pause/resume, ghost items in the destination | [Copy progress](../FEATURES.md#copy-progress-pause-and-ghost-files) |
+| Copy queues, ghost files, jobs bar | done | Per-disk copy queues as in Opus (trash, delete, rename, links and same-volume moves skip them; jobs touching a queued job's files wait for it), pausing hands the queue on, Run Now, compact expandable jobs bar with per-item transfer status, byte progress, transfer speed, estimated time and pause/resume, ghost items in the destination | [Copy progress](../FEATURES.md#copy-progress-pause-and-ghost-files) |
 | Confirm replace dialog | part | `the_confirm_file_replace_dialog` options; per-item dialog with side-by-side comparison, Replace, Keep Both (Rename New), Rename Old, Keep Newer, Skip, typed name and apply-to-all, large previews with Quick Look. Missing: Skip Identical, rename presets | [Name conflicts](../FEATURES.md#name-conflicts) |
 | Synchronize / copy updated files | done | No "copy updated files" option | [Synchronize](../FEATURES.md#synchronize) |
 | Secure delete | n/a | No useful modern Mac equivalent | |

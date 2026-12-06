@@ -1026,11 +1026,11 @@ enum SelfTest {
         check(Toast.current(in: controller.window)?.text == "Operation cancelled", "cancelling a waiting job shows a toast")
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 1.0))
         if let window = controller.window { Toast.show("Before running cancellation", in: window) }
+        queue.isHeldForTest = true
         pane.runOperation(request)
-        if let running = queue.jobs.first {
-            queue.togglePause(running)
-            queue.cancel(running)
-        }
+        if let running = queue.jobs.first { queue.togglePause(running) }
+        queue.isHeldForTest = false
+        if let running = queue.jobs.first { queue.cancel(running) }
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
         check(queue.jobs.isEmpty && Toast.current(in: controller.window)?.text == "Operation cancelled",
               "cancelling a running job shows a toast")
@@ -1048,8 +1048,12 @@ enum SelfTest {
               "a cancellation toast reports completed items")
 
         let multi = FileOperationRequest(kind: .copy, sources: [first, second], destination: target, policy: .keepBoth)
+        queue.isHeldForTest = true
         let activeMulti = queue.enqueue(multi) { _ in }
         queue.togglePause(activeMulti)
+        // Starts paused; the hold then keeps the second job waiting.
+        queue.isHeldForTest = false
+        queue.isHeldForTest = true
         let waitingMulti = queue.enqueue(multi) { _ in }
         controller.jobsBar.toggleItemsForTest(activeMulti)
         check(controller.jobsBar.itemDetailTexts.first == ["one.txt: Waiting", "two.txt: Waiting"],
@@ -1083,7 +1087,53 @@ enum SelfTest {
         }
         queue.cancel(waitingMulti)
         queue.cancel(activeMulti)
+        queue.isHeldForTest = false
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
+
+        // Queues: a paused copy does not hold up trash or the next copy.
+        func waitFor(_ condition: () -> Bool) -> Bool {
+            let end = Date(timeIntervalSinceNow: 5)
+            while !condition() && Date() < end { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
+            return condition()
+        }
+        let laneSource = home.appendingPathComponent("lane-source.bin")
+        try? Data(count: 1 << 20).write(to: laneSource)
+        let doomed = home.appendingPathComponent("lane-trash.txt")
+        try? "x".write(to: doomed, atomically: true, encoding: .utf8)
+        queue.isHeldForTest = true
+        var laneReports: [String: FileOperationReport] = [:]
+        let pausedCopy = queue.enqueue(FileOperationRequest(kind: .copy, sources: [laneSource], destination: target, policy: .keepBoth)) { laneReports["paused"] = $0 }
+        queue.togglePause(pausedCopy)
+        let nextCopy = queue.enqueue(FileOperationRequest(kind: .copy, sources: [second], destination: target, policy: .keepBoth)) { laneReports["next"] = $0 }
+        queue.isHeldForTest = false
+        check(pausedCopy.isRunning && pausedCopy.isPaused && waitFor { laneReports["next"] != nil },
+              "pausing a copy lets the next copy in its queue run")
+        _ = queue.enqueue(FileOperationRequest(kind: .delete, sources: [doomed])) { laneReports["trash"] = $0 }
+        check(waitFor { laneReports["trash"] != nil } && !manager.fileExists(atPath: doomed.path) && pausedCopy.isPaused,
+              "deleting runs at once while a copy is paused")
+        let guarded = queue.enqueue(FileOperationRequest(kind: .delete, sources: [laneSource])) { laneReports["guarded"] = $0 }
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
+        controller.jobsBar.toggleExpandedForTest()
+        check(!guarded.isRunning && manager.fileExists(atPath: laneSource.path) && !controller.jobsBar.runNowForTest(guarded),
+              "deleting a paused copy's source waits for that copy, with no Run Now")
+        controller.jobsBar.toggleExpandedForTest()
+        queue.togglePause(pausedCopy)
+        check(waitFor { laneReports["paused"] != nil && laneReports["guarded"] != nil && queue.jobs.isEmpty },
+              "the waiting delete runs once the copy finishes")
+        check(laneReports["paused"]?.succeeded.count == 1 && !manager.fileExists(atPath: laneSource.path),
+              "the copy completed before its source was deleted")
+
+        queue.isHeldForTest = true
+        let first2 = queue.enqueue(FileOperationRequest(kind: .copy, sources: [second], destination: target, policy: .keepBoth)) { laneReports["first2"] = $0 }
+        let waiting2 = queue.enqueue(FileOperationRequest(kind: .copy, sources: [first], destination: target, policy: .keepBoth)) { laneReports["runNow"] = $0 }
+        controller.jobsBar.toggleExpandedForTest()
+        check(controller.jobsBar.runNowForTest(waiting2) && waiting2.isRunning && !first2.isRunning,
+              "Run Now starts a waiting job ahead of its queue")
+        check(waitFor { laneReports["runNow"] != nil }, "a job started with Run Now finishes")
+        controller.jobsBar.toggleExpandedForTest()
+        queue.isHeldForTest = false
+        _ = waitFor { queue.jobs.isEmpty }
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
 
         // Ghosts: a paused job's items show in the destination before they exist.
         let big = home.appendingPathComponent("ghost-big.bin")
