@@ -5,19 +5,6 @@ import ListerCore
 /// and, in self-test runs, answer as cancelled without showing anything.
 enum ScriptDialogs {
 
-    /// NSAlert's message and detail labels aren't selectable; make them so the
-    /// text a script shows can be copied.
-    static func makeTextSelectable(_ alert: NSAlert) {
-        alert.layout()
-        func visit(_ view: NSView) {
-            if let field = view as? NSTextField, !field.isEditable, !field.stringValue.isEmpty {
-                field.isSelectable = true
-            }
-            view.subviews.forEach(visit)
-        }
-        if let content = alert.window.contentView { visit(content) }
-    }
-
     // MARK: - Choose
 
     struct Choice {
@@ -118,8 +105,7 @@ enum ScriptDialogs {
         for (view, gap) in zip(views, gaps) { stack.setCustomSpacing(gap, after: view) }
         stack.frame.size = stack.fittingSize
         alert.accessoryView = stack
-        makeTextSelectable(alert)
-        guard Interaction.confirm(alert) else { return nil }
+        guard Interaction.confirm(alert, selectableText: true) else { return nil }
         return Dictionary(readers.map { ($0.0, $0.1()) }, uniquingKeysWith: { _, last in last })
     }
 }

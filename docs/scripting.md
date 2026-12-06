@@ -196,6 +196,10 @@ lister.off(event, listener)
 // "volumeUnmount"   { path, name }     a volume was unmounted or unplugged
 ```
 
+Long messages in `lister.ui.alert`, `lister.ui.confirm`, and `lister.ui.prompt`
+scroll when needed. `lister.ui.form` also scrolls when its content is too tall.
+The dialog buttons stay visible.
+
 `atob` and `btoa` are globals with the Web API's semantics: a binary string,
 one character per byte, not text. `btoa` throws for characters outside Latin-1,
 so encode text as UTF-8 bytes first when it is not ASCII or Latin-1; `atob`

@@ -815,11 +815,13 @@ lister.opus("Set VIEW=Thumbnails")
   Pass `{ json: data }` to send JSON. You can turn this off with **Allow scripts
   to use the network** in Settings → Scripts.
 - `lister.ui.alert`, `confirm`, `prompt` and `lister.ui.clipboard` talk to you.
-  The text in these dialogs can be selected and copied.
+  Long dialog messages scroll, so buttons like **OK** and **Cancel** stay
+  on-screen. Alert and confirmation text can be selected and copied.
 - `lister.ui.choose(list)` shows a searchable list like the command palette:
   type to filter, use Up Arrow and Down Arrow, and press Return to pick.
   `lister.ui.form(fields)` asks several things in one dialog, with text,
-  password, number, checkbox and pop-up menu fields.
+  password, number, checkbox and pop-up menu fields. Scroll to reach fields
+  in a long form; its buttons stay visible.
 - `lister.ui.withProgress("Copying", async p => { … })` shows a small panel
   over the window with a title, a progress bar and a status line, and closes
   it when the work is done. Set `p.total`, then call `p.advance(fileName)` for

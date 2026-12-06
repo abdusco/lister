@@ -26,7 +26,7 @@ ALL_FEATURES=(
     opus-commands tabs tab-history close-tab workspaces
     hidden-count spinner folder-sizes batch-rename viewer-pane
     sidebar swap friendly-dates flat-view navigation
-    debug-log scripting script-console script-commands navlock external-open
+    debug-log scripting script-console script-dialogs script-commands navlock external-open
     select-commands select-visibility batch-inline-rename inline-rename-keys settings-speed checkbox-mode popup-focus command-palette
     rename-presets evaluator-filter label-filters zoom paste-selection folder-format open-with form-tabbing context-menus locked-tabs trash-undo focus-outline hotkeys settings settings-layout
     tags attributes sync jobs remote archives grouping clipboard
@@ -603,6 +603,16 @@ fi
 
 suite_scripting() {
     begin_suite
+if want "script-dialogs"; then
+output="$("$BIN" --verify-script-dialogs --settle 0.3 2>/dev/null)"
+echo "$output"
+refute "no script dialog check fails" $'FAIL\t'
+check "long confirmation fits" $'ok\tscript dialogs: long detail keeps its buttons on-screen'
+check "long detail scrolls" $'ok\tscript dialogs: long detail can scroll to the end of its content'
+check "long title scrolls" $'ok\tscript dialogs: long title can scroll to the end of its content'
+check "large form fits" $'ok\tscript dialogs: large form keeps its buttons on-screen'
+fi
+
 if want "debug-log"; then
 output="$(exclusive "$BIN" --verify-debug-log --settle 0.3 2>/dev/null)"
 echo "$output"
@@ -1577,7 +1587,7 @@ selected_suites=()
 any_wanted opus-commands tabs tab-history close-tab workspaces && selected_suites+=(suite_tabs_and_workspaces)
 any_wanted hidden-count spinner folder-sizes batch-rename viewer-pane && selected_suites+=(suite_viewer_and_status)
 any_wanted sidebar swap friendly-dates flat-view navigation && selected_suites+=(suite_navigation)
-any_wanted debug-log scripting script-console script-commands navlock external-open && selected_suites+=(suite_scripting)
+any_wanted debug-log scripting script-console script-dialogs script-commands navlock external-open && selected_suites+=(suite_scripting)
 any_wanted select-commands select-visibility batch-inline-rename inline-rename-keys settings-speed checkbox-mode popup-focus command-palette && selected_suites+=(suite_selection_and_palette)
 any_wanted rename-presets evaluator-filter label-filters zoom paste-selection folder-format open-with form-tabbing context-menus locked-tabs trash-undo focus-outline hotkeys settings settings-layout && selected_suites+=(suite_settings_and_menus)
 any_wanted tags attributes sync jobs remote archives grouping clipboard && selected_suites+=(suite_operations_and_remote)

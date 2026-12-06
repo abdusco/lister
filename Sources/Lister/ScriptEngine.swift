@@ -647,11 +647,13 @@ final class ScriptEngine {
     /// Dialogs, toasts, progress, the clipboard and running other programs.
     private func installInteractionNatives(_ define: (String, Any) -> Void) {
         define("alert", { (message: String, detail: JSValue?) in
+            guard Interaction.automaticAnswer == nil else { return }
             let alert = NSAlert()
             alert.messageText = message
             alert.informativeText = detail?.optionalString ?? ""
-            ScriptDialogs.makeTextSelectable(alert)
-            if Interaction.automaticAnswer == nil { alert.runModal() }
+            alert.addButton(withTitle: "OK")
+            Interaction.fitAlert(alert, selectableText: true)
+            alert.runModal()
         } as @convention(block) (String, JSValue?) -> Void)
 
         define("confirm", { (message: String, detail: JSValue?) -> Bool in
@@ -660,8 +662,7 @@ final class ScriptEngine {
             alert.informativeText = detail?.optionalString ?? ""
             alert.addButton(withTitle: "OK")
             alert.addButton(withTitle: "Cancel")
-            ScriptDialogs.makeTextSelectable(alert)
-            return Interaction.confirm(alert)
+            return Interaction.confirm(alert, selectableText: true)
         } as @convention(block) (String, JSValue?) -> Bool)
 
         define("prompt", { (message: String, initial: JSValue?) -> String? in

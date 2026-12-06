@@ -23,6 +23,79 @@ extension SelfTest {
         print("script\t\(name)\t\(outcome.value ?? "done")")
     }
 
+    static func verifyScriptDialogs(_ controller: MainWindowController) {
+        var failed = false
+        func check(_ condition: Bool, _ message: String) {
+            print("\(condition ? "ok" : "FAIL")\tscript dialogs: \(message)")
+            if !condition { failed = true }
+        }
+        func descendants(of view: NSView) -> [NSView] {
+            [view] + view.subviews.flatMap { descendants(of: $0) }
+        }
+
+        let savedAnswer = Interaction.automaticAnswer
+        Interaction.automaticAnswer = nil
+        defer { Interaction.automaticAnswer = savedAnswer }
+
+        let engine = ScriptEngine(controller: controller)
+        func verify(_ name: String, source: String, response: String, result: String?, overflows: Bool,
+                    buttonCount: Int = 2, textSuffix: String? = nil) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                guard let window = NSApp.modalWindow, let content = window.contentView,
+                      let visible = (window.screen ?? NSScreen.main)?.visibleFrame else {
+                    check(false, "\(name) opens a modal on the display")
+                    NSApp.stopModal(withCode: .abort)
+                    return
+                }
+                let views = descendants(of: content)
+                let buttons = views.compactMap { $0 as? NSButton }.filter { ["OK", "Cancel"].contains($0.title) }
+                check(visible.contains(window.frame) && buttons.count == buttonCount && buttons.allSatisfy {
+                    $0.enclosingScrollView == nil && content.bounds.contains($0.convert($0.bounds, to: content))
+                }, "\(name) keeps its buttons on-screen")
+                let scroll = views.compactMap { $0 as? NSScrollView }.first
+                if overflows, let scroll, let document = scroll.documentView {
+                    let start = scroll.documentVisibleRect.minY
+                    scroll.contentView.scroll(to: NSPoint(x: 0, y: document.bounds.height))
+                    check(scroll.hasVerticalScroller && scroll.documentVisibleRect.minY > start,
+                          "\(name) can scroll to the end of its content")
+                    if let textSuffix {
+                        let text = descendants(of: document).compactMap { $0 as? NSTextView }.first
+                        check(text?.string.hasSuffix(textSuffix) == true && text?.isSelectable == true,
+                              "\(name) preserves the full selectable text")
+                    }
+                } else {
+                    check(!overflows && scroll == nil, "\(name) uses the expected layout")
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak window] in
+                    if let window, NSApp.modalWindow === window {
+                        check(false, "\(name) closes when \(response) is clicked")
+                        NSApp.stopModal(withCode: .abort)
+                    }
+                }
+                buttons.first { $0.title == response }?.performClick(nil)
+            }
+            let outcome = engine.runInConsole(source)
+            check(outcome.error == nil && outcome.value == result,
+                  "\(name) returns the expected answer (\(outcome.error ?? outcome.value ?? "no value"))")
+        }
+
+        verify("short confirmation", source: "lister.ui.confirm('Continue?', 'One line of detail.')",
+               response: "OK", result: "true", overflows: false)
+        verify("long detail", source: #"lister.ui.confirm('Copy these files?', 'A file to copy\n'.repeat(250) + 'Last file')"#,
+               response: "Cancel", result: "false", overflows: true, textSuffix: "Last file")
+        verify("long title", source: "lister.ui.confirm('LongFilenameWithoutSpaces'.repeat(250))",
+               response: "OK", result: "true", overflows: true, textSuffix: "LongFilenameWithoutSpaces")
+        verify("long alert", source: #"lister.ui.alert('Notice', 'A line of text\n'.repeat(250))"#,
+               response: "OK", result: nil, overflows: true, buttonCount: 1)
+        verify("long prompt", source: #"lister.ui.prompt('A line of text\n'.repeat(250), 'Initial value')"#,
+               response: "OK", result: "Initial value", overflows: true)
+        verify("large form", source: """
+            lister.ui.form(Array.from({ length: 60 }, (_, i) => ({ id: `field${i}`, label: `Field ${i}` }))) === null
+            """, response: "Cancel", result: "true", overflows: true)
+
+        if failed { exit(1) }
+    }
+
     /// `--verify-script-console`: the Run Function sheet runs JavaScript, keeps
     /// variables between runs, awaits promises and reports errors.
     static func verifyScriptConsole(_ controller: MainWindowController) {

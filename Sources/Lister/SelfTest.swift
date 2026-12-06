@@ -64,6 +64,7 @@ enum SelfTest {
         case verifyLockedTabs
         case verifyContextMenus
         case verifyFormTabbing
+        case verifyScriptDialogs
         case verifyDragDrop
         case verifyThumbnails
         case verifyExternalRefresh
@@ -242,6 +243,9 @@ enum SelfTest {
                 requested = true
             case "--verify-form-tabbing":
                 options.steps.append(.verifyFormTabbing)
+                requested = true
+            case "--verify-script-dialogs":
+                options.steps.append(.verifyScriptDialogs)
                 requested = true
             case "--verify-drag-drop":
                 options.steps.append(.verifyDragDrop)
@@ -453,6 +457,8 @@ enum SelfTest {
                 verifyContextMenus(controller)
             case .verifyFormTabbing:
                 verifyFormTabbing(controller)
+            case .verifyScriptDialogs:
+                verifyScriptDialogs(controller)
             case .verifyDragDrop:
                 verifyDragDrop(controller)
             case .verifyThumbnails:

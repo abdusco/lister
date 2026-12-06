@@ -74,6 +74,9 @@ enum FormKeyLoop {
                       (next as? NSControl)?.isEnabled != false else { continue }
                 if window.makeFirstResponder(next) {
                     (next as? NSTextField)?.selectText(nil)
+                    if let scroll = next.enclosingScrollView, next.bounds.height <= scroll.contentSize.height {
+                        next.scrollToVisible(next.bounds)
+                    }
                     return true
                 }
             }
@@ -89,13 +92,14 @@ enum FormKeyLoop {
         let inputs = controls(in: accessory)
         alert.window.autorecalculatesKeyViewLoop = false
         install(in: accessory, order: inputs + alert.buttons)
-        if let first = inputs.first {
+        if let first = inputs.first(where: { ($0 as? NSTextView)?.isEditable != false }) {
             alert.window.initialFirstResponder = first
             // `initialFirstResponder` is only consulted while the alert is being
             // ordered in; make the first input the responder now as well, so a
             // prompt is ready for typing the moment it appears.
             alert.window.makeFirstResponder(first)
             (first as? NSTextField)?.selectText(nil)
+            if first.enclosingScrollView != nil { first.scrollToVisible(first.bounds) }
         }
     }
 }
