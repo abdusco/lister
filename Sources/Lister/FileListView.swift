@@ -425,7 +425,7 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
         } else {
             var built: [String: (files: Int64, folders: Int64)] = [:]
             for other in items {
-                let parent = other.url.deletingLastPathComponent().standardizedFileURL.path
+                let parent = PathUtil.pathKey(other.url.deletingLastPathComponent())
                 var entry = built[parent] ?? (0, 0)
                 if other.isDirectory {
                     entry.folders = max(entry.folders, folderSizes[other.url] ?? 0)
@@ -437,7 +437,7 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
             relativeMaxima = built
             maxima = built
         }
-        let parent = item.url.deletingLastPathComponent().standardizedFileURL.path
+        let parent = PathUtil.pathKey(item.url.deletingLastPathComponent())
         guard let entry = maxima[parent] else { return nil }
         let separate = graphsSeparate
         if item.isDirectory {
@@ -1273,7 +1273,7 @@ final class FileDetailsView: NSView, NSTableViewDataSource, NSTableViewDelegate,
                 self?.onToggleCheck?(item)
             }
             if expansionEnabled {
-                let path = item.url.standardizedFileURL.path
+                let path = PathUtil.pathKey(item.url)
                 let state: FileNameCell.Expansion = item.isBrowsable && item.isDirectory
                     ? (expandedPaths.contains(path) ? .expanded : .collapsed) : .none
                 cell.setExpansion(state, depth: depths[path] ?? 0, reserve: true) { [weak self] in

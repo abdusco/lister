@@ -165,6 +165,20 @@ public enum PathUtil {
         url.isFileURL ? url.standardizedFileURL.path : RemotePath.normalize(url).absoluteString
     }
 
+    /// Compares paths already in use by the UI without asking the filesystem
+    /// whether they exist. File operations still use `identity`.
+    public static func pathKey(_ url: URL) -> String {
+        guard url.isFileURL else { return RemotePath.normalize(url).absoluteString }
+        let path = url.standardized.path
+        // Foundation can shorten these macOS paths only after checking that
+        // they exist. Keep the same key even for a copy that hasn't landed.
+        for alias in ["/private/etc", "/private/tmp", "/private/var"]
+        where path == alias || path.hasPrefix(alias + "/") {
+            return String(path.dropFirst("/private".count))
+        }
+        return path
+    }
+
     public static func parent(of url: URL) -> URL? {
         if let endpoint = RemoteEndpoint(url: url) {
             let path = RemotePath.normalize(url.path)

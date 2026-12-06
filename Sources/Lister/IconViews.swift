@@ -37,17 +37,13 @@ enum FileIconProvider {
         // The destination may not exist yet. Never cache its placeholder icon
         // under that path, or the generic icon can outlive the copy.
         if let ghost = JobQueue.shared.ghost(for: item.url) {
-            let image = remoteIcon(for: item) ?? (NSWorkspace.shared.icon(forFile: ghost.source.path).copy() as? NSImage)
+            if !item.url.isFileURL { return remoteIcon(for: item, size: size) }
+            let image = NSWorkspace.shared.icon(forFile: ghost.source.path).copy() as? NSImage
             image?.size = NSSize(width: size, height: size)
             return image
         }
-        let key = "\(PathUtil.identity(item.url))|\(Int(size))" as NSString
-        if let cached = cache.object(forKey: key) { return cached }
-
-        let image = remoteIcon(for: item) ?? typeIcon(for: item) ?? NSWorkspace.shared.icon(forFile: item.url.path)
-        image.size = NSSize(width: size, height: size)
-        cache.setObject(image, forKey: key)
-        return image
+        if !item.url.isFileURL { return remoteIcon(for: item, size: size) }
+        return typeIcon(for: item, size: size) ?? icon(for: item.url, size: size)
     }
 
     /// Forgets every icon, so the next lookup asks the system again. A lookup
@@ -72,10 +68,10 @@ enum FileIconProvider {
 
     /// Items on a server have no local path to ask for an icon, so they get
     /// the icon of their type: a folder, or what the extension says.
-    private static func remoteIcon(for item: FileItem) -> NSImage? {
-        guard !item.url.isFileURL else { return nil }
-        let type = item.isDirectory ? UTType.folder : (item.contentType.flatMap(UTType.init) ?? .data)
-        return NSWorkspace.shared.icon(for: type).copy() as? NSImage
+    private static func remoteIcon(for item: FileItem, size: CGFloat) -> NSImage? {
+        if item.isDirectory { return typeIcon(UTType.folder.identifier, size: size) }
+        if let identifier = item.contentType, let image = typeIcon(identifier, size: size) { return image }
+        return typeIcon(UTType.data.identifier, size: size)
     }
 
     /// Plain files share one icon per content type, so a folder of mp3s costs
@@ -87,15 +83,20 @@ enum FileIconProvider {
         return c
     }()
 
-    private static func typeIcon(for item: FileItem) -> NSImage? {
+    private static func typeIcon(for item: FileItem, size: CGFloat) -> NSImage? {
         guard !item.isDirectory, !item.isPackage, !item.isApplication, !item.isAlias, !item.isSymlink,
-              let identifier = item.contentType, !identifier.hasPrefix("dyn."), let type = UTType(identifier)
+              let identifier = item.contentType, !identifier.hasPrefix("dyn.")
         else { return nil }
-        let key = identifier as NSString
-        if let cached = typeCache.object(forKey: key) { return cached.copy() as? NSImage }
-        let image = NSWorkspace.shared.icon(for: type)
+        return typeIcon(identifier, size: size)
+    }
+
+    private static func typeIcon(_ identifier: String, size: CGFloat) -> NSImage? {
+        let key = "\(identifier)|\(size)" as NSString
+        if let cached = typeCache.object(forKey: key) { return cached }
+        guard let type = UTType(identifier), let image = NSWorkspace.shared.icon(for: type).copy() as? NSImage else { return nil }
+        image.size = NSSize(width: size, height: size)
         typeCache.setObject(image, forKey: key)
-        return image.copy() as? NSImage
+        return image
     }
 
     static func icon(for url: URL, size: CGFloat) -> NSImage? {

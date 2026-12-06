@@ -1093,11 +1093,11 @@ final class PaneView: NSViewController {
     /// their sorted place, unless the real item is already listed.
     private func withGhosts(_ items: [FileItem]) -> [FileItem] {
         let ghosts = isShowingCollection || flatView != .off ? [] : JobQueue.shared.ghosts(in: currentURL)
-        shownGhosts = Set(ghosts.map { PathUtil.identity($0.target) })
+        shownGhosts = Set(ghosts.map { PathUtil.pathKey($0.target) })
         guard !ghosts.isEmpty else { return items }
-        let present = Set(items.map { PathUtil.identity($0.url) })
+        let present = Set(items.map { PathUtil.pathKey($0.url) })
         var extra: [FileItem] = []
-        for ghost in ghosts where !present.contains(PathUtil.identity(ghost.target)) {
+        for ghost in ghosts where !present.contains(PathUtil.pathKey(ghost.target)) {
             if ghostSources[ghost.source] == nil,
                let values = try? ghost.source.resourceValues(forKeys: Set(FileItem.resourceKeys)) {
                 ghostSources[ghost.source] = FileItem(url: ghost.source, values: values)
@@ -1115,7 +1115,7 @@ final class PaneView: NSViewController {
     /// repaints progress on visible cells when active ghosts remain.
     private func jobsDidChange() {
         guard listing != nil, !isShowingCollection else { return }
-        let ghosts = Set(JobQueue.shared.ghosts(in: currentURL).map { PathUtil.identity($0.target) })
+        let ghosts = Set(JobQueue.shared.ghosts(in: currentURL).map { PathUtil.pathKey($0.target) })
         if ghosts != shownGhosts {
             if ghosts.isEmpty { ghostSources.removeAll() }
             applyListing()
@@ -2295,7 +2295,7 @@ final class PaneView: NSViewController {
         func add(_ list: [FileItem], depth: Int) {
             for item in list {
                 result.append(item)
-                let path = item.url.standardizedFileURL.path
+                let path = PathUtil.pathKey(item.url)
                 depths[path] = depth
                 guard item.isBrowsable, item.isDirectory, expandedFolders.contains(path) else { continue }
                 if let cached = expandedCache[path] {
@@ -2319,7 +2319,7 @@ final class PaneView: NSViewController {
     }
 
     func toggleExpansion(of item: FileItem) {
-        let path = item.url.standardizedFileURL.path
+        let path = PathUtil.pathKey(item.url)
         if !expandedFolders.insert(path).inserted {
             expandedFolders = expandedFolders.filter { $0 != path && !$0.hasPrefix(path + "/") }
         }
@@ -2332,7 +2332,7 @@ final class PaneView: NSViewController {
     func expandWithArrow(right: Bool) -> Bool {
         guard expandableFolders, viewMode == .details, grouping == nil, flatView == .off,
               selectedItems.count == 1, let item = selectedItems.first else { return false }
-        let path = item.url.standardizedFileURL.path
+        let path = PathUtil.pathKey(item.url)
         let isFolder = item.isBrowsable && item.isDirectory
         if right {
             guard isFolder, !expandedFolders.contains(path) else { return false }
@@ -2343,8 +2343,8 @@ final class PaneView: NSViewController {
             expandSelection(false)
             return true
         }
-        let parent = item.url.deletingLastPathComponent().standardizedFileURL.path
-        guard let index = allItems.firstIndex(where: { $0.url.standardizedFileURL.path == parent }) else { return false }
+        let parent = PathUtil.pathKey(item.url.deletingLastPathComponent())
+        guard let index = allItems.firstIndex(where: { PathUtil.pathKey($0.url) == parent }) else { return false }
         selectRows(IndexSet(integer: index))
         return true
     }
@@ -2354,7 +2354,7 @@ final class PaneView: NSViewController {
         guard expandableFolders, viewMode == .details else { return }
         var changed = false
         for item in selectedItems where item.isBrowsable && item.isDirectory {
-            let path = item.url.standardizedFileURL.path
+            let path = PathUtil.pathKey(item.url)
             if expand {
                 changed = expandedFolders.insert(path).inserted || changed
             } else if expandedFolders.contains(path) {

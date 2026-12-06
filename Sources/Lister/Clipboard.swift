@@ -25,7 +25,7 @@ enum FileClipboard {
     static let remoteItemsType = NSPasteboard.PasteboardType("dev.abdus.lister.items")
 
     static func isCut(_ url: URL) -> Bool {
-        !cut.isEmpty && cut.contains(url.standardizedFileURL.path)
+        !cut.isEmpty && cut.contains(PathUtil.pathKey(url))
     }
 
     /// What other apps see for an item: a WebDAV item's web address, else the URL.
@@ -47,7 +47,7 @@ enum FileClipboard {
             pasteboard.setData(data, forType: remoteItemsType)
         }
         let wasCut = cut
-        cut = asCut ? Set(urls.map { $0.standardizedFileURL.path }) : []
+        cut = asCut ? Set(urls.map(PathUtil.pathKey)) : []
         cutChangeCount = pasteboard.changeCount
         // Only the cut dimming depends on the clipboard; a plain copy leaves
         // every row as it was, so skip the redraw.

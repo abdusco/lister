@@ -1,6 +1,16 @@
 import Foundation
 
 func runDisplayChecks() {
+    if want("Display paths") {
+        let pending = URL(fileURLWithPath: "/private/var/lister/./pending name", isDirectory: false)
+        let destination = URL(fileURLWithPath: "/var/lister/pending name", isDirectory: false)
+        checkEqual(PathUtil.pathKey(pending), PathUtil.pathKey(destination),
+                   "display paths: an unwritten destination has the same key through both macOS paths")
+        let sibling = URL(fileURLWithPath: "/private/variable/lister", isDirectory: true)
+        checkEqual(PathUtil.pathKey(sibling), "/private/variable/lister",
+                   "display paths: an alias must match a whole path component")
+    }
+
     // MARK: - Evaluator
 
     if want("Evaluator") {

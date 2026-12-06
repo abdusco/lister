@@ -61,7 +61,7 @@ final class Job {
         if isRunning && currentIndex == index { return isPaused ? "Paused" : (request.kind == .move ? "Moving" : "Copying") }
         return "Waiting"
     }
-    /// Items not yet written to their destination, keyed by standardized
+    /// Items not yet written to their destination, keyed by display
     /// target path: what they will look like, and how far along each is.
     fileprivate(set) var ghosts: [String: Ghost] = [:]
     /// Ghost keys in source order, and how many leading sources are done, so
@@ -84,7 +84,7 @@ final class Job {
                                  uniquingKeysWith: { first, _ in first })
         ghostKeys = request.sources.map { source in
             guard let target = planned[source.standardizedFileURL.path]?.target else { return nil }
-            let key = PathUtil.identity(target)
+            let key = PathUtil.pathKey(target)
             ghosts[key] = Ghost(source: source, target: target, fraction: 0)
             return key
         }
@@ -123,7 +123,7 @@ final class Job {
             if let key = ghostKeys[finishedCount] { ghosts[key] = nil }
             finishedCount += 1
         }
-        if let target = update.currentTarget.map(PathUtil.identity), ghosts[target] != nil {
+        if let target = update.currentTarget.map(PathUtil.pathKey), ghosts[target] != nil {
             ghosts[target]?.fraction = update.itemFraction
             if update.itemFraction >= 1 { ghosts[target] = nil }
         }
@@ -251,8 +251,8 @@ final class JobQueue {
 
     /// Items still on their way into `folder`, from every queued job.
     func ghosts(in folder: URL) -> [Job.Ghost] {
-        let path = PathUtil.identity(folder)
-        return jobs.flatMap { $0.ghosts.values.filter { PathUtil.identity($0.target.deletingLastPathComponent()) == path } }
+        let path = PathUtil.pathKey(folder)
+        return jobs.flatMap { $0.ghosts.values.filter { PathUtil.pathKey($0.target.deletingLastPathComponent()) == path } }
     }
 
     /// How far along the copy to `url` is, when it is still being written.
@@ -261,7 +261,8 @@ final class JobQueue {
     }
 
     func ghost(for url: URL) -> Job.Ghost? {
-        let key = PathUtil.identity(url)
+        guard jobs.contains(where: { !$0.ghosts.isEmpty }) else { return nil }
+        let key = PathUtil.pathKey(url)
         for job in jobs { if let ghost = job.ghosts[key] { return ghost } }
         return nil
     }
