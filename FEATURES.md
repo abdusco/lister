@@ -991,7 +991,8 @@ everywhere macOS allows it; **Restore Finder** switches back. Other ways in:
   window, Home and recent folders.
 - **Open a new Lister when activated with no window in this Space** makes
   Spotlight, Alfred and the Dock open a window where you are when every Lister
-  window is in another Space. Left off, they only bring the app forward.
+  window is in another Space. The new window opens on the display the pointer
+  is on. Left off, they only bring the app forward.
 - **Keep running after the last window closes** and **Open Lister at login**
   make it behave like Finder.
 

@@ -128,9 +128,9 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
     /// Centres the window but guarantees the title bar stays on a real screen,
     /// which matters because the frame is autosaved across launches (and across
     /// monitor configurations).
-    private func clampToVisibleScreen() {
+    private func clampToVisibleScreen(_ target: NSScreen? = nil) {
         guard let window else { return }
-        let screen = window.screen ?? NSScreen.main
+        let screen = target ?? window.screen ?? NSScreen.main
         guard let visible = screen?.visibleFrame else {
             window.center()
             return
@@ -147,6 +147,26 @@ final class MainWindowController: NSWindowController, NSSplitViewDelegate, NSWin
         frame.size.width = min(frame.width, visible.width)
         frame.size.height = min(frame.height, visible.height)
         window.setFrame(frame, display: false)
+    }
+
+    /// Moves the window onto `screen`, keeping its place relative to the usable
+    /// area of the screen it was on. The saved frame always names one display,
+    /// so a window opened for the display the user is on has to be carried there.
+    func place(on screen: NSScreen) {
+        guard let window else { return }
+        let target = screen.visibleFrame
+        func overlap(_ screen: NSScreen) -> CGFloat {
+            let shared = screen.frame.intersection(window.frame)
+            return shared.isNull ? 0 : shared.width * shared.height
+        }
+        let current = NSScreen.screens.max { overlap($0) < overlap($1) }
+        guard current != screen else { return }
+        let source = current?.visibleFrame ?? target
+        var frame = window.frame
+        frame.origin.x += target.minX - source.minX
+        frame.origin.y += target.minY - source.minY
+        window.setFrame(frame, display: false)
+        clampToVisibleScreen(screen)
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }

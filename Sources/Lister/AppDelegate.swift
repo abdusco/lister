@@ -70,14 +70,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// opens a window where they are instead of doing nothing.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if windowControllers.isEmpty {
-            newWindow(nil)
+            openWindow(on: Self.screenUnderPointer)
         } else if Preferences.shared.newWindowWhenActivatedWithoutActiveSpace && !hasWindowOnActiveSpace {
             // Activation may still switch to the Space that holds the window,
             // so look again once it has settled. A Lister that did come
             // forward here cancels the new window.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
                 guard let self, NSApp.isActive, !self.hasWindowOnActiveSpace else { return }
-                self.newWindow(nil)
+                self.openWindow(on: Self.screenUnderPointer)
             }
         } else if !flag {
             windowControllers.last?.showWindow(nil)
@@ -90,6 +90,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// screen, so a minimized Lister in this Space counts as here.
     private var hasWindowOnActiveSpace: Bool {
         windowControllers.contains { $0.window?.isOnActiveSpace ?? false }
+    }
+
+    /// The display the pointer is on, where a Lister opened by activation
+    /// belongs: the saved frame alone would always put it on one display.
+    private static var screenUnderPointer: NSScreen? {
+        let pointer = NSEvent.mouseLocation
+        return NSScreen.screens.first { NSMouseInRect(pointer, $0.frame, false) }
     }
 
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
@@ -209,8 +216,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Opens a Lister and returns its controller, so a caller can steer it.
     @discardableResult
-    func openWindow(restoringSavedPaths: Bool = true) -> MainWindowController {
+    func openWindow(restoringSavedPaths: Bool = true, on screen: NSScreen? = nil) -> MainWindowController {
         let controller = MainWindowController(restoringSavedPaths: restoringSavedPaths)
+        if let screen { controller.place(on: screen) }
         windowControllers.append(controller)
         controller.showWindow(nil)
         controller.didShowWindow()
