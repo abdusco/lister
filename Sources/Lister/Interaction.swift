@@ -32,8 +32,8 @@ enum Interaction {
     static func fitAlert(_ alert: NSAlert, selectableText: Bool = false) {
         let screen = NSApp.keyWindow?.screen ?? NSApp.mainWindow?.screen
         let visible = (screen ?? NSScreen.main)?.visibleFrame.size ?? NSSize(width: 800, height: 600)
-        let maxHeight = min(540, floor(visible.height * 0.8))
-        let maxWidth = min(620, visible.width - 32)
+        let maxHeight = floor(visible.height - 32)
+        let maxWidth = floor(visible.width - 32)
         alert.layout()
         if alert.window.frame.height > maxHeight || alert.window.frame.width > maxWidth {
             scrollAlertBody(alert, maxWidth: maxWidth, maxHeight: maxHeight)
@@ -51,37 +51,53 @@ enum Interaction {
     }
 
     private static func scrollAlertBody(_ alert: NSAlert, maxWidth: CGFloat, maxHeight: CGFloat) {
+        let naturalWindowWidth = min(alert.window.frame.width, maxWidth)
+        let accessory = alert.accessoryView
+
+        // When only a large accessory (such as a long form) overflows, keep
+        // NSAlert's native title and detail labels untouched and scroll only
+        // the accessory.
+        if let accessory {
+            alert.accessoryView = nil
+            alert.layout()
+            let headerSize = alert.window.frame.size
+            if headerSize.height <= maxHeight * 0.4 && headerSize.width <= maxWidth {
+                let scroll = makeAccessoryScroll(accessory, maxWidth: maxWidth, maxHeight: maxHeight,
+                                                 naturalWindowWidth: naturalWindowWidth, alert: alert)
+                alert.accessoryView = scroll
+                alert.layout()
+                return
+            }
+        }
+
         let title = alert.messageText
         let detail = alert.informativeText
-        let accessory = alert.accessoryView
         alert.messageText = ""
         alert.informativeText = ""
 
-        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: min(440, maxWidth - 64), height: 1))
-        scroll.drawsBackground = false
-        scroll.hasVerticalScroller = true
-        scroll.scrollerStyle = .legacy
+        // Measure the native alert chrome (icon, margins, buttons) with a 1pt
+        // tall placeholder at the alert's natural width so we don't dictate a
+        // hardcoded size.
+        let scroll = makeTextScroll(width: naturalWindowWidth)
         alert.accessoryView = scroll
         alert.layout()
 
-        // Measure the native chrome (including the actual button row) before
-        // giving the remaining space to the content.
         let chrome = alert.window.frame.size
-        scroll.frame.size.width = max(1, scroll.frame.width - max(0, chrome.width - maxWidth))
-        let width = scroll.contentSize.width
-        let text = alertText(title: title, detail: detail, width: width)
+        let horizontalOverflow = max(0, chrome.width - naturalWindowWidth)
+        let contentWidth = max(1, scroll.frame.width - horizontalOverflow)
+        scroll.frame.size.width = contentWidth
+        let textWidth = max(1, scroll.contentSize.width)
+        let textHeight = layoutText(in: scroll, title: title, detail: detail, width: textWidth)
 
-        let document = AlertDocument(frame: NSRect(x: 0, y: 0, width: width, height: text.frame.height))
-        if text.frame.height > 0 { document.addSubview(text) }
-        var bodyHeight = max(1, maxHeight - chrome.height)
+        var bodyHeight = max(1, maxHeight - chrome.height + 1)
         if let accessory {
-            let gap: CGFloat = text.frame.height > 0 ? 12 : 0
-            // Keep a small accessory (such as a prompt's text field) in view
-            // while the user reads. Large forms scroll with the dialog body.
-            if accessory.frame.height + gap < bodyHeight / 2 && accessory.frame.width <= scroll.frame.width {
+            let gap: CGFloat = textHeight > 0 ? 12 : 0
+            if accessory.frame.height + gap < bodyHeight / 2 && accessory.frame.width <= contentWidth {
+                // Keep a small accessory (such as a prompt's text field) visible
+                // below the scrolling text.
                 bodyHeight -= accessory.frame.height + gap
-                scroll.frame.size.height = min(text.frame.height, bodyHeight)
-                let body = AlertDocument(frame: NSRect(x: 0, y: 0, width: scroll.frame.width,
+                scroll.frame.size.height = min(textHeight, bodyHeight)
+                let body = AlertDocument(frame: NSRect(x: 0, y: 0, width: contentWidth,
                                                        height: scroll.frame.height + gap + accessory.frame.height))
                 scroll.removeFromSuperview()
                 body.addSubview(scroll)
@@ -89,23 +105,93 @@ enum Interaction {
                 body.addSubview(accessory)
                 alert.accessoryView = body
             } else {
-                accessory.setFrameOrigin(NSPoint(x: 0, y: document.frame.height + gap))
-                document.frame.size.height = accessory.frame.maxY
-                document.frame.size.width = max(width, accessory.frame.width)
-                scroll.hasHorizontalScroller = accessory.frame.width > width
-                document.addSubview(accessory)
+                // Both text and accessory are large: give each its own native
+                // scroll view so NSTextView stays a direct scroll documentView.
+                let textScrollHeight = textHeight > 0 ? min(textHeight, floor(bodyHeight * 0.4)) : 0
+                let accessoryHeight = max(1, bodyHeight - textScrollHeight - gap)
+                let accessoryScroll = wrapInScroll(accessory, width: contentWidth,
+                                                   height: min(accessory.frame.height, accessoryHeight))
+                if textScrollHeight > 0 {
+                    scroll.frame.size.height = textScrollHeight
+                    let body = AlertDocument(frame: NSRect(x: 0, y: 0, width: contentWidth,
+                                                           height: textScrollHeight + gap + accessoryScroll.frame.height))
+                    scroll.removeFromSuperview()
+                    body.addSubview(scroll)
+                    accessoryScroll.setFrameOrigin(NSPoint(x: 0, y: textScrollHeight + gap))
+                    body.addSubview(accessoryScroll)
+                    alert.accessoryView = body
+                } else {
+                    alert.accessoryView = accessoryScroll
+                }
             }
+        } else {
+            scroll.frame.size.height = min(textHeight, bodyHeight)
         }
-        scroll.frame.size.height = min(document.frame.height, bodyHeight)
-        scroll.documentView = document
         alert.layout()
+        scroll.contentView.scroll(to: .zero)
     }
 
-    private static func alertText(title: String, detail: String, width: CGFloat) -> NSTextView {
-        let text = NSTextView(frame: NSRect(x: 0, y: 0, width: width, height: 0))
-        text.isEditable = false
-        text.drawsBackground = false
-        text.textContainerInset = NSSize(width: 0, height: 2)
+    private static func makeAccessoryScroll(_ accessory: NSView, maxWidth: CGFloat, maxHeight: CGFloat,
+                                            naturalWindowWidth: CGFloat, alert: NSAlert) -> NSScrollView {
+        let probe = NSView(frame: NSRect(x: 0, y: 0, width: naturalWindowWidth, height: 1))
+        alert.accessoryView = probe
+        alert.layout()
+        let chrome = alert.window.frame.size
+        let horizontalOverflow = max(0, chrome.width - naturalWindowWidth)
+        let contentWidth = max(1, probe.frame.width - horizontalOverflow)
+        let availableHeight = max(1, maxHeight - chrome.height + 1)
+        return wrapInScroll(accessory, width: contentWidth, height: min(accessory.frame.height, availableHeight))
+    }
+
+    private static func wrapInScroll(_ view: NSView, width: CGFloat, height: CGFloat) -> NSScrollView {
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: width, height: height))
+        scroll.drawsBackground = false
+        scroll.borderType = .noBorder
+        scroll.hasVerticalScroller = true
+        scroll.hasHorizontalScroller = view.frame.width > width
+        scroll.autohidesScrollers = true
+        if view.isFlipped {
+            view.setFrameOrigin(.zero)
+            scroll.documentView = view
+        } else {
+            let document = AlertDocument(frame: NSRect(origin: .zero, size: view.frame.size))
+            view.setFrameOrigin(.zero)
+            document.addSubview(view)
+            scroll.documentView = document
+        }
+        scroll.contentView.scroll(to: .zero)
+        return scroll
+    }
+
+    /// Uses `NSTextView.scrollableTextView()` so `NSTextView` is the direct
+    /// document view and stays on TextKit 2's viewport-only layout path.
+    private static func makeTextScroll(width: CGFloat) -> NSScrollView {
+        let scroll = NSTextView.scrollableTextView()
+        scroll.frame = NSRect(x: 0, y: 0, width: max(1, width), height: 1)
+        scroll.drawsBackground = false
+        scroll.borderType = .noBorder
+        scroll.hasVerticalScroller = true
+        scroll.hasHorizontalScroller = false
+        scroll.autohidesScrollers = true
+        if let text = scroll.documentView as? NSTextView {
+            text.isEditable = false
+            text.isSelectable = true
+            text.drawsBackground = false
+            text.isAutomaticSpellingCorrectionEnabled = false
+            text.isContinuousSpellCheckingEnabled = false
+            text.isGrammarCheckingEnabled = false
+            text.isAutomaticLinkDetectionEnabled = false
+            text.textContainerInset = NSSize(width: 0, height: 2)
+            text.textContainer?.lineFragmentPadding = 0
+            text.textContainer?.widthTracksTextView = true
+        }
+        return scroll
+    }
+
+    /// Populates the text view without touching `layoutManager` (which would
+    /// force a TextKit 1 fallback and full eager layout).
+    private static func layoutText(in scroll: NSScrollView, title: String, detail: String, width: CGFloat) -> CGFloat {
+        guard let text = scroll.documentView as? NSTextView else { return 0 }
         let content = NSMutableAttributedString()
         if !title.isEmpty {
             content.append(NSAttributedString(string: title, attributes: [
@@ -117,13 +203,15 @@ enum Interaction {
                 .font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.labelColor,
             ]))
         }
-        guard content.length > 0, let container = text.textContainer, let layout = text.layoutManager else { return text }
-        container.widthTracksTextView = false
-        container.containerSize = NSSize(width: width, height: .greatestFiniteMagnitude)
+        text.frame.size.width = width
+        text.textContainer?.containerSize = NSSize(width: width, height: .greatestFiniteMagnitude)
         text.textStorage?.setAttributedString(content)
-        layout.ensureLayout(for: container)
-        text.frame.size.height = ceil(layout.usedRect(for: container).height) + 2 * text.textContainerInset.height
-        return text
+        guard content.length > 0 else { return 0 }
+        let rect = content.boundingRect(
+            with: NSSize(width: width, height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin, .usesFontLeading]
+        )
+        return ceil(rect.height) + 2 * text.textContainerInset.height
     }
 
     private final class AlertDocument: NSView {

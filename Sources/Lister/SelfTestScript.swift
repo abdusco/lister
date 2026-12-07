@@ -56,11 +56,17 @@ extension SelfTest {
                 if overflows, let scroll, let document = scroll.documentView {
                     let start = scroll.documentVisibleRect.minY
                     scroll.contentView.scroll(to: NSPoint(x: 0, y: document.bounds.height))
-                    check(scroll.hasVerticalScroller && scroll.documentVisibleRect.minY > start,
+                    check(scroll.hasVerticalScroller && scroll.autohidesScrollers
+                          && scroll.scrollerStyle == NSScroller.preferredScrollerStyle
+                          && scroll.documentVisibleRect.minY > start,
                           "\(name) can scroll to the end of its content")
+                    if visible.height > 700 {
+                        check(window.frame.height > 540, "\(name) grows to use available screen height")
+                    }
                     if let textSuffix {
-                        let text = descendants(of: document).compactMap { $0 as? NSTextView }.first
-                        check(text?.string.hasSuffix(textSuffix) == true && text?.isSelectable == true,
+                        let text = document as? NSTextView
+                        check(text?.string.hasSuffix(textSuffix) == true && text?.isSelectable == true
+                              && text?.textLayoutManager != nil,
                               "\(name) preserves the full selectable text")
                     }
                 } else {
